@@ -1,7 +1,7 @@
 From aee4883cb40c81f8f8a7bcb0a040989749f431d8 Mon Sep 17 00:00:00 2001
 From: momousa040-dot <momousa040-dot@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:38:52 +0200
-Subject: [PATCH 1/5] =?UTF-8?q?=D8=A7=D9=84=D9=85=D9=88=D8=B8=D9=81=D9=8A?=
+Subject: [PATCH 1/7] =?UTF-8?q?=D8=A7=D9=84=D9=85=D9=88=D8=B8=D9=81=D9=8A?=
  =?UTF-8?q?=D9=86:=20=D8=A7=D8=B4=D8=AA=D8=B1=D8=A7=D8=B7=20=D8=AF=D9=88?=
  =?UTF-8?q?=D8=B1=20=D9=88=D8=A7=D8=AD=D8=AF=20=D8=B9=D9=84=D9=89=20=D8=A7?=
  =?UTF-8?q?=D9=84=D8=A3=D9=82=D9=84=20=D9=81=D9=8A=20=D8=A7=D9=84=D8=A5?=
@@ -82,7 +82,7 @@ index 2772c7b..6b99979 100644
 From 92ada86c9b5f105145a4b756573ee8b9da7738bd Mon Sep 17 00:00:00 2001
 From: momousa040-dot <momousa040-dot@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:38:52 +0200
-Subject: [PATCH 2/5] =?UTF-8?q?=D8=A7=D8=AE=D8=AA=D8=A8=D8=A7=D8=B1=D8=A7?=
+Subject: [PATCH 2/7] =?UTF-8?q?=D8=A7=D8=AE=D8=AA=D8=A8=D8=A7=D8=B1=D8=A7?=
  =?UTF-8?q?=D8=AA=20=D8=AA=D8=B9=D8=AF=D9=8A=D9=84=20=D8=A7=D9=84=D8=AA?=
  =?UTF-8?q?=D9=86=D9=81=D9=8A=D8=B0=20=D9=88=D8=A7=D9=84=D8=A5=D9=8A=D8=B5?=
  =?UTF-8?q?=D8=A7=D9=84:=20=D8=A7=D9=84=D8=AA=D8=B1=D8=AD=D9=8A=D9=84=20?=
@@ -161,7 +161,7 @@ index a48b3ad..10b3145 100644
 From ec008a54dbc5f40bed279b10e0c3009993ef9153 Mon Sep 17 00:00:00 2001
 From: momousa040-dot <momousa040-dot@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:38:53 +0200
-Subject: [PATCH 3/5] =?UTF-8?q?=D8=A7=D9=84=D9=85=D8=B1=D8=AA=D8=A8=D8=A7?=
+Subject: [PATCH 3/7] =?UTF-8?q?=D8=A7=D9=84=D9=85=D8=B1=D8=AA=D8=A8=D8=A7?=
  =?UTF-8?q?=D8=AA:=20=D8=A5=D8=B6=D8=A7=D9=81=D8=A9=20=D8=A3=D9=86=D9=88?=
  =?UTF-8?q?=D8=A7=D8=B9=20=D8=AD=D8=B3=D8=A7=D8=A8=D8=A7=D8=AA=20=D8=A7?=
  =?UTF-8?q?=D9=84=D8=AA=D8=B1=D8=AD=D9=8A=D9=84=20payroll=5F*=20(0222)=20+?=
@@ -237,7 +237,7 @@ index c19a3bd..776a252 100644
 From 80f29b2fd3858a9e80bcdcad1ae313c0e10c14e7 Mon Sep 17 00:00:00 2001
 From: momousa040-dot <momousa040-dot@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:38:53 +0200
-Subject: [PATCH 4/5] =?UTF-8?q?=D9=82=D8=A7=D8=B9=D8=AF=D8=A9=20=D8=A7?=
+Subject: [PATCH 4/7] =?UTF-8?q?=D9=82=D8=A7=D8=B9=D8=AF=D8=A9=20=D8=A7?=
  =?UTF-8?q?=D9=84=D8=A8=D9=8A=D8=A7=D9=86=D8=A7=D8=AA:=20=D9=81=D9=87?=
  =?UTF-8?q?=D8=A7=D8=B1=D8=B3=20=D9=84=D9=80=2055=20=D9=85=D9=81=D8=AA?=
  =?UTF-8?q?=D8=A7=D8=AD=20=D8=A3=D8=AC=D9=86=D8=A8=D9=8A=20=D8=A8=D9=84?=
@@ -322,7 +322,7 @@ index 0000000..322ea3b
 From 7caaba68190faa10312b8e6a47a73bb8cc698f59 Mon Sep 17 00:00:00 2001
 From: momousa040-dot <momousa040-dot@users.noreply.github.com>
 Date: Sat, 28 Nov 2026 19:38:53 +0200
-Subject: [PATCH 5/5] =?UTF-8?q?=D9=85=D8=B9=D8=A7=D8=AF=D9=84=D8=A7=D8=AA?=
+Subject: [PATCH 5/7] =?UTF-8?q?=D9=85=D8=B9=D8=A7=D8=AF=D9=84=D8=A7=D8=AA?=
  =?UTF-8?q?=20=D8=A7=D9=84=D9=85=D8=B1=D8=AA=D8=A8=D8=A7=D8=AA:=20IF=20?=
  =?UTF-8?q?=D9=83=D8=B3=D9=88=D9=84=20=D9=88=D9=82=D8=B1=D8=A7=D8=A1=D8=A9?=
  =?UTF-8?q?=20=D9=83=D8=A7=D9=85=D9=84=D8=A9=20=D9=84=D8=B7=D8=B1=D9=81?=
@@ -460,6 +460,446 @@ index 0000000..20e1366
 +        Assert.Throws<FormatException>(() =>
 +            new PayrollExpressionEvaluator().Evaluate("IF(1, 2)", Vars));
 +}
+-- 
+2.43.0
+
+
+From 90bec0447571e8ac15a3914b4308d1ad79e6f09c Mon Sep 17 00:00:00 2001
+From: momousa040-dot <momousa040-dot@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 21:05:00 +0200
+Subject: [PATCH 6/7] =?UTF-8?q?=D8=A7=D9=84=D8=B9=D9=85=D9=84=D8=A7=D8=A1:?=
+ =?UTF-8?q?=20=D8=AE=D9=8A=D8=A7=D8=B1=20=C2=AB=D9=84=D8=A7=20=D9=8A=D8=AA?=
+ =?UTF-8?q?=D9=83=D8=B1=D8=B1=20=D8=AF=D8=A7=D8=AE=D9=84=20=D8=A7=D9=84?=
+ =?UTF-8?q?=D9=81=D8=B1=D8=B9=C2=BB=20=D9=84=D9=84=D8=AD=D9=82=D9=88=D9=84?=
+ =?UTF-8?q?=20=D8=A7=D9=84=D9=85=D8=AE=D8=B5=D8=B5=D8=A9=20(0224)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+منع تكرار الكود الورقي كان يعتمد على وجود كلمة paper في مفتاح الحقل، فلم يعمل مع
+manual_code (مفتاح باربي) وكانت الأكواد الورقية تتكرر داخل نفس الفرع.
+- 0224: عمود is_unique_in_branch، ويُعلَّم تلقائيًا كل حقل عملاء يُعرض كـ«كود ورقي»
+  (المفتاح فيه paper/waraq أو التسمية فيها «ورق»/paper) — يشمل manual_code.
+- شاشة الحقول المخصصة: مربع «لا يتكرر داخل الفرع» لحقول العملاء.
+- PartnerService: الفحص على كل حقل معلَّم، والرسالة تذكر اسم الحقل.
+- اختبار: مفتاح manual_code رقمي يُرفض تكراره، والحقل غير المعلَّم يُسمح بتكراره.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../Services/PartnerService.cs                | 19 +++++----
+ src/Ubp.Core/Models/CustomFieldDefinition.cs  |  4 ++
+ .../0224_custom_field_unique_in_branch.sql    | 14 +++++++
+ .../CustomFieldRepository.Write.cs            | 13 ++++--
+ .../Repositories/CustomFieldRepository.cs     |  3 +-
+ .../Pages/Settings/CustomFieldDialog.razor    |  5 +++
+ .../Pages/Settings/CustomFieldDialog.razor.cs |  2 +-
+ src/Ubp.Web/Resources/ar.json                 |  2 +
+ src/Ubp.Web/Resources/en.json                 |  2 +
+ tests/Ubp.Tests/CustomerUniquenessTests.cs    | 42 ++++++++++++++++++-
+ 10 files changed, 92 insertions(+), 14 deletions(-)
+ create mode 100644 src/Ubp.Infrastructure/Migrations/Scripts/0224_custom_field_unique_in_branch.sql
+
+diff --git a/src/Ubp.Application/Services/PartnerService.cs b/src/Ubp.Application/Services/PartnerService.cs
+index 301fdc1..5a2e70d 100644
+--- a/src/Ubp.Application/Services/PartnerService.cs
++++ b/src/Ubp.Application/Services/PartnerService.cs
+@@ -280,18 +280,23 @@ public sealed partial class PartnerService
+         var entity = kind == PartnerKind.Customer ? "customers" : "suppliers";
+         input.CustomFields = await _customFields.ValidateValuesAsync(entity, input.CustomFields, ct);
+ 
+-        // الكود الورقي (حقل مخصص) لا يتكرر داخل نفس الفرع، ويُسمح به في فرع آخر.
++        // الحقول المعلَّمة «لا يتكرر داخل الفرع» (مثل الكود الورقي) — 0224. كان الفحص يعتمد على وجود
++        // كلمة paper في مفتاح الحقل، فلم يعمل مع مفاتيح مثل manual_code.
+         if (kind == PartnerKind.Customer)
+         {
+-            foreach (var field in input.CustomFields)
++            var uniqueFields = (await _customFields.ListActiveAsync(entity, ct))
++                .Where(d => d.IsUniqueInBranch).ToList();
++            foreach (var definition in uniqueFields)
+             {
+-                if (!field.Key.Contains("paper", StringComparison.OrdinalIgnoreCase) &&
+-                    !field.Key.Contains("ورق")) continue;
+-                var value = field.Value?.ToString();
++                if (!input.CustomFields.TryGetValue(definition.FieldKey, out var raw)) continue;
++                var value = Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture);
+                 if (string.IsNullOrWhiteSpace(value)) continue;
+-                if (await _repository.CustomFieldExistsAsync(kind, field.Key, value.Trim(),
++                if (await _repository.CustomFieldExistsAsync(kind, definition.FieldKey, value.Trim(),
+                         input.ScopeType, input.BranchId, excludeId, ct))
+-                    throw new ValidationAppException("validation.customer_paper_code_duplicate");
++                    throw PartnerCustomFieldRules.IsPaperCode(definition)
++                        ? new ValidationAppException("validation.customer_paper_code_duplicate")
++                        : new ValidationAppException("validation.custom_field_value_duplicate",
++                            new Dictionary<string, string> { ["field"] = definition.LabelAr });
+             }
+         }
+     }
+diff --git a/src/Ubp.Core/Models/CustomFieldDefinition.cs b/src/Ubp.Core/Models/CustomFieldDefinition.cs
+index 8144c5c..5a2e666 100644
+--- a/src/Ubp.Core/Models/CustomFieldDefinition.cs
++++ b/src/Ubp.Core/Models/CustomFieldDefinition.cs
+@@ -10,6 +10,8 @@ public sealed class CustomFieldDefinition
+     public string DataType { get; set; } = "text";
+     public List<string> Options { get; set; } = new();
+     public bool IsRequired { get; set; }
++    /// <summary>القيمة لا تتكرر بين عملاء نفس الفرع/النطاق (مثل الكود الورقي) — 0224.</summary>
++    public bool IsUniqueInBranch { get; set; }
+     public bool IsActive { get; set; } = true;
+     public int SortOrder { get; set; }
+     public DateTimeOffset CreatedAt { get; set; }
+@@ -26,6 +28,8 @@ public sealed class CustomFieldInput
+     public string DataType { get; set; } = "text";
+     public List<string> Options { get; set; } = new();
+     public bool IsRequired { get; set; }
++    /// <summary>القيمة لا تتكرر بين عملاء نفس الفرع/النطاق (مثل الكود الورقي) — 0224.</summary>
++    public bool IsUniqueInBranch { get; set; }
+     public bool IsActive { get; set; } = true;
+     public int SortOrder { get; set; }
+ }
+diff --git a/src/Ubp.Infrastructure/Migrations/Scripts/0224_custom_field_unique_in_branch.sql b/src/Ubp.Infrastructure/Migrations/Scripts/0224_custom_field_unique_in_branch.sql
+new file mode 100644
+index 0000000..1004f43
+--- /dev/null
++++ b/src/Ubp.Infrastructure/Migrations/Scripts/0224_custom_field_unique_in_branch.sql
+@@ -0,0 +1,14 @@
++-- 0224 — خيار «لا يتكرر داخل الفرع» لكل حقل مخصص للعملاء.
++-- كان منع تكرار الكود الورقي يعتمد على وجود كلمة paper في مفتاح الحقل، فلم يعمل مع مفاتيح
++-- مثل manual_code. الآن يُعلَّم الحقل صراحة، وتُعلَّم الحقول الحالية التي تُعرض كـ«كود ورقي»
++-- (المفتاح فيه paper/waraq أو التسمية فيها «ورق» أو paper) بنفس قاعدة PartnerCustomFieldRules.
++ALTER TABLE custom_field_definitions
++    ADD COLUMN IF NOT EXISTS is_unique_in_branch boolean NOT NULL DEFAULT false;
++
++UPDATE custom_field_definitions
++SET is_unique_in_branch = true
++WHERE entity_name = 'customers'
++  AND is_unique_in_branch = false
++  AND (field_key ILIKE '%paper%' OR field_key ILIKE '%waraq%'
++       OR label_ar LIKE '%ورق%' OR label_en ILIKE '%paper%');
++
+diff --git a/src/Ubp.Infrastructure/Repositories/CustomFieldRepository.Write.cs b/src/Ubp.Infrastructure/Repositories/CustomFieldRepository.Write.cs
+index fea65ab..a8ce2d6 100644
+--- a/src/Ubp.Infrastructure/Repositories/CustomFieldRepository.Write.cs
++++ b/src/Ubp.Infrastructure/Repositories/CustomFieldRepository.Write.cs
+@@ -19,9 +19,10 @@ public async Task<CustomFieldDefinition> CreateAsync(CustomFieldInput input, Can
+     {
+         const string sql = """
+             INSERT INTO custom_field_definitions
+-                (entity_name, field_key, label_ar, label_en, data_type, options, is_required, is_active, sort_order)
++                (entity_name, field_key, label_ar, label_en, data_type, options, is_required,
++                 is_unique_in_branch, is_active, sort_order)
+             VALUES (@EntityName, @FieldKey, @LabelAr, @LabelEn, @DataType, CAST(@Options AS jsonb),
+-                    @IsRequired, @IsActive, @SortOrder)
++                    @IsRequired, @IsUniqueInBranch, @IsActive, @SortOrder)
+             RETURNING id
+             """;
+         await using var connection = await _factory.OpenAsync(ct);
+@@ -36,7 +37,8 @@ RETURNING id
+             UPDATE custom_field_definitions SET
+                 entity_name = @EntityName, field_key = @FieldKey, label_ar = @LabelAr,
+                 label_en = @LabelEn, data_type = @DataType, options = CAST(@Options AS jsonb),
+-                is_required = @IsRequired, is_active = @IsActive, sort_order = @SortOrder
++                is_required = @IsRequired, is_unique_in_branch = @IsUniqueInBranch,
++                is_active = @IsActive, sort_order = @SortOrder
+             WHERE id = @id AND version = @version
+             RETURNING id
+             """;
+@@ -66,6 +68,7 @@ private static DynamicParameters ToParams(CustomFieldInput input)
+         p.Add("DataType", input.DataType);
+         p.Add("Options", JsonSerializer.Serialize(input.Options));
+         p.Add("IsRequired", input.IsRequired);
++        p.Add("IsUniqueInBranch", input.IsUniqueInBranch);
+         p.Add("IsActive", input.IsActive);
+         p.Add("SortOrder", input.SortOrder);
+         return p;
+@@ -77,7 +80,8 @@ private static CustomFieldDefinition Map(Row row) => new()
+         LabelEn = row.LabelEn, DataType = row.DataType,
+         Options = string.IsNullOrWhiteSpace(row.OptionsJson)
+             ? new() : JsonSerializer.Deserialize<List<string>>(row.OptionsJson) ?? new(),
+-        IsRequired = row.IsRequired, IsActive = row.IsActive, SortOrder = row.SortOrder,
++        IsRequired = row.IsRequired, IsUniqueInBranch = row.IsUniqueInBranch,
++        IsActive = row.IsActive, SortOrder = row.SortOrder,
+         CreatedAt = row.CreatedAt, UpdatedAt = row.UpdatedAt, Version = row.Version
+     };
+ 
+@@ -91,6 +95,7 @@ private sealed class Row
+         public string DataType { get; set; } = "text";
+         public string? OptionsJson { get; set; }
+         public bool IsRequired { get; set; }
++        public bool IsUniqueInBranch { get; set; }
+         public bool IsActive { get; set; }
+         public int SortOrder { get; set; }
+         public DateTimeOffset CreatedAt { get; set; }
+diff --git a/src/Ubp.Infrastructure/Repositories/CustomFieldRepository.cs b/src/Ubp.Infrastructure/Repositories/CustomFieldRepository.cs
+index 11cf99d..c1f3a70 100644
+--- a/src/Ubp.Infrastructure/Repositories/CustomFieldRepository.cs
++++ b/src/Ubp.Infrastructure/Repositories/CustomFieldRepository.cs
+@@ -22,7 +22,8 @@ public sealed partial class CustomFieldRepository : ICustomFieldRepository
+     private const string Columns = """
+         id AS Id, entity_name AS EntityName, field_key AS FieldKey, label_ar AS LabelAr,
+         label_en AS LabelEn, data_type AS DataType, options::text AS OptionsJson,
+-        is_required AS IsRequired, is_active AS IsActive, sort_order AS SortOrder,
++        is_required AS IsRequired, is_unique_in_branch AS IsUniqueInBranch,
++        is_active AS IsActive, sort_order AS SortOrder,
+         created_at AS CreatedAt, updated_at AS UpdatedAt, version AS Version
+         """;
+ 
+diff --git a/src/Ubp.Web/Pages/Settings/CustomFieldDialog.razor b/src/Ubp.Web/Pages/Settings/CustomFieldDialog.razor
+index 4be5c05..a781b05 100644
+--- a/src/Ubp.Web/Pages/Settings/CustomFieldDialog.razor
++++ b/src/Ubp.Web/Pages/Settings/CustomFieldDialog.razor
+@@ -36,6 +36,11 @@
+                               HelperText="@T.T("custom_fields.options_hint")"
+                               Disabled="@(_input.DataType != "list")" />
+                 <MudCheckBox @bind-Value="_input.IsRequired" Label="@T.T("custom_fields.required")" />
++                @if (_input.EntityName == "customers")
++                {
++                    <MudCheckBox @bind-Value="_input.IsUniqueInBranch"
++                                 Label="@T.T("custom_fields.unique_in_branch")" />
++                }
+                 <MudCheckBox @bind-Value="_input.IsActive" Label="@T.T("common.active")" />
+             </div>
+         </MudForm>
+diff --git a/src/Ubp.Web/Pages/Settings/CustomFieldDialog.razor.cs b/src/Ubp.Web/Pages/Settings/CustomFieldDialog.razor.cs
+index eeef8c3..ad8909d 100644
+--- a/src/Ubp.Web/Pages/Settings/CustomFieldDialog.razor.cs
++++ b/src/Ubp.Web/Pages/Settings/CustomFieldDialog.razor.cs
+@@ -32,7 +32,7 @@ protected override void OnInitialized()
+             {
+                 EntityName = Model.EntityName, FieldKey = Model.FieldKey, LabelAr = Model.LabelAr,
+                 LabelEn = Model.LabelEn, DataType = Model.DataType, Options = Model.Options,
+-                IsRequired = Model.IsRequired, IsActive = Model.IsActive, SortOrder = Model.SortOrder
++                IsRequired = Model.IsRequired, IsUniqueInBranch = Model.IsUniqueInBranch, IsActive = Model.IsActive, SortOrder = Model.SortOrder
+             };
+             _options = string.Join(", ", Model.Options);
+             _sortOrder = Model.SortOrder;
+diff --git a/src/Ubp.Web/Resources/ar.json b/src/Ubp.Web/Resources/ar.json
+index 5d38024..e7fe9ff 100644
+--- a/src/Ubp.Web/Resources/ar.json
++++ b/src/Ubp.Web/Resources/ar.json
+@@ -455,6 +455,7 @@
+   "custom_fields.options": "خيارات القائمة",
+   "custom_fields.options_hint": "اكتب الخيارات مفصولة بفاصلة.",
+   "custom_fields.required": "إلزامي",
++  "custom_fields.unique_in_branch": "لا يتكرر داخل الفرع",
+   "custom_fields.saved": "تم حفظ الحقل",
+   "custom_fields.sort_order": "ترتيب العرض",
+   "custom_fields.title": "الحقول المخصصة",
+@@ -1600,6 +1601,7 @@
+   "validation.database_clear_blocked": "تعذّر المسح: جداول أخرى تشير إلى الجداول المحددة عبر مفاتيح أجنبية. أضف الجداول المرتبطة إلى التحديد أو أزل القيود أولًا.",
+   "validation.customer_phone_duplicate": "رقم الهاتف مستخدم بالفعل لعميل آخر في نفس الفرع — التكرار مسموح بين الفروع فقط.",
+   "validation.customer_whatsapp_duplicate": "رقم الواتساب مستخدم بالفعل لعميل آخر في نفس الفرع — التكرار مسموح بين الفروع فقط.",
++  "validation.custom_field_value_duplicate": "قيمة «{field}» مستخدمة بالفعل لعميل آخر في نفس الفرع — التكرار مسموح بين الفروع فقط.",
+   "validation.customer_paper_code_duplicate": "رقم الكود الورقي مستخدم بالفعل لعميل آخر في نفس الفرع — التكرار مسموح بين الفروع فقط.",
+   "validation.shift_type_required": "يجب اختيار شفت عادي أو شفت دكتور خارجي (واحد فقط).",
+   "validation.external_doctor_customer_required": "اختر عميلاً مربوطاً بدكتور خارجي لهذا الفرع.",
+diff --git a/src/Ubp.Web/Resources/en.json b/src/Ubp.Web/Resources/en.json
+index 7062819..d6c9f11 100644
+--- a/src/Ubp.Web/Resources/en.json
++++ b/src/Ubp.Web/Resources/en.json
+@@ -455,6 +455,7 @@
+   "custom_fields.options": "List options",
+   "custom_fields.options_hint": "Separate options with commas.",
+   "custom_fields.required": "Required",
++  "custom_fields.unique_in_branch": "Unique within branch",
+   "custom_fields.saved": "Field saved",
+   "custom_fields.sort_order": "Sort order",
+   "custom_fields.title": "Custom Fields",
+@@ -1600,6 +1601,7 @@
+   "validation.database_clear_blocked": "Cannot clear: other tables reference the selected tables via foreign keys. Add the related tables to the selection or drop the constraints first.",
+   "validation.customer_phone_duplicate": "This phone number already belongs to another customer in the same branch — duplicates are allowed only across branches.",
+   "validation.customer_whatsapp_duplicate": "This WhatsApp number already belongs to another customer in the same branch — duplicates are allowed only across branches.",
++  "validation.custom_field_value_duplicate": "The '{field}' value already belongs to another customer in the same branch — duplicates are allowed only across branches.",
+   "validation.customer_paper_code_duplicate": "This paper code already belongs to another customer in the same branch — duplicates are allowed only across branches.",
+   "validation.shift_type_required": "Choose exactly one shift type: normal or external doctor.",
+   "validation.external_doctor_customer_required": "Choose an external-doctor customer for this branch.",
+diff --git a/tests/Ubp.Tests/CustomerUniquenessTests.cs b/tests/Ubp.Tests/CustomerUniquenessTests.cs
+index fa13a00..55fe1dd 100644
+--- a/tests/Ubp.Tests/CustomerUniquenessTests.cs
++++ b/tests/Ubp.Tests/CustomerUniquenessTests.cs
+@@ -24,7 +24,7 @@ public sealed class CustomerUniquenessTests : IClassFixture<TestDb>
+             await _db.CustomFieldRepo.CreateAsync(new CustomFieldInput
+             {
+                 EntityName = "customers", FieldKey = "paper_code", LabelAr = "الكود الورقي",
+-                DataType = "text", IsActive = true, SortOrder = 1
++                DataType = "text", IsUniqueInBranch = true, IsActive = true, SortOrder = 1
+             });
+         return (branchA, branchB, category);
+     }
+@@ -65,6 +65,46 @@ public async Task Phone_whatsapp_and_paper_code_repeat_across_branches_but_not_w
+         Assert.Equal("validation.customer_paper_code_duplicate", paper.Code);
+     }
+ 
++    [Fact]
++    public async Task Unique_flag_works_for_any_field_key_and_unflagged_fields_may_repeat()
++    {
++        // مثل باربي: مفتاح الحقل manual_code (بلا كلمة paper) ونوعه رقم.
++        var actor = await _db.AdminActorAsync();
++        var s = await SetupAsync("4");
++        var existing = await _db.CustomFieldRepo.ListActiveAsync("customers");
++        if (existing.All(f => f.FieldKey != "manual_code"))
++            await _db.CustomFieldRepo.CreateAsync(new CustomFieldInput
++            {
++                EntityName = "customers", FieldKey = "manual_code", LabelAr = "رقم الملف",
++                DataType = "number", IsUniqueInBranch = true, IsActive = true, SortOrder = 2
++            });
++        if (existing.All(f => f.FieldKey != "area_note"))
++            await _db.CustomFieldRepo.CreateAsync(new CustomFieldInput
++            {
++                EntityName = "customers", FieldKey = "area_note", LabelAr = "المنطقة",
++                DataType = "text", IsActive = true, SortOrder = 3
++            });
++
++        PartnerInput With(string name, string phone, string whatsapp, decimal manual) => new()
++        {
++            NameAr = name, CategoryId = s.Category.Id, ScopeType = "BRANCH", BranchId = s.BranchA,
++            Phone = phone, WhatsAppPhone = whatsapp,
++            CustomFields = new Dictionary<string, object?>
++            { ["manual_code"] = manual, ["area_note"] = "نفس المنطقة" }
++        };
++
++        await _db.Partners().CreateAsync(actor, PartnerKind.Customer,
++            With("عميل رقم ملف 1", "03011111111", "03022222222", 999901));
++        // area_note غير معلَّم: تكراره مسموح.
++        await _db.Partners().CreateAsync(actor, PartnerKind.Customer,
++            With("عميل رقم ملف 2", "03033333333", "03044444444", 999902));
++
++        var duplicate = await Assert.ThrowsAsync<ValidationAppException>(() =>
++            _db.Partners().CreateAsync(actor, PartnerKind.Customer,
++                With("عميل رقم ملف مكرر", "03055555555", "03066666666", 999901)));
++        Assert.Equal("validation.custom_field_value_duplicate", duplicate.Code);
++    }
++
+     [Fact]
+     public async Task Contact_only_update_changes_phone_and_whatsapp_and_keeps_branch_rules()
+     {
+-- 
+2.43.0
+
+
+From cefa5e77a834f5a431b54a14edfa19a952619867 Mon Sep 17 00:00:00 2001
+From: momousa040-dot <momousa040-dot@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 21:06:41 +0200
+Subject: [PATCH 7/7] =?UTF-8?q?PartnerService:=20=D9=86=D9=82=D9=84=20?=
+ =?UTF-8?q?=D9=81=D8=AD=D8=B5=20=D8=A7=D9=84=D8=AD=D9=82=D9=88=D9=84=20?=
+ =?UTF-8?q?=D8=A7=D9=84=D9=81=D8=B1=D9=8A=D8=AF=D8=A9=20=D9=88=D8=A7=D9=84?=
+ =?UTF-8?q?=D9=85=D8=B3=D8=A7=D8=B9=D8=AF=D8=A7=D8=AA=20=D8=A5=D9=84=D9=89?=
+ =?UTF-8?q?=20PartnerService.Validation.cs=20(=D8=AD=D8=AF=20300=20=D8=B3?=
+ =?UTF-8?q?=D8=B7=D8=B1)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../Services/PartnerService.Validation.cs     | 50 +++++++++++++++++++
+ .../Services/PartnerService.cs                | 37 +-------------
+ 2 files changed, 51 insertions(+), 36 deletions(-)
+ create mode 100644 src/Ubp.Application/Services/PartnerService.Validation.cs
+
+diff --git a/src/Ubp.Application/Services/PartnerService.Validation.cs b/src/Ubp.Application/Services/PartnerService.Validation.cs
+new file mode 100644
+index 0000000..c615a74
+--- /dev/null
++++ b/src/Ubp.Application/Services/PartnerService.Validation.cs
+@@ -0,0 +1,50 @@
++using System.Globalization;
++using Ubp.Core.Models;
++using Ubp.Core.Results;
++using Ubp.Core.Security;
++
++namespace Ubp.Application.Services;
++
++public sealed partial class PartnerService
++{
++    /// <summary>
++    /// الحقول المعلَّمة «لا يتكرر داخل الفرع» (مثل الكود الورقي) — 0224. كان الفحص يعتمد على وجود
++    /// كلمة paper في مفتاح الحقل، فلم يعمل مع مفاتيح مثل manual_code.
++    /// </summary>
++    private async Task EnsureUniqueCustomFieldsAsync(PartnerKind kind, string entity,
++        PartnerInput input, Guid? excludeId, CancellationToken ct)
++    {
++        var uniqueFields = (await _customFields.ListActiveAsync(entity, ct))
++            .Where(d => d.IsUniqueInBranch).ToList();
++        foreach (var definition in uniqueFields)
++        {
++            if (!input.CustomFields.TryGetValue(definition.FieldKey, out var raw)) continue;
++            var value = Convert.ToString(raw, CultureInfo.InvariantCulture);
++            if (string.IsNullOrWhiteSpace(value)) continue;
++            if (await _repository.CustomFieldExistsAsync(kind, definition.FieldKey, value.Trim(),
++                    input.ScopeType, input.BranchId, excludeId, ct))
++                throw PartnerCustomFieldRules.IsPaperCode(definition)
++                    ? new ValidationAppException("validation.customer_paper_code_duplicate")
++                    : new ValidationAppException("validation.custom_field_value_duplicate",
++                        new Dictionary<string, string> { ["field"] = definition.LabelAr });
++        }
++    }
++
++    private static void EnsureAccess(ActorContext actor, Partner partner)
++    {
++        if (partner.ScopeType == "BRANCH" && partner.BranchId.HasValue &&
++            !actor.CanAccessBranch(partner.BranchId.Value))
++            throw new ForbiddenException("error.branch_not_allowed");
++    }
++
++    private static void NormalizeCategory(PartnerCategoryInput input)
++    {
++        input.Code = (input.Code ?? "").Trim().ToUpperInvariant();
++        input.NameAr = (input.NameAr ?? "").Trim();
++        input.NameEn = string.IsNullOrWhiteSpace(input.NameEn) ? null : input.NameEn.Trim();
++        if (input.Code.Length == 0 || input.Code.Length > 30)
++            throw new ValidationAppException("validation.code_required");
++        if (input.NameAr.Length == 0 || input.NameAr.Length > 255)
++            throw new ValidationAppException("validation.name_required");
++    }
++}
+diff --git a/src/Ubp.Application/Services/PartnerService.cs b/src/Ubp.Application/Services/PartnerService.cs
+index 5a2e70d..82c3553 100644
+--- a/src/Ubp.Application/Services/PartnerService.cs
++++ b/src/Ubp.Application/Services/PartnerService.cs
+@@ -280,42 +280,7 @@ public sealed partial class PartnerService
+         var entity = kind == PartnerKind.Customer ? "customers" : "suppliers";
+         input.CustomFields = await _customFields.ValidateValuesAsync(entity, input.CustomFields, ct);
+ 
+-        // الحقول المعلَّمة «لا يتكرر داخل الفرع» (مثل الكود الورقي) — 0224. كان الفحص يعتمد على وجود
+-        // كلمة paper في مفتاح الحقل، فلم يعمل مع مفاتيح مثل manual_code.
+         if (kind == PartnerKind.Customer)
+-        {
+-            var uniqueFields = (await _customFields.ListActiveAsync(entity, ct))
+-                .Where(d => d.IsUniqueInBranch).ToList();
+-            foreach (var definition in uniqueFields)
+-            {
+-                if (!input.CustomFields.TryGetValue(definition.FieldKey, out var raw)) continue;
+-                var value = Convert.ToString(raw, System.Globalization.CultureInfo.InvariantCulture);
+-                if (string.IsNullOrWhiteSpace(value)) continue;
+-                if (await _repository.CustomFieldExistsAsync(kind, definition.FieldKey, value.Trim(),
+-                        input.ScopeType, input.BranchId, excludeId, ct))
+-                    throw PartnerCustomFieldRules.IsPaperCode(definition)
+-                        ? new ValidationAppException("validation.customer_paper_code_duplicate")
+-                        : new ValidationAppException("validation.custom_field_value_duplicate",
+-                            new Dictionary<string, string> { ["field"] = definition.LabelAr });
+-            }
+-        }
+-    }
+-
+-    private static void EnsureAccess(ActorContext actor, Partner partner)
+-    {
+-        if (partner.ScopeType == "BRANCH" && partner.BranchId.HasValue &&
+-            !actor.CanAccessBranch(partner.BranchId.Value))
+-            throw new ForbiddenException("error.branch_not_allowed");
+-    }
+-
+-    private static void NormalizeCategory(PartnerCategoryInput input)
+-    {
+-        input.Code = (input.Code ?? "").Trim().ToUpperInvariant();
+-        input.NameAr = (input.NameAr ?? "").Trim();
+-        input.NameEn = string.IsNullOrWhiteSpace(input.NameEn) ? null : input.NameEn.Trim();
+-        if (input.Code.Length == 0 || input.Code.Length > 30)
+-            throw new ValidationAppException("validation.code_required");
+-        if (input.NameAr.Length == 0 || input.NameAr.Length > 255)
+-            throw new ValidationAppException("validation.name_required");
++            await EnsureUniqueCustomFieldsAsync(kind, entity, input, excludeId, ct);
+     }
+ }
 -- 
 2.43.0
 
