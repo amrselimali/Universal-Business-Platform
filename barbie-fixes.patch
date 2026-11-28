@@ -1,0 +1,465 @@
+From aee4883cb40c81f8f8a7bcb0a040989749f431d8 Mon Sep 17 00:00:00 2001
+From: momousa040-dot <momousa040-dot@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 19:38:52 +0200
+Subject: [PATCH 1/5] =?UTF-8?q?=D8=A7=D9=84=D9=85=D9=88=D8=B8=D9=81=D9=8A?=
+ =?UTF-8?q?=D9=86:=20=D8=A7=D8=B4=D8=AA=D8=B1=D8=A7=D8=B7=20=D8=AF=D9=88?=
+ =?UTF-8?q?=D8=B1=20=D9=88=D8=A7=D8=AD=D8=AF=20=D8=B9=D9=84=D9=89=20=D8=A7?=
+ =?UTF-8?q?=D9=84=D8=A3=D9=82=D9=84=20=D9=81=D9=8A=20=D8=A7=D9=84=D8=A5?=
+ =?UTF-8?q?=D8=B6=D8=A7=D9=81=D8=A9/=D8=A7=D9=84=D8=AA=D8=B9=D8=AF=D9=8A?=
+ =?UTF-8?q?=D9=84=20=D8=A7=D9=84=D9=83=D8=A7=D9=85=D9=84?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- MasterDataService.SaveEmployeeAsync يرفض الموظف بلا دور (استقبال/مبيعات/منفذ
+  أو دور صلاحيات) برسالة validation.employee_role_required؛ التسجيل المبدئي مستثنى.
+- اختبار الهاتف/المسمى الوظيفي محدَّث ليطابق القاعدة الحالية (اختياريان).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../Services/MasterDataService.cs             |  5 +++++
+ tests/Ubp.Tests/Phase4SetupTests.cs           | 21 ++++++++++++-------
+ 2 files changed, 18 insertions(+), 8 deletions(-)
+
+diff --git a/src/Ubp.Application/Services/MasterDataService.cs b/src/Ubp.Application/Services/MasterDataService.cs
+index d7ac264..a0caa4c 100644
+--- a/src/Ubp.Application/Services/MasterDataService.cs
++++ b/src/Ubp.Application/Services/MasterDataService.cs
+@@ -167,6 +167,11 @@ private static Employee ToBasicView(Employee employee) => new()
+         if (input.NameAr.Length > 200) throw new ValidationAppException("validation.name_too_long");
+         if (input.Phone is { Length: > 50 }) throw new ValidationAppException("validation.phone_too_long");
+         if (input.JobTitle is { Length: > 200 }) throw new ValidationAppException("validation.job_title_too_long");
++        // الإضافة/التعديل الكامل يشترط دوراً واحداً على الأقل (استقبال/مبيعات/منفذ خدمة أو دور صلاحيات)؛
++        // التسجيل المبدئي (REGISTER_BASIC) مستثنى ويُستكمل الدور لاحقاً من الشاشة الكاملة.
++        if (auditAction != "REGISTER_BASIC" && input.RoleId is null &&
++            !(input.IsBookingReceiver || input.IsSeller || input.IsServiceExecutor))
++            throw new ValidationAppException("validation.employee_role_required");
+         // فرع الموظف (أو null = الشركة): النطاق «الشركة» للسوبر أدمن فقط، وغيره داخل فروعه.
+         if (input.BranchId is { } employeeBranch) BranchScope.Ensure(actor, employeeBranch);
+         else if (!actor.IsSuperAdmin) input.BranchId = actor.CurrentBranchId ?? actor.AllowedBranchIds.FirstOrDefault();
+diff --git a/tests/Ubp.Tests/Phase4SetupTests.cs b/tests/Ubp.Tests/Phase4SetupTests.cs
+index 2772c7b..6b99979 100644
+--- a/tests/Ubp.Tests/Phase4SetupTests.cs
++++ b/tests/Ubp.Tests/Phase4SetupTests.cs
+@@ -93,20 +93,25 @@ public async Task Employee_requires_at_least_one_role_and_gets_a_serial_code_per
+     }
+ 
+     [Fact]
+-    public async Task Employee_requires_phone_and_job_title()
++    public async Task Employee_phone_and_job_title_are_optional_but_a_role_is_required()
+     {
++        // القرار الحالي في MasterDataService: الهاتف والمسمى الوظيفي اختياريان (حدود طول فقط)،
++        // والدور وحده إلزامي في الإضافة الكاملة.
+         var actor = await _db.AdminActorAsync();
+         var service = _db.MasterData();
+ 
+-        var noPhone = await Assert.ThrowsAsync<ValidationAppException>(async () =>
+-            await service.SaveEmployeeAsync(actor, null, 0, new EmployeeInput
+-            { NameAr = "موظف بلا هاتف", IsSeller = true, JobTitle = "مبيعات" }));
+-        Assert.Equal("validation.employee_phone_required", noPhone.Code);
++        var noPhone = await service.SaveEmployeeAsync(actor, null, 0, new EmployeeInput
++        { NameAr = "موظف بلا هاتف", IsSeller = true, JobTitle = "مبيعات" });
++        Assert.Null(noPhone.Phone);
++
++        var noJob = await service.SaveEmployeeAsync(actor, null, 0, new EmployeeInput
++        { NameAr = "موظف بلا وظيفة", IsSeller = true, Phone = "01000000204" });
++        Assert.Null(noJob.JobTitle);
+ 
+-        var noJob = await Assert.ThrowsAsync<ValidationAppException>(async () =>
++        var noRole = await Assert.ThrowsAsync<ValidationAppException>(async () =>
+             await service.SaveEmployeeAsync(actor, null, 0, new EmployeeInput
+-            { NameAr = "موظف بلا وظيفة", IsSeller = true, Phone = "01000000204" }));
+-        Assert.Equal("validation.employee_job_title_required", noJob.Code);
++            { NameAr = "موظف بلا دور", Phone = "01000000206" }));
++        Assert.Equal("validation.employee_role_required", noRole.Code);
+     }
+ 
+     [Fact]
+-- 
+2.43.0
+
+
+From 92ada86c9b5f105145a4b756573ee8b9da7738bd Mon Sep 17 00:00:00 2001
+From: momousa040-dot <momousa040-dot@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 19:38:52 +0200
+Subject: [PATCH 2/5] =?UTF-8?q?=D8=A7=D8=AE=D8=AA=D8=A8=D8=A7=D8=B1=D8=A7?=
+ =?UTF-8?q?=D8=AA=20=D8=AA=D8=B9=D8=AF=D9=8A=D9=84=20=D8=A7=D9=84=D8=AA?=
+ =?UTF-8?q?=D9=86=D9=81=D9=8A=D8=B0=20=D9=88=D8=A7=D9=84=D8=A5=D9=8A=D8=B5?=
+ =?UTF-8?q?=D8=A7=D9=84:=20=D8=A7=D9=84=D8=AA=D8=B1=D8=AD=D9=8A=D9=84=20?=
+ =?UTF-8?q?=D8=B9=D9=86=D8=AF=20=D8=A7=D8=B9=D8=AA=D9=85=D8=A7=D8=AF=20?=
+ =?UTF-8?q?=D8=A7=D9=84=D9=85=D8=B1=D8=A7=D8=AC=D8=B9=D8=A9=20(0220)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+PostShiftToAccountsAsync لم يعد يُرحّل؛ الاختبارات تستدعي ReviewShiftAsync.
+المخزن والعداد يتحدّثان صح بعد الاعتماد (لم يكن bug في الكود).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ tests/Ubp.Tests/ExecutionEditTests.cs | 6 +++---
+ tests/Ubp.Tests/ReceiptEditTests.cs   | 4 ++--
+ 2 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/tests/Ubp.Tests/ExecutionEditTests.cs b/tests/Ubp.Tests/ExecutionEditTests.cs
+index 05f6a88..29d0f80 100644
+--- a/tests/Ubp.Tests/ExecutionEditTests.cs
++++ b/tests/Ubp.Tests/ExecutionEditTests.cs
+@@ -79,7 +79,7 @@ await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+         Assert.Equal(100m, report.RevenuesTotal);
+ 
+         await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
+-        await _db.TreasuryService().PostShiftToAccountsAsync(actor, shift.Id);
++        await _db.TreasuryService().ReviewShiftAsync(actor, shift.Id); // الترحيل عند اعتماد المراجعة — 0220
+         var statuses = (await connection.QueryAsync<string>(
+             "SELECT status FROM booking_executions WHERE parent_execution_id = @id",
+             new { id = execution.ExecutionId })).ToList();
+@@ -180,7 +180,7 @@ await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+         Assert.Contains("meter_units", editableLine.Fields);
+ 
+         await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
+-        await _db.TreasuryService().PostShiftToAccountsAsync(actor, shift.Id);
++        await _db.TreasuryService().ReviewShiftAsync(actor, shift.Id); // الترحيل عند اعتماد المراجعة — 0220
+         Assert.Equal(5m, await connection.ExecuteScalarAsync<decimal>(
+             "SELECT current_meter_value FROM fixed_assets WHERE id = @id", new { id = assetId }));
+         Assert.Equal(5m, await connection.ExecuteScalarAsync<decimal>(
+@@ -238,7 +238,7 @@ public async Task Editing_executed_goods_reverses_and_reissues_stock_with_signed
+         Assert.Contains(signedCost, x => x.Type == ExecutionTypes.Adjusted && x.Qty == 3m);
+ 
+         await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
+-        await _db.TreasuryService().PostShiftToAccountsAsync(actor, shift.Id);
++        await _db.TreasuryService().ReviewShiftAsync(actor, shift.Id); // الترحيل عند اعتماد المراجعة — 0220
+         Assert.Equal(7m, await _db.OnHandAsync(item.Id, warehouse));
+     }
+ 
+diff --git a/tests/Ubp.Tests/ReceiptEditTests.cs b/tests/Ubp.Tests/ReceiptEditTests.cs
+index a48b3ad..10b3145 100644
+--- a/tests/Ubp.Tests/ReceiptEditTests.cs
++++ b/tests/Ubp.Tests/ReceiptEditTests.cs
+@@ -51,7 +51,7 @@ await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+                 new { shift = first.Id, id = draft.Id });
+         }
+         await treasury.CloseShiftAsync(actor, first.Id);
+-        await treasury.PostShiftToAccountsAsync(actor, first.Id);
++        await treasury.ReviewShiftAsync(actor, first.Id); // الترحيل عند اعتماد المراجعة — 0220
+ 
+         var second = await treasury.OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = branch });
+         await _db.Pos().EditReceiptAsync(actor, new ReceiptEditInput
+@@ -81,7 +81,7 @@ await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+         Assert.Equal(50m, (await treasury.GetShiftReportAsync(actor, second.Id)).CollectionsTotal);
+ 
+         await treasury.CloseShiftAsync(actor, second.Id);
+-        await treasury.PostShiftToAccountsAsync(actor, second.Id);
++        await treasury.ReviewShiftAsync(actor, second.Id); // الترحيل عند اعتماد المراجعة — 0220
+         var postStatuses = (await connection.QueryAsync<string>("""
+             SELECT status FROM vouchers WHERE parent_receipt_id = @id
+             """, new { id = draft.Id })).ToList();
+-- 
+2.43.0
+
+
+From ec008a54dbc5f40bed279b10e0c3009993ef9153 Mon Sep 17 00:00:00 2001
+From: momousa040-dot <momousa040-dot@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 19:38:53 +0200
+Subject: [PATCH 3/5] =?UTF-8?q?=D8=A7=D9=84=D9=85=D8=B1=D8=AA=D8=A8=D8=A7?=
+ =?UTF-8?q?=D8=AA:=20=D8=A5=D8=B6=D8=A7=D9=81=D8=A9=20=D8=A3=D9=86=D9=88?=
+ =?UTF-8?q?=D8=A7=D8=B9=20=D8=AD=D8=B3=D8=A7=D8=A8=D8=A7=D8=AA=20=D8=A7?=
+ =?UTF-8?q?=D9=84=D8=AA=D8=B1=D8=AD=D9=8A=D9=84=20payroll=5F*=20(0222)=20+?=
+ =?UTF-8?q?=20=D8=AA=D8=B5=D8=AD=D9=8A=D8=AD=20=D8=A7=D8=AE=D8=AA=D8=A8?=
+ =?UTF-8?q?=D8=A7=D8=B1=20=D8=A7=D9=84=D8=B3=D8=AC=D9=84?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 0222: مفاتيح payroll_* المطلوبة من PayrollPostingService لم تكن في
+  posting_default_types، فلا تظهر في إعدادات الحسابات ويفشل ترحيل المرتبات.
+- AccountingRegistryTests: ربط Settings/Employees.razor صراحة؛ كان يلتقط
+  Payroll/Employees.razor (شاشة PAYROLL_EMPLOYEES) بنفس الاسم.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../Scripts/0222_payroll_posting_types.sql          | 13 +++++++++++++
+ tests/Ubp.Tests/AccountingRegistryTests.cs          | 10 ++++++++--
+ 2 files changed, 21 insertions(+), 2 deletions(-)
+ create mode 100644 src/Ubp.Infrastructure/Migrations/Scripts/0222_payroll_posting_types.sql
+
+diff --git a/src/Ubp.Infrastructure/Migrations/Scripts/0222_payroll_posting_types.sql b/src/Ubp.Infrastructure/Migrations/Scripts/0222_payroll_posting_types.sql
+new file mode 100644
+index 0000000..a895438
+--- /dev/null
++++ b/src/Ubp.Infrastructure/Migrations/Scripts/0222_payroll_posting_types.sql
+@@ -0,0 +1,13 @@
++-- 0222 — أنواع الحسابات الافتراضية لترحيل المرتبات
++-- PayrollPostingService يطلب مفاتيح payroll_* (PostingKeys)، لكنها لم تُضف إلى posting_default_types،
++-- فلا تظهر في «إعدادات الحسابات» ولا يمكن ضبطها، ويفشل ترحيل دورة المرتبات.
++INSERT INTO posting_default_types (key, module, party_type, is_required, sort_order, label_ar, label_en)
++VALUES
++    ('payroll_salary_expense',     'payroll', NULL, true,  500, 'مصروف الرواتب والأجور',            'Salaries expense'),
++    ('payroll_payable',            'payroll', NULL, true,  510, 'رواتب مستحقة (صافي المرتبات)',      'Salaries payable'),
++    ('payroll_tax_payable',        'payroll', NULL, false, 520, 'ضريبة كسب العمل المستقطعة',         'Withheld income tax payable'),
++    ('payroll_insurance_payable',  'payroll', NULL, false, 530, 'تأمينات مستحقة (حصة الموظف)',        'Social insurance payable (employee share)'),
++    ('payroll_deductions_payable', 'payroll', NULL, false, 540, 'خصومات أخرى مستحقة',                'Other deductions payable'),
++    ('payroll_employer_expense',   'payroll', NULL, false, 550, 'مصروف مساهمات صاحب العمل',          'Employer contributions expense'),
++    ('payroll_employer_payable',   'payroll', NULL, false, 560, 'مساهمات صاحب العمل المستحقة',       'Employer contributions payable')
++ON CONFLICT (key) DO NOTHING;
+diff --git a/tests/Ubp.Tests/AccountingRegistryTests.cs b/tests/Ubp.Tests/AccountingRegistryTests.cs
+index c19a3bd..776a252 100644
+--- a/tests/Ubp.Tests/AccountingRegistryTests.cs
++++ b/tests/Ubp.Tests/AccountingRegistryTests.cs
+@@ -32,7 +32,7 @@ public async Task Every_permission_checked_in_accounting_screens_exists_in_regis
+             ["PartyStatement.razor"] = ScreenCodes.PartyStatementReport,
+             ["CostCenterReport.razor"] = ScreenCodes.CostCenterReport,
+             ["StockVsGl.razor"] = ScreenCodes.StockVsGlReport,
+-            ["Employees.razor"] = ScreenCodes.Employees,
++            ["Settings/Employees.razor"] = ScreenCodes.Employees,
+             ["Taxes.razor"] = ScreenCodes.Taxes,
+             ["PaymentTerms.razor"] = ScreenCodes.PaymentTerms,
+             ["PriceLists.razor"] = ScreenCodes.PriceLists,
+@@ -64,7 +64,13 @@ public async Task Every_permission_checked_in_accounting_screens_exists_in_regis
+ 
+         foreach (var (fileName, screenCode) in map)
+         {
+-            var files = Directory.GetFiles(webRoot, fileName, SearchOption.AllDirectories);
++            // المفتاح قد يحمل مجلدًا (Settings/Employees.razor) لتمييز شاشات تتشارك اسم الملف
++            // (Payroll/Employees.razor شاشة PAYROLL_EMPLOYEES مستقلة).
++            var folder = Path.GetDirectoryName(fileName) ?? "";
++            var root = folder.Length == 0 ? webRoot : Path.Combine(webRoot, "Pages", folder);
++            var files = Directory.Exists(root)
++                ? Directory.GetFiles(root, Path.GetFileName(fileName), SearchOption.AllDirectories)
++                : Array.Empty<string>();
+             if (files.Length == 0) continue;
+             checkedFiles++;
+ 
+-- 
+2.43.0
+
+
+From 80f29b2fd3858a9e80bcdcad1ae313c0e10c14e7 Mon Sep 17 00:00:00 2001
+From: momousa040-dot <momousa040-dot@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 19:38:53 +0200
+Subject: [PATCH 4/5] =?UTF-8?q?=D9=82=D8=A7=D8=B9=D8=AF=D8=A9=20=D8=A7?=
+ =?UTF-8?q?=D9=84=D8=A8=D9=8A=D8=A7=D9=86=D8=A7=D8=AA:=20=D9=81=D9=87?=
+ =?UTF-8?q?=D8=A7=D8=B1=D8=B3=20=D9=84=D9=80=2055=20=D9=85=D9=81=D8=AA?=
+ =?UTF-8?q?=D8=A7=D8=AD=20=D8=A3=D8=AC=D9=86=D8=A8=D9=8A=20=D8=A8=D9=84?=
+ =?UTF-8?q?=D8=A7=20=D9=81=D9=87=D8=B1=D8=B3=20(0223)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../Migrations/Scripts/0223_fk_indexes.sql    | 57 +++++++++++++++++++
+ 1 file changed, 57 insertions(+)
+ create mode 100644 src/Ubp.Infrastructure/Migrations/Scripts/0223_fk_indexes.sql
+
+diff --git a/src/Ubp.Infrastructure/Migrations/Scripts/0223_fk_indexes.sql b/src/Ubp.Infrastructure/Migrations/Scripts/0223_fk_indexes.sql
+new file mode 100644
+index 0000000..322ea3b
+--- /dev/null
++++ b/src/Ubp.Infrastructure/Migrations/Scripts/0223_fk_indexes.sql
+@@ -0,0 +1,57 @@
++-- 0223 — فهارس للمفاتيح الأجنبية غير المفهرسة (QaLiveAuditTests: FK_WITHOUT_INDEX).
++-- بدونها يصبح الحذف/التحديث في الجدول الأب ومسح الـ JOIN بطيئًا مع نمو البيانات.
++CREATE INDEX IF NOT EXISTS ix_attendance_shifts_branch_id ON attendance_shifts (branch_id);
++CREATE INDEX IF NOT EXISTS ix_employee_cost_centers_branch_id ON employee_cost_centers (branch_id);
++CREATE INDEX IF NOT EXISTS ix_employee_cost_centers_cost_center_id ON employee_cost_centers (cost_center_id);
++CREATE INDEX IF NOT EXISTS ix_employee_loan_transactions_installment_id ON employee_loan_transactions (installment_id);
++CREATE INDEX IF NOT EXISTS ix_employee_loans_employee_id ON employee_loans (employee_id);
++CREATE INDEX IF NOT EXISTS ix_employee_shift_assignments_shift_policy_id ON employee_shift_assignments (shift_policy_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_adjustments_payroll_item_id ON payroll_adjustments (payroll_item_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_advance_deductions_run_id ON payroll_advance_deductions (run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_archive_retention_policy_id ON payroll_archive (retention_policy_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_archive_restoration_queue_archive_id ON payroll_archive_restoration_queue (archive_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_audit_cleanup_log_policy_id ON payroll_audit_cleanup_log (policy_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_audit_cleanup_scheduler_cleanup_policy_id ON payroll_audit_cleanup_scheduler (cleanup_policy_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_business_rules_depends_on ON payroll_business_rules (depends_on);
++CREATE INDEX IF NOT EXISTS ix_payroll_data_classification_encryption_key_id ON payroll_data_classification (encryption_key_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_deployment_history_deployment_id ON payroll_deployment_history (deployment_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_gross_up_iterations_run_id ON payroll_gross_up_iterations (run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_gross_up_runs_run_id ON payroll_gross_up_runs (run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_health_insurance_balances_rule_id ON payroll_health_insurance_balances (rule_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_health_insurance_transactions_balance_id ON payroll_health_insurance_transactions (balance_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_health_insurance_transactions_employee_id ON payroll_health_insurance_transactions (employee_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_insurance_brackets_policy_id ON payroll_insurance_brackets (policy_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_journal_links_journal_entry_id ON payroll_journal_links (journal_entry_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_journal_links_run_employee_id ON payroll_journal_links (run_employee_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_migration_steps_migration_version_id ON payroll_migration_steps (migration_version_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_operation_log_user_id ON payroll_operation_log (user_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_overrides_policy_id ON payroll_overrides (policy_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_payment_transactions_payment_id ON payroll_payment_transactions (payment_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_payments_employee_id ON payroll_payments (employee_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_payments_payroll_run_id ON payroll_payments (payroll_run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_period_reconciliation_employee_id ON payroll_period_reconciliation (employee_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_qa_defects_related_test_case_id ON payroll_qa_defects (related_test_case_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_recalculation_batches_payroll_run_id ON payroll_recalculation_batches (payroll_run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_result_details_payroll_item_id ON payroll_result_details (payroll_item_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_result_details_payroll_result_id ON payroll_result_details (payroll_result_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_results_employee_id ON payroll_results (employee_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_run_approvals_payroll_run_id ON payroll_run_approvals (payroll_run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_run_approvals_user_id ON payroll_run_approvals (user_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_run_employees_branch_id ON payroll_run_employees (branch_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_run_issues_payroll_run_id ON payroll_run_issues (payroll_run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_run_lines_item_version_id ON payroll_run_lines (item_version_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_runs_source_run_id ON payroll_runs (source_run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_simulation_runs_run_id ON payroll_simulation_runs (run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_slow_query_log_user_id ON payroll_slow_query_log (user_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_source_allocations_source_snapshot_id ON payroll_source_allocations (source_snapshot_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_source_snapshots_data_source_id ON payroll_source_snapshots (data_source_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_system_audit_user_id ON payroll_system_audit (user_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_tax_adjustments_employee_id ON payroll_tax_adjustments (employee_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_tax_adjustments_run_id ON payroll_tax_adjustments (run_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_tax_adjustments_tax_balance_id ON payroll_tax_adjustments (tax_balance_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_tax_brackets_policy_id ON payroll_tax_brackets (policy_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_tax_transactions_employee_id ON payroll_tax_transactions (employee_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_tax_transactions_tax_balance_id ON payroll_tax_transactions (tax_balance_id);
++CREATE INDEX IF NOT EXISTS ix_payroll_variable_values_employee_id ON payroll_variable_values (employee_id);
++CREATE INDEX IF NOT EXISTS ix_treasury_clearing_settlements_clearing_account_id ON treasury_clearing_settlements (clearing_account_id);
++CREATE INDEX IF NOT EXISTS ix_treasury_clearing_settlements_journal_entry_id ON treasury_clearing_settlements (journal_entry_id);
+-- 
+2.43.0
+
+
+From 7caaba68190faa10312b8e6a47a73bb8cc698f59 Mon Sep 17 00:00:00 2001
+From: momousa040-dot <momousa040-dot@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 19:38:53 +0200
+Subject: [PATCH 5/5] =?UTF-8?q?=D9=85=D8=B9=D8=A7=D8=AF=D9=84=D8=A7=D8=AA?=
+ =?UTF-8?q?=20=D8=A7=D9=84=D9=85=D8=B1=D8=AA=D8=A8=D8=A7=D8=AA:=20IF=20?=
+ =?UTF-8?q?=D9=83=D8=B3=D9=88=D9=84=20=D9=88=D9=82=D8=B1=D8=A7=D8=A1=D8=A9?=
+ =?UTF-8?q?=20=D9=83=D8=A7=D9=85=D9=84=D8=A9=20=D9=84=D8=B7=D8=B1=D9=81?=
+ =?UTF-8?q?=D9=8A=20&&=20=D9=88=20||?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- IF كان يحسب الفرعين، فـ IF(X = 0, 0, Y / X) يرمي قسمة على صفر.
+- 0 && X و 1 || X كانا يتركان الطرف الأيمن بلا قراءة فيفشلان بـ FormatException.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../Services/PayrollExpressionEvaluator.cs    | 36 +++++++++++++++++--
+ .../PayrollExpressionEvaluatorTests.cs        | 34 ++++++++++++++++++
+ 2 files changed, 67 insertions(+), 3 deletions(-)
+ create mode 100644 tests/Ubp.Tests/PayrollExpressionEvaluatorTests.cs
+
+diff --git a/src/Ubp.Application/Services/PayrollExpressionEvaluator.cs b/src/Ubp.Application/Services/PayrollExpressionEvaluator.cs
+index c55c2b5..2670f96 100644
+--- a/src/Ubp.Application/Services/PayrollExpressionEvaluator.cs
++++ b/src/Ubp.Application/Services/PayrollExpressionEvaluator.cs
+@@ -22,6 +22,9 @@ private sealed class Parser
+         private readonly string _text;
+         private readonly IReadOnlyDictionary<string, decimal> _variables;
+         private int _position;
++        // > 0 أثناء قراءة فرع غير مأخوذ (IF أو && / ||): يُقرأ الفرع لاستهلاك رموزه فقط،
++        // فلا تُرمى قسمة على صفر منه — مثل Excel: IF(X=0, 0, Y/X).
++        private int _dead;
+ 
+         public Parser(string text, IReadOnlyDictionary<string, decimal> variables)
+         {
+@@ -41,12 +44,15 @@ public decimal ParseExpression()
+                 if (TryConsume('&'))
+                 {
+                     Require('&');
+-                    value = value != 0m && ParseComparison() != 0m ? 1m : 0m;
++                    // يجب قراءة الطرف الأيمن دائمًا وإلا تبقى رموزه بلا استهلاك (0 && X كان يفشل).
++                    var right = value == 0m ? Skip(ParseComparison) : ParseComparison();
++                    value = value != 0m && right != 0m ? 1m : 0m;
+                 }
+                 else if (TryConsume('|'))
+                 {
+                     Require('|');
+-                    value = value != 0m || ParseComparison() != 0m ? 1m : 0m;
++                    var right = value != 0m ? Skip(ParseComparison) : ParseComparison();
++                    value = value != 0m || right != 0m ? 1m : 0m;
+                 }
+                 else return value;
+             }
+@@ -92,7 +98,11 @@ private decimal ParseTerm()
+                 else if (TryConsume('/'))
+                 {
+                     var divisor = ParseFactor();
+-                    if (divisor == 0) throw new DivideByZeroException("Payroll formula divisor cannot be zero.");
++                    if (divisor == 0)
++                    {
++                        if (_dead > 0) { value = 0m; continue; }
++                        throw new DivideByZeroException("Payroll formula divisor cannot be zero.");
++                    }
+                     value /= divisor;
+                 }
+                 else return value;
+@@ -127,6 +137,7 @@ private decimal ParseFactor()
+         private decimal ParseFunction(string name)
+         {
+             Require('(');
++            if (string.Equals(name, "IF", StringComparison.OrdinalIgnoreCase)) return ParseIf();
+             var args = new List<decimal>();
+             SkipWhiteSpace();
+             if (!TryConsume(')'))
+@@ -137,6 +148,25 @@ private decimal ParseFunction(string name)
+             return ApplyFunction(name, args);
+         }
+ 
++        /// <summary>IF كسول: يُحسب الفرع المأخوذ فقط، والآخر يُقرأ دون تنفيذ أخطائه.</summary>
++        private decimal ParseIf()
++        {
++            var condition = ParseExpression();
++            if (!TryConsume(',')) throw new FormatException("IF requires three arguments.");
++            var whenTrue = condition != 0m ? ParseExpression() : Skip(ParseExpression);
++            if (!TryConsume(',')) throw new FormatException("IF requires three arguments.");
++            var whenFalse = condition == 0m ? ParseExpression() : Skip(ParseExpression);
++            Require(')');
++            return condition != 0m ? whenTrue : whenFalse;
++        }
++
++        private decimal Skip(Func<decimal> parse)
++        {
++            _dead++;
++            try { return parse(); }
++            finally { _dead--; }
++        }
++
+         private static decimal ApplyFunction(string name, List<decimal> args) =>
+             name.ToUpperInvariant() switch
+             {
+diff --git a/tests/Ubp.Tests/PayrollExpressionEvaluatorTests.cs b/tests/Ubp.Tests/PayrollExpressionEvaluatorTests.cs
+new file mode 100644
+index 0000000..20e1366
+--- /dev/null
++++ b/tests/Ubp.Tests/PayrollExpressionEvaluatorTests.cs
+@@ -0,0 +1,34 @@
++using Ubp.Application.Services;
++using Xunit;
++
++namespace Ubp.Tests;
++
++/// <summary>
++/// مقيّم معادلات المرتبات يعمل مثل Excel: IF يحسب الفرع المأخوذ فقط، و&&/|| يقرأان الطرفين دائمًا.
++/// </summary>
++public sealed class PayrollExpressionEvaluatorTests
++{
++    private static readonly Dictionary<string, decimal> Vars =
++        new(StringComparer.OrdinalIgnoreCase) { ["X"] = 0, ["Y"] = 10, ["M"] = 1 };
++
++    [Theory]
++    [InlineData("IF(X = 0, 0, Y / X)", 0)]
++    [InlineData("IF(M = 1, Y * 2, Y / X)", 20)]
++    [InlineData("IF(X, 1, IF(M, 2, 3))", 2)]
++    [InlineData("X && Y > 5", 0)]
++    [InlineData("M && Y > 5", 1)]
++    [InlineData("M || Y / X", 1)]
++    [InlineData("(X && Y) + 3", 3)]
++    public void Untaken_branches_are_consumed_without_raising(string formula, double expected) =>
++        Assert.Equal((decimal)expected, new PayrollExpressionEvaluator().Evaluate(formula, Vars));
++
++    [Fact]
++    public void Division_by_zero_on_the_taken_path_still_throws() =>
++        Assert.Throws<DivideByZeroException>(() =>
++            new PayrollExpressionEvaluator().Evaluate("IF(M, Y / X, 0)", Vars));
++
++    [Fact]
++    public void If_still_requires_three_arguments() =>
++        Assert.Throws<FormatException>(() =>
++            new PayrollExpressionEvaluator().Evaluate("IF(1, 2)", Vars));
++}
+-- 
+2.43.0
+
