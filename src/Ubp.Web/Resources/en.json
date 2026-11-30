@@ -2086,6 +2086,7 @@
   "treasury.closed_by_user": "Closed by",
   "treasury.report_tomorrow_bookings_unconfirmed": "Appointment bookings on the day after the shift — unconfirmed",
   "pos.collect_buttons_hint": "Register = save as a draft without accounting posting (it still reduces the outstanding balance) • Save+WhatsApp = post, close and send the notification • Complete = post and close",
+  "pos.payment_includes_fee": "The total paid with the method includes the method fee: collected = total − fee (computed exactly as on the server).",
   "pos.delete_receipt": "Delete receipt",
   "pos.delete_receipt_confirm": "Delete this receipt? A draft is deleted permanently; a posted receipt is reversed with a negative reversal receipt and the booking payments are released.",
   "pos.receipt_deleted": "Receipt deleted.",

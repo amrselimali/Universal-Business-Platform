@@ -121,12 +121,16 @@ public partial class CollectBookingsDialog
         StateHasChanged();
     }
 
-    private decimal FeeFor(Guid treasuryId, decimal total)
+    /// <summary>
+    /// عمولة الوسيلة محسوبة من «إجمالي المدفوع بالطريقة» (العمولة داخلة فيه) بنفس معادلة الخادم
+    /// <see cref="TreasuryFeeRules.CollectionFee"/>؛ وإلا اختلف المبلغ المحصل المعروض عن المُخصَّص
+    /// فعليًا وظهر خطأ «المبلغ المحصل أكبر من إجمالي الخدمات المحددة» — 0095.
+    /// </summary>
+    private decimal FeeFor(Guid treasuryId, decimal grossTotal)
     {
         var treasury = Treasuries.FirstOrDefault(t => t.Id == treasuryId);
         return treasury is null ? 0m
-            : Math.Round(total * treasury.CollectionFeePercent / 100m,
-                2, MidpointRounding.AwayFromZero);
+            : TreasuryFeeRules.CollectionFee(grossTotal, treasury.CollectionFeePercent);
     }
 
     private void AddPayment()
@@ -134,7 +138,9 @@ public partial class CollectBookingsDialog
         var treasury = Treasuries.FirstOrDefault();
         if (treasury is null) return;
         var remaining = Math.Max(SelectedTotal - _payments.Sum(p => p.Collected), 0);
-        var fee = FeeFor(treasury.Id, remaining);
+        // العمولة تُحسب على الصافي ثم تُضاف لإجمالي المدفوع، فيعود الخادم بنفس الصافي تمامًا.
+        var fee = Math.Round(remaining * treasury.CollectionFeePercent / 100m, 2,
+            MidpointRounding.AwayFromZero);
         _payments.Add(new PayLine
         {
             TreasuryId = treasury.Id,
@@ -143,24 +149,46 @@ public partial class CollectBookingsDialog
         StateHasChanged();
     }
 
+    /// <summary>
+    /// أقصى «إجمالي مدفوع بالطريقة» مسموح لهذا السطر: يكفي لتسديد المتبقي على الخدمات المحددة
+    /// بعد خصم سطور السداد الأخرى (الصافي × (100 + النسبة) ÷ 100)، فلا يمكن إدخال مبلغ يجعل
+    /// المحصل أكبر من إجمالي الخدمات المحددة — 0095.
+    /// </summary>
+    private decimal MaxGrossFor(PayLine line)
+    {
+        var percent = Treasuries.FirstOrDefault(t => t.Id == line.TreasuryId)
+            ?.CollectionFeePercent ?? 0m;
+        var otherNet = Math.Round(_payments.Where(p => !ReferenceEquals(p, line))
+            .Sum(p => p.Collected), 2, MidpointRounding.AwayFromZero);
+        var allowedNet = Math.Round(SelectedTotal - otherNet, 2, MidpointRounding.AwayFromZero);
+        if (allowedNet <= 0) return 0m;
+        return Math.Round(allowedNet * (100m + percent) / 100m, 2,
+            MidpointRounding.AwayFromZero);
+    }
+
     private void PickTreasury(PayLine line, Guid treasuryId)
     {
         line.TreasuryId = treasuryId;
+        line.Total = Math.Min(Math.Max(line.Total, 0), MaxGrossFor(line));
         line.Fee = FeeFor(treasuryId, line.Total);
         StateHasChanged();
     }
 
     private void SetTotal(PayLine line, decimal total)
     {
-        line.Total = Math.Max(total, 0);
+        // الحد الأقصى يمنع كتابة إجمالي مدفوع يجعل المحصل يتجاوز المتبقي على الخدمات المحددة.
+        line.Total = Math.Clamp(total, 0m, MaxGrossFor(line));
         line.Fee = FeeFor(line.TreasuryId, line.Total);
         StateHasChanged();
     }
 
     private void Cancel() => MudDialog.Cancel();
 
+    /// <summary>المحصل أكبر من إجمالي الخدمات المحددة: مرفوض من الخادم ويُنبَّه عليه قبل الحفظ.</summary>
+    private bool CollectedExceedsSelected => CollectedTotal > SelectedTotal;
+
     private bool CannotSave => _busy || _loading || SelectedTotal <= 0 || CollectedTotal <= 0 ||
-                               CollectedTotal > SelectedTotal;
+                               CollectedExceedsSelected;
 
     private Task DraftAsync() => SaveAsync(draftOnly: true, closeAfter: false);
     private Task CompleteAsync() => SaveAsync(draftOnly: false, closeAfter: true);

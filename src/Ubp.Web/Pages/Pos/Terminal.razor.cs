@@ -272,12 +272,15 @@ public partial class Terminal : SecurePageBase
         StateHasChanged();
     }
 
+    /// <summary>
+    /// العمولة داخل «إجمالي المدفوع بالطريقة» بنفس معادلة الخادم
+    /// <see cref="TreasuryFeeRules.CollectionFee"/>، فيتطابق المعروض مع المرحَّل.
+    /// </summary>
     private decimal FeeOf(PaymentModel payment)
     {
         var treasury = _treasuries.FirstOrDefault(t => t.Id == payment.TreasuryId);
         return treasury is null ? 0m
-            : Math.Round(payment.Total * treasury.CollectionFeePercent / 100m,
-                2, MidpointRounding.AwayFromZero);
+            : TreasuryFeeRules.CollectionFee(payment.Total, treasury.CollectionFeePercent);
     }
 
     private void SetTotal(PaymentModel payment, decimal total)

@@ -123,6 +123,7 @@
                     </MudTd>
                     <MudTd Align="Right">
                         <MudNumericField T="decimal" Value="context.Total" Min="0m"
+                                         Max="@MaxGrossFor(context)"
                                          ValueChanged="@(v => SetTotal(context, v))"
                                          Format="N2" Dense="true" />
                     </MudTd>
@@ -136,6 +137,14 @@
             </MudTable>
             <MudButton Size="Size.Small" Variant="Variant.Outlined" Class="mt-2"
                        StartIcon="@Icons.Material.Filled.Add" OnClick="AddPayment">@T.T("pos.add_payment")</MudButton>
+            <MudText Typo="Typo.caption" Class="ubp-muted d-block mt-2">
+                @T.T("pos.payment_includes_fee")
+            </MudText>
+            @if (CollectedExceedsSelected)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined"
+                          Class="mt-2">@T.T("validation.collection_exceeds_selected")</MudAlert>
+            }
 
 
         }
