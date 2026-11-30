@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: ["**", "!ci-results"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write  # only used to publish the test summary to the ci-results branch
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      UBP_TEST_CONNECTION: "Host=localhost;Port=5432;Database=ubp_test;Username=postgres;Password=postgres"
+      UBP_QA_CONNECTION: "Host=localhost;Port=5432;Database=ubp_qa;Username=postgres;Password=postgres"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Create test databases
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE ubp_test;"
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE ubp_qa;"
+
+      - name: Check file size limit (300 lines, changed files only)
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "No base commit to compare; skipping size check."; exit 0
+          fi
+          violations=$(git diff --name-only --diff-filter=AM "$base" HEAD \
+            | grep -E '^(src|tests)/.*\.(cs|razor)$' \
+            | while read -r f; do n=$(wc -l < "$f"); if [ "$n" -gt 300 ]; then echo "$n $f"; fi; done || true)
+          if [ -n "$violations" ]; then
+            echo "Changed files over 300 lines:"; echo "$violations"; exit 1
+          fi
+
+      - name: Reject committed secrets and build output
+        run: |
+          if git ls-files | grep -Eq '(^|/)(bin|obj|logs|\.vs)/'; then
+            echo "Build output is tracked in git"; git ls-files | grep -E '(^|/)(bin|obj|logs|\.vs)/'; exit 1
+          fi
+          if git grep -nIE 'postgresql://[^"[:space:]]+:[^"[:space:]]+@' -- ':!docs/*' ':!.github/*' ':!tests/Ubp.Tests/StartupOptionsTests.cs' \
+               | grep -vE 'postgresql://(<user>:<password>|user:pass)@'; then
+            echo "A database URL with credentials is committed"; exit 1
+          fi
+          if git grep -nIE 'npg_[A-Za-z0-9]{10,}' -- ':!docs/*'; then
+            echo "A database credential fragment is committed"; exit 1
+          fi
+
+      - name: Restore
+        run: dotnet restore UniversalBusinessPlatform.slnx
+
+      - name: Build
+        id: build
+        run: |
+          set -o pipefail
+          dotnet build UniversalBusinessPlatform.slnx -c Release --no-restore 2>&1 | tee /tmp/build.log
+
+      - name: Test
+        id: test
+        run: dotnet test UniversalBusinessPlatform.slnx -c Release --no-build --logger "trx;LogFileName=test-results.trx"
+
+      - name: Publish
+        run: dotnet publish src/Ubp.Web/Ubp.Web.csproj -c Release -o ./publish /p:UseAppHost=false
+
+      - name: Publish test summary to ci-results branch
+        if: always() && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
+          BUILD_OUTCOME: ${{ steps.build.outcome }}
+          TEST_OUTCOME: ${{ steps.test.outcome }}
+        run: |
+          python3 .github/scripts/test_summary.py > /tmp/summary.txt || echo "summary script failed" > /tmp/summary.txt
+          cd /tmp && rm -rf cr && mkdir cr && cd cr
+          git init -q
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin ci-results; then git checkout -q -b ci-results FETCH_HEAD; else git checkout -q --orphan ci-results; fi
+          mkdir -p runs
+          cp /tmp/summary.txt "runs/${BRANCH//\//_}.txt"
+          git add runs
+          git commit -qm "CI results for ${BRANCH} @ ${GITHUB_SHA::7}"
+          for i in 1 2 3; do
+            git push -q origin HEAD:ci-results && break
+            git fetch -q --depth 1 origin ci-results && git rebase -q FETCH_HEAD
+          done
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ubp-v2-test-results
+          path: "**/TestResults/*.trx"

@@ -25,6 +25,3 @@ TestResults/
 .pgdeb/
 .pgroot/
 
-# GitHub workflows are tracked via docs/ci-workflow.yml and copied to
-# .github/workflows/ci.yml when workflow scope is available.
-.github/workflows/ci.yml
