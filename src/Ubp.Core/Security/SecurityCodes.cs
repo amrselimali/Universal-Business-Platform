@@ -27,6 +27,8 @@ public static class ScreenCodes
     public const string SystemHealth = "SYSTEM_HEALTH";
     public const string ImportTool = "IMPORT_TOOL";
     public const string UserManual = "USER_MANUAL";
+    /// <summary>إعدادات أبلكيشن الموبايل للموظفين (الشاشات والأعمدة والعمليات) — 0225.</summary>
+    public const string MobileAppSettings = "MOBILE_APP_SETTINGS";
     public const string Assets = "ASSETS";
     public const string AssetMaintenance = "ASSET_MAINTENANCE";
     public const string AssetDepreciation = "ASSET_DEPRECIATION";

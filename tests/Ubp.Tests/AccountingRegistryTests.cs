@@ -32,7 +32,7 @@ public sealed class AccountingRegistryTests : IClassFixture<TestDb>
             ["PartyStatement.razor"] = ScreenCodes.PartyStatementReport,
             ["CostCenterReport.razor"] = ScreenCodes.CostCenterReport,
             ["StockVsGl.razor"] = ScreenCodes.StockVsGlReport,
-            ["Employees.razor"] = ScreenCodes.Employees,
+            ["Settings/Employees.razor"] = ScreenCodes.Employees,
             ["Taxes.razor"] = ScreenCodes.Taxes,
             ["PaymentTerms.razor"] = ScreenCodes.PaymentTerms,
             ["PriceLists.razor"] = ScreenCodes.PriceLists,
@@ -64,7 +64,13 @@ public sealed class AccountingRegistryTests : IClassFixture<TestDb>
 
         foreach (var (fileName, screenCode) in map)
         {
-            var files = Directory.GetFiles(webRoot, fileName, SearchOption.AllDirectories);
+            // المفتاح قد يحمل مجلدًا (Settings/Employees.razor) لتمييز شاشات تتشارك اسم الملف
+            // (Payroll/Employees.razor شاشة PAYROLL_EMPLOYEES مستقلة).
+            var folder = Path.GetDirectoryName(fileName) ?? "";
+            var root = folder.Length == 0 ? webRoot : Path.Combine(webRoot, "Pages", folder);
+            var files = Directory.Exists(root)
+                ? Directory.GetFiles(root, Path.GetFileName(fileName), SearchOption.AllDirectories)
+                : Array.Empty<string>();
             if (files.Length == 0) continue;
             checkedFiles++;
 

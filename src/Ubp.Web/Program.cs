@@ -40,6 +40,7 @@ builder.Host.UseSerilog((context, config) => config
     .Enrich.FromLogContext());
 
 builder.Services.AddUbpServices(builder.Configuration);
+builder.Services.AddMobileApp();
 
 var app = builder.Build();
 
@@ -81,6 +82,7 @@ app.MapDatabaseExportEndpoints();
 app.MapManualScreenshotEndpoints();
 app.MapWhatsAppWebhookEndpoints();
 app.MapPayrollReportEndpoints();
+app.MapMobileEndpoints();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 await DatabaseBootstrapper.InitializeAsync(app);

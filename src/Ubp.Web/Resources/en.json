@@ -455,6 +455,7 @@
   "custom_fields.options": "List options",
   "custom_fields.options_hint": "Separate options with commas.",
   "custom_fields.required": "Required",
+  "custom_fields.unique_in_branch": "Unique within branch",
   "custom_fields.saved": "Field saved",
   "custom_fields.sort_order": "Sort order",
   "custom_fields.title": "Custom Fields",
@@ -1600,6 +1601,7 @@
   "validation.database_clear_blocked": "Cannot clear: other tables reference the selected tables via foreign keys. Add the related tables to the selection or drop the constraints first.",
   "validation.customer_phone_duplicate": "This phone number already belongs to another customer in the same branch — duplicates are allowed only across branches.",
   "validation.customer_whatsapp_duplicate": "This WhatsApp number already belongs to another customer in the same branch — duplicates are allowed only across branches.",
+  "validation.custom_field_value_duplicate": "The '{field}' value already belongs to another customer in the same branch — duplicates are allowed only across branches.",
   "validation.customer_paper_code_duplicate": "This paper code already belongs to another customer in the same branch — duplicates are allowed only across branches.",
   "validation.shift_type_required": "Choose exactly one shift type: normal or external doctor.",
   "validation.external_doctor_customer_required": "Choose an external-doctor customer for this branch.",
@@ -2259,5 +2261,9 @@
   "permission.payroll.calculate": "Calculate and simulate payroll",
   "permission.payroll.override": "Override and reopen payroll",
   "validation.payroll_employee_use_approve": "Approval is done from the approve action, not from save.",
-  "validation.employee_field_hidden_required": "A field cannot be hidden and required at the same time."
+  "validation.employee_field_hidden_required": "A field cannot be hidden and required at the same time.",
+  "screen.mobile_app": "Mobile app settings",
+  "mobile_app.columns_required": "Choose at least one column for each screen shown in the app.",
+  "mobile_app.screen_disabled": "This screen is not enabled in the mobile app.",
+  "mobile_app.action_disabled": "This action is not enabled in the mobile app."
 }

@@ -51,7 +51,7 @@ public sealed class ReceiptEditTests : IClassFixture<TestDb>
                 new { shift = first.Id, id = draft.Id });
         }
         await treasury.CloseShiftAsync(actor, first.Id);
-        await treasury.PostShiftToAccountsAsync(actor, first.Id);
+        await treasury.ReviewShiftAsync(actor, first.Id); // الترحيل عند اعتماد المراجعة — 0220
 
         var second = await treasury.OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = branch });
         await _db.Pos().EditReceiptAsync(actor, new ReceiptEditInput
@@ -81,7 +81,7 @@ public sealed class ReceiptEditTests : IClassFixture<TestDb>
         Assert.Equal(50m, (await treasury.GetShiftReportAsync(actor, second.Id)).CollectionsTotal);
 
         await treasury.CloseShiftAsync(actor, second.Id);
-        await treasury.PostShiftToAccountsAsync(actor, second.Id);
+        await treasury.ReviewShiftAsync(actor, second.Id); // الترحيل عند اعتماد المراجعة — 0220
         var postStatuses = (await connection.QueryAsync<string>("""
             SELECT status FROM vouchers WHERE parent_receipt_id = @id
             """, new { id = draft.Id })).ToList();

@@ -24,7 +24,7 @@ public sealed class CustomerUniquenessTests : IClassFixture<TestDb>
             await _db.CustomFieldRepo.CreateAsync(new CustomFieldInput
             {
                 EntityName = "customers", FieldKey = "paper_code", LabelAr = "الكود الورقي",
-                DataType = "text", IsActive = true, SortOrder = 1
+                DataType = "text", IsUniqueInBranch = true, IsActive = true, SortOrder = 1
             });
         return (branchA, branchB, category);
     }
@@ -63,6 +63,46 @@ public sealed class CustomerUniquenessTests : IClassFixture<TestDb>
                 Input(s.BranchA, s.Category, "عميل تكرار كود ورقي", "01444444444",
                     "01555555555", "P-100")));
         Assert.Equal("validation.customer_paper_code_duplicate", paper.Code);
+    }
+
+    [Fact]
+    public async Task Unique_flag_works_for_any_field_key_and_unflagged_fields_may_repeat()
+    {
+        // مثل باربي: مفتاح الحقل manual_code (بلا كلمة paper) ونوعه رقم.
+        var actor = await _db.AdminActorAsync();
+        var s = await SetupAsync("4");
+        var existing = await _db.CustomFieldRepo.ListActiveAsync("customers");
+        if (existing.All(f => f.FieldKey != "manual_code"))
+            await _db.CustomFieldRepo.CreateAsync(new CustomFieldInput
+            {
+                EntityName = "customers", FieldKey = "manual_code", LabelAr = "رقم الملف",
+                DataType = "number", IsUniqueInBranch = true, IsActive = true, SortOrder = 2
+            });
+        if (existing.All(f => f.FieldKey != "area_note"))
+            await _db.CustomFieldRepo.CreateAsync(new CustomFieldInput
+            {
+                EntityName = "customers", FieldKey = "area_note", LabelAr = "المنطقة",
+                DataType = "text", IsActive = true, SortOrder = 3
+            });
+
+        PartnerInput With(string name, string phone, string whatsapp, decimal manual) => new()
+        {
+            NameAr = name, CategoryId = s.Category.Id, ScopeType = "BRANCH", BranchId = s.BranchA,
+            Phone = phone, WhatsAppPhone = whatsapp,
+            CustomFields = new Dictionary<string, object?>
+            { ["manual_code"] = manual, ["area_note"] = "نفس المنطقة" }
+        };
+
+        await _db.Partners().CreateAsync(actor, PartnerKind.Customer,
+            With("عميل رقم ملف 1", "03011111111", "03022222222", 999901));
+        // area_note غير معلَّم: تكراره مسموح.
+        await _db.Partners().CreateAsync(actor, PartnerKind.Customer,
+            With("عميل رقم ملف 2", "03033333333", "03044444444", 999902));
+
+        var duplicate = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.Partners().CreateAsync(actor, PartnerKind.Customer,
+                With("عميل رقم ملف مكرر", "03055555555", "03066666666", 999901)));
+        Assert.Equal("validation.custom_field_value_duplicate", duplicate.Code);
     }
 
     [Fact]

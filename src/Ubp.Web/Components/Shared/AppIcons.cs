@@ -28,6 +28,7 @@ public static class AppIcons
         "EventNote" => Icons.Material.Filled.EventNote,
         "Assessment" => Icons.Material.Filled.Assessment,
         "RequestQuote" => Icons.Material.Filled.RequestQuote,
+        "PhoneAndroid" => Icons.Material.Filled.PhoneAndroid,
         _ => Icons.Material.Filled.Circle
     };
 }

@@ -36,6 +36,11 @@
                               HelperText="@T.T("custom_fields.options_hint")"
                               Disabled="@(_input.DataType != "list")" />
                 <MudCheckBox @bind-Value="_input.IsRequired" Label="@T.T("custom_fields.required")" />
+                @if (_input.EntityName == "customers")
+                {
+                    <MudCheckBox @bind-Value="_input.IsUniqueInBranch"
+                                 Label="@T.T("custom_fields.unique_in_branch")" />
+                }
                 <MudCheckBox @bind-Value="_input.IsActive" Label="@T.T("common.active")" />
             </div>
         </MudForm>

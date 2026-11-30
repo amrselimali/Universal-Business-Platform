@@ -18,6 +18,9 @@ public static partial class AppRegistry
             GroupSystem, new[] { S(View) }),
 
         new(ScreenCodes.ImportTool, "/admin/import-tool", "UploadFile", "screen.import_tool",
-            GroupSystem, new[] { S(View), S(Preview), S(ImportCsv) })
+            GroupSystem, new[] { S(View), S(Preview), S(ImportCsv) }),
+
+        new(ScreenCodes.MobileAppSettings, "/system/mobile-app", "PhoneAndroid", "screen.mobile_app",
+            GroupSystem, new[] { S(View), S(Edit) })
     };
 }

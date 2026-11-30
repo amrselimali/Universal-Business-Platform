@@ -19,9 +19,10 @@ public sealed partial class CustomFieldRepository
     {
         const string sql = """
             INSERT INTO custom_field_definitions
-                (entity_name, field_key, label_ar, label_en, data_type, options, is_required, is_active, sort_order)
+                (entity_name, field_key, label_ar, label_en, data_type, options, is_required,
+                 is_unique_in_branch, is_active, sort_order)
             VALUES (@EntityName, @FieldKey, @LabelAr, @LabelEn, @DataType, CAST(@Options AS jsonb),
-                    @IsRequired, @IsActive, @SortOrder)
+                    @IsRequired, @IsUniqueInBranch, @IsActive, @SortOrder)
             RETURNING id
             """;
         await using var connection = await _factory.OpenAsync(ct);
@@ -36,7 +37,8 @@ public sealed partial class CustomFieldRepository
             UPDATE custom_field_definitions SET
                 entity_name = @EntityName, field_key = @FieldKey, label_ar = @LabelAr,
                 label_en = @LabelEn, data_type = @DataType, options = CAST(@Options AS jsonb),
-                is_required = @IsRequired, is_active = @IsActive, sort_order = @SortOrder
+                is_required = @IsRequired, is_unique_in_branch = @IsUniqueInBranch,
+                is_active = @IsActive, sort_order = @SortOrder
             WHERE id = @id AND version = @version
             RETURNING id
             """;
@@ -66,6 +68,7 @@ public sealed partial class CustomFieldRepository
         p.Add("DataType", input.DataType);
         p.Add("Options", JsonSerializer.Serialize(input.Options));
         p.Add("IsRequired", input.IsRequired);
+        p.Add("IsUniqueInBranch", input.IsUniqueInBranch);
         p.Add("IsActive", input.IsActive);
         p.Add("SortOrder", input.SortOrder);
         return p;
@@ -77,7 +80,8 @@ public sealed partial class CustomFieldRepository
         LabelEn = row.LabelEn, DataType = row.DataType,
         Options = string.IsNullOrWhiteSpace(row.OptionsJson)
             ? new() : JsonSerializer.Deserialize<List<string>>(row.OptionsJson) ?? new(),
-        IsRequired = row.IsRequired, IsActive = row.IsActive, SortOrder = row.SortOrder,
+        IsRequired = row.IsRequired, IsUniqueInBranch = row.IsUniqueInBranch,
+        IsActive = row.IsActive, SortOrder = row.SortOrder,
         CreatedAt = row.CreatedAt, UpdatedAt = row.UpdatedAt, Version = row.Version
     };
 
@@ -91,6 +95,7 @@ public sealed partial class CustomFieldRepository
         public string DataType { get; set; } = "text";
         public string? OptionsJson { get; set; }
         public bool IsRequired { get; set; }
+        public bool IsUniqueInBranch { get; set; }
         public bool IsActive { get; set; }
         public int SortOrder { get; set; }
         public DateTimeOffset CreatedAt { get; set; }

@@ -1,0 +1,39 @@
+@page "/login"
+@layout BareLayout
+@inject ApiClient Api
+@inject SessionStore Session
+@inject NavigationManager Nav
+
+<div class="login">
+    <div class="logo">🗂️</div>
+    <h1>دخول الموظفين</h1>
+    <p class="muted">ادخل بنفس اسم المستخدم وكلمة المرور بتوع السيستم</p>
+    <label>اسم المستخدم<input dir="ltr" autocapitalize="off" autocomplete="username" @bind="_username" /></label>
+    <label>كلمة المرور<input type="password" dir="ltr" autocomplete="current-password" @bind="_password" /></label>
+    @if (_error is not null) { <div class="error">@_error</div> }
+    <button class="primary" disabled="@_busy" @onclick="LoginAsync">@(_busy ? "جاري الدخول…" : "دخول")</button>
+</div>
+
+@code {
+    private string _username = "", _password = "";
+    private string? _error;
+    private bool _busy;
+
+    protected override void OnInitialized() => _username = Session.LastUsername ?? "";
+
+    private async Task LoginAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_username) || string.IsNullOrEmpty(_password))
+        { _error = "اكتب اسم المستخدم وكلمة المرور."; return; }
+        _error = null; _busy = true;
+        try
+        {
+            Session.Clear();
+            await Api.LoginAsync(_username.Trim(), _password);
+            _password = "";
+            Nav.NavigateTo("", replace: true);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

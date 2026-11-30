@@ -22,6 +22,9 @@ public sealed class PayrollExpressionEvaluator
         private readonly string _text;
         private readonly IReadOnlyDictionary<string, decimal> _variables;
         private int _position;
+        // > 0 أثناء قراءة فرع غير مأخوذ (IF أو && / ||): يُقرأ الفرع لاستهلاك رموزه فقط،
+        // فلا تُرمى قسمة على صفر منه — مثل Excel: IF(X=0, 0, Y/X).
+        private int _dead;
 
         public Parser(string text, IReadOnlyDictionary<string, decimal> variables)
         {
@@ -41,12 +44,15 @@ public sealed class PayrollExpressionEvaluator
                 if (TryConsume('&'))
                 {
                     Require('&');
-                    value = value != 0m && ParseComparison() != 0m ? 1m : 0m;
+                    // يجب قراءة الطرف الأيمن دائمًا وإلا تبقى رموزه بلا استهلاك (0 && X كان يفشل).
+                    var right = value == 0m ? Skip(ParseComparison) : ParseComparison();
+                    value = value != 0m && right != 0m ? 1m : 0m;
                 }
                 else if (TryConsume('|'))
                 {
                     Require('|');
-                    value = value != 0m || ParseComparison() != 0m ? 1m : 0m;
+                    var right = value != 0m ? Skip(ParseComparison) : ParseComparison();
+                    value = value != 0m || right != 0m ? 1m : 0m;
                 }
                 else return value;
             }
@@ -92,7 +98,11 @@ public sealed class PayrollExpressionEvaluator
                 else if (TryConsume('/'))
                 {
                     var divisor = ParseFactor();
-                    if (divisor == 0) throw new DivideByZeroException("Payroll formula divisor cannot be zero.");
+                    if (divisor == 0)
+                    {
+                        if (_dead > 0) { value = 0m; continue; }
+                        throw new DivideByZeroException("Payroll formula divisor cannot be zero.");
+                    }
                     value /= divisor;
                 }
                 else return value;
@@ -127,6 +137,7 @@ public sealed class PayrollExpressionEvaluator
         private decimal ParseFunction(string name)
         {
             Require('(');
+            if (string.Equals(name, "IF", StringComparison.OrdinalIgnoreCase)) return ParseIf();
             var args = new List<decimal>();
             SkipWhiteSpace();
             if (!TryConsume(')'))
@@ -135,6 +146,25 @@ public sealed class PayrollExpressionEvaluator
                 Require(')');
             }
             return ApplyFunction(name, args);
+        }
+
+        /// <summary>IF كسول: يُحسب الفرع المأخوذ فقط، والآخر يُقرأ دون تنفيذ أخطائه.</summary>
+        private decimal ParseIf()
+        {
+            var condition = ParseExpression();
+            if (!TryConsume(',')) throw new FormatException("IF requires three arguments.");
+            var whenTrue = condition != 0m ? ParseExpression() : Skip(ParseExpression);
+            if (!TryConsume(',')) throw new FormatException("IF requires three arguments.");
+            var whenFalse = condition == 0m ? ParseExpression() : Skip(ParseExpression);
+            Require(')');
+            return condition != 0m ? whenTrue : whenFalse;
+        }
+
+        private decimal Skip(Func<decimal> parse)
+        {
+            _dead++;
+            try { return parse(); }
+            finally { _dead--; }
         }
 
         private static decimal ApplyFunction(string name, List<decimal> args) =>

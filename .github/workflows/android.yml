@@ -1,0 +1,102 @@
+name: Android app
+
+# يبني أبلكيشن الموظفين (APK) عند أي تغيير في mobile/StaffApp، أو يدويًا لشركة معيّنة
+# (عنوان السيرفر واسم الأبلكيشن ومعرّفه) من تبويب Actions ← Run workflow.
+on:
+  push:
+    branches: ["**", "!ci-results"]
+    paths: ["mobile/StaffApp/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "عنوان سيرفر الشركة (ينتهي بـ /)"
+        default: "https://barbie-eg.online/"
+      app_title:
+        description: "اسم الأبلكيشن على الموبايل"
+        default: "Barbie Staff"
+      app_id:
+        description: "معرّف الأبلكيشن (فريد لكل شركة)"
+        default: "online.barbieeg.staff"
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Install MAUI Android workload
+        run: dotnet workload install maui-android
+
+      - name: Point the app at the company server
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SERVER_URL: ${{ inputs.server_url }}
+        run: |
+          case "$SERVER_URL" in https://*/) ;; *) echo "server_url must start with https:// and end with /"; exit 1;; esac
+          sed -i "s#public const string ServerUrl = \".*\";#public const string ServerUrl = \"${SERVER_URL}\";#" mobile/StaffApp/AppConfig.cs
+          grep -n ServerUrl mobile/StaffApp/AppConfig.cs
+
+      - name: Install Android SDK packages
+        run: >
+          dotnet build mobile/StaffApp/StaffApp.csproj -f net10.0-android -t:InstallAndroidDependencies
+          -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+          -p:AcceptAndroidSDKLicenses=True
+
+      - name: Build APK
+        env:
+          APP_TITLE: ${{ inputs.app_title || 'Barbie Staff' }}
+          APP_ID: ${{ inputs.app_id || 'online.barbieeg.staff' }}
+        run: >
+          dotnet publish mobile/StaffApp/StaffApp.csproj -f net10.0-android -c Release -o out
+          -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+          -p:ApplicationTitle="$APP_TITLE" -p:ApplicationId="$APP_ID"
+          -p:ApplicationVersion=${{ github.run_number }}
+
+      - name: Collect APK
+        run: |
+          mkdir -p apk
+          find out -name "*-Signed.apk" -exec cp {} apk/staff-app.apk \;
+          ls -la apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: staff-app-apk
+          path: apk/staff-app.apk
+          if-no-files-found: error
+
+      # نسخة على فرع apk-builds: تنزيلها من GitHub مباشرة (والوصول لها بـ git).
+      - name: Publish APK to the apk-builds branch
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH_NAME: ${{ github.ref_name }}
+        run: |
+          set -e
+          name="staff-app-$(echo "$BRANCH_NAME" | tr '/' '_').apk"
+          mkdir -p /tmp/pub && cp apk/staff-app.apk "/tmp/pub/$name"
+          cd /tmp/pub
+          git init -q && git checkout -q -b apk-builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          for i in 1 2 3; do
+            git fetch -q origin apk-builds 2>/dev/null && git reset -q --soft FETCH_HEAD || true
+            git add "$name"
+            git commit -q -m "APK ${BRANCH_NAME} run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" || true
+            git push -q origin HEAD:apk-builds && exit 0
+            sleep 5
+          done
+          exit 1

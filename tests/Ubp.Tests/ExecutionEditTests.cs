@@ -79,7 +79,7 @@ public sealed class ExecutionEditTests : IClassFixture<TestDb>
         Assert.Equal(100m, report.RevenuesTotal);
 
         await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
-        await _db.TreasuryService().PostShiftToAccountsAsync(actor, shift.Id);
+        await _db.TreasuryService().ReviewShiftAsync(actor, shift.Id); // الترحيل عند اعتماد المراجعة — 0220
         var statuses = (await connection.QueryAsync<string>(
             "SELECT status FROM booking_executions WHERE parent_execution_id = @id",
             new { id = execution.ExecutionId })).ToList();
@@ -180,7 +180,7 @@ public sealed class ExecutionEditTests : IClassFixture<TestDb>
         Assert.Contains("meter_units", editableLine.Fields);
 
         await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
-        await _db.TreasuryService().PostShiftToAccountsAsync(actor, shift.Id);
+        await _db.TreasuryService().ReviewShiftAsync(actor, shift.Id); // الترحيل عند اعتماد المراجعة — 0220
         Assert.Equal(5m, await connection.ExecuteScalarAsync<decimal>(
             "SELECT current_meter_value FROM fixed_assets WHERE id = @id", new { id = assetId }));
         Assert.Equal(5m, await connection.ExecuteScalarAsync<decimal>(
@@ -238,7 +238,7 @@ public sealed class ExecutionEditTests : IClassFixture<TestDb>
         Assert.Contains(signedCost, x => x.Type == ExecutionTypes.Adjusted && x.Qty == 3m);
 
         await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
-        await _db.TreasuryService().PostShiftToAccountsAsync(actor, shift.Id);
+        await _db.TreasuryService().ReviewShiftAsync(actor, shift.Id); // الترحيل عند اعتماد المراجعة — 0220
         Assert.Equal(7m, await _db.OnHandAsync(item.Id, warehouse));
     }
 

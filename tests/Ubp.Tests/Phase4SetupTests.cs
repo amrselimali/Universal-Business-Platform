@@ -93,20 +93,25 @@ public sealed class Phase4SetupTests : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task Employee_requires_phone_and_job_title()
+    public async Task Employee_phone_and_job_title_are_optional_but_a_role_is_required()
     {
+        // القرار الحالي في MasterDataService: الهاتف والمسمى الوظيفي اختياريان (حدود طول فقط)،
+        // والدور وحده إلزامي في الإضافة الكاملة.
         var actor = await _db.AdminActorAsync();
         var service = _db.MasterData();
 
-        var noPhone = await Assert.ThrowsAsync<ValidationAppException>(async () =>
-            await service.SaveEmployeeAsync(actor, null, 0, new EmployeeInput
-            { NameAr = "موظف بلا هاتف", IsSeller = true, JobTitle = "مبيعات" }));
-        Assert.Equal("validation.employee_phone_required", noPhone.Code);
+        var noPhone = await service.SaveEmployeeAsync(actor, null, 0, new EmployeeInput
+        { NameAr = "موظف بلا هاتف", IsSeller = true, JobTitle = "مبيعات" });
+        Assert.Null(noPhone.Phone);
 
-        var noJob = await Assert.ThrowsAsync<ValidationAppException>(async () =>
+        var noJob = await service.SaveEmployeeAsync(actor, null, 0, new EmployeeInput
+        { NameAr = "موظف بلا وظيفة", IsSeller = true, Phone = "01000000204" });
+        Assert.Null(noJob.JobTitle);
+
+        var noRole = await Assert.ThrowsAsync<ValidationAppException>(async () =>
             await service.SaveEmployeeAsync(actor, null, 0, new EmployeeInput
-            { NameAr = "موظف بلا وظيفة", IsSeller = true, Phone = "01000000204" }));
-        Assert.Equal("validation.employee_job_title_required", noJob.Code);
+            { NameAr = "موظف بلا دور", Phone = "01000000206" }));
+        Assert.Equal("validation.employee_role_required", noRole.Code);
     }
 
     [Fact]

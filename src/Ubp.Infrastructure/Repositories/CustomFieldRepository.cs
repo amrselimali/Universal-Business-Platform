@@ -22,7 +22,8 @@ public sealed partial class CustomFieldRepository : ICustomFieldRepository
     private const string Columns = """
         id AS Id, entity_name AS EntityName, field_key AS FieldKey, label_ar AS LabelAr,
         label_en AS LabelEn, data_type AS DataType, options::text AS OptionsJson,
-        is_required AS IsRequired, is_active AS IsActive, sort_order AS SortOrder,
+        is_required AS IsRequired, is_unique_in_branch AS IsUniqueInBranch,
+        is_active AS IsActive, sort_order AS SortOrder,
         created_at AS CreatedAt, updated_at AS UpdatedAt, version AS Version
         """;
 

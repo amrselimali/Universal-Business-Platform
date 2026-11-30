@@ -1,0 +1,115 @@
+@page "/"
+@inject ApiClient Api
+@inject SessionStore Session
+@inject NavigationManager Nav
+
+@* الخدمات المحجوزة: الأعمدة وترتيبها من شاشة «إعدادات أبلكيشن الموبايل» على الويب. *@
+<div class="toolbar">
+    <input class="search" type="search" placeholder="بحث باسم العميل أو رقمه…" @bind="_search"
+           @onkeyup="OnSearchKey" />
+    <button class="primary small" @onclick="ReloadAsync">بحث</button>
+</div>
+
+@if ((Session.Profile?.Branches.Count ?? 0) > 1)
+{
+    <div class="chips">
+        @foreach (var branch in Session.Profile!.Branches)
+        {
+            <button class="chip @(Session.SelectedBranches.Contains(branch.Id) ? "on" : "")"
+                    @onclick="@(() => ToggleBranchAsync(branch.Id))">@branch.Name</button>
+        }
+    </div>
+}
+
+@if (_error is not null) { <div class="error">@_error</div> }
+
+@if (_page is null) { <div class="spinner"></div> }
+else if (_items.Count == 0) { <p class="empty">لا توجد خدمات محجوزة مفتوحة.</p> }
+else
+{
+    <p class="muted small">@_page.Total نتيجة</p>
+    @foreach (var item in _items)
+    {
+        var columns = _page.Columns;
+        <div class="card">
+            @if (columns.Count > 0)
+            {
+                <div class="card-title">@(item.Values.GetValueOrDefault(columns[0].Key) ?? "—")</div>
+            }
+            @foreach (var column in columns.Skip(1))
+            {
+                <div class="row"><span class="muted">@column.Label</span><b>@(item.Values.GetValueOrDefault(column.Key) ?? "—")</b></div>
+            }
+            @if (CanExecute && item.RemainingQty > 0)
+            {
+                <button class="primary block" @onclick="@(() => _executeLine = item.BookingLineId)">تنفيذ جلسة</button>
+            }
+        </div>
+    }
+    @if (_items.Count < _page.Total)
+    {
+        <button class="secondary block" disabled="@_loading" @onclick="MoreAsync">@(_loading ? "جاري التحميل…" : "عرض المزيد")</button>
+    }
+}
+
+@if (_executeLine is { } lineId)
+{
+    <ExecuteSheet BookingLineId="lineId" OnClose="OnExecuteClosedAsync" />
+}
+
+@code {
+    [CascadingParameter] public ScreenDto Screen { get; set; } = default!;
+
+    private ReservationPageDto? _page;
+    private readonly List<ReservationItemDto> _items = new();
+    private string? _search, _error;
+    private int _pageNo = 1;
+    private bool _loading;
+    private Guid? _executeLine;
+
+    private bool CanExecute => Screen.Actions.Contains("execute");
+
+    protected override Task OnInitializedAsync() => ReloadAsync();
+
+    private async Task OnSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await ReloadAsync();
+    }
+
+    private async Task ToggleBranchAsync(Guid id)
+    {
+        if (!Session.SelectedBranches.Remove(id)) Session.SelectedBranches.Add(id);
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _pageNo = 1; _items.Clear(); _page = null;
+        await LoadPageAsync();
+    }
+
+    private async Task MoreAsync() { _pageNo++; await LoadPageAsync(); }
+
+    private async Task LoadPageAsync()
+    {
+        _error = null; _loading = true;
+        try
+        {
+            _page = await Api.ReservationsAsync(_search, Session.SelectedBranches, _pageNo);
+            _items.AddRange(_page.Items);
+        }
+        catch (ApiException ex)
+        {
+            if (ex.Unauthorized) { Nav.NavigateTo("login", replace: true); return; }
+            _error = ex.Message;
+            _page ??= new ReservationPageDto();
+        }
+        finally { _loading = false; }
+    }
+
+    private async Task OnExecuteClosedAsync(bool done)
+    {
+        _executeLine = null;
+        if (done) await ReloadAsync();
+    }
+}

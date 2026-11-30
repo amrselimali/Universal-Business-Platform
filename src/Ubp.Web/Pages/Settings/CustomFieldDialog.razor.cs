@@ -32,7 +32,7 @@ public partial class CustomFieldDialog
             {
                 EntityName = Model.EntityName, FieldKey = Model.FieldKey, LabelAr = Model.LabelAr,
                 LabelEn = Model.LabelEn, DataType = Model.DataType, Options = Model.Options,
-                IsRequired = Model.IsRequired, IsActive = Model.IsActive, SortOrder = Model.SortOrder
+                IsRequired = Model.IsRequired, IsUniqueInBranch = Model.IsUniqueInBranch, IsActive = Model.IsActive, SortOrder = Model.SortOrder
             };
             _options = string.Join(", ", Model.Options);
             _sortOrder = Model.SortOrder;

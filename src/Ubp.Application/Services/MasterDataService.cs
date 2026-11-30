@@ -167,6 +167,11 @@ public sealed partial class MasterDataService
         if (input.NameAr.Length > 200) throw new ValidationAppException("validation.name_too_long");
         if (input.Phone is { Length: > 50 }) throw new ValidationAppException("validation.phone_too_long");
         if (input.JobTitle is { Length: > 200 }) throw new ValidationAppException("validation.job_title_too_long");
+        // الإضافة/التعديل الكامل يشترط دوراً واحداً على الأقل (استقبال/مبيعات/منفذ خدمة أو دور صلاحيات)؛
+        // التسجيل المبدئي (REGISTER_BASIC) مستثنى ويُستكمل الدور لاحقاً من الشاشة الكاملة.
+        if (auditAction != "REGISTER_BASIC" && input.RoleId is null &&
+            !(input.IsBookingReceiver || input.IsSeller || input.IsServiceExecutor))
+            throw new ValidationAppException("validation.employee_role_required");
         // فرع الموظف (أو null = الشركة): النطاق «الشركة» للسوبر أدمن فقط، وغيره داخل فروعه.
         if (input.BranchId is { } employeeBranch) BranchScope.Ensure(actor, employeeBranch);
         else if (!actor.IsSuperAdmin) input.BranchId = actor.CurrentBranchId ?? actor.AllowedBranchIds.FirstOrDefault();

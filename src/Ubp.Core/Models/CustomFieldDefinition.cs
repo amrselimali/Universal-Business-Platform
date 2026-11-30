@@ -10,6 +10,8 @@ public sealed class CustomFieldDefinition
     public string DataType { get; set; } = "text";
     public List<string> Options { get; set; } = new();
     public bool IsRequired { get; set; }
+    /// <summary>القيمة لا تتكرر بين عملاء نفس الفرع/النطاق (مثل الكود الورقي) — 0224.</summary>
+    public bool IsUniqueInBranch { get; set; }
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -26,6 +28,8 @@ public sealed class CustomFieldInput
     public string DataType { get; set; } = "text";
     public List<string> Options { get; set; } = new();
     public bool IsRequired { get; set; }
+    /// <summary>القيمة لا تتكرر بين عملاء نفس الفرع/النطاق (مثل الكود الورقي) — 0224.</summary>
+    public bool IsUniqueInBranch { get; set; }
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
 }

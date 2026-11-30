@@ -455,6 +455,7 @@
   "custom_fields.options": "خيارات القائمة",
   "custom_fields.options_hint": "اكتب الخيارات مفصولة بفاصلة.",
   "custom_fields.required": "إلزامي",
+  "custom_fields.unique_in_branch": "لا يتكرر داخل الفرع",
   "custom_fields.saved": "تم حفظ الحقل",
   "custom_fields.sort_order": "ترتيب العرض",
   "custom_fields.title": "الحقول المخصصة",
@@ -1600,6 +1601,7 @@
   "validation.database_clear_blocked": "تعذّر المسح: جداول أخرى تشير إلى الجداول المحددة عبر مفاتيح أجنبية. أضف الجداول المرتبطة إلى التحديد أو أزل القيود أولًا.",
   "validation.customer_phone_duplicate": "رقم الهاتف مستخدم بالفعل لعميل آخر في نفس الفرع — التكرار مسموح بين الفروع فقط.",
   "validation.customer_whatsapp_duplicate": "رقم الواتساب مستخدم بالفعل لعميل آخر في نفس الفرع — التكرار مسموح بين الفروع فقط.",
+  "validation.custom_field_value_duplicate": "قيمة «{field}» مستخدمة بالفعل لعميل آخر في نفس الفرع — التكرار مسموح بين الفروع فقط.",
   "validation.customer_paper_code_duplicate": "رقم الكود الورقي مستخدم بالفعل لعميل آخر في نفس الفرع — التكرار مسموح بين الفروع فقط.",
   "validation.shift_type_required": "يجب اختيار شفت عادي أو شفت دكتور خارجي (واحد فقط).",
   "validation.external_doctor_customer_required": "اختر عميلاً مربوطاً بدكتور خارجي لهذا الفرع.",
@@ -2259,5 +2261,9 @@
   "permission.payroll.calculate": "حساب ومحاكاة المرتبات",
   "permission.payroll.override": "تجاوز وإعادة فتح المرتبات",
   "validation.payroll_employee_use_approve": "الاعتماد يتم من زر الاعتماد وليس من الحفظ.",
-  "validation.employee_field_hidden_required": "لا يمكن أن يكون الحقل مخفياً ومطلوباً في نفس الوقت."
+  "validation.employee_field_hidden_required": "لا يمكن أن يكون الحقل مخفياً ومطلوباً في نفس الوقت.",
+  "screen.mobile_app": "إعدادات أبلكيشن الموبايل",
+  "mobile_app.columns_required": "اختر عمود واحد على الأقل لكل شاشة ظاهرة في الأبلكيشن.",
+  "mobile_app.screen_disabled": "هذه الشاشة غير مفعّلة في أبلكيشن الموبايل.",
+  "mobile_app.action_disabled": "هذه العملية غير مفعّلة في أبلكيشن الموبايل."
 }

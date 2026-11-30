@@ -280,37 +280,7 @@ public sealed partial class PartnerService
         var entity = kind == PartnerKind.Customer ? "customers" : "suppliers";
         input.CustomFields = await _customFields.ValidateValuesAsync(entity, input.CustomFields, ct);
 
-        // الكود الورقي (حقل مخصص) لا يتكرر داخل نفس الفرع، ويُسمح به في فرع آخر.
         if (kind == PartnerKind.Customer)
-        {
-            foreach (var field in input.CustomFields)
-            {
-                if (!field.Key.Contains("paper", StringComparison.OrdinalIgnoreCase) &&
-                    !field.Key.Contains("ورق")) continue;
-                var value = field.Value?.ToString();
-                if (string.IsNullOrWhiteSpace(value)) continue;
-                if (await _repository.CustomFieldExistsAsync(kind, field.Key, value.Trim(),
-                        input.ScopeType, input.BranchId, excludeId, ct))
-                    throw new ValidationAppException("validation.customer_paper_code_duplicate");
-            }
-        }
-    }
-
-    private static void EnsureAccess(ActorContext actor, Partner partner)
-    {
-        if (partner.ScopeType == "BRANCH" && partner.BranchId.HasValue &&
-            !actor.CanAccessBranch(partner.BranchId.Value))
-            throw new ForbiddenException("error.branch_not_allowed");
-    }
-
-    private static void NormalizeCategory(PartnerCategoryInput input)
-    {
-        input.Code = (input.Code ?? "").Trim().ToUpperInvariant();
-        input.NameAr = (input.NameAr ?? "").Trim();
-        input.NameEn = string.IsNullOrWhiteSpace(input.NameEn) ? null : input.NameEn.Trim();
-        if (input.Code.Length == 0 || input.Code.Length > 30)
-            throw new ValidationAppException("validation.code_required");
-        if (input.NameAr.Length == 0 || input.NameAr.Length > 255)
-            throw new ValidationAppException("validation.name_required");
+            await EnsureUniqueCustomFieldsAsync(kind, entity, input, excludeId, ct);
     }
 }

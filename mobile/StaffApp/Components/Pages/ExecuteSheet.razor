@@ -1,0 +1,91 @@
+@inject ApiClient Api
+
+@* نافذة تنفيذ جلسة: نفس قواعد نافذة التنفيذ في الموقع (المنفذ إجباري للخدمات، والعداد للأجهزة). *@
+<div class="sheet-backdrop" @onclick="Cancel"></div>
+<div class="sheet">
+    <h2>تنفيذ جلسة</h2>
+    @if (_form is null && _error is null) { <div class="spinner"></div> }
+    @if (_form is not null)
+    {
+        <div class="row"><span class="muted">العميل</span><b>@_form.CustomerName</b></div>
+        <div class="row"><span class="muted">الخدمة</span><b>@_form.ItemName</b></div>
+        <div class="row"><span class="muted">المتبقي</span><b>@_form.RemainingQty.ToString("0.##")</b></div>
+
+        <label>الكمية<input type="number" inputmode="decimal" min="0" step="1" @bind="_quantity" /></label>
+
+        @if (_form.Employees.Count > 0 || _form.EmployeeRequired)
+        {
+            <label>
+                @(_form.EmployeeRequired ? "المنفذ (إجباري)" : "المنفذ")
+                <select @bind="_employeeId">
+                    <option value="">— اختر —</option>
+                    @foreach (var e in _form.Employees) { <option value="@e.Id">@e.Name</option> }
+                </select>
+            </label>
+        }
+        @if (_form.MeterRequired)
+        {
+            <label>
+                الجهاز
+                <select @bind="_assetId">
+                    <option value="">— اختر —</option>
+                    @foreach (var a in _form.MeterAssets) { <option value="@a.Id">@a.Name</option> }
+                </select>
+            </label>
+            <label>@(string.IsNullOrWhiteSpace(_form.UnitsLabel) ? "عدد الوحدات" : _form.UnitsLabel)
+                <input type="number" inputmode="decimal" min="0" @bind="_meterUnits" /></label>
+        }
+    }
+    @if (_error is not null) { <div class="error">@_error</div> }
+    <div class="sheet-actions">
+        <button class="secondary" disabled="@_busy" @onclick="Cancel">إلغاء</button>
+        @if (_form is not null)
+        {
+            <button class="primary" disabled="@_busy" @onclick="SaveAsync">@(_busy ? "جاري التنفيذ…" : "تأكيد التنفيذ")</button>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public Guid BookingLineId { get; set; }
+    [Parameter] public EventCallback<bool> OnClose { get; set; }
+
+    private ExecutionFormDto? _form;
+    private decimal _quantity = 1;
+    private string _employeeId = "", _assetId = "";
+    private decimal _meterUnits;
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _form = await Api.ExecutionFormAsync(BookingLineId);
+            _quantity = Math.Min(1, _form.RemainingQty);
+            _employeeId = _form.DefaultEmployeeId?.ToString() ?? "";
+            if (_form.MeterAssets.Count == 1) _assetId = _form.MeterAssets[0].Id.ToString();
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+    }
+
+    private async Task SaveAsync()
+    {
+        _error = null;
+        if (_quantity <= 0 || _quantity > _form!.RemainingQty) { _error = "الكمية لازم تكون أكبر من صفر ولا تزيد عن المتبقي."; return; }
+        if (_form.EmployeeRequired && _employeeId == "") { _error = "اختر المنفذ."; return; }
+        if (_form.MeterRequired && (_assetId == "" || _meterUnits <= 0)) { _error = "اختر الجهاز واكتب عدد الوحدات."; return; }
+        _busy = true;
+        try
+        {
+            await Api.ExecuteAsync(BookingLineId, _quantity,
+                _employeeId == "" ? null : Guid.Parse(_employeeId),
+                _assetId == "" ? null : Guid.Parse(_assetId), _meterUnits);
+            await OnClose.InvokeAsync(true);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private Task Cancel() => _busy ? Task.CompletedTask : OnClose.InvokeAsync(false);
+}

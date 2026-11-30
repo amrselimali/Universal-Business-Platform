@@ -1,0 +1,59 @@
+@inherits LayoutComponentBase
+@inject ApiClient Api
+@inject SessionStore Session
+@inject NavigationManager Nav
+
+@* إطار الشاشات بعد الدخول: يستأنف الجلسة المحفوظة ويحمّل الشاشات المسموحة لليوزر من إعدادات الويب. *@
+<div class="shell">
+    <header class="topbar">
+        <div>
+            <div class="title">@(Session.Profile?.Name ?? "")</div>
+            <div class="subtitle">@(_screen?.Label ?? "")</div>
+        </div>
+        <button class="link" @onclick="LogoutAsync">خروج</button>
+    </header>
+    <main class="content">
+        @if (_error is not null)
+        {
+            <div class="error">@_error</div>
+            <button class="primary" @onclick="LoadAsync">إعادة المحاولة</button>
+        }
+        else if (!_ready) { <div class="spinner"></div> }
+        else if (_screen is null) { <p class="empty">لا توجد شاشات متاحة لك في الأبلكيشن. راجع مدير النظام.</p> }
+        else
+        {
+            <CascadingValue Value="_screen">@Body</CascadingValue>
+        }
+    </main>
+</div>
+
+@code {
+    private ScreenDto? _screen;
+    private bool _ready;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _error = null; _ready = false;
+        try
+        {
+            if (!await Api.TryResumeAsync()) { Nav.NavigateTo("login", replace: true); return; }
+            var profile = Session.Profile ?? await Api.ProfileAsync();
+            _screen = profile.Screens.FirstOrDefault(s => s.Key == "reservations");
+            _ready = true;
+        }
+        catch (ApiException ex)
+        {
+            if (ex.Unauthorized) { Nav.NavigateTo("login", replace: true); return; }
+            _error = ex.Message;
+        }
+    }
+
+    private async Task LogoutAsync()
+    {
+        await Api.LogoutAsync();
+        Nav.NavigateTo("login", replace: true);
+    }
+}
