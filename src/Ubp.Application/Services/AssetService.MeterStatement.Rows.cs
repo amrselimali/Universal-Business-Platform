@@ -27,6 +27,9 @@ public sealed partial class AssetService
     {
         var rows = new List<AssetMeterStatementRow>();
         var cursor = start;
+        // بداية المدة لأول فترة = آخر قراءة قبلها + مسوداتها + تسوياتها، ثم تتسلسل: بداية كل
+        // فترة = رصيد نهاية الفترة السابقة (وليس آخر قيمة قراءة) حتى يقرأ الكشف متصلًا — 0221.
+        var opening = BalanceBefore(start, readings, adjustments, drafts);
         while (cursor < end)
         {
             var bucketEnd = mode == MeterStatementModes.Month
@@ -59,7 +62,7 @@ public sealed partial class AssetService
                     ? cursor.ToString("yyyy-MM")
                     : cursor.ToString("yyyy-MM-dd"),
                 Start = cursor, End = bucketEnd,
-                Opening = BalanceBefore(cursor, readings, adjustments, drafts),
+                Opening = opening,
                 Consumed = Math.Round(consumed, 2, MidpointRounding.AwayFromZero),
                 Adjustments = Math.Round(bucket.Sum(a => a.Units), 2,
                     MidpointRounding.AwayFromZero),
@@ -67,6 +70,8 @@ public sealed partial class AssetService
                 AdjustmentNotes = notes.Length == 0 ? null : notes
             });
 
+            // رصيد نهاية الفترة = بدايتها + المستهلك + التسويات ⇒ بداية الفترة التالية.
+            opening = rows[^1].Closing;
             cursor = bucketEnd;
         }
         return rows;

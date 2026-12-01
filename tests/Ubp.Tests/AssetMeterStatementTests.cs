@@ -311,4 +311,37 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
         Assert.Equal(0m, Assert.Single((await _db.Assets().MeterStatementAsync(actor, assetId,
             MeterStatementModes.SingleDay, DateTime.Today)).Rows).Consumed);
     }
+
+    /// <summary>
+    /// تسلسل الكشف: «بداية المدة» لكل فترة = «الرصيد» (آخر المدة) للفترة السابقة، وليست آخر
+    /// قيمة قراءة مسجَّلة — فيقرأ الكشف متصلًا، وتظهر فروق القراءة الفعلية في خانة «الفرق» — 0221.
+    /// </summary>
+    [Fact]
+    public async Task Opening_balance_rolls_over_from_previous_period_closing()
+    {
+        var actor = await _db.AdminActorAsync();
+        var asset = await CreateAssetAsync("MC-3");
+        var day1 = DateTime.Today.AddDays(-2);
+        var day2 = DateTime.Today.AddDays(-1);
+        var day3 = DateTime.Today;
+
+        await AddReadingRowAsync(asset.Id, new DateTimeOffset(day1.AddHours(12)), 100m, 100m);
+        // قراءة فعلية بقفزة (500) بلا استهلاك: يجب ألّا تكسر تسلسل الرصيد.
+        await AddReadingRowAsync(asset.Id, new DateTimeOffset(day2.AddHours(12)), 500m, 0m);
+
+        var statement = await _db.Assets().MeterStatementAsync(actor, asset.Id,
+            MeterStatementModes.Day, day1, day3);
+
+        Assert.Equal(3, statement.Rows.Count);
+        Assert.Equal(0m, statement.Rows[0].Opening);
+        Assert.Equal(100m, statement.Rows[0].Closing);
+
+        Assert.Equal(100m, statement.Rows[1].Opening);      // من رصيد اليوم السابق لا من القراءة
+        Assert.Equal(100m, statement.Rows[1].Closing);
+        Assert.Equal(500m, statement.Rows[1].ActualReading);
+        Assert.Equal(400m, statement.Rows[1].Difference);   // فرق القراءة الفعلية
+
+        Assert.Equal(100m, statement.Rows[2].Opening);      // يتسلسل من اليوم السابق أيضًا
+        Assert.Equal(100m, statement.Rows[2].Closing);
+    }
 }
