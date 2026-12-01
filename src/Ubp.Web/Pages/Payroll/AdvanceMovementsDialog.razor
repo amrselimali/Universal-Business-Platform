@@ -1,0 +1,118 @@
+@inject EmployeeAdvanceService AdvancesService
+@inject UserContext UserContext
+@inject IDialogService Dialogs
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("payroll.loans.movements") — @Advance.DocNo</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+            @Advance.EmployeeName — @T.T("common.amount"): @Advance.Amount.ToString("N2") —
+            @T.T("payroll.loans.paid"): @Advance.PaidAmount.ToString("N2") —
+            @T.T("payroll.loans.remaining"): @Advance.RemainingAmount.ToString("N2")
+        </MudAlert>
+
+        <MudText Typo="Typo.subtitle2" Class="mb-1">@T.T("payroll.loans.tab_movements")</MudText>
+        <MudTable Items="_movements" Dense="true" Hover="true" Elevation="0" Class="ubp-table mb-4">
+            <HeaderContent>
+                <MudTh>@T.T("payroll.loans.doc_no")</MudTh>
+                <MudTh>@T.T("common.date")</MudTh>
+                <MudTh>@T.T("common.amount")</MudTh>
+                <MudTh>@T.T("payroll.loans.method")</MudTh>
+                <MudTh>@T.T("payroll.loans.offset_account")</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.DocNo</MudTd>
+                <MudTd>@context.SettleDate.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd>@context.Amount.ToString("N2")</MudTd>
+                <MudTd>@T.T(EmployeeAdvanceSettlementMethods.LabelKey(context.Method))</MudTd>
+                <MudTd>@(context.TreasuryName ?? context.OffsetAccountName)</MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2">@T.T("common.no_data")</MudText>
+            </NoRecordsContent>
+        </MudTable>
+
+        <MudText Typo="Typo.subtitle2" Class="mb-1">@T.T("payroll.loans.installments")</MudText>
+        <MudTable Items="_installments" Dense="true" Hover="true" Elevation="0" Class="ubp-table">
+            <HeaderContent>
+                <MudTh>#</MudTh>
+                <MudTh>@T.T("payroll.loans.plan_first_due")</MudTh>
+                <MudTh>@T.T("common.amount")</MudTh>
+                <MudTh>@T.T("payroll.loans.paid")</MudTh>
+                <MudTh>@T.T("common.status")</MudTh>
+                <MudTh>@T.T("common.actions")</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.No</MudTd>
+                <MudTd>@context.DueDate.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd>@context.Amount.ToString("N2")</MudTd>
+                <MudTd>@context.PaidAmount.ToString("N2")</MudTd>
+                <MudTd>@T.T(StatusKey(context.Status))</MudTd>
+                <MudTd>
+                    @if (_canSettle && context.Status != "paid")
+                    {
+                        <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text"
+                                   OnClick="@(() => SettleInstallmentAsync(context))">@T.T("payroll.loans.settle")</MudButton>
+                    }
+                </MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText Typo="Typo.body2">@T.T("common.no_data")</MudText>
+            </NoRecordsContent>
+        </MudTable>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="@(() => MudDialog.Close(DialogResult.Ok(_settled)))">@T.T("common.close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public EmployeeAdvanceRow Advance { get; set; } = default!;
+    [Parameter] public bool CanSettle { get; set; } = true;
+
+    private IReadOnlyList<EmployeeAdvanceMovement> _movements = Array.Empty<EmployeeAdvanceMovement>();
+    private IReadOnlyList<EmployeeAdvanceInstallment> _installments =
+        Array.Empty<EmployeeAdvanceInstallment>();
+    private bool _canSettle;
+    private bool _settled;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canSettle = CanSettle;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _movements = await AdvancesService.MovementsAsync(actor, Advance.Id);
+            _installments = await AdvancesService.InstallmentsAsync(actor, Advance.Id);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task SettleInstallmentAsync(EmployeeAdvanceInstallment installment)
+    {
+        var dialog = await Dialogs.ShowAsync<AdvanceSettleDialog>(T.T("payroll.loans.settle"),
+            new DialogParameters
+            {
+                ["BranchId"] = Advance.BranchId, ["Advance"] = Advance,
+                ["Amount"] = installment.RemainingAmount, ["InstallmentId"] = (Guid?)installment.Id
+            }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if ((await dialog.Result).Canceled) return;
+        _settled = true;
+        var actor = await UserContext.RequireAsync();
+        _movements = await AdvancesService.MovementsAsync(actor, Advance.Id);
+        _installments = await AdvancesService.InstallmentsAsync(actor, Advance.Id);
+        StateHasChanged();
+    }
+
+    private static string StatusKey(string? status) => status switch
+    {
+        "paid" => "payroll.loans.status_settled",
+        "partial" => "payroll.loans.status_partial",
+        _ => "payroll.loans.status_open"
+    };
+}

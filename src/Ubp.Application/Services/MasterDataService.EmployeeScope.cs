@@ -22,6 +22,8 @@ public sealed partial class MasterDataService
                       || await _permissions.HasAsync(actor, ScreenCodes.OperatingExpenses,
                           ActionCodes.View, ct)
                       || await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
+                          ActionCodes.View, ct)
+                      || await _permissions.HasAsync(actor, ScreenCodes.PayrollLoans,
                           ActionCodes.View, ct);
         if (!allowed) throw new ForbiddenException();
 

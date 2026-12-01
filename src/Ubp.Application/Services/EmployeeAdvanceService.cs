@@ -6,7 +6,7 @@ using Ubp.Infrastructure.Repositories;
 namespace Ubp.Application.Services;
 
 /// <summary>صرف سلفة لموظف من المصروفات التشغيلية على حساب مختار — 0084.</summary>
-public sealed class EmployeeAdvanceService
+public sealed partial class EmployeeAdvanceService
 {
     private readonly IEmployeeAdvanceRepository _repo;
     private readonly PermissionService _permissions;

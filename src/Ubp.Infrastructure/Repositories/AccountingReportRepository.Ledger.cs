@@ -94,7 +94,12 @@ public sealed partial class AccountingReportRepository
                         JOIN bookings b ON b.id = bl.booking_id
                         LEFT JOIN employees resp ON resp.id = b.assigned_employee_id
                         LEFT JOIN employees le ON le.id = bl.employee_id
-                        WHERE e.source_type = 'execution' AND el.id = e.source_id)
+                        WHERE e.source_type = 'execution' AND el.id = e.source_id),
+                       -- تسويات السلف: الموظف صاحب التسوية — 0226
+                       (SELECT emp.name_ar
+                        FROM employee_advance_settlements s
+                        JOIN employees emp ON emp.id = s.employee_id
+                        WHERE e.source_type = 'employee_advance_settlement' AND s.id = e.source_id)
                    ) AS EmployeeName,
                    l.debit AS Debit, l.credit AS Credit
             FROM journal_entry_lines l

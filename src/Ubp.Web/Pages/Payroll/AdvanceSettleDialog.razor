@@ -1,0 +1,173 @@
+@inject EmployeeAdvanceService AdvancesService
+@inject LookupService Lookup
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("payroll.loans.settle")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form">
+            @if (Advance is not null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                    @Advance.DocNo — @Advance.EmployeeName —
+                    @T.T("payroll.loans.remaining"): @Advance.RemainingAmount.ToString("N2")
+                </MudAlert>
+            }
+            else if (Posting is not null)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                    @Posting.EntryDate.ToString("yyyy-MM-dd") — @Posting.AccountName — @Posting.Description
+                </MudAlert>
+            }
+
+            <div class="ubp-form-grid">
+                <MudSelect T="string" @bind-Value="_method" Label="@T.T("payroll.loans.method")"
+                           Variant="Variant.Outlined" Required="true">
+                    <MudSelectItem T="string" Value="@EmployeeAdvanceSettlementMethods.Cash">@T.T("payroll.loans.method_cash")</MudSelectItem>
+                    <MudSelectItem T="string" Value="@EmployeeAdvanceSettlementMethods.Account">@T.T("payroll.loans.method_account")</MudSelectItem>
+                    <MudSelectItem T="string" Value="@EmployeeAdvanceSettlementMethods.Payroll">@T.T("payroll.loans.method_payroll")</MudSelectItem>
+                </MudSelect>
+
+                @if (_method == EmployeeAdvanceSettlementMethods.Cash)
+                {
+                    <MudSelect T="Guid?" @bind-Value="_treasuryId" Label="@T.T("payroll.loans.treasury")"
+                               Variant="Variant.Outlined" Required="true">
+                        @foreach (var treasury in _treasuries)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)treasury.Id)">@treasury.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                else
+                {
+                    <MudSelect T="Guid?" @bind-Value="_offsetAccountId"
+                               Label="@T.T("payroll.loans.offset_account")"
+                               Variant="Variant.Outlined">
+                        @foreach (var account in _accounts)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+                                @account.Code — @account.DisplayName(IsEnglish)
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+
+                @if (_method == EmployeeAdvanceSettlementMethods.Payroll)
+                {
+                    <MudTextField @bind-Value="_payrollRunText" Label="@T.T("payroll.loans.payroll_run")"
+                                  Variant="Variant.Outlined" MaxLength="40" />
+                }
+
+                @if (_installments.Count > 0)
+                {
+                    <MudSelect T="Guid?" @bind-Value="_installmentId"
+                               Label="@T.T("payroll.loans.installment")"
+                               Variant="Variant.Outlined" Clearable="true">
+                        @foreach (var installment in _installments)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)installment.Id)">
+                                @installment.No — @installment.DueDate.ToString("yyyy-MM-dd") —
+                                @installment.RemainingAmount.ToString("N2")
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+
+                <MudNumericField @bind-Value="_amount" Label="@T.T("common.amount")" Min="0.01m"
+                                 Format="N2" Variant="Variant.Outlined" Required="true" />
+                <MudDatePicker @bind-Date="_date" Label="@T.T("common.date")"
+                               Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
+                <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
+                              Variant="Variant.Outlined" MaxLength="500" />
+            </div>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="_busy">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid BranchId { get; set; }
+    [Parameter] public EmployeeAdvanceRow? Advance { get; set; }
+    [Parameter] public EmployeeAdvancePosting? Posting { get; set; }
+    [Parameter] public decimal Amount { get; set; }
+    [Parameter] public Guid? InstallmentId { get; set; }
+
+    private MudForm _form = default!;
+    private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+    private IReadOnlyList<EmployeeAdvanceInstallment> _installments =
+        Array.Empty<EmployeeAdvanceInstallment>();
+    private string _method = EmployeeAdvanceSettlementMethods.Cash;
+    private Guid? _treasuryId;
+    private Guid? _offsetAccountId;
+    private Guid? _installmentId;
+    private decimal _amount;
+    private DateTime? _date = DateTime.Today;
+    private string? _payrollRunText;
+    private string? _notes;
+    private bool _busy;
+    private bool IsEnglish => T.Language == "en";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _amount = Amount;
+        _installmentId = InstallmentId;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _treasuries = await Lookup.TreasuriesAsync(actor, BranchId);
+            _accounts = await Lookup.PostableAccountsAsync(actor);
+            _treasuryId = _treasuries.FirstOrDefault()?.Id;
+            if (Advance is not null)
+                _installments = await AdvancesService.InstallmentsAsync(actor, Advance.Id);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        await _form.Validate();
+        if (_amount <= 0)
+        {
+            Snackbar.Add(T.T("validation.advance_amount"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var settlement = await AdvancesService.SettleAsync(actor, new EmployeeAdvanceSettlementInput
+            {
+                AdvanceId = Advance?.Id,
+                SourceLineId = Posting?.LineId,
+                InstallmentId = _installmentId,
+                EmployeeId = Advance?.EmployeeId ?? Posting?.EmployeeId,
+                SettleDate = _date ?? DateTime.Today,
+                Amount = _amount,
+                Method = _method,
+                TreasuryId = _method == EmployeeAdvanceSettlementMethods.Cash ? _treasuryId : null,
+                OffsetAccountId = _method == EmployeeAdvanceSettlementMethods.Cash
+                    ? null
+                    : _offsetAccountId,
+                PayrollRunId = Guid.TryParse(_payrollRunText, out var runId) ? runId : null,
+                Notes = _notes
+            });
+            Snackbar.Add($"{settlement.DocNo} — {T.T("payroll.loans.settle_done")}", Severity.Success);
+            MudDialog.Close(DialogResult.Ok(settlement));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

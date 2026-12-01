@@ -1,34 +1,166 @@
 @page "/payroll/loans"
 @attribute [Authorize]
 @inherits SecurePageBase
-@inject IPayrollOperationsRepository Operations
+@inject IDialogService Dialogs
 
-<PageTitle>سلف وقروض الموظفين</PageTitle>
-@if (Denied) { <ForbiddenView /> }
-else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+<PageTitle>@T.T("screen.payroll_loans")</PageTitle>
+
+@if (Denied)
+{
+    <ForbiddenView />
+}
+else if (Loading)
+{
+    <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+}
 else
 {
-	<PageHeader Title="سلف وقروض الموظفين" Subtitle="تسجيل أصل القرض وعدد الأقساط ورصيد السداد" />
-	<MudPaper Elevation="0" Class="ubp-card mb-4"><MudGrid>
-		<MudItem xs="12" md="3"><MudTextField @bind-Value="_employeeText" Label="معرف الموظف" Variant="Variant.Outlined" /></MudItem>
-		<MudItem xs="12" md="3"><MudNumericField @bind-Value="_principal" Label="أصل القرض" Min="0" Variant="Variant.Outlined" /></MudItem>
-		<MudItem xs="12" md="3"><MudNumericField @bind-Value="_installments" Label="عدد الأقساط" Min="1" Variant="Variant.Outlined" /></MudItem>
-		<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled">حفظ</MudButton></MudItem>
-	</MudGrid></MudPaper>
-	<MudPaper Elevation="0" Class="ubp-card"><MudTable Items="_rows" Dense="true" Hover="true" Striped="true">
-		<HeaderContent><MudTh>الموظف</MudTh><MudTh>الأصل</MudTh><MudTh>الرصيد</MudTh><MudTh>الأقساط</MudTh><MudTh>الحالة</MudTh></HeaderContent>
-		<RowTemplate><MudTd>@context.EmployeeId</MudTd><MudTd>@context.Principal.ToString("N2")</MudTd><MudTd>@context.OutstandingBalance.ToString("N2")</MudTd><MudTd>@context.Installments</MudTd><MudTd>@context.Status</MudTd></RowTemplate>
-	</MudTable></MudPaper>
-}
-@code {
-	private IReadOnlyList<EmployeeLoan> _rows = Array.Empty<EmployeeLoan>();
-	private string _employeeText = ""; private decimal _principal; private int _installments = 1;
-	protected override string ScreenCode => ScreenCodes.PayrollLoans;
-	protected override async Task OnLoadAsync() => _rows = await Operations.ListLoansAsync();
-	private async Task SaveAsync()
-	{
-		if (!Guid.TryParse(_employeeText, out var employeeId) || _principal <= 0 || _installments <= 0) { Snackbar.Add("أدخل بيانات صحيحة للقرض.", Severity.Error); return; }
-		try { await Operations.CreateLoanAsync(new EmployeeLoan { Id = Guid.NewGuid(), EmployeeId = employeeId, Principal = _principal, Installments = _installments, Status = "draft" }); _rows = await Operations.ListLoansAsync(); Snackbar.Add("تم حفظ القرض.", Severity.Success); }
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
+    <PageHeader Title="@T.T("screen.payroll_loans")" Subtitle="@T.T("payroll.loans.hint")">
+        <Actions>
+            @if (Can(ActionCodes.Create))
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Add" OnClick="AddAdvanceAsync"
+                           Disabled="_busy">@T.T("payroll.loans.new_advance")</MudButton>
+            }
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
+                       OnClick="SearchAsync" Disabled="_busy">@T.T("common.search")</MudButton>
+        </Actions>
+    </PageHeader>
+
+    <MudPaper Elevation="0" Class="ubp-card mb-4">
+        <div class="ubp-toolbar">
+            <MudSelect T="Guid?" @bind-Value="_branchId" Label="@T.T("common.branch")"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var branch in _branches)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="Guid?" @bind-Value="_employeeId" Label="@T.T("common.employee")"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var employee in _employees)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                        @employee.Code — @employee.NameAr
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            <MudDatePicker @bind-Date="_from" Label="@T.T("common.from")" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" DateFormat="yyyy-MM-dd" Editable="true" />
+            <MudDatePicker @bind-Date="_to" Label="@T.T("common.to")" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" DateFormat="yyyy-MM-dd" Editable="true" />
+            <MudSelect T="string" @bind-Value="_status" Label="@T.T("common.status")"
+                       Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@EmployeeAdvanceSettleStatuses.All">@T.T("common.all")</MudSelectItem>
+                <MudSelectItem T="string" Value="@EmployeeAdvanceSettleStatuses.Open">@T.T("payroll.loans.status_open")</MudSelectItem>
+                <MudSelectItem T="string" Value="@EmployeeAdvanceSettleStatuses.Partial">@T.T("payroll.loans.status_partial")</MudSelectItem>
+                <MudSelectItem T="string" Value="@EmployeeAdvanceSettleStatuses.Settled">@T.T("payroll.loans.status_settled")</MudSelectItem>
+            </MudSelect>
+        </div>
+
+        <div class="ubp-totals mb-3">
+            <span>@T.T("payroll.loans.total_advances"): <b>@_totalAmount.ToString("N2")</b></span>
+            <span>@T.T("payroll.loans.total_paid"): <b>@_totalPaid.ToString("N2")</b></span>
+            <span>@T.T("payroll.loans.total_remaining"): <b>@_totalRemaining.ToString("N2")</b></span>
+            <span>@T.T("payroll.loans.linked_postings"): <b>@_postings.Count</b></span>
+        </div>
+    </MudPaper>
+    <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-2"
+             Color="Color.Primary">
+        <MudTabPanel Text="@T.T("payroll.loans.tab_advances")"
+                     Icon="@Icons.Material.Filled.AccountBalance">
+            <MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0"
+                      Class="ubp-table">
+                <HeaderContent>
+                    <MudTh>@T.T("payroll.loans.doc_no")</MudTh>
+                    <MudTh>@T.T("common.date")</MudTh>
+                    <MudTh>@T.T("common.employee")</MudTh>
+                    <MudTh>@T.T("payroll.loans.charge_account")</MudTh>
+                    <MudTh>@T.T("common.amount")</MudTh>
+                    <MudTh>@T.T("payroll.loans.paid")</MudTh>
+                    <MudTh>@T.T("payroll.loans.remaining")</MudTh>
+                    <MudTh>@T.T("payroll.loans.installments")</MudTh>
+                    <MudTh>@T.T("common.status")</MudTh>
+                    <MudTh>@T.T("common.actions")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.DocNo</MudTd>
+                    <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd>@context.EmployeeName</MudTd>
+                    <MudTd>@context.ChargeAccountName</MudTd>
+                    <MudTd>@context.Amount.ToString("N2")</MudTd>
+                    <MudTd>@context.PaidAmount.ToString("N2")</MudTd>
+                    <MudTd><b>@context.RemainingAmount.ToString("N2")</b></MudTd>
+                    <MudTd>@context.PaidInstallments / @context.InstallmentsCount</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Color="@StatusColor(context.SettleStatus)">
+                            @T.T(StatusKey(context.SettleStatus))
+                        </MudChip>
+                    </MudTd>
+                    <MudTd>
+                        @if (Can(ActionCodes.Create) && context.RemainingAmount > 0.005m)
+                        {
+                            <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text"
+                                       OnClick="@(() => SettleAsync(context))">@T.T("payroll.loans.settle")</MudButton>
+                            <MudButton Size="Size.Small" Color="Color.Secondary" Variant="Variant.Text"
+                                       OnClick="@(() => PlanAsync(context))">@T.T("payroll.loans.plan")</MudButton>
+                        }
+                        <MudButton Size="Size.Small" Variant="Variant.Text"
+                                   OnClick="@(() => MovementsAsync(context))">@T.T("payroll.loans.movements")</MudButton>
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2">@T.T("common.no_data")</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+
+        <MudTabPanel Text="@T.T("payroll.loans.tab_postings")"
+                     Icon="@Icons.Material.Filled.ReceiptLong">
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                @T.T("payroll.loans.postings_hint")
+            </MudAlert>
+            <MudTable Items="_postings" Dense="true" Hover="true" Striped="true" Elevation="0"
+                      Class="ubp-table">
+                <HeaderContent>
+                    <MudTh>@T.T("common.date")</MudTh>
+                    <MudTh>@T.T("common.employee")</MudTh>
+                    <MudTh>@T.T("payroll.loans.account")</MudTh>
+                    <MudTh>@T.T("common.description")</MudTh>
+                    <MudTh>@T.T("payroll.loans.debit")</MudTh>
+                    <MudTh>@T.T("payroll.loans.settled")</MudTh>
+                    <MudTh>@T.T("payroll.loans.remaining")</MudTh>
+                    <MudTh>@T.T("payroll.loans.source")</MudTh>
+                    <MudTh>@T.T("common.actions")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.EntryDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd>@(context.EmployeeName ?? T.T("payroll.loans.unlinked"))</MudTd>
+                    <MudTd>@context.AccountName</MudTd>
+                    <MudTd>@context.Description</MudTd>
+                    <MudTd>@context.Debit.ToString("N2")</MudTd>
+                    <MudTd>@context.SettledAmount.ToString("N2")</MudTd>
+                    <MudTd><b>@((context.Debit - context.Credit - context.SettledAmount).ToString("N2"))</b></MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Info">
+                            @T.T(context.Kind == EmployeeAdvancePostingKinds.TreatmentAccount
+                                ? "payroll.loans.kind_treatment"
+                                : "payroll.loans.kind_advances")
+                        </MudChip>
+                    </MudTd>
+                    <MudTd>
+                        @if (Can(ActionCodes.Create))
+                        {
+                            <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text"
+                                       OnClick="@(() => SettlePostingAsync(context))">@T.T("payroll.loans.settle")</MudButton>
+                        }
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2">@T.T("common.no_data")</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+    </MudTabs>
 }

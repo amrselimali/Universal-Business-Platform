@@ -13,13 +13,37 @@ public interface IEmployeeAdvanceRepository
     Task<EmployeeAdvance?> GetAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<EmployeeAdvance>> ListAsync(Guid branchId, DateTime? from, DateTime? to,
         int limit = 200, CancellationToken ct = default);
+
+    /// <summary>سلف مع المسدد/المتبقي/الأقساط وحالة التسوية — 0226.</summary>
+    Task<IReadOnlyList<EmployeeAdvanceRow>> ListDetailedAsync(EmployeeAdvanceFilter filter,
+        CancellationToken ct = default);
+
+    /// <summary>حركات تسوية سلفة — 0226.</summary>
+    Task<IReadOnlyList<EmployeeAdvanceMovement>> ListMovementsAsync(Guid advanceId,
+        CancellationToken ct = default);
+
+    /// <summary>خطة أقساط السلفة — 0226.</summary>
+    Task<IReadOnlyList<EmployeeAdvanceInstallment>> ListInstallmentsAsync(Guid advanceId,
+        CancellationToken ct = default);
+
+    /// <summary>تسجيلات جديدة على الحسابات المربوطة بالموظفين لم تُسوَّ بعد — 0226.</summary>
+    Task<IReadOnlyList<EmployeeAdvancePosting>> ListLinkedPostingsAsync(EmployeeAdvanceFilter filter,
+        CancellationToken ct = default);
+
+    /// <summary>تسوية سلفة/تسجيل موظف بترحيل قيد محاسبي — 0226.</summary>
+    Task<EmployeeAdvanceSettlement> SettleAsync(EmployeeAdvanceSettlementInput input, Guid userId,
+        CancellationToken ct = default);
+
+    /// <summary>إنشاء خطة تقسيط للسلفة — 0226.</summary>
+    Task<IReadOnlyList<EmployeeAdvanceInstallment>> CreatePlanAsync(EmployeeAdvancePlanInput input,
+        Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>
 /// صرف سلفة لموظف من المصروفات التشغيلية: مدين الحساب المُختار (تحميل السلفة) / دائن الخزينة
 /// أو حساب المقاصة لطريقة الدفع، مع ربط الموظف لكشف حسابه — 0084.
 /// </summary>
-public sealed class EmployeeAdvanceRepository : IEmployeeAdvanceRepository
+public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceRepository
 {
     private readonly IDbConnectionFactory _factory;
     public EmployeeAdvanceRepository(IDbConnectionFactory factory) => _factory = factory;

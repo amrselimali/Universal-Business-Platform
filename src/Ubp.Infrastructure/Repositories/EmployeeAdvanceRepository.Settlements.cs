@@ -1,0 +1,446 @@
+using Dapper;
+using Ubp.Core.Models;
+using Ubp.Core.Results;
+
+namespace Ubp.Infrastructure.Repositories;
+
+/// <summary>
+/// شاشة سلف وقروض الموظفين: قائمة السلف مع المسدد/المتبقي، حركات التسوية، خطة الأقساط،
+/// والتقاط التسجيلات الجديدة على الحسابات المربوطة بالموظفين — 0226.
+/// </summary>
+public sealed partial class EmployeeAdvanceRepository
+{
+    public async Task<IReadOnlyList<EmployeeAdvanceRow>> ListDetailedAsync(EmployeeAdvanceFilter filter,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<EmployeeAdvanceRow>(new CommandDefinition("""
+            SELECT a.id AS Id, a.doc_no AS DocNo, a.doc_date AS DocDate, a.branch_id AS BranchId,
+                   b.name_ar AS BranchName, a.employee_id AS EmployeeId, e.name_ar AS EmployeeName,
+                   e.code AS EmployeeCode, a.charge_account_id AS ChargeAccountId,
+                   acc.name_ar AS ChargeAccountName, a.amount AS Amount,
+                   COALESCE(paid.total, 0) AS PaidAmount,
+                   a.amount - COALESCE(paid.total, 0) AS RemainingAmount,
+                   COALESCE(ins.cnt, 0)::int AS InstallmentsCount,
+                   COALESCE(ins.paid_cnt, 0)::int AS PaidInstallments,
+                   CASE WHEN COALESCE(paid.total, 0) <= 0 THEN 'open'
+                        WHEN COALESCE(paid.total, 0) < a.amount THEN 'partial'
+                        ELSE 'settled' END AS SettleStatus,
+                   a.status AS Status, a.notes AS Notes, a.journal_entry_id AS JournalEntryId,
+                   a.created_at AS CreatedAt
+            FROM employee_advances a
+            JOIN branches b ON b.id = a.branch_id
+            JOIN employees e ON e.id = a.employee_id
+            JOIN accounts acc ON acc.id = a.charge_account_id
+            LEFT JOIN (SELECT advance_id, SUM(amount) AS total
+                       FROM employee_advance_settlements
+                       WHERE advance_id IS NOT NULL GROUP BY advance_id) paid ON paid.advance_id = a.id
+            LEFT JOIN (SELECT advance_id, COUNT(*) AS cnt,
+                              COUNT(*) FILTER (WHERE status = 'paid') AS paid_cnt
+                       FROM employee_advance_installments GROUP BY advance_id) ins
+                   ON ins.advance_id = a.id
+            WHERE (@branchId::uuid IS NULL OR a.branch_id = @branchId)
+              AND (@employeeId::uuid IS NULL OR a.employee_id = @employeeId)
+              AND (@from::date IS NULL OR a.doc_date >= @from)
+              AND (@to::date IS NULL OR a.doc_date <= @to)
+              AND (@status = 'all'
+                   OR (@status = 'open' AND COALESCE(paid.total, 0) <= 0)
+                   OR (@status = 'partial' AND COALESCE(paid.total, 0) > 0
+                       AND COALESCE(paid.total, 0) < a.amount)
+                   OR (@status = 'settled' AND COALESCE(paid.total, 0) >= a.amount))
+            ORDER BY a.doc_date DESC, a.doc_no DESC
+            LIMIT @limit
+            """, new
+        {
+            branchId = filter.BranchId, employeeId = filter.EmployeeId, from = filter.From,
+            to = filter.To, status = NormalizeStatus(filter.Status),
+            limit = Math.Clamp(filter.Limit, 1, 2000)
+        }, cancellationToken: ct))).ToList();
+    }
+
+    public async Task<IReadOnlyList<EmployeeAdvanceMovement>> ListMovementsAsync(Guid advanceId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<EmployeeAdvanceMovement>(new CommandDefinition("""
+            SELECT s.id AS Id, s.doc_no AS DocNo, s.settle_date AS SettleDate, s.amount AS Amount,
+                   s.method AS Method, t.name_ar AS TreasuryName, o.name_ar AS OffsetAccountName,
+                   c.name_ar AS CreditAccountName, e.name_ar AS EmployeeName,
+                   s.advance_id AS AdvanceId, s.source_line_id AS SourceLineId,
+                   s.journal_entry_id AS JournalEntryId, s.notes AS Notes, s.created_at AS CreatedAt
+            FROM employee_advance_settlements s
+            LEFT JOIN treasuries t ON t.id = s.treasury_id
+            JOIN accounts o ON o.id = s.offset_account_id
+            JOIN accounts c ON c.id = s.credit_account_id
+            LEFT JOIN employees e ON e.id = s.employee_id
+            WHERE s.advance_id = @advanceId
+            ORDER BY s.settle_date, s.created_at
+            """, new { advanceId }, cancellationToken: ct))).ToList();
+    }
+
+    public async Task<IReadOnlyList<EmployeeAdvanceInstallment>> ListInstallmentsAsync(Guid advanceId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<EmployeeAdvanceInstallment>(new CommandDefinition("""
+            SELECT id AS Id, advance_id AS AdvanceId, no AS No, due_date AS DueDate,
+                   amount AS Amount, paid_amount AS PaidAmount, status AS Status
+            FROM employee_advance_installments
+            WHERE advance_id = @advanceId
+            ORDER BY no
+            """, new { advanceId }, cancellationToken: ct))).ToList();
+    }
+
+    /// <summary>
+    /// التسجيلات الجديدة (المُرحَّلة) على الحسابات المربوطة بالموظفين: حساب تحميل الجلسة العلاجية
+    /// لكل موظف على حدة — حتى لو اختلف من موظف لآخر — وأيضًا حساب سلف الموظفين العام من إعدادات
+    /// الترحيل، مع استثناء السلف الموثّقة وما سُوِّي بالكامل — 0226.
+    /// </summary>
+    public async Task<IReadOnlyList<EmployeeAdvancePosting>> ListLinkedPostingsAsync(
+        EmployeeAdvanceFilter filter, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<EmployeeAdvancePosting>(new CommandDefinition("""
+            WITH emp_acc AS (
+                SELECT DISTINCT ON (e.treatment_account_id)
+                       e.treatment_account_id AS account_id, e.id AS employee_id,
+                       e.name_ar AS employee_name
+                FROM employees e
+                WHERE e.treatment_account_id IS NOT NULL AND e.is_active
+                ORDER BY e.treatment_account_id, e.code
+            )
+            SELECT l.id AS LineId, je.id AS EntryId, je.reference AS EntryNo,
+                   je.entry_date AS EntryDate, je.branch_id AS BranchId, b.name_ar AS BranchName,
+                   l.account_id AS AccountId, acc.name_ar AS AccountName, l.description AS Description,
+                   je.reference AS Reference, l.debit AS Debit, l.credit AS Credit,
+                   ea.employee_id AS EmployeeId, ea.employee_name AS EmployeeName,
+                   CASE WHEN ea.employee_id IS NOT NULL THEN 'treatment_account'
+                        ELSE 'advances_account' END AS Kind,
+                   je.source_type AS SourceType, COALESCE(st.total, 0) AS SettledAmount
+            FROM journal_entry_lines l
+            JOIN journal_entries je ON je.id = l.entry_id
+            JOIN branches b ON b.id = je.branch_id
+            JOIN accounts acc ON acc.id = l.account_id
+            LEFT JOIN emp_acc ea ON ea.account_id = l.account_id
+            LEFT JOIN (SELECT source_line_id, SUM(amount) AS total
+                       FROM employee_advance_settlements
+                       WHERE source_line_id IS NOT NULL GROUP BY source_line_id) st
+                   ON st.source_line_id = l.id
+            WHERE je.status = 'posted'
+              AND COALESCE(je.source_type, '') <> 'employee_advance'
+              AND (ea.employee_id IS NOT NULL
+                   OR l.account_id IN (SELECT account_id FROM posting_defaults
+                                       WHERE setting_key = 'employee_advances'))
+              AND COALESCE(st.total, 0) < (l.debit - l.credit)
+              AND (@branchId::uuid IS NULL OR je.branch_id = @branchId)
+              AND (@employeeId::uuid IS NULL OR ea.employee_id = @employeeId)
+              AND (@from::date IS NULL OR je.entry_date >= @from)
+              AND (@to::date IS NULL OR je.entry_date <= @to)
+            ORDER BY je.entry_date DESC, je.id DESC, l.line_no
+            LIMIT @limit
+            """, new
+        {
+            branchId = filter.BranchId, employeeId = filter.EmployeeId, from = filter.From,
+            to = filter.To, limit = Math.Clamp(filter.Limit, 1, 2000)
+        }, cancellationToken: ct))).ToList();
+    }
+
+    public async Task<EmployeeAdvanceSettlement> SettleAsync(EmployeeAdvanceSettlementInput input,
+        Guid userId, CancellationToken ct = default)
+    {
+        if (input.Amount <= 0) throw new ValidationAppException("validation.advance_amount");
+        if (!EmployeeAdvanceSettlementMethods.All.Contains(input.Method))
+            throw new ValidationAppException("validation.required_fields");
+        if (input.AdvanceId is null && input.SourceLineId is null)
+            throw new ValidationAppException("validation.advance_target_required");
+
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+
+        Guid branchId;
+        Guid creditAccount;
+        Guid? employeeId = input.EmployeeId is { } requested && requested != Guid.Empty
+            ? requested
+            : null;
+        decimal available;
+        var method = input.Method;
+
+        if (input.AdvanceId is { } advanceId)
+        {
+            var advance = await connection.QuerySingleOrDefaultAsync<(Guid EmployeeId, Guid BranchId,
+                Guid ChargeAccountId, decimal Amount, decimal Paid)>(new CommandDefinition("""
+                SELECT a.employee_id AS EmployeeId, a.branch_id AS BranchId,
+                       a.charge_account_id AS ChargeAccountId, a.amount AS Amount,
+                       COALESCE((SELECT SUM(s.amount) FROM employee_advance_settlements s
+                                 WHERE s.advance_id = a.id), 0) AS Paid
+                FROM employee_advances a
+                WHERE a.id = @advanceId
+                """, new { advanceId }, tx, cancellationToken: ct));
+            if (advance.EmployeeId == Guid.Empty)
+                throw new ValidationAppException("validation.advance_not_found");
+            branchId = advance.BranchId;
+            employeeId = advance.EmployeeId;
+            creditAccount = advance.ChargeAccountId;
+            available = advance.Amount - advance.Paid;
+        }
+        else
+        {
+            var line = await connection.QuerySingleOrDefaultAsync<(Guid AccountId, Guid BranchId,
+                decimal Debit, decimal Credit, decimal Settled)>(new CommandDefinition("""
+                SELECT l.account_id AS AccountId, je.branch_id AS BranchId, l.debit AS Debit,
+                       l.credit AS Credit,
+                       COALESCE((SELECT SUM(s.amount) FROM employee_advance_settlements s
+                                 WHERE s.source_line_id = l.id), 0) AS Settled
+                FROM journal_entry_lines l
+                JOIN journal_entries je ON je.id = l.entry_id
+                WHERE l.id = @lineId
+                """, new { lineId = input.SourceLineId }, tx, cancellationToken: ct));
+            if (line.AccountId == Guid.Empty)
+                throw new ValidationAppException("validation.line_not_found");
+            branchId = line.BranchId;
+            creditAccount = line.AccountId;
+            available = Math.Max(line.Debit - line.Credit, 0) - line.Settled;
+            // التسجيل على حساب موظف مربوط: يُستنتج الموظف من حسابه إن لم يُحدَّد.
+            employeeId ??= await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+                SELECT id FROM employees
+                WHERE treatment_account_id = @account AND is_active
+                ORDER BY code
+                LIMIT 1
+                """, new { account = creditAccount }, tx, cancellationToken: ct));
+        }
+
+        if (available <= 0 || input.Amount > available + 0.005m)
+            throw new ValidationAppException("validation.advance_over_settle");
+
+        var (offsetAccount, treasuryId) = await ResolveOffsetAccountAsync(connection, tx, input,
+            branchId, ct);
+
+        var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
+            SELECT next_document_number('EMP_ADV_SETTLE'::varchar, @branchId::uuid,
+                                        @date::date, 'ADS'::varchar, 6::smallint)
+            """, new { branchId, date = input.SettleDate.Date }, tx, cancellationToken: ct));
+        var journalType = method == EmployeeAdvanceSettlementMethods.Cash ? "cash" : "general";
+        var journalId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT id FROM journals WHERE journal_type = @journalType AND is_active " +
+            "ORDER BY sort_order LIMIT 1", new { journalType }, tx, cancellationToken: ct))
+            ?? throw new ValidationAppException("validation.journal_not_found");
+
+        var settlementId = Guid.CreateVersion7();
+        var entryId = Guid.CreateVersion7();
+        var description = method == EmployeeAdvanceSettlementMethods.Payroll
+            ? $"تسوية سلفة موظف ضمن المرتب {docNo}"
+            : $"تسوية سلفة موظف {docNo}";
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO journal_entries
+                (id, journal_id, branch_id, entry_date, reference, description, status,
+                 source_type, source_id, total_debit, total_credit, created_by)
+            VALUES (@entryId, @journalId, @branchId, @date, @docNo, @description, 'draft',
+                    'employee_advance_settlement', @settlementId, @amount, @amount, @userId)
+            """, new { entryId, journalId, branchId, date = input.SettleDate.Date, docNo,
+                description, settlementId, amount = input.Amount, userId }, tx, cancellationToken: ct));
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO journal_entry_lines
+                (id, entry_id, line_no, account_id, description, debit, credit, branch_id, entry_date)
+            VALUES (@id1, @entryId, 1, @offsetAccount, @description, @amount, 0, @branchId, @date),
+                   (@id2, @entryId, 2, @creditAccount, @description, 0, @amount, @branchId, @date)
+            """, new { id1 = Guid.CreateVersion7(), id2 = Guid.CreateVersion7(), entryId,
+                offsetAccount, creditAccount, description, amount = input.Amount, branchId,
+                date = input.SettleDate.Date }, tx, cancellationToken: ct));
+
+        // تحصيل نقدي داخل شفت مفتوح: يبقى القيد مسودة تُعتمد عند اعتماد المراجعة — 0220/0226.
+        var deferred = method != EmployeeAdvanceSettlementMethods.Payroll &&
+                       await ShiftPostingGate.TryDeferAsync(connection, tx, branchId, entryId, ct);
+        if (!deferred)
+            await connection.ExecuteAsync(new CommandDefinition(
+                "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
+                cancellationToken: ct));
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO employee_advance_settlements
+                (id, doc_no, branch_id, employee_id, advance_id, source_line_id, installment_id,
+                 settle_date, amount, method, treasury_id, offset_account_id, credit_account_id,
+                 payroll_run_id, journal_entry_id, notes, created_by)
+            VALUES (@settlementId, @docNo, @branchId, @employeeId, @advanceId, @sourceLineId,
+                    @installmentId, @date, @amount, @method, @treasuryId, @offsetAccount,
+                    @creditAccount, @payrollRunId, @entryId, @notes, @userId)
+            """, new { settlementId, docNo, branchId, employeeId, advanceId = input.AdvanceId,
+                sourceLineId = input.SourceLineId, installmentId = input.InstallmentId,
+                date = input.SettleDate.Date, amount = input.Amount, method, treasuryId,
+                offsetAccount, creditAccount, payrollRunId = input.PayrollRunId, entryId,
+                notes = input.Notes, userId }, tx, cancellationToken: ct));
+
+        if (input.InstallmentId is { } installmentId)
+        {
+            var updated = await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE employee_advance_installments
+                SET paid_amount = paid_amount + @amount,
+                    status = CASE WHEN paid_amount + @amount >= amount - 0.005 THEN 'paid'
+                                  ELSE 'partial' END
+                WHERE id = @installmentId
+                """, new { installmentId, amount = input.Amount }, tx, cancellationToken: ct));
+            if (updated == 0)
+                throw new ValidationAppException("validation.installment_not_found");
+        }
+
+        await tx.CommitAsync(ct);
+
+        return new EmployeeAdvanceSettlement
+        {
+            Id = settlementId, DocNo = docNo, BranchId = branchId, EmployeeId = employeeId,
+            AdvanceId = input.AdvanceId, SourceLineId = input.SourceLineId,
+            SettleDate = input.SettleDate.Date, Amount = input.Amount, Method = method,
+            RemainingAmount = Math.Round(available - input.Amount, 4), JournalEntryId = entryId
+        };
+    }
+
+    /// <summary>تحديد الحساب المقابل (المدين) حسب طريقة التسوية: خزينة/حساب/خصومات المرتب.</summary>
+    private static async Task<(Guid OffsetAccountId, Guid? TreasuryId)> ResolveOffsetAccountAsync(
+        Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction tx,
+        EmployeeAdvanceSettlementInput input, Guid branchId, CancellationToken ct)
+    {
+        switch (input.Method)
+        {
+            case EmployeeAdvanceSettlementMethods.Cash:
+            {
+                if (input.TreasuryId is not { } treasuryId || treasuryId == Guid.Empty)
+                    throw new ValidationAppException("validation.required_fields");
+                var methodId = await OperatingExpenseRepository.DefaultMethodIdAsync(connection,
+                    tx, treasuryId, ct);
+                var treasury = await connection.QuerySingleOrDefaultAsync<(Guid AccountId,
+                    Guid? ClearingAccountId, Guid BranchId, bool IsCompanyWide)>(new CommandDefinition("""
+                    SELECT t.account_id AS AccountId, m.clearing_account_id AS ClearingAccountId,
+                           t.branch_id AS BranchId, t.is_company_wide AS IsCompanyWide
+                    FROM treasuries t
+                    LEFT JOIN treasury_methods m ON m.id = @methodId AND m.treasury_id = t.id
+                    WHERE t.id = @treasuryId AND t.is_active
+                    """, new { treasuryId, methodId }, tx, cancellationToken: ct));
+                if (treasury.AccountId == Guid.Empty)
+                    throw new ValidationAppException("validation.treasury_not_found");
+                if (!treasury.IsCompanyWide && treasury.BranchId != branchId)
+                    throw new ValidationAppException("validation.treasury_branch_mismatch");
+                var cashAccount = treasury.ClearingAccountId ?? treasury.AccountId;
+                return (await RequirePartyFreeAccountAsync(connection, tx, cashAccount, ct), treasuryId);
+            }
+            case EmployeeAdvanceSettlementMethods.Account:
+            {
+                if (input.OffsetAccountId is not { } requestedOffset || requestedOffset == Guid.Empty)
+                    throw new ValidationAppException("validation.required_fields");
+                return (await RequirePartyFreeAccountAsync(connection, tx, requestedOffset, ct), null);
+            }
+            case EmployeeAdvanceSettlementMethods.Payroll:
+            {
+                if (input.OffsetAccountId is { } payrollOffset && payrollOffset != Guid.Empty)
+                    return (await RequirePartyFreeAccountAsync(connection, tx, payrollOffset, ct), null);
+                var payrollAccount = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+                    SELECT account_id FROM posting_defaults
+                    WHERE account_id IS NOT NULL
+                      AND setting_key IN ('payroll_deductions_payable', 'payroll_payable')
+                    ORDER BY CASE setting_key WHEN 'payroll_deductions_payable' THEN 0 ELSE 1 END
+                    LIMIT 1
+                    """, transaction: tx, cancellationToken: ct));
+                if (payrollAccount is null || payrollAccount == Guid.Empty)
+                    throw new ValidationAppException("validation.posting_account_missing",
+                        new Dictionary<string, string>
+                        {
+                            ["key"] = PostingKeys.PayrollDeductionsPayable, ["module"] = "payroll"
+                        });
+                return (await RequirePartyFreeAccountAsync(connection, tx, payrollAccount.Value, ct), null);
+            }
+            default:
+                throw new ValidationAppException("validation.required_fields");
+        }
+    }
+
+    /// <summary>
+    /// الحساب المقابل لا يجب أن يكون حساب أطراف (مدينون/دائنون) لأن قيد التسوية بلا طرف،
+    /// وفهرس الترحيل يرفض ذلك برسالة PARTY_REQUIRED — 0226.
+    /// </summary>
+    private static async Task<Guid> RequirePartyFreeAccountAsync(Npgsql.NpgsqlConnection connection,
+        Npgsql.NpgsqlTransaction tx, Guid accountId, CancellationToken ct)
+    {
+        var type = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT account_type FROM accounts WHERE id = @accountId", new { accountId }, tx,
+            cancellationToken: ct));
+        if (type is "liability_payable" or "asset_receivable")
+            throw new ValidationAppException("validation.offset_account_party_required");
+        return accountId;
+    }
+
+    public async Task<IReadOnlyList<EmployeeAdvanceInstallment>> CreatePlanAsync(
+        EmployeeAdvancePlanInput input, Guid userId, CancellationToken ct = default)
+    {
+        if (input.Count is < 1 or > 120)
+            throw new ValidationAppException("validation.required_fields");
+        if (input.EveryMonths is < 1 or > 12)
+            throw new ValidationAppException("validation.required_fields");
+
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+
+        var advance = await connection.QuerySingleOrDefaultAsync<(Guid EmployeeId, decimal Amount,
+            decimal Paid)>(new CommandDefinition("""
+            SELECT a.employee_id AS EmployeeId, a.amount AS Amount,
+                   COALESCE((SELECT SUM(s.amount) FROM employee_advance_settlements s
+                             WHERE s.advance_id = a.id), 0) AS Paid
+            FROM employee_advances a
+            WHERE a.id = @advanceId
+            """, new { advanceId = input.AdvanceId }, tx, cancellationToken: ct));
+        if (advance.EmployeeId == Guid.Empty)
+            throw new ValidationAppException("validation.advance_not_found");
+
+        var remaining = advance.Amount - advance.Paid;
+        if (remaining <= 0)
+            throw new ValidationAppException("validation.advance_already_settled");
+
+        // لا يُعاد بناء خطة بدأ سدادها (حفاظًا على تاريخ التحصيل).
+        var started = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*)::int FROM employee_advance_installments
+            WHERE advance_id = @advanceId AND paid_amount > 0
+            """, new { advanceId = input.AdvanceId }, tx, cancellationToken: ct));
+        if (started > 0)
+            throw new ValidationAppException("validation.advance_plan_locked");
+
+        var total = input.TotalAmount is { } requested && requested > 0
+            ? decimal.Round(requested, 4)
+            : remaining;
+        if (total > remaining + 0.005m)
+            throw new ValidationAppException("validation.advance_over_settle");
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM employee_advance_installments WHERE advance_id = @advanceId",
+            new { advanceId = input.AdvanceId }, tx, cancellationToken: ct));
+
+        var per = decimal.Round(total / input.Count, 2, MidpointRounding.AwayFromZero);
+        var plan = new List<EmployeeAdvanceInstallment>(input.Count);
+        for (var index = 1; index <= input.Count; index++)
+        {
+            var amount = index == input.Count ? total - per * (input.Count - 1) : per;
+            if (amount <= 0) continue;
+            plan.Add(new EmployeeAdvanceInstallment
+            {
+                Id = Guid.CreateVersion7(),
+                AdvanceId = input.AdvanceId,
+                No = index,
+                DueDate = input.FirstDueDate.Date.AddMonths((index - 1) * input.EveryMonths),
+                Amount = amount
+            });
+        }
+
+        foreach (var installment in plan)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO employee_advance_installments (id, advance_id, no, due_date, amount)
+                VALUES (@Id, @AdvanceId, @No, @DueDate, @Amount)
+                """, installment, tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+        return plan;
+    }
+
+    private static string NormalizeStatus(string? status) =>
+        status is EmployeeAdvanceSettleStatuses.Open or EmployeeAdvanceSettleStatuses.Partial
+            or EmployeeAdvanceSettleStatuses.Settled
+            ? status
+            : EmployeeAdvanceSettleStatuses.All;
+}
