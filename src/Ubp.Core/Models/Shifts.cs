@@ -188,16 +188,6 @@ public sealed class ShiftCashCount
     public decimal? CountedCash { get; set; }
     public decimal? Variance { get; set; }
     public string Status { get; set; } = ShiftCashCountStatuses.Open;
-    /// <summary>
-    /// «النقد المتوقع» كما يُعرض في تقرير الشفت (عرض فقط، لا يمسّ <see cref="ExpectedCash"/>
-    /// المحسوب المستخدم في حارس الصرف وترحيل الفرق): صفر خلال الشفت، وفي الإغلاق الآلي =
-    /// آخر نقد معدود مسجَّل في الشفت السابق أياً كانت حالته، وإلا المتوقع المحسوب — 0221.
-    /// </summary>
-    public decimal DisplayExpectedCash { get; set; }
-    /// <summary>فرق العرض = النقد المعدود − النقد المتوقع المعروض (عرض فقط).</summary>
-    public decimal? DisplayVariance => CountedCash is { } counted
-        ? Math.Round(counted - DisplayExpectedCash, 2, MidpointRounding.AwayFromZero)
-        : null;
 }
 
 public static class ShiftCashCountStatuses

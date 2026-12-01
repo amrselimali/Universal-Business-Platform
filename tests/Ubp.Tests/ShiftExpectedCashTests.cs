@@ -134,45 +134,4 @@ public sealed class ShiftExpectedCashTests : IClassFixture<TestDb>
         Assert.Equal(230m, edited.ExpectedCash);
         Assert.Equal(-100m, edited.Variance);      // 130 معدود − 230 متوقع
     }
-
-    /// <summary>
-    /// «النقد المتوقع» **المعروض** (عرض فقط): صفر خلال الشفت، والإغلاق اليدوي = المتوقع المحسوب،
-    /// والإغلاق الآلي = آخر نقد معدود مسجَّل في الشفت السابق أياً كانت حالته. المتوقع المحسوب
-    /// المخزَّن (حارس الصرف/ترحيل الفرق) لا يتغيّر — 0221.
-    /// </summary>
-    [Fact]
-    public async Task Displayed_expected_cash_is_zero_open_and_previous_counted_on_auto_close()
-    {
-        var actor = await _db.AdminActorAsync();
-        var f = await SetupAsync("2");
-        await CreateReceiptAsync(f, 300);
-
-        // خلال الشفت: المحسوب = أول المدة + الحركة (300)، والمعروض = صفر.
-        var open = Assert.Single((await _db.TreasuryService().GetShiftReportAsync(actor,
-            f.ShiftId)).CashCounts);
-        Assert.Equal(300m, open.ExpectedCash);
-        Assert.Equal(0m, open.DisplayExpectedCash);
-
-        // إغلاق يدوي بمعدود 300 ⇒ المعروض = المحسوب وفرق العرض صفر.
-        await _db.TreasuryService().CloseShiftAsync(actor, f.ShiftId,
-            new List<ShiftCashCountInput>
-            { new() { TreasuryId = f.TreasuryId, CountedCash = 300 } });
-        var manual = Assert.Single((await _db.TreasuryService().GetShiftReportAsync(actor,
-            f.ShiftId)).CashCounts);
-        Assert.Equal(manual.ExpectedCash, manual.DisplayExpectedCash);
-        Assert.Equal(0m, manual.DisplayVariance);
-
-        // شفت تالٍ (فتح 300 + إيصال 50) يُغلق آليًا ⇒ المعروض = آخر نقد معدود (300) لا المحسوب.
-        var next = await _db.TreasuryService().OpenShiftAsync(actor,
-            new ShiftInput { NormalShift = true, BranchId = f.Branch });
-        await CreateReceiptAsync(f, 50);
-        await _db.TreasuryRepo.CloseShiftAsync(next.Id, null, null, actor.UserId, autoClosed: true);
-
-        var auto = Assert.Single((await _db.TreasuryService().GetShiftReportAsync(actor,
-            next.Id)).CashCounts);
-        Assert.Equal(350m, auto.ExpectedCash);          // المحسوب كما هو (للحارس/الترحيل)
-        Assert.Equal(350m, auto.CountedCash);           // الإغلاق الآلي: المعدود = المتوقع
-        Assert.Equal(300m, auto.DisplayExpectedCash);   // آخر نقد معدود من الشفت السابق
-        Assert.Equal(50m, auto.DisplayVariance);        // فرق العرض = 350 − 300
-    }
 }

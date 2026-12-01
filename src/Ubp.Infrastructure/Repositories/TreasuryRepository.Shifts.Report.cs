@@ -1,5 +1,4 @@
 using Dapper;
-using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 
@@ -293,14 +292,6 @@ public sealed partial class TreasuryRepository
             count.Variance = count.CountedCash is { } counted
                 ? Math.Round(counted - count.ExpectedCash, 2, MidpointRounding.AwayFromZero)
                 : null;
-            // عرض فقط: المتوقع المحسوب أعلاه يبقى كما هو للحارس/الترحيل، ويُعرض صفرًا خلال
-            // الشفت، وفي الإغلاق الآلي = آخر نقد معدود مسجَّل في الشفت السابق أياً كانت حالته،
-            // وإلا المتوقع المحسوب — 0221.
-            count.DisplayExpectedCash = shift.IsOpen ? 0m
-                : shift.AutoClosed
-                    ? await PreviousCountedCashAsync(connection, count.TreasuryId,
-                        shift.BranchId, shift.OpenedAt, ct) ?? 0m
-                    : count.ExpectedCash;
             expectedTotal += count.ExpectedCash;
 
             // تُحفظ القيم المحسوبة للشفت المفتوحة حتى يُبنى أي عدّ/فرق لاحق على المتوقع
@@ -528,24 +519,6 @@ public sealed partial class TreasuryRepository
 
         return report;
     }
-
-    /// <summary>
-    /// آخر نقد معدود مسجَّل لخزينة في شفت سابق (أياً كانت حالة الشفت) — يُستخدم لعرض «النقد
-    /// المتوقع» في الشفت المُغلق آليًا (عرض فقط) — 0221.
-    /// </summary>
-    private static async Task<decimal?> PreviousCountedCashAsync(NpgsqlConnection connection,
-        Guid treasuryId, Guid branchId, DateTimeOffset openedAt, CancellationToken ct) =>
-        await connection.ExecuteScalarAsync<decimal?>(new CommandDefinition("""
-            SELECT c.counted_cash
-            FROM shift_cash_counts c
-            JOIN cashier_shifts s ON s.id = c.shift_id
-            JOIN treasuries t ON t.id = c.treasury_id
-            WHERE c.treasury_id = @treasuryId AND c.counted_cash IS NOT NULL
-              AND s.opened_at < @openedAt
-              AND (NOT t.is_company_wide OR s.branch_id = @branchId)
-            ORDER BY s.opened_at DESC, c.counted_cash DESC
-            LIMIT 1
-            """, new { treasuryId, branchId, openedAt }, cancellationToken: ct));
 
     /// <summary>حركة عدادات الأجهزة في الشفت (للجزء المستقل في شاشة الشفتات).</summary>
     public async Task<IReadOnlyList<ShiftMeterMovementRow>> ListShiftMetersAsync(Guid shiftId,
