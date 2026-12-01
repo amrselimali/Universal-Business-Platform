@@ -211,4 +211,103 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
         Assert.Equal(0m, afterRow.Difference);
         Assert.DoesNotContain(after.Movements, m => m.IsDraft);
     }
+
+    /// <summary>
+    /// استهلاك التنفيذ يظهر في كشف المتابعة بـ**تاريخ تسجيل التنفيذ** لا بتاريخ ترحيله/اعتماد
+    /// مراجعة الشفت: مسودة أُجّل ترحيلها يومًا تظل في يومها بعد الترحيل — 0221.
+    /// </summary>
+    [Fact]
+    public async Task Execution_consumption_uses_recording_date_not_approval_date()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.CustomerReceivable,
+            chart["1110"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.SalesRevenue,
+            chart["4100"].Id);
+
+        var branch = await _db.CreateBranchAsync("MC-B-4", "فرع تاريخ التسجيل");
+        var warehouse = await _db.CreateWarehouseAsync("MC-W-4", "مخزن تاريخ التسجيل", branch);
+        var unit = await _db.UnitRepo.CreateAsync(new UnitInput
+        { Code = "MC-U-4", NameAr = "وحدة تاريخ التسجيل" });
+        var service = await _db.ItemRepo.CreateAsync(new ItemInput
+        {
+            Code = "MC-SV-4", NameAr = "خدمة تاريخ التسجيل", ItemType = "SERVICE",
+            BaseUnitId = unit.Id,
+            Units = new List<ItemUnitInput> { new() { UnitId = unit.Id, ConversionFactor = 1 } }
+        });
+        var categoryId = Guid.CreateVersion7();
+        var assetId = Guid.CreateVersion7();
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            await c.ExecuteAsync("""
+                INSERT INTO asset_categories
+                    (id, code, name_ar, depreciation_method, useful_life_months, is_metered)
+                VALUES (@id, 'MC-AC-4', 'تصنيف تاريخ التسجيل', 'LINEAR', 60, true)
+                """, new { id = categoryId });
+            await c.ExecuteAsync("""
+                INSERT INTO fixed_assets
+                    (id, code, name_ar, category_id, branch_id, purchase_date, cost, is_metered,
+                     meter_type, current_meter_value)
+                VALUES (@id, 'MC-AS-4', 'ماكينة تاريخ التسجيل', @category, @branch, current_date, 1000,
+                        true, 'UNITS', 0)
+                """, new { id = assetId, category = categoryId, branch });
+            await c.ExecuteAsync("UPDATE items SET is_metered = true WHERE id = @id",
+                new { id = service.Id });
+        }
+
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
+        { Code = "MC-C-4", NameAr = "عميل تاريخ التسجيل" });
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        { Code = "MC-E-4", NameAr = "موظف تاريخ التسجيل", IsServiceExecutor = true },
+            actor.UserId);
+        // ==== shift + execution ====
+        var shifts = _db.TreasuryService();
+        var shift = await shifts.OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        var booking = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = branch, BookingDate = DateTime.Today, CustomerId = customer.Id,
+            AssignedEmployeeId = employeeId,
+            Lines = { new BookingLineInput { ItemId = service.Id, UnitId = service.BaseUnitId,
+                WarehouseId = warehouse, Quantity = 1, UnitPrice = 100 } }
+        });
+        await _db.BookingService().ConfirmAsync(actor, booking.Id);
+        var line = (await _db.BookingService().GetAsync(actor, booking.Id)).Lines.Single();
+        var execution = await _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
+        { BookingLineId = line.Id, Quantity = 1, MeteredAssetId = assetId, MeterUnits = 3 });
+
+        // محاكاة: التنفيذ سُجّل أمس ويُرحَّل اليوم (اعتماد المراجعة).
+        var yesterday = DateTime.Today.AddDays(-1);
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            await c.ExecuteAsync(
+                "UPDATE booking_executions SET created_at = now() - interval '1 day' " +
+                "WHERE id = @id", new { id = execution.ExecutionId });
+        }
+
+        // قبل الترحيل: المسودة تظهر في يوم التسجيل (أمس) ولا تظهر اليوم.
+        var draftYesterday = await _db.Assets().MeterStatementAsync(actor, assetId,
+            MeterStatementModes.SingleDay, yesterday);
+        Assert.Equal(3m, Assert.Single(draftYesterday.Rows).Consumed);
+        Assert.Contains(draftYesterday.Movements, m => m.IsDraft && m.Units == 3m);
+        Assert.Equal(0m, Assert.Single((await _db.Assets().MeterStatementAsync(actor, assetId,
+            MeterStatementModes.SingleDay, DateTime.Today)).Rows).Consumed);
+
+        // اعتماد المراجعة اليوم: الترحيل يُنشئ قراءة اليوم، لكن الاستهلاك يبقى في يوم التسجيل.
+        await shifts.CloseShiftAsync(actor, shift.Id);
+        await shifts.ReviewShiftAsync(actor, shift.Id);
+
+        var postedYesterday = await _db.Assets().MeterStatementAsync(actor, assetId,
+            MeterStatementModes.SingleDay, yesterday);
+        Assert.Equal(3m, Assert.Single(postedYesterday.Rows).Consumed);
+        Assert.DoesNotContain(postedYesterday.Movements, m => m.IsDraft);
+        Assert.Contains(postedYesterday.Movements,
+            m => !m.IsAdjustment && !m.IsDraft && m.Units == 3m);
+        Assert.Equal(0m, Assert.Single((await _db.Assets().MeterStatementAsync(actor, assetId,
+            MeterStatementModes.SingleDay, DateTime.Today)).Rows).Consumed);
+    }
 }

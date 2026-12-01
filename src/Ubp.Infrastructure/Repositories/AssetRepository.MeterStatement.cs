@@ -6,17 +6,25 @@ namespace Ubp.Infrastructure.Repositories;
 
 public sealed partial class AssetRepository
 {
-    /// <summary>كل قراءات العدّاد حتى تاريخ معيّن (تصاعديًا) لحساب بداية المدة والرصيد.</summary>
+    /// <summary>
+    /// كل قراءات العدّاد حتى تاريخ معيّن (تصاعديًا) لحساب بداية المدة والرصيد.
+    /// قراءة التنفيذ تُعرض بـ**تاريخ تسجيل التنفيذ** (created_at) لا بتاريخ ترحيلها/اعتماد
+    /// مراجعة الشفت — فالمسودة تظهر في يومها، وبعد الترحيل يبقى الاستهلاك في يوم التسجيل — 0221.
+    /// </summary>
     public async Task<IReadOnlyList<AssetMeterReading>> ListReadingsUpToAsync(Guid assetId,
         DateTime to, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<AssetMeterReading>(new CommandDefinition("""
-            SELECT id AS Id, asset_id AS AssetId, reading_at AS ReadingAt, value AS Value,
-                   delta AS Delta, source AS Source, note AS Note
-            FROM asset_meter_readings
-            WHERE asset_id = @assetId AND reading_at < @to
-            ORDER BY reading_at
+            SELECT r.id AS Id, r.asset_id AS AssetId,
+                   COALESCE(be.created_at, r.reading_at) AS ReadingAt,
+                   r.value AS Value, r.delta AS Delta, r.source AS Source, r.note AS Note
+            FROM asset_meter_readings r
+            LEFT JOIN booking_execution_lines el ON el.id = r.source_line_id
+            LEFT JOIN booking_executions be ON be.id = el.execution_id
+            WHERE r.asset_id = @assetId
+              AND COALESCE(be.created_at, r.reading_at) < @to
+            ORDER BY COALESCE(be.created_at, r.reading_at)
             """, new { assetId, to }, cancellationToken: ct));
         return rows.ToList();
     }
