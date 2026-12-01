@@ -1,2 +1,14 @@
-branch: main  sha: 0dc35e6  run: 10
-build: skipped  test: skipped
+branch: main  sha: 5c74776  run: 11
+build: success  test: failure
+
+tests: total=790 passed=788 failed=2
+
+FAILED Ubp.Tests.ArchitectureTests.Startup_registrations_are_the_only_place_that_wires_repositories
+  Ubp.Infrastructure is only allowed in Startup/known adapters: src/Ubp.Web/_Imports.razor
+  at at Ubp.Tests.ArchitectureTests.Startup_registrations_are_the_only_place_that_wires_repositories() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 59
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap
+  Files over 300 lines: src/Ubp.Infrastructure/Repositories/PayrollRunRepository.cs (379), src/Ubp.Infrastructure/Repositories/ReviewAdjustmentRepository.cs (506), src/Ubp.Infrastructure/Repositories/ShiftEditRepository.Delete.cs (665), src/Ubp.Infrastructure/Repositories/ShiftEditRepository.ExpenseDocs.cs (315), src/Ubp.Infrastructure/Repositories/ServiceTransferRepository.cs (421), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.cs (339), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Post.cs (365), src/Ubp.Infrastructure/Repositories/PosRepository.Receipts.cs (302), src/Ubp.Infrastructure/Repositories/PosRepository.cs (332), src/Ubp.Infrastructure/Repositories/PayrollStatutoryRepository.cs (719), src/Ubp.Infrastructure/Repositories/PartnerRepository.OpeningBalanceEdits.cs (378), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Report.cs (531), src/Ubp.Infrastructure/Repositories/PayrollFoundationRepository.cs (377), src/Ubp.Infrastructure/Repositories/TreasuryRepository.cs (310), src/Ubp.Web/Startup/ServiceRegistration.cs (301), src/Ubp.Core/Models/Treasury.cs (315), src/Ubp.Core/Models/Shifts.cs (444), src/Ubp.Core/Models/Phase4Master.cs (306), src/Ubp.Web/Pages/Treasury/ShiftEditDialog.razor (360), src/Ubp.Web/Pages/Payroll/Runs.razor (413), src/Ubp.Web/Pages/Payroll/Employees.razor (358), src/Ubp.Web/Pages/Pos/Terminal.razor (306), src/Ubp.Web/Pages/Pos/Terminal.razor.cs (452), tests/Ubp.Tests/PosTests.cs (333), tests/Ubp.Tests/AssetMeterStatementTests.cs (347), tests/Ubp.Tests/ShiftEditDeleteTests.cs (366), tests/Ubp.Tests/OperatingExpenseTests.cs (404), tests/Ubp.Tests/ExecutionEditTests.cs (466), tests/Ubp.Tests/CustomerOpeningBalanceEditTests.cs (822), tests/Ubp.Tests/ReceiptAndSettlementDeleteTests.cs (319), tests/Ubp.Tests/BookingExecutionEmployeeTests.cs (338), tests/Ubp.Tests/BookingTests.cs (323), tests/Ubp.Tests/BookingCollectionTests.cs (358)
+  at at Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 82
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
