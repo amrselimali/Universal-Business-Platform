@@ -122,6 +122,10 @@ public sealed partial class TreasuryRepository
         if (shift.Status == ShiftStatuses.Open)
             throw new ValidationAppException("validation.shift_not_closed");
 
+        // قيود الشفت المجمّعة (فروق العدّ + عمولات التحصيل) تُؤرَّخ بـ**يوم الشفت** (بالتوقيت
+        // المحلي) لا بيوم اعتماد المراجعة — فلا تظهر في كشف الأستاذ بتاريخ لاحق للشفت — 0221.
+        var shiftDay = shift.OpenedAt.ToLocalTime().Date;
+
         // الترحيل الفعلي لكل قيود الشفت المسودة (0220): لا يصل أي قيد للأستاذ قبل الاعتماد.
         await ShiftPostingGate.PostDeferredAsync(connection, tx, shiftId, userId, ct);
 
@@ -169,7 +173,7 @@ public sealed partial class TreasuryRepository
                     };
 
                 await CreateVoucherEntryAsync(connection, tx, Guid.CreateVersion7(),
-                    row.TreasuryType, shift.BranchId, DateTime.Today, shift.Code,
+                    row.TreasuryType, shift.BranchId, shiftDay, shift.Code,
                     $"{(variance > 0 ? "زيادة" : "عجز")} شفت {shift.Code}", gl, userId,
                     row.Id, ct, "cash_shift");
 
@@ -213,7 +217,7 @@ public sealed partial class TreasuryRepository
                 new(fee.TreasuryAccountId, fee.Fee, 0), new(fee.FeeAccountId, 0, fee.Fee)
             };
             await CreateVoucherEntryAsync(connection, tx, Guid.CreateVersion7(),
-                fee.TreasuryType, shift.BranchId, DateTime.Today, shift.Code,
+                fee.TreasuryType, shift.BranchId, shiftDay, shift.Code,
                 $"عمولة تحصيل محملة على العميل {shift.Code}", feeGl, userId, null, ct,
                 "cash_shift");
         }
@@ -243,7 +247,7 @@ public sealed partial class TreasuryRepository
                 new(fee.FeeAccountId, fee.Fee, 0), new(fee.TreasuryAccountId, 0, fee.Fee)
             };
             await CreateVoucherEntryAsync(connection, tx, Guid.CreateVersion7(),
-                fee.TreasuryType, shift.BranchId, DateTime.Today, shift.Code,
+                fee.TreasuryType, shift.BranchId, shiftDay, shift.Code,
                 $"عمولة مزود الخدمة {shift.Code}", feeGl, userId, null, ct, "cash_shift");
         }
 

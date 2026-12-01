@@ -1,3 +1,5 @@
+using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Security;
 using Xunit;
@@ -89,6 +91,60 @@ public sealed class ShiftCashFeeTests : IClassFixture<TestDb>
         var paidCount = Assert.Single(reportPaid.CashCounts, c => c.TreasuryId == treasuryId);
         Assert.Equal(261m, paidCount.Movement);     // 311 − 50
         Assert.Equal(261m, paidCount.ExpectedCash); // 311 − 50
+    }
+
+    /// <summary>
+    /// قيود الشفت المجمّعة (عمولة التحصيل المحمّلة على العميل/مزود الخدمة + فرق العجز/الزيادة)
+    /// تُؤرَّخ بـ**يوم الشفت** لا بيوم اعتماد المراجعة — 0221.
+    /// </summary>
+    [Fact]
+    public async Task Shift_fee_entries_use_shift_day_not_review_approval_day()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.CustomerAdvances,
+            chart["1110"].Id);
+        var branch = await _db.CreateBranchAsync("SCF-B-2", "فرع تاريخ العمولة");
+        var warehouse = await _db.CreateWarehouseAsync("SCF-W-2", "مخزن تاريخ العمولة", branch);
+        var item = await _db.CreateItemAsync("SCF-IT-2", "صنف تاريخ العمولة");
+        await _db.PostReceiptAsync(item, branch, warehouse, 10, 50);
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
+        { Code = "SCF-C-2", NameAr = "عميل تاريخ العمولة" });
+        var treasuryId = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateTreasuryAsync(treasuryId, new TreasuryInput
+        {
+            BranchId = branch, Code = "SCF-T-2", NameAr = "خزينة تاريخ العمولة",
+            TreasuryType = TreasuryTypes.Cash, AccountId = chart["1101"].Id,
+            CollectionFeePercent = 5m, CollectionFeeAccountId = chart["5490"].Id
+        }, actor.UserId);
+
+        var treasury = _db.TreasuryService();
+        var shift = await treasury.OpenShiftAsync(actor, new ShiftInput
+        { BranchId = branch, NormalShift = true });
+        await SellAsync(actor, branch, warehouse, item, customer, treasuryId, 100, 105);
+
+        // شفت «يوم أمس» والاعتماد اليوم: نُرجع فتح الشفت يومًا للخلف.
+        var shiftDay = DateTime.Today.AddDays(-1);
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            await c.ExecuteAsync(
+                "UPDATE cashier_shifts SET opened_at = opened_at - interval '1 day' " +
+                "WHERE id = @id", new { id = shift.Id });
+        }
+
+        await treasury.CloseShiftAsync(actor, shift.Id,
+            new List<ShiftCashCountInput> { new() { TreasuryId = treasuryId, CountedCash = 103 } });
+        await treasury.ReviewShiftAsync(actor, shift.Id);
+
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        var dates = (await connection.QueryAsync<DateTime>("""
+            SELECT entry_date FROM journal_entries
+            WHERE source_type = 'cash_shift' AND description LIKE '%' || @code || '%'
+            """, new { code = shift.Code })).ToList();
+        Assert.NotEmpty(dates);
+        Assert.All(dates, d => Assert.Equal(shiftDay, d.Date));
     }
 
     private async Task SellAsync(ActorContext actor, Guid branch, Guid warehouse, Item item,
