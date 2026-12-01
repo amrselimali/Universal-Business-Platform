@@ -65,6 +65,49 @@ public sealed class AccountingJournalTests : IClassFixture<TestDb>
         Assert.Equal(EntryStatuses.Draft, reloaded!.Status);
     }
 
+    /// <summary>
+    /// الترحيل الجماعي من شاشة قيود اليومية: يُرحّل المسودات المتوازنة ويُبلّغ عن غير المتوازنة
+    /// دون إيقاف الباقي — 0221.
+    /// </summary>
+    [Fact]
+    public async Task Bulk_post_posts_balanced_drafts_and_reports_failures()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("GL-B9", "فرع الترحيل الجماعي");
+        var journalId = await _db.JournalIdByCodeAsync("GEN");
+
+        async Task<Guid> CreateDraftAsync(decimal debit, decimal credit) =>
+            (await _db.JournalEntryService().CreateAsync(actor, new JournalEntryInput
+            {
+                JournalId = journalId, BranchId = branch, EntryDate = Date,
+                Lines =
+                {
+                    new JournalEntryLineInput { AccountId = chart["1101"].Id, Debit = debit },
+                    new JournalEntryLineInput { AccountId = chart["4100"].Id, Credit = credit }
+                }
+            })).Header.Id;
+
+        var first = await CreateDraftAsync(100m, 100m);
+        var second = await CreateDraftAsync(250m, 250m);
+        var unbalanced = await CreateDraftAsync(90m, 80m);
+
+        var result = await _db.JournalEntryService().PostManyAsync(actor,
+            new[] { first, second, unbalanced });
+
+        Assert.Equal(2, result.Posted);
+        var failure = Assert.Single(result.Failed);
+        Assert.Equal(unbalanced, failure.Id);
+        Assert.Equal("validation.entry_not_balanced", failure.Code);
+
+        Assert.Equal(EntryStatuses.Posted,
+            (await _db.JournalEntryRepo.GetAsync(first))!.Status);
+        Assert.Equal(EntryStatuses.Posted,
+            (await _db.JournalEntryRepo.GetAsync(second))!.Status);
+        Assert.Equal(EntryStatuses.Draft,
+            (await _db.JournalEntryRepo.GetAsync(unbalanced))!.Status);
+    }
+
     [Fact]
     public async Task Posted_entry_is_immutable_at_database_level()
     {

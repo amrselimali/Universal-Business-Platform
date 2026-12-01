@@ -29,6 +29,32 @@ public sealed partial class JournalEntryService
         return posted;
     }
 
+    /// <summary>
+    /// ترحيل عدة قيود مسودة مرة واحدة من شاشة قيود اليومية (0221): يُرحّل كل قيد على حدة،
+    /// ويُبلّغ عن القيود التي فشلت (غير متوازنة/ليست مسودة…) دون إيقاف الباقي.
+    /// </summary>
+    public async Task<BulkPostResult> PostManyAsync(ActorContext actor, IReadOnlyList<Guid> ids,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.JournalEntry, ActionCodes.Post, ct: ct);
+        var result = new BulkPostResult();
+        foreach (var id in ids.Distinct())
+        {
+            try
+            {
+                await PostAsync(actor, id, ct);
+                result.Posted++;
+            }
+            catch (AppException ex)
+            {
+                var entry = await _repository.GetAsync(id, ct);
+                result.Failed.Add(new BulkPostFailure
+                { Id = id, EntryNo = entry?.EntryNo, Code = ex.Code });
+            }
+        }
+        return result;
+    }
+
     public async Task<JournalEntry> ReverseAsync(ActorContext actor, Guid id, DateTime reversalDate,
         CancellationToken ct = default)
     {

@@ -24,6 +24,9 @@ public partial class Entries
     private Guid? _branchId;
     private DateTime? _from = new DateTime(DateTime.Today.Year, 1, 1);
     private DateTime? _to = DateTime.Today;
+    /// <summary>القيود المحددة في الجدول للترحيل الجماعي — 0221.</summary>
+    private HashSet<JournalEntry> _selected = new();
+    private bool _posting;
 
     protected override string ScreenCode => ScreenCodes.JournalEntries;
 
@@ -63,6 +66,46 @@ public partial class Entries
     private async Task ReloadAsync() => await _table.ReloadServerData();
 
     private void NewEntry() => Navigation.NavigateTo("/accounting/entries/new");
+
+    /// <summary>
+    /// ترحيل القيود المحددة مرة واحدة: يعرض عدد ما رُحّل، وسبب فشل أي قيد (غير متوازن/ليس مسودة)
+    /// دون إيقاف الباقي — 0221.
+    /// </summary>
+    private async Task PostSelectedAsync()
+    {
+        var ids = _selected.Where(e => e.IsDraft).Select(e => e.Id).ToList();
+        if (ids.Count == 0 || _posting) return;
+
+        var confirmed = await DialogService.ShowMessageBoxAsync(T.T("accounting.post_selected"),
+            T.T("accounting.post_selected_confirm"), yesText: T.T("accounting.post"),
+            cancelText: T.T("common.cancel"));
+        if (confirmed != true) return;
+
+        _posting = true;
+        try
+        {
+            var result = await EntriesService.PostManyAsync(Actor!, ids);
+            var message = T.T("accounting.post_selected_result")
+                .Replace("{posted}", result.Posted.ToString())
+                .Replace("{total}", result.Total.ToString());
+            Snackbar.Add(message,
+                result.Failed.Count == 0 ? Severity.Success : Severity.Warning);
+
+            if (result.Failed.Count > 0)
+            {
+                var details = string.Join(" • ", result.Failed.Select(f =>
+                    $"{(string.IsNullOrWhiteSpace(f.EntryNo) ? f.Id.ToString("N")[..8] : f.EntryNo)}: {T.T(f.Code)}"));
+                Snackbar.Add(details, Severity.Error);
+            }
+
+            _selected.Clear();
+            await ReloadAsync();
+        }
+        finally
+        {
+            _posting = false;
+        }
+    }
 
     private void Open(JournalEntry entry) => Navigation.NavigateTo($"/accounting/entries/{entry.Id}");
 

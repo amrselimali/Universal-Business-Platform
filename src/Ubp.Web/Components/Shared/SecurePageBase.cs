@@ -67,9 +67,14 @@ public abstract class SecurePageBase : ComponentBase
 
     protected abstract Task OnLoadAsync();
 
-    protected bool Can(string action) =>
+    protected bool Can(string action) => Can(ScreenCode, action);
+
+    /// <summary>
+    /// فحص صلاحية فعل على شاشة **أخرى** (مثل «ترحيل» القيود داخل شاشة قائمة القيود) — 0221.
+    /// </summary>
+    protected bool Can(string screenCode, string action) =>
         _snapshot is not null &&
-        _snapshot.TryGetValue($"{ScreenCode}/{action}", out var permission) &&
+        _snapshot.TryGetValue($"{screenCode}/{action}", out var permission) &&
         permission.Allowed;
 
     protected short ScopeOf(string action) =>

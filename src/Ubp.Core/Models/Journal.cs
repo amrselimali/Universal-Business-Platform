@@ -18,6 +18,23 @@ public static class EntrySources
     public const string Payroll = "payroll";
 }
 
+/// <summary>
+/// نتيجة «الترحيل الجماعي» للقيود من شاشة قيود اليومية (0221): عدد ما رُحّل، وأخطاء كل قيد فشل.
+/// </summary>
+public sealed class BulkPostResult
+{
+    public int Posted { get; set; }
+    public List<BulkPostFailure> Failed { get; set; } = new();
+    public int Total => Posted + Failed.Count;
+}
+
+public sealed class BulkPostFailure
+{
+    public Guid Id { get; set; }
+    public string? EntryNo { get; set; }
+    public string Code { get; set; } = "";
+}
+
 public sealed class JournalEntry
 {
     public Guid Id { get; set; }

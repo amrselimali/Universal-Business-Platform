@@ -60,10 +60,20 @@ else
                            Margin="Margin.Dense" DateFormat="yyyy-MM-dd" Editable="true" />
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
                        OnClick="ReloadAsync">@T.T("common.refresh")</MudButton>
+            @if (Can(ScreenCodes.JournalEntry, ActionCodes.Post))
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Success"
+                           StartIcon="@Icons.Material.Filled.PostAdd"
+                           Disabled="@(_selected.Count == 0 || _posting)"
+                           OnClick="PostSelectedAsync">
+                    @T.T("accounting.post_selected") (@_selected.Count)
+                </MudButton>
+            }
         </div>
 
         <MudTable @ref="_table" ServerData="LoadServerData" Dense="true" Hover="true" Striped="true"
-                  Elevation="0" RowsPerPage="25" Class="ubp-table">
+                  Elevation="0" RowsPerPage="25" Class="ubp-table"
+                  MultiSelection="true" @bind-SelectedItems="_selected">
             <HeaderContent>
                 <MudTh><MudTableSortLabel T="JournalEntry" SortLabel="entry_no">@T.T("accounting.entry_no")</MudTableSortLabel></MudTh>
                 <MudTh><MudTableSortLabel T="JournalEntry" SortLabel="entry_date">@T.T("accounting.entry_date")</MudTableSortLabel></MudTh>
