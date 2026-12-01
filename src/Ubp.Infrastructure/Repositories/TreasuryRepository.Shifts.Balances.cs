@@ -54,12 +54,19 @@ public sealed partial class TreasuryRepository
             ORDER BY t.code
             """, new { branchId }, tx, cancellationToken: ct))).ToList();
 
+        // عدادات الأجهزة: **آخر قراءة فعلية مسجّلة** (source = MANUAL) — نفس قاعدة «أول المدة» في
+        // تقرير الشفت — لا قيمة العداد الحالية `current_meter_value` التي تزيد بوحدات المسودات
+        // عند اعتماد المراجعة (فلا تتأثر بها أرصدة فتح الشفت) — 0221.
         var meters = (await connection.QueryAsync<ShiftMeterRow>(new CommandDefinition("""
-            SELECT id AS AssetId, code AS Code, name_ar AS NameAr,
-                   meter_type AS MeterType, current_meter_value AS Value
-            FROM fixed_assets
-            WHERE branch_id = @branchId AND is_metered AND status <> 'DISPOSED'
-            ORDER BY code
+            SELECT fa.id AS AssetId, fa.code AS Code, fa.name_ar AS NameAr,
+                   fa.meter_type AS MeterType,
+                   COALESCE((SELECT r.value FROM asset_meter_readings r
+                             WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
+                               AND r.created_at < now()
+                             ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0) AS Value
+            FROM fixed_assets fa
+            WHERE fa.branch_id = @branchId AND fa.is_metered AND fa.status <> 'DISPOSED'
+            ORDER BY fa.code
             """, new { branchId }, tx, cancellationToken: ct))).ToList();
 
         var carried = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""

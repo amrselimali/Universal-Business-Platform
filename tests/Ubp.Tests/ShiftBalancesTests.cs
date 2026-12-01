@@ -107,6 +107,13 @@ public sealed class ShiftBalancesTests : IClassFixture<TestDb>
                 new { code = "MTR-1-" + Guid.NewGuid().ToString("N")[..6], name = "جهاز 120",
                     branch = f.Branch, value = 120m }
             });
+            // رصيد فتح الشفت يقرأ آخر **قراءة فعلية** (MANUAL) لا قيمة العداد الحالية — 0221.
+            await connection.ExecuteAsync("""
+                INSERT INTO asset_meter_readings (asset_id, value, delta, source)
+                SELECT id, current_meter_value, 0, 'MANUAL'
+                FROM fixed_assets
+                WHERE branch_id = @branch AND current_meter_value > 0
+                """, new { branch = f.Branch });
         }
 
         var balances = await service.GetOpeningBalancesAsync(actor, f.Branch);
@@ -166,6 +173,51 @@ public sealed class ShiftBalancesTests : IClassFixture<TestDb>
         // لا شفت في أي فرع مصرح به ولا شفت للمستخدم ⇒ لا تسجيل.
         Assert.False(await _db.TreasuryRepo.HasOpenShiftAsync(Guid.NewGuid(), Guid.NewGuid(),
             new[] { Guid.NewGuid() }));
+    }
+
+    /// <summary>
+    /// «رصيد عدادات الأجهزة» في شاشة فتح الشفت = آخر **قراءة فعلية** مسجّلة (نفس قاعدة أول المدة
+    /// في تقرير الشفت) — لا قيمة العداد الحالية، فلا تؤثر فيه وحدات المسودات التي تُرحَّل عند
+    /// اعتماد المراجعة — 0221.
+    /// </summary>
+    [Fact]
+    public async Task Opening_meter_value_ignores_units_posted_on_review_approval()
+    {
+        var actor = await _db.AdminActorAsync();
+        var service = _db.TreasuryService();
+        var f = await SetupAsync("12");
+        var assetId = Guid.CreateVersion7();
+        await using (var connection = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await connection.OpenAsync();
+            await connection.ExecuteAsync("""
+                INSERT INTO fixed_assets (id, code, name_ar, category_id, branch_id,
+                    purchase_date, cost, is_metered, meter_type, current_meter_value)
+                SELECT @id, 'MTR-P-12', 'جهاز ترحيل', (SELECT id FROM asset_categories LIMIT 1),
+                       @branch, current_date, 0, true, 'UNITS', 0
+                """, new { id = assetId, branch = f.Branch });
+        }
+
+        // قراءة فعلية 100 تُسجَّل من الشفت ⇒ قيمة العداد الحالية تصبح 100.
+        await service.SetMeterReadingAsync(actor, assetId, 100);
+        var before = await service.GetOpeningBalancesAsync(actor, f.Branch);
+        Assert.Equal(100m, Assert.Single(before.Meters).Value);
+        Assert.Equal(100m, before.MeterBalance);
+
+        // محاكاة ترحيل 50 وحدة عند اعتماد المراجعة (current = 150 + قراءة EXECUTION).
+        await using (var connection = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await connection.OpenAsync();
+            await connection.ExecuteAsync("""
+                UPDATE fixed_assets SET current_meter_value = 150 WHERE id = @id;
+                INSERT INTO asset_meter_readings (asset_id, value, delta, source)
+                VALUES (@id, 150, 50, 'EXECUTION');
+                """, new { id = assetId });
+        }
+
+        var after = await service.GetOpeningBalancesAsync(actor, f.Branch);
+        Assert.Equal(100m, Assert.Single(after.Meters).Value);   // لا 150
+        Assert.Equal(100m, after.MeterBalance);
     }
 }
 
