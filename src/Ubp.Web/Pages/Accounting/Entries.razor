@@ -31,6 +31,14 @@ else
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="ubp-search"
                           DebounceInterval="300" OnDebounceIntervalElapsed="ReloadAsync" />
+            <MudSelect T="Guid?" @bind-Value="_branchId" Label="@T.T("common.branch")"
+                       Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                       ToStringFunc="@BranchLabel" @bind-Value:after="ReloadAsync">
+                @foreach (var branch in _branches)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
             <MudSelect T="string?" @bind-Value="_status" Label="@T.T("common.status")"
                        Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
                        @bind-Value:after="ReloadAsync">
@@ -60,6 +68,7 @@ else
                 <MudTh><MudTableSortLabel T="JournalEntry" SortLabel="entry_no">@T.T("accounting.entry_no")</MudTableSortLabel></MudTh>
                 <MudTh><MudTableSortLabel T="JournalEntry" SortLabel="entry_date">@T.T("accounting.entry_date")</MudTableSortLabel></MudTh>
                 <MudTh>@T.T("accounting.journal")</MudTh>
+                <MudTh>@T.T("common.branch")</MudTh>
                 <MudTh>@T.T("common.description")</MudTh>
                 <MudTh Align="Right">@T.T("accounting.debit")</MudTh>
                 <MudTh Align="Right">@T.T("accounting.credit")</MudTh>
@@ -72,6 +81,7 @@ else
                 </MudTd>
                 <MudTd DataLabel="@T.T("accounting.entry_date")">@context.EntryDate.ToString("yyyy-MM-dd")</MudTd>
                 <MudTd DataLabel="@T.T("accounting.journal")">@context.JournalCode</MudTd>
+                <MudTd DataLabel="@T.T("common.branch")">@(context.BranchName ?? "—")</MudTd>
                 <MudTd DataLabel="@T.T("common.description")">@context.Description</MudTd>
                 <MudTd Align="Right" DataLabel="@T.T("accounting.debit")">@context.TotalDebit.ToString("N2")</MudTd>
                 <MudTd Align="Right" DataLabel="@T.T("accounting.credit")">@context.TotalCredit.ToString("N2")</MudTd>

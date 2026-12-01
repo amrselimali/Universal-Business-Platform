@@ -28,6 +28,8 @@ public sealed partial class JournalEntryService
         PageRequest request, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.JournalEntries, ActionCodes.View, ct: ct);
+        // فلتر الفرع من الشاشة: يُتحقق من ملكيته دائمًا (واجهةً كانت أو استدعاءً مباشرًا).
+        if (filter.BranchId is { } branchId) BranchScope.Ensure(actor, branchId);
         if (filter.BranchId is null && await _permissions.GetScopeAsync(actor,
                 ScreenCodes.JournalEntries, ActionCodes.View, ct) < PermissionScope.All)
             filter.BranchId = actor.CurrentBranchId;

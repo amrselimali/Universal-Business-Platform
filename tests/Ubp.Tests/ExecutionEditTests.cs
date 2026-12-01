@@ -242,4 +242,109 @@ public sealed class ExecutionEditTests : IClassFixture<TestDb>
         Assert.Equal(7m, await _db.OnHandAsync(item.Id, warehouse));
     }
 
+    /// <summary>
+    /// تعديل خدمة منفذة **مسودة** وشفتها مغلق بانتظار المراجعة: سطر الخدمة يظل ظاهرًا في تقرير
+    /// الشفت بالقيمة المعدّلة (لا يختفي)، وبلصات العداد تُحسب بالمعدّل، ويبقى المستند المعدّل
+    /// مسودة على نفس الشفت — ولو فُتح شفت أحدث للفرع — فلا تنتقل حركة الشفت قيد المراجعة (0221).
+    /// </summary>
+    [Fact]
+    public async Task Editing_a_draft_execution_in_a_shift_under_review_keeps_the_line_in_the_report()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.CustomerReceivable,
+            chart["1110"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.SalesRevenue,
+            chart["4100"].Id);
+        var branch = await _db.CreateBranchAsync("EE-B-4", "فرع الشفت تحت المراجعة");
+        var warehouse = await _db.CreateWarehouseAsync("EE-W-4", "مخزن الشفت تحت المراجعة", branch);
+        var unit = await _db.UnitRepo.CreateAsync(new UnitInput
+        { Code = "EE-U-4", NameAr = "وحدة الشفت تحت المراجعة" });
+        var service = await _db.ItemRepo.CreateAsync(new ItemInput
+        {
+            Code = "EE-SV-4", NameAr = "خدمة الشفت تحت المراجعة", ItemType = "SERVICE",
+            BaseUnitId = unit.Id,
+            Units = new List<ItemUnitInput> { new() { UnitId = unit.Id, ConversionFactor = 1 } }
+        });
+        var categoryId = Guid.CreateVersion7();
+        var assetId = Guid.CreateVersion7();
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            await c.ExecuteAsync("""
+                INSERT INTO asset_categories
+                    (id, code, name_ar, depreciation_method, useful_life_months, is_metered)
+                VALUES (@id, 'EE-AC-4', 'تصنيف شفت المراجعة', 'LINEAR', 60, true)
+                """, new { id = categoryId });
+            await c.ExecuteAsync("""
+                INSERT INTO fixed_assets
+                    (id, code, name_ar, category_id, branch_id, purchase_date, cost, is_metered,
+                     meter_type, current_meter_value)
+                VALUES (@id, 'EE-AS-4', 'ماكينة شفت المراجعة', @category, @branch, current_date, 1000,
+                        true, 'UNITS', 0)
+                """, new { id = assetId, category = categoryId, branch });
+            await c.ExecuteAsync("UPDATE items SET is_metered = true WHERE id = @id",
+                new { id = service.Id });
+        }
+
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
+        { Code = "EE-C-4", NameAr = "عميل شفت المراجعة" });
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        { Code = "EE-E-4", NameAr = "موظف شفت المراجعة", IsServiceExecutor = true },
+            actor.UserId);
+
+        // الشفت مفتوحة قبل التنفيذ ⇒ التنفيذ مسودة مربوطة بالشفت (لا ترحيل داخل الشفت — 0220).
+        var shift = await _db.TreasuryService().OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        var booking = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = branch, BookingDate = DateTime.Today, CustomerId = customer.Id,
+            AssignedEmployeeId = employeeId,
+            Lines = { new BookingLineInput { ItemId = service.Id, UnitId = service.BaseUnitId,
+                WarehouseId = warehouse, Quantity = 1, UnitPrice = 100 } }
+        });
+        await _db.BookingService().ConfirmAsync(actor, booking.Id);
+        var line = (await _db.BookingService().GetAsync(actor, booking.Id)).Lines.Single();
+        var execution = await _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
+        { BookingLineId = line.Id, Quantity = 1, MeteredAssetId = assetId, MeterUnits = 3 });
+
+        await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
+        var before = await _db.TreasuryService().GetShiftReportAsync(actor, shift.Id);
+        Assert.Equal(3m, Assert.Single(before.Lines.Where(l => l.Source == "تنفيذ خدمة محجوزة"))
+            .MeterUnits);
+        Assert.Equal(3m, Assert.Single(before.Meters.Where(m => m.AssetId == assetId)).Consumed);
+
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        var executionLineId = await connection.ExecuteScalarAsync<Guid>(
+            "SELECT id FROM booking_execution_lines WHERE execution_id = @id",
+            new { id = execution.ExecutionId });
+
+        // شفت أحدث لنفس الفرع ثم تعديل بلصات الخدمة من تقرير الشفت قيد المراجعة.
+        await _db.TreasuryService().OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        await _db.ShiftEdit().ApplyAsync(actor, new ShiftLineEditInput
+        {
+            ShiftId = shift.Id, EntityType = "booking_execution", DocId = execution.ExecutionId,
+            LineId = executionLineId, Field = "meter_units", NewValue = "5"
+        });
+
+        // السطر لم يختفِ من تقرير الشفت قيد المراجعة، وبالقيمة المعدّلة في السطر وفي العداد.
+        var after = await _db.TreasuryService().GetShiftReportAsync(actor, shift.Id);
+        Assert.Equal(5m, Assert.Single(after.Lines.Where(l => l.Source == "تنفيذ خدمة محجوزة"))
+            .MeterUnits);
+        Assert.Equal(5m, Assert.Single(after.Meters.Where(m => m.AssetId == assetId)).Consumed);
+
+        // المستند المعدّل مسودة على الشفت قيد المراجعة نفسه (يُرحَّل مع اعتماده) لا على الأحدث.
+        var adjusted = await connection.QuerySingleAsync<(Guid? ShiftId, string Status)>("""
+            SELECT e.shift_id AS ShiftId, e.status AS Status
+            FROM booking_executions e
+            JOIN booking_execution_lines el ON el.execution_id = e.id
+            WHERE e.parent_execution_id = @parent AND e.execution_type = 'ADJUSTED'
+            """, new { parent = execution.ExecutionId });
+        Assert.Equal(shift.Id, adjusted.ShiftId);
+        Assert.Equal(ExecutionStatuses.Draft, adjusted.Status);
+    }
+
 }

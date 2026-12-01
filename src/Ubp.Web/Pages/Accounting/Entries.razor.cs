@@ -11,14 +11,17 @@ public partial class Entries
 {
     [Inject] private JournalEntryService EntriesService { get; set; } = default!;
     [Inject] private JournalService JournalsService { get; set; } = default!;
+    [Inject] private BranchService BranchesService { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private new NavigationManager Navigation { get; set; } = default!;
 
     private MudTable<JournalEntry> _table = default!;
     private IReadOnlyList<Journal> _journals = Array.Empty<Journal>();
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private string? _search;
     private string? _status;
     private Guid? _journalId;
+    private Guid? _branchId;
     private DateTime? _from = new DateTime(DateTime.Today.Year, 1, 1);
     private DateTime? _to = DateTime.Today;
 
@@ -27,7 +30,14 @@ public partial class Entries
     protected override async Task OnLoadAsync()
     {
         _journals = await JournalsService.OptionsAsync(Actor!);
+        _branches = await BranchesService.OptionsAsync(Actor!);
+        if (Actor!.CurrentBranchId is { } current)
+            _branchId = _branches.Any(b => b.Id == current) ? current : null;
     }
+
+    /// <summary>اسم الفرع داخل القائمة (وليس الكود/GUID) — فلتر فرع القيود.</summary>
+    private string BranchLabel(Guid? id) =>
+        id is null ? T.T("accounting.all_branches") : _branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
 
     private static Color StatusColor(string status) => status switch
     {
@@ -40,7 +50,7 @@ public partial class Entries
     {
         var result = await EntriesService.ListAsync(Actor!, new EntryFilter
         {
-            Search = _search, Status = _status, JournalId = _journalId,
+            Search = _search, Status = _status, JournalId = _journalId, BranchId = _branchId,
             From = _from, To = _to
         }, new PageRequest
         {

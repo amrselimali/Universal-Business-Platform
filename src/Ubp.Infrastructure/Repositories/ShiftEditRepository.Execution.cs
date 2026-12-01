@@ -172,23 +172,32 @@ public sealed partial class ShiftEditRepository
         return true;
     }
 
+    /// <summary>
+    /// الشفت الذي تُقيَّد عليه مستندات التعديل (العكسي + المعدّل): يبقى في الشفت الأصلي ما دام
+    /// مفتوحًا أو لم تُعتمد مراجعته بعد — حتى لو فُتح شفت أحدث للفرع — فلا تنتقل حركة الشفت قيد
+    /// المراجعة إلى شفت آخر ولا يختفي سطرها من تقريره (0221). وإلا يُقيَّد على الشفت المفتوح،
+    /// وإن لم يوجد يُرحَّل فورًا (null).
+    /// </summary>
     private static async Task<Guid?> ResolveExecutionShiftAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, EditExecutionRow e, CancellationToken ct)
     {
+        if (e.ShiftId is { } shiftId)
+        {
+            var state = await connection.QuerySingleOrDefaultAsync<(string? Status, string? ReviewStatus)>(
+                new CommandDefinition("""
+                SELECT status AS Status, review_status AS ReviewStatus
+                FROM cashier_shifts WHERE id = @id
+                """, new { id = shiftId }, tx, cancellationToken: ct));
+            // لم تُعتمد مراجعته بعد (مفتوح/مغلق بانتظار الإرسال أو المراجعة) ⇒ يبقى فيه.
+            if (state.Status is not null && (state.Status == ShiftStatuses.Open ||
+                state.ReviewStatus != ShiftReviewStatuses.Reviewed)) return shiftId;
+        }
         var open = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
             SELECT id FROM cashier_shifts
             WHERE branch_id = @branchId AND status = 'open'
             ORDER BY opened_at DESC LIMIT 1
             """, new { branchId = e.BranchId }, tx, cancellationToken: ct));
-        if (open is { } openShift) return openShift;
-        if (e.ShiftId is { } shiftId)
-        {
-            var reviewed = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
-                "SELECT review_status = 'reviewed' FROM cashier_shifts WHERE id = @id",
-                new { id = shiftId }, tx, cancellationToken: ct));
-            if (!reviewed) return shiftId;
-        }
-        return null;
+        return open;
     }
 
     private static async Task<Guid> InsertExecutionAsync(NpgsqlConnection connection,

@@ -89,8 +89,13 @@ public sealed partial class TreasuryRepository
                 -- متسبب الشكوى: الموظف المسجّل على بند الحجز عند تسجيل الخدمة العلاجية.
                 LEFT JOIN employees cause ON cause.id = bl.employee_id
                 WHERE be.branch_id = @branchId AND be.status IN ('draft', 'posted')
-                  AND be.created_at >= @openedAt
-                  AND (@until::timestamptz IS NULL OR be.created_at <= @until::timestamptz)
+                  -- الانتماء للشفت: مستند مربوط به (shift_id) يظهر دائمًا ولو أُنشئ بعد الإغلاق
+                  -- — تعديل مسودة الشفت أثناء المراجعة يُنشئ مستندًا معدّلًا مسودة الآن فلا
+                  -- يختفي سطر الخدمة من التقرير (0221) — أو مستند قديم بلا شفت داخل النافذة.
+                  AND (be.shift_id = @shiftId
+                       OR (be.shift_id IS NULL AND be.created_at >= @openedAt
+                           AND (@until::timestamptz IS NULL
+                                OR be.created_at <= @until::timestamptz)))
             ), transfers AS (
                 -- المحوَّل منه: كمية وقيمة بالسالب (خصم) في سطر مستقل.
                 SELECT fc.name_ar AS CustomerName, NULL::varchar AS TreasuryType,
@@ -316,9 +321,13 @@ public sealed partial class TreasuryRepository
                 SELECT SUM(el.meter_units) AS consumed
                 FROM booking_execution_lines el
                 JOIN booking_executions be ON be.id = el.execution_id
+                -- نفس انتماء سطور التنفيذ للشفت أعلاه: المستند المعدّل المسودة يبقى محسوبًا
+                -- في مستهلك العداد بعد الإغلاق (0221).
                 WHERE el.metered_asset_id = fa.id AND be.status IN ('draft', 'posted')
-                  AND be.created_at >= @openedAt
-                  AND (@until::timestamptz IS NULL OR be.created_at <= @until::timestamptz)
+                  AND (be.shift_id = @shiftId
+                       OR (be.shift_id IS NULL AND be.created_at >= @openedAt
+                           AND (@until::timestamptz IS NULL
+                                OR be.created_at <= @until::timestamptz)))
             ) cons ON true
             WHERE fa.branch_id = @branchId AND fa.status <> 'DISPOSED'
               AND (fa.is_metered OR EXISTS (SELECT 1 FROM asset_meter_readings r
