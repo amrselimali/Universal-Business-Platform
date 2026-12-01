@@ -1,5 +1,35 @@
 namespace Ubp.Core.Models;
 
+/// <summary>
+/// معادلات تسعير سطر نقطة البيع (0221): «السعر» و«الإجمالي» بديلان لبعضهما — المصدر المرسَل إلى
+/// الخادم هو سعر الوحدة، ويُشتق من الإجمالي المُدخل ليعطي نفس الإجمالي بعد الحساب.
+/// </summary>
+public static class PosPricing
+{
+    /// <summary>الإجمالي (شامل الضريبة) من سعر الوحدة × الكمية.</summary>
+    public static decimal TotalFromPrice(decimal unitPrice, decimal quantity, decimal taxRate,
+        bool priceIncludesTax)
+    {
+        var gross = Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
+        if (taxRate <= 0 || priceIncludesTax) return gross;
+        var tax = Math.Round(gross * taxRate / 100m, 2, MidpointRounding.AwayFromZero);
+        return Math.Round(gross + tax, 2, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// سعر الوحدة المشتق من «الإجمالي» المُدخل (شامل الضريبة) = الإجمالي ÷ الكمية، ومقسومًا على
+    /// (1 + نسبة الضريبة) عندما تُضاف الضريبة على السعر لا تكون داخله.
+    /// </summary>
+    public static decimal PriceFromTotal(decimal total, decimal quantity, decimal taxRate,
+        bool priceIncludesTax)
+    {
+        total = Math.Max(total, 0);
+        if (quantity <= 0) return 0m;
+        var factor = priceIncludesTax || taxRate <= 0 ? 1m : 1m + taxRate / 100m;
+        return Math.Round(total / quantity / factor, 9, MidpointRounding.AwayFromZero);
+    }
+}
+
 public sealed class PosLineInput
 {
     public Guid ItemId { get; set; }

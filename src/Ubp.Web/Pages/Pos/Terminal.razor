@@ -140,7 +140,7 @@ else
                               Variant="Variant.Outlined" Margin="Margin.Dense"
                               Lines="2" Class="mb-2" />
 
-                <MudTable Items="_cart" Dense="true" Elevation="0" Class="ubp-table">
+                <MudTable Items="_cart" Dense="true" Elevation="0" Class="ubp-table pos-cart">
                     <HeaderContent>
                         <MudTh>@T.T("sales.item")</MudTh>
                         <MudTh Align="Right">@T.T("sales.quantity")</MudTh>
@@ -172,13 +172,17 @@ else
                         </MudTd>
                         <MudTd Align="Right">
                             <MudNumericField T="decimal" @bind-Value="context.Quantity" Min="0.01m"
-                                             Format="N2" Dense="true" />
+                                             Format="N2" Dense="true" Class="pos-num" />
                         </MudTd>
                         <MudTd Align="Right">
                             <MudNumericField T="decimal" @bind-Value="context.UnitPrice" Min="0m"
-                                             Format="N2" Dense="true" />
+                                             Format="N2" Dense="true" Class="pos-num" />
                         </MudTd>
-                        <MudTd Align="Right">@context.Total.ToString("N2")</MudTd>
+                        <MudTd Align="Right">
+                            <MudNumericField T="decimal" Value="context.Total" Min="0m" Format="N2"
+                                             Dense="true" Class="pos-num"
+                                             ValueChanged="@(v => SetLineTotal(context, v))" />
+                        </MudTd>
                         <MudTd>
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
                                            OnClick="@(() => _cart.Remove(context))" />

@@ -44,6 +44,16 @@ public partial class Terminal : SecurePageBase
                 ? Math.Round(Gross - Net, 2, MidpointRounding.AwayFromZero)
                 : Math.Round(Net * TaxRate / 100m, 2, MidpointRounding.AwayFromZero);
         public decimal Total => Math.Round(Net + Tax, 2, MidpointRounding.AwayFromZero);
+
+        /// <summary>
+        /// تسجيل «الإجمالي» مباشرة (شامل الضريبة): يُشتق سعر الوحدة منه — الإجمالي ÷ الكمية،
+        /// ومقسومًا على (1 + نسبة الضريبة) عندما تُضاف الضريبة على السعر لا تكون داخله — 0221.
+        /// وبذلك يبقى السعر هو المصدر المرسَل للخادم ويُنتج نفس الإجمالي المُدخل.
+        /// </summary>
+        public void SetTotal(decimal total)
+        {
+            UnitPrice = PosPricing.PriceFromTotal(total, Qty2, TaxRate, PriceIncludesTax);
+        }
     }
 
     private sealed class PaymentModel
@@ -260,6 +270,16 @@ public partial class Terminal : SecurePageBase
             });
         }
         else line.Quantity += 1;
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// إدخال «الإجمالي» مباشرة من السلة: يُحسب سعر الوحدة = الإجمالي ÷ الكمية تلقائيًا؛
+    /// وإدخال «السعر» يُعيد حساب الإجمالي = السعر × الكمية — 0221.
+    /// </summary>
+    private void SetLineTotal(CartLine line, decimal total)
+    {
+        line.SetTotal(total);
         StateHasChanged();
     }
 
