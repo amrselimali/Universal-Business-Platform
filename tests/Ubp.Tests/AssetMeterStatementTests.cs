@@ -213,11 +213,12 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
     }
 
     /// <summary>
-    /// استهلاك التنفيذ يظهر في كشف المتابعة بـ**تاريخ تسجيل التنفيذ** لا بتاريخ ترحيله/اعتماد
-    /// مراجعة الشفت: مسودة أُجّل ترحيلها يومًا تظل في يومها بعد الترحيل — 0221.
+    /// استهلاك التنفيذ يظهر في كشف المتابعة بـ**يوم الشفت** الذي ينتمي إليه — لا بتاريخ تسجيل
+    /// المستند ولا بتاريخ ترحيله/اعتماد مراجعته: تنفيذ/مستند معدّل أُنشئ اليوم لشفت يوم 29 يظهر
+    /// يوم 29 (حتى وهو مسودة) ولا يظهر في يوم لا شفت فيه — 0221.
     /// </summary>
     [Fact]
-    public async Task Execution_consumption_uses_recording_date_not_approval_date()
+    public async Task Execution_consumption_follows_its_shift_day_not_the_approval_date()
     {
         var actor = await _db.AdminActorAsync();
         var chart = await _db.SeedAccountingAsync();
@@ -279,17 +280,17 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
         var execution = await _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
         { BookingLineId = line.Id, Quantity = 1, MeteredAssetId = assetId, MeterUnits = 3 });
 
-        // محاكاة: التنفيذ سُجّل أمس ويُرحَّل اليوم (اعتماد المراجعة).
+        // التنفيذ سُجّل اليوم لكنه ينتمي لشفت **يوم أمس** ⇒ يظهر في يوم أمس لا اليوم.
         var yesterday = DateTime.Today.AddDays(-1);
         await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
         {
             await c.OpenAsync();
             await c.ExecuteAsync(
-                "UPDATE booking_executions SET created_at = now() - interval '1 day' " +
-                "WHERE id = @id", new { id = execution.ExecutionId });
+                "UPDATE cashier_shifts SET opened_at = opened_at - interval '1 day' " +
+                "WHERE id = @id", new { id = shift.Id });
         }
 
-        // قبل الترحيل: المسودة تظهر في يوم التسجيل (أمس) ولا تظهر اليوم.
+        // قبل الترحيل: المسودة تظهر في يوم الشفت (أمس) ولا تظهر اليوم.
         var draftYesterday = await _db.Assets().MeterStatementAsync(actor, assetId,
             MeterStatementModes.SingleDay, yesterday);
         Assert.Equal(3m, Assert.Single(draftYesterday.Rows).Consumed);

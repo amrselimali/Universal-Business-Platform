@@ -8,8 +8,9 @@ public sealed partial class AssetRepository
 {
     /// <summary>
     /// كل قراءات العدّاد حتى تاريخ معيّن (تصاعديًا) لحساب بداية المدة والرصيد.
-    /// قراءة التنفيذ تُعرض بـ**تاريخ تسجيل التنفيذ** (created_at) لا بتاريخ ترحيلها/اعتماد
-    /// مراجعة الشفت — فالمسودة تظهر في يومها، وبعد الترحيل يبقى الاستهلاك في يوم التسجيل — 0221.
+    /// حركة التنفيذ تُنسب إلى **يوم الشفت** الذي تنتمي إليه (opened_at) — فمستند معدّل أُنشئ اليوم
+    /// لشفت يوم 29 يظهر يوم 29، وكذلك التنفيذ المسجّل أثناء انتظار المراجعة — ولا إلى تاريخ ترحيلها
+    /// أو اعتماد مراجعتها. وبلا شفت (ترحيل فوري) تُستخدم لحظة التسجيل — 0221.
     /// </summary>
     public async Task<IReadOnlyList<AssetMeterReading>> ListReadingsUpToAsync(Guid assetId,
         DateTime to, CancellationToken ct = default)
@@ -17,14 +18,15 @@ public sealed partial class AssetRepository
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<AssetMeterReading>(new CommandDefinition("""
             SELECT r.id AS Id, r.asset_id AS AssetId,
-                   COALESCE(be.created_at, r.reading_at) AS ReadingAt,
+                   COALESCE(sh.opened_at, be.created_at, r.reading_at) AS ReadingAt,
                    r.value AS Value, r.delta AS Delta, r.source AS Source, r.note AS Note
             FROM asset_meter_readings r
             LEFT JOIN booking_execution_lines el ON el.id = r.source_line_id
             LEFT JOIN booking_executions be ON be.id = el.execution_id
+            LEFT JOIN cashier_shifts sh ON sh.id = be.shift_id
             WHERE r.asset_id = @assetId
-              AND COALESCE(be.created_at, r.reading_at) < @to
-            ORDER BY COALESCE(be.created_at, r.reading_at)
+              AND COALESCE(sh.opened_at, be.created_at, r.reading_at) < @to
+            ORDER BY COALESCE(sh.opened_at, be.created_at, r.reading_at)
             """, new { assetId, to }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -46,22 +48,24 @@ public sealed partial class AssetRepository
 
     /// <summary>
     /// استهلاك العدّاد من تنفيذات **مسودة** حتى تاريخ معيّن (تصاعديًا) — 0221: المسودة لا تُنشئ
-    /// قراءة عدّاد إلا عند الترحيل، فتُحسب هنا مع المرحّل في كشف المتابعة.
+    /// قراءة عدّاد إلا عند الترحيل، فتُحسب هنا مع المرحّل في كشف المتابعة، وبتاريخ **يوم الشفت**
+    /// الذي تنتمي إليه (أو لحظة التسجيل إن لم يكن لها شفت) لا بتاريخ اعتماد المراجعة.
     /// </summary>
     public async Task<IReadOnlyList<AssetMeterDraftUsage>> ListDraftUsagesUpToAsync(Guid assetId,
         DateTime to, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<AssetMeterDraftUsage>(new CommandDefinition("""
-            SELECT be.created_at AS At, el.meter_units AS Units, be.doc_no AS DocNo,
-                   i.name_ar AS ItemName
+            SELECT COALESCE(sh.opened_at, be.created_at) AS At, el.meter_units AS Units,
+                   be.doc_no AS DocNo, i.name_ar AS ItemName
             FROM booking_execution_lines el
             JOIN booking_executions be ON be.id = el.execution_id
+            LEFT JOIN cashier_shifts sh ON sh.id = be.shift_id
             LEFT JOIN items i ON i.id = el.item_id
             WHERE el.metered_asset_id = @assetId
               AND be.status = 'draft' AND NOT be.is_reversed
-              AND be.created_at < @to
-            ORDER BY be.created_at
+              AND COALESCE(sh.opened_at, be.created_at) < @to
+            ORDER BY COALESCE(sh.opened_at, be.created_at)
             """, new { assetId, to }, cancellationToken: ct));
         return rows.ToList();
     }
