@@ -46,7 +46,10 @@ public sealed partial class ReservationRepository : IReservationRepository
         AND (@customerSearch IS NULL OR @customerSearch = ''
              OR EXISTS (SELECT 1 FROM customers c
                         WHERE c.id = r.customer_id
-                          AND c.search_text LIKE '%' || normalize_search(@customerSearch) || '%'))
+                          AND (c.search_text LIKE '%' || normalize_search(@customerSearch) || '%'
+                               -- حقول العميل المخصصة (مثل «الكود الورقي») — 0221.
+                               OR EXISTS (SELECT 1 FROM jsonb_each_text(c.custom_fields) cf
+                                          WHERE cf.value ILIKE '%' || @customerSearch || '%'))))
         AND (NOT @onlyRemaining OR r.remaining_qty > 0)
         -- خدمات ما زالت مفتوحة: كمية متبقية أو مبلغ مستحق على العميل.
         AND (NOT @openOnly OR r.remaining_qty <> 0 OR COALESCE(u.uncollected_value, 0) <> 0)

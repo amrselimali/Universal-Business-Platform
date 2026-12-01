@@ -149,6 +149,17 @@ public sealed class ReservationsTests : IClassFixture<TestDb>
             "010123");
         Assert.Contains(byPhone.Items, r => r.BookingId == f.Booking.Id);
 
+        // الكود الورقي: حقل عميل مخصص (jsonb) يُبحث بقيمته النصية.
+        await connection.ExecuteAsync(
+            "UPDATE customers SET custom_fields = '{\"paper_code\":\"PAP-7788\"}'::jsonb " +
+            "WHERE id = @id", new { id = f.Customer.Id });
+        var byPaperCode = await Repo().ListAsync(new PageRequest(), [f.Branch], null, false,
+            "PAP-7788");
+        Assert.Contains(byPaperCode.Items, r => r.BookingId == f.Booking.Id);
+        var byPaperCodePartial = await Repo().ListAsync(new PageRequest(), [f.Branch], null,
+            false, "7788");
+        Assert.Contains(byPaperCodePartial.Items, r => r.BookingId == f.Booking.Id);
+
         var none = await Repo().ListAsync(new PageRequest(), [f.Branch], null, false,
             "لا-يوجد-عميل");
         Assert.Empty(none.Items);
