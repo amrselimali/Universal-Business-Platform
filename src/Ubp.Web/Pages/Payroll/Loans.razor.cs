@@ -12,15 +12,22 @@ public partial class Loans
     [Inject] private EmployeeAdvanceService AdvancesService { get; set; } = default!;
     [Inject] private BranchService Branching { get; set; } = default!;
     [Inject] private MasterDataService MasterData { get; set; } = default!;
+    [Inject] private LookupService Lookup { get; set; } = default!;
 
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
     private IReadOnlyList<EmployeeAdvanceRow> _rows = Array.Empty<EmployeeAdvanceRow>();
     private IReadOnlyList<EmployeeAdvancePosting> _postings = Array.Empty<EmployeeAdvancePosting>();
+    private IReadOnlyList<EmployeeAdvanceLinkedAccount> _linkedAccounts =
+        Array.Empty<EmployeeAdvanceLinkedAccount>();
+    private Guid? _newAccountId;
+    private Guid? _newLinkedEmployeeId;
+    private string _newKind = "advance";
     private Guid? _branchId;
     private Guid? _employeeId;
-    private DateTime? _from = new(DateTime.Today.Year, 1, 1);
-    private DateTime? _to = DateTime.Today;
+    private DateTime? _from;
+    private DateTime? _to;
     private string _status = EmployeeAdvanceSettleStatuses.All;
     private bool _busy;
     private decimal _totalAmount;
@@ -29,13 +36,60 @@ public partial class Loans
 
     protected override string ScreenCode => ScreenCodes.PayrollLoans;
 
+    private bool IsEnglish => T.Language == "en";
+
     protected override async Task OnLoadAsync()
     {
         _branches = await Branching.OptionsAsync(Actor!);
-        _branchId = Actor!.CurrentBranchId ?? _branches.FirstOrDefault()?.Id;
+        // افتراضيًا: كل الفروع وكل الفترات حتى لا تختفي حركات قديمة أو في فرع آخر — 0227.
+        _branchId = null;
         _employees = await MasterData.EmployeeBranchOptionsAsync(Actor!, _branchId);
+        _accounts = await Lookup.PostableAccountsAsync(Actor!);
+        await LoadLinkedAccountsAsync();
         await SearchAsync();
     }
+
+    private async Task LoadLinkedAccountsAsync() => await RunAsync(async () =>
+        _linkedAccounts = await AdvancesService.LinkedAccountsAsync(Actor!));
+
+    private async Task AddLinkedAccountAsync() => await RunAsync(async () =>
+    {
+        if (_newAccountId is not { } accountId)
+        {
+            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            await AdvancesService.AddLinkedAccountAsync(Actor!, new EmployeeAdvanceLinkedAccountInput
+            {
+                AccountId = accountId,
+                EmployeeId = _newLinkedEmployeeId,
+                Kind = _newKind
+            });
+            ShowSuccess("payroll.loans.account_linked");
+            _newAccountId = null;
+            _newLinkedEmployeeId = null;
+            _linkedAccounts = await AdvancesService.LinkedAccountsAsync(Actor!);
+            await SearchAsync();
+        }
+        finally { _busy = false; }
+    });
+
+    private async Task RemoveLinkedAccountAsync(EmployeeAdvanceLinkedAccount linked) =>
+        await RunAsync(async () =>
+        {
+            _busy = true;
+            try
+            {
+                await AdvancesService.RemoveLinkedAccountAsync(Actor!, linked.Id);
+                ShowSuccess("payroll.loans.account_unlinked");
+                _linkedAccounts = await AdvancesService.LinkedAccountsAsync(Actor!);
+                await SearchAsync();
+            }
+            finally { _busy = false; }
+        });
 
     private async Task SearchAsync() => await RunAsync(async () =>
     {

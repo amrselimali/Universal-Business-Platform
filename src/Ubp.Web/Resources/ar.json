@@ -2228,6 +2228,7 @@
   ,"payroll.loans.source": "المصدر"
   ,"payroll.loans.unlinked": "غير مرتبط بموظف"
   ,"payroll.loans.kind_treatment": "حساب علاجي"
+  ,"payroll.loans.kind_treatment_shared": "حساب علاج مشترك — حدّد الموظف"
   ,"payroll.loans.kind_advances": "حساب سلف"
   ,"payroll.loans.postings_hint": "تُسحب تلقائيًا كل التسجيلات المرحّلة على حساب تحميل الجلسة العلاجية لكل موظف وحساب سلف الموظفين العام، ويظهر ما لم يُسوَّ بعد"
   ,"payroll.loans.method": "طريقة التسوية"
@@ -2245,6 +2246,14 @@
   ,"payroll.loans.plan_total": "إجمالي المقسَّم"
   ,"payroll.loans.plan_hint": "قيمة القسط"
   ,"payroll.loans.plan_done": "تم إنشاء خطة التقسيط"
+  ,"payroll.loans.tab_accounts": "الحسابات المربوطة"
+  ,"payroll.loans.accounts_hint": "أضف كل حسابات السلف وحسابات العلاج هنا — أي عدد، مع تحديد موظف لكل حساب (أو تركه فارغًا ليُختار وقت التسوية). الربط اليدوي أعلى أولوية من حساب ملف الموظف وحساب سلف الموظفين العام."
+  ,"payroll.loans.kind": "النوع"
+  ,"payroll.loans.open_postings": "حركات غير مسواة"
+  ,"payroll.loans.account_linked": "تم ربط الحساب"
+  ,"payroll.loans.account_unlinked": "تم فك ربط الحساب"
+  ,"validation.linked_account_exists": "الحساب مربوط بالفعل لنفس الموظف"
+  ,"validation.linked_account_not_found": "الربط غير موجود"
 
 ,
   "action.calculate": "حساب",

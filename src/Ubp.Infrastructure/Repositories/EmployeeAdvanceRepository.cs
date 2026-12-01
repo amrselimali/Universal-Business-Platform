@@ -37,6 +37,17 @@ public interface IEmployeeAdvanceRepository
     /// <summary>إنشاء خطة تقسيط للسلفة — 0226.</summary>
     Task<IReadOnlyList<EmployeeAdvanceInstallment>> CreatePlanAsync(EmployeeAdvancePlanInput input,
         Guid userId, CancellationToken ct = default);
+
+    /// <summary>الحسابات المربوطة بالشاشة (سلف/علاج) مع موظف كل حساب — 0227.</summary>
+    Task<IReadOnlyList<EmployeeAdvanceLinkedAccount>> ListLinkedAccountsAsync(
+        CancellationToken ct = default);
+
+    /// <summary>ربط حساب بالشاشة (اختياريًا لموظف) — 0227.</summary>
+    Task<EmployeeAdvanceLinkedAccount> AddLinkedAccountAsync(EmployeeAdvanceLinkedAccountInput input,
+        Guid userId, CancellationToken ct = default);
+
+    /// <summary>فك ربط حساب — 0227.</summary>
+    Task RemoveLinkedAccountAsync(Guid id, CancellationToken ct = default);
 }
 
 /// <summary>

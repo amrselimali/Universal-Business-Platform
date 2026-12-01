@@ -1,13 +1,13 @@
-namespace Ubp.Core.Models;
+﻿namespace Ubp.Core.Models;
 
-/// <summary>طرق تسوية سلفة الموظف — 0226.</summary>
+/// <summary>ط·ط±ظ‚ طھط³ظˆظٹط© ط³ظ„ظپط© ط§ظ„ظ…ظˆط¸ظپ â€” 0226.</summary>
 public static class EmployeeAdvanceSettlementMethods
 {
-    /// <summary>تحصيل نقدي من الخزينة.</summary>
+    /// <summary>طھط­طµظٹظ„ ظ†ظ‚ط¯ظٹ ظ…ظ† ط§ظ„ط®ط²ظٹظ†ط©.</summary>
     public const string Cash = "cash";
-    /// <summary>تسوية على حساب محدد (خصم/مقاصة).</summary>
+    /// <summary>طھط³ظˆظٹط© ط¹ظ„ظ‰ ط­ط³ط§ط¨ ظ…ط­ط¯ط¯ (ط®طµظ…/ظ…ظ‚ط§طµط©).</summary>
     public const string Account = "account";
-    /// <summary>خصم ضمن المرتب (يُربط بتشغيل المرتب).</summary>
+    /// <summary>ط®طµظ… ط¶ظ…ظ† ط§ظ„ظ…ط±طھط¨ (ظٹظڈط±ط¨ط· ط¨طھط´ط؛ظٹظ„ ط§ظ„ظ…ط±طھط¨).</summary>
     public const string Payroll = "payroll";
 
     public static readonly string[] All = { Cash, Account, Payroll };
@@ -21,7 +21,7 @@ public static class EmployeeAdvanceSettlementMethods
     };
 }
 
-/// <summary>حالات تسوية السلفة المعروضة في فلتر الشاشة — 0226.</summary>
+/// <summary>ط­ط§ظ„ط§طھ طھط³ظˆظٹط© ط§ظ„ط³ظ„ظپط© ط§ظ„ظ…ط¹ط±ظˆط¶ط© ظپظٹ ظپظ„طھط± ط§ظ„ط´ط§ط´ط© â€” 0226.</summary>
 public static class EmployeeAdvanceSettleStatuses
 {
     public const string All = "all";
@@ -30,16 +30,18 @@ public static class EmployeeAdvanceSettleStatuses
     public const string Settled = "settled";
 }
 
-/// <summary>نوع التسجيل الملتقط من الحسابات المربوطة — 0226.</summary>
+/// <summary>ظ†ظˆط¹ ط§ظ„طھط³ط¬ظٹظ„ ط§ظ„ظ…ظ„طھظ‚ط· ظ…ظ† ط§ظ„ط­ط³ط§ط¨ط§طھ ط§ظ„ظ…ط±ط¨ظˆط·ط© â€” 0226.</summary>
 public static class EmployeeAdvancePostingKinds
 {
-    /// <summary>تسجيل على حساب تحميل الجلسة العلاجية الخاص بالموظف.</summary>
+    /// <summary>طھط³ط¬ظٹظ„ ط¹ظ„ظ‰ ط­ط³ط§ط¨ طھط­ظ…ظٹظ„ ط§ظ„ط¬ظ„ط³ط© ط§ظ„ط¹ظ„ط§ط¬ظٹط© ط§ظ„ط®ط§طµ ط¨ط§ظ„ظ…ظˆط¸ظپ.</summary>
     public const string TreatmentAccount = "treatment_account";
-    /// <summary>تسجيل على حساب سلف الموظفين العام (إدارة الحسابات).</summary>
+    /// <summary>طھط³ط¬ظٹظ„ ط¹ظ„ظ‰ ط­ط³ط§ط¨ ط¹ظ„ط§ط¬ظٹ **ظ…ط´طھط±ظƒ** ط¨ظٹظ† ط£ظƒط«ط± ظ…ظ† ظ…ظˆط¸ظپ: ظٹظ„ط²ظ… طھط­ط¯ظٹط¯ ط§ظ„ظ…ظˆط¸ظپ ط¹ظ†ط¯ ط§ظ„طھط³ظˆظٹط©.</summary>
+    public const string TreatmentAccountShared = "treatment_account_shared";
+    /// <summary>طھط³ط¬ظٹظ„ ط¹ظ„ظ‰ ط­ط³ط§ط¨ ط³ظ„ظپ ط§ظ„ظ…ظˆط¸ظپظٹظ† ط§ظ„ط¹ط§ظ… (ط¥ط¯ط§ط±ط© ط§ظ„ط­ط³ط§ط¨ط§طھ).</summary>
     public const string AdvancesAccount = "advances_account";
 }
 
-/// <summary>فلاتر شاشة سلف وقروض الموظفين — 0226.</summary>
+/// <summary>ظپظ„ط§طھط± ط´ط§ط´ط© ط³ظ„ظپ ظˆظ‚ط±ظˆط¶ ط§ظ„ظ…ظˆط¸ظپظٹظ† â€” 0226.</summary>
 public sealed class EmployeeAdvanceFilter
 {
     public Guid? BranchId { get; set; }
@@ -51,7 +53,7 @@ public sealed class EmployeeAdvanceFilter
     public int Limit { get; set; } = 500;
 }
 
-/// <summary>سطر سلفة في شاشة سلف وقروض الموظفين مع المسدد والمتبقي — 0226.</summary>
+/// <summary>ط³ط·ط± ط³ظ„ظپط© ظپظٹ ط´ط§ط´ط© ط³ظ„ظپ ظˆظ‚ط±ظˆط¶ ط§ظ„ظ…ظˆط¸ظپظٹظ† ظ…ط¹ ط§ظ„ظ…ط³ط¯ط¯ ظˆط§ظ„ظ…طھط¨ظ‚ظٹ â€” 0226.</summary>
 public sealed class EmployeeAdvanceRow
 {
     public Guid Id { get; set; }
@@ -77,7 +79,7 @@ public sealed class EmployeeAdvanceRow
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-/// <summary>حركة تسوية على سلفة/تسجيل موظف — 0226.</summary>
+/// <summary>ط­ط±ظƒط© طھط³ظˆظٹط© ط¹ظ„ظ‰ ط³ظ„ظپط©/طھط³ط¬ظٹظ„ ظ…ظˆط¸ظپ â€” 0226.</summary>
 public sealed class EmployeeAdvanceMovement
 {
     public Guid Id { get; set; }
@@ -96,7 +98,7 @@ public sealed class EmployeeAdvanceMovement
     public DateTimeOffset CreatedAt { get; set; }
 }
 
-/// <summary>قسط من خطة تقسيط سلفة — 0226.</summary>
+/// <summary>ظ‚ط³ط· ظ…ظ† ط®ط·ط© طھظ‚ط³ظٹط· ط³ظ„ظپط© â€” 0226.</summary>
 public sealed class EmployeeAdvanceInstallment
 {
     public Guid Id { get; set; }
@@ -111,8 +113,8 @@ public sealed class EmployeeAdvanceInstallment
 }
 
 /// <summary>
-/// تسجيل محاسبي جديد التُقط تلقائيًا من الحسابات المربوطة بالموظفين
-/// (حساب تحميل الجلسة العلاجية لكل موظف أو حساب سلف الموظفين العام) — 0226.
+/// طھط³ط¬ظٹظ„ ظ…ط­ط§ط³ط¨ظٹ ط¬ط¯ظٹط¯ ط§ظ„طھظڈظ‚ط· طھظ„ظ‚ط§ط¦ظٹظ‹ط§ ظ…ظ† ط§ظ„ط­ط³ط§ط¨ط§طھ ط§ظ„ظ…ط±ط¨ظˆط·ط© ط¨ط§ظ„ظ…ظˆط¸ظپظٹظ†
+/// (ط­ط³ط§ط¨ طھط­ظ…ظٹظ„ ط§ظ„ط¬ظ„ط³ط© ط§ظ„ط¹ظ„ط§ط¬ظٹط© ظ„ظƒظ„ ظ…ظˆط¸ظپ ط£ظˆ ط­ط³ط§ط¨ ط³ظ„ظپ ط§ظ„ظ…ظˆط¸ظپظٹظ† ط§ظ„ط¹ط§ظ…) â€” 0226.
 /// </summary>
 public sealed class EmployeeAdvancePosting
 {
@@ -137,14 +139,14 @@ public sealed class EmployeeAdvancePosting
     public decimal SettledAmount { get; set; }
 }
 
-/// <summary>طلب تسوية سلفة أو تسجيل موظف (نقدًا/على حساب/ضمن المرتب) — 0226.</summary>
+/// <summary>ط·ظ„ط¨ طھط³ظˆظٹط© ط³ظ„ظپط© ط£ظˆ طھط³ط¬ظٹظ„ ظ…ظˆط¸ظپ (ظ†ظ‚ط¯ظ‹ط§/ط¹ظ„ظ‰ ط­ط³ط§ط¨/ط¶ظ…ظ† ط§ظ„ظ…ط±طھط¨) â€” 0226.</summary>
 public sealed class EmployeeAdvanceSettlementInput
 {
-    /// <summary>سلفة محددة (اختياري إذا كانت التسوية على تسجيل محاسبي).</summary>
+    /// <summary>ط³ظ„ظپط© ظ…ط­ط¯ط¯ط© (ط§ط®طھظٹط§ط±ظٹ ط¥ط°ط§ ظƒط§ظ†طھ ط§ظ„طھط³ظˆظٹط© ط¹ظ„ظ‰ طھط³ط¬ظٹظ„ ظ…ط­ط§ط³ط¨ظٹ).</summary>
     public Guid? AdvanceId { get; set; }
-    /// <summary>سطر القيد الملتقط من الحسابات المربوطة (اختياري).</summary>
+    /// <summary>ط³ط·ط± ط§ظ„ظ‚ظٹط¯ ط§ظ„ظ…ظ„طھظ‚ط· ظ…ظ† ط§ظ„ط­ط³ط§ط¨ط§طھ ط§ظ„ظ…ط±ط¨ظˆط·ط© (ط§ط®طھظٹط§ط±ظٹ).</summary>
     public Guid? SourceLineId { get; set; }
-    /// <summary>قسط محدد من خطة التقسيط (اختياري).</summary>
+    /// <summary>ظ‚ط³ط· ظ…ط­ط¯ط¯ ظ…ظ† ط®ط·ط© ط§ظ„طھظ‚ط³ظٹط· (ط§ط®طھظٹط§ط±ظٹ).</summary>
     public Guid? InstallmentId { get; set; }
     public Guid? EmployeeId { get; set; }
     public DateTime SettleDate { get; set; } = DateTime.Today;
@@ -152,14 +154,14 @@ public sealed class EmployeeAdvanceSettlementInput
     /// <summary>cash | account | payroll.</summary>
     public string Method { get; set; } = EmployeeAdvanceSettlementMethods.Cash;
     public Guid? TreasuryId { get; set; }
-    /// <summary>الحساب المقابل (المدين): مطلوب لطريقة account، واختياري للمرتب (افتراضي: خصومات المرتب).</summary>
+    /// <summary>ط§ظ„ط­ط³ط§ط¨ ط§ظ„ظ…ظ‚ط§ط¨ظ„ (ط§ظ„ظ…ط¯ظٹظ†): ظ…ط·ظ„ظˆط¨ ظ„ط·ط±ظٹظ‚ط© accountطŒ ظˆط§ط®طھظٹط§ط±ظٹ ظ„ظ„ظ…ط±طھط¨ (ط§ظپطھط±ط§ط¶ظٹ: ط®طµظˆظ…ط§طھ ط§ظ„ظ…ط±طھط¨).</summary>
     public Guid? OffsetAccountId { get; set; }
-    /// <summary>تشغيل المرتب الذي تم الخصم فيه (طريقة payroll).</summary>
+    /// <summary>طھط´ط؛ظٹظ„ ط§ظ„ظ…ط±طھط¨ ط§ظ„ط°ظٹ طھظ… ط§ظ„ط®طµظ… ظپظٹظ‡ (ط·ط±ظٹظ‚ط© payroll).</summary>
     public Guid? PayrollRunId { get; set; }
     public string? Notes { get; set; }
 }
 
-/// <summary>نتيجة تسوية سلفة: رقم المستند + المتبقي — 0226.</summary>
+/// <summary>ظ†طھظٹط¬ط© طھط³ظˆظٹط© ط³ظ„ظپط©: ط±ظ‚ظ… ط§ظ„ظ…ط³طھظ†ط¯ + ط§ظ„ظ…طھط¨ظ‚ظٹ â€” 0226.</summary>
 public sealed class EmployeeAdvanceSettlement
 {
     public Guid Id { get; set; }
@@ -175,14 +177,45 @@ public sealed class EmployeeAdvanceSettlement
     public Guid? JournalEntryId { get; set; }
 }
 
-/// <summary>طلب إنشاء خطة تقسيط لسلفة — 0226.</summary>
+/// <summary>ط·ظ„ط¨ ط¥ظ†ط´ط§ط، ط®ط·ط© طھظ‚ط³ظٹط· ظ„ط³ظ„ظپط© â€” 0226.</summary>
 public sealed class EmployeeAdvancePlanInput
 {
     public Guid AdvanceId { get; set; }
     public int Count { get; set; } = 1;
     public DateTime FirstDueDate { get; set; } = DateTime.Today;
-    /// <summary>كل كم شهر قسط (1 = شهري).</summary>
+    /// <summary>ظƒظ„ ظƒظ… ط´ظ‡ط± ظ‚ط³ط· (1 = ط´ظ‡ط±ظٹ).</summary>
     public int EveryMonths { get; set; } = 1;
-    /// <summary>إجمالي المقسَّم (افتراضيًا المتبقي من السلفة).</summary>
+    /// <summary>ط¥ط¬ظ…ط§ظ„ظٹ ط§ظ„ظ…ظ‚ط³ظژظ‘ظ… (ط§ظپطھط±ط§ط¶ظٹظ‹ط§ ط§ظ„ظ…طھط¨ظ‚ظٹ ظ…ظ† ط§ظ„ط³ظ„ظپط©).</summary>
     public decimal? TotalAmount { get; set; }
 }
+
+/// <summary>
+/// ط­ط³ط§ط¨ ظ…ط±ط¨ظˆط· ط¥ط¶ط§ظپظٹ ط¨ط§ظ„ط´ط§ط´ط© (ط³ظ„ظپ/ط¹ظ„ط§ط¬) ظ…ط¹ ظ…ظˆط¸ظپ طµط§ط­ط¨ ط§ظ„ط­ط³ط§ط¨ â€” 0227.
+/// ط§ظ„ط±ط¨ط· ط§ظ„ظٹط¯ظˆظٹ ط£ط¹ظ„ظ‰ ط£ظˆظ„ظˆظٹط© ظ…ظ† ط­ط³ط§ط¨ ظ…ظ„ظپ ط§ظ„ظ…ظˆط¸ظپطŒ ظˆظٹط³ظ…ط­ ط¨ط±ط¨ط· ط£ظٹ ط¹ط¯ط¯ ظ…ظ† ط§ظ„ط­ط³ط§ط¨ط§طھ.
+/// </summary>
+public sealed class EmployeeAdvanceLinkedAccount
+{
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    public string? AccountCode { get; set; }
+    public string? AccountName { get; set; }
+    public Guid? EmployeeId { get; set; }
+    public string? EmployeeName { get; set; }
+    /// <summary>advance | treatment</summary>
+    public string Kind { get; set; } = "advance";
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>ط¹ط¯ط¯ ط§ظ„ط­ط±ظƒط§طھ ط§ظ„ظ…ط±ط­ظ‘ظ„ط© ط؛ظٹط± ط§ظ„ظ…ط³ظˆظ‘ط§ط© ط¹ظ„ظ‰ ط§ظ„ط­ط³ط§ط¨ (ظ„ظ„ط¹ط±ط¶).</summary>
+    public int OpenPostings { get; set; }
+}
+
+/// <summary>ط·ظ„ط¨ ط±ط¨ط· ط­ط³ط§ط¨ ط¨ط§ظ„ط´ط§ط´ط© (ط§ط®طھظٹط§ط±ظٹظ‹ط§ ظ„ظ…ظˆط¸ظپ ظ…ط­ط¯ط¯) â€” 0227.</summary>
+public sealed class EmployeeAdvanceLinkedAccountInput
+{
+    public Guid AccountId { get; set; }
+    public Guid? EmployeeId { get; set; }
+    /// <summary>advance | treatment</summary>
+    public string Kind { get; set; } = "advance";
+    public string? Notes { get; set; }
+}
+

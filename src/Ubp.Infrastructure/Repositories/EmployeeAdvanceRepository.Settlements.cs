@@ -92,48 +92,89 @@ public sealed partial class EmployeeAdvanceRepository
     }
 
     /// <summary>
-    /// التسجيلات الجديدة (المُرحَّلة) على الحسابات المربوطة بالموظفين: حساب تحميل الجلسة العلاجية
-    /// لكل موظف على حدة — حتى لو اختلف من موظف لآخر — وأيضًا حساب سلف الموظفين العام من إعدادات
-    /// الترحيل، مع استثناء السلف الموثّقة وما سُوِّي بالكامل — 0226.
+    /// التسجيلات الجديدة (المُرحَّلة) على **كل الحسابات المربوطة**: الحسابات المضافة يدويًا في الشاشة
+    /// (أي عدد، مع موظف لكل حساب — 0227)، ثم حساب سلف الموظفين العام من إعدادات الترحيل، ثم حساب
+    /// تحميل الجلسة العلاجية من ملف كل موظف. الاسم يُؤخذ: الربط اليدوي ← ملف الموظف ← مستند المصدر
+    /// (سلفة/تنفيذ/تسوية). الحساب المشترك بين أكثر من موظف يظهر بلا اسم ويُحدَّد عند التسوية — 0226/0227.
     /// </summary>
     public async Task<IReadOnlyList<EmployeeAdvancePosting>> ListLinkedPostingsAsync(
         EmployeeAdvanceFilter filter, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         return (await connection.QueryAsync<EmployeeAdvancePosting>(new CommandDefinition("""
-            WITH emp_acc AS (
-                SELECT DISTINCT ON (e.treatment_account_id)
-                       e.treatment_account_id AS account_id, e.id AS employee_id,
-                       e.name_ar AS employee_name
+            WITH manual AS (
+                SELECT account_id,
+                       COUNT(DISTINCT employee_id) AS owners,
+                       (array_agg(employee_id) FILTER (WHERE employee_id IS NOT NULL))[1] AS employee_id,
+                       MIN(kind) AS kind
+                FROM employee_advance_linked_accounts
+                GROUP BY account_id
+            ), prof AS (
+                SELECT e.treatment_account_id AS account_id, COUNT(*)::int AS owners,
+                       (array_agg(e.id))[1] AS employee_id
                 FROM employees e
                 WHERE e.treatment_account_id IS NOT NULL AND e.is_active
-                ORDER BY e.treatment_account_id, e.code
+                GROUP BY e.treatment_account_id
+            ), mapping AS (
+                SELECT m.account_id, m.owners, m.employee_id, m.kind
+                FROM manual m
+                UNION ALL
+                SELECT pd.account_id, 0, NULL::uuid, 'advance'
+                FROM posting_defaults pd
+                WHERE pd.setting_key = 'employee_advances' AND pd.account_id IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM manual mm WHERE mm.account_id = pd.account_id)
+                UNION ALL
+                SELECT p.account_id, p.owners, p.employee_id, 'treatment'
+                FROM prof p
+                WHERE NOT EXISTS (SELECT 1 FROM manual mm WHERE mm.account_id = p.account_id)
             )
             SELECT l.id AS LineId, je.id AS EntryId, je.reference AS EntryNo,
                    je.entry_date AS EntryDate, je.branch_id AS BranchId, b.name_ar AS BranchName,
                    l.account_id AS AccountId, acc.name_ar AS AccountName, l.description AS Description,
                    je.reference AS Reference, l.debit AS Debit, l.credit AS Credit,
-                   ea.employee_id AS EmployeeId, ea.employee_name AS EmployeeName,
-                   CASE WHEN ea.employee_id IS NOT NULL THEN 'treatment_account'
+                   COALESCE(emp.id, src.employee_id) AS EmployeeId,
+                   COALESCE(emp.name_ar, src.employee_name) AS EmployeeName,
+                   CASE WHEN COALESCE(emp.id, src.employee_id) IS NOT NULL THEN 'treatment_account'
+                        WHEN mp.owners > 1 THEN 'treatment_account_shared'
                         ELSE 'advances_account' END AS Kind,
                    je.source_type AS SourceType, COALESCE(st.total, 0) AS SettledAmount
             FROM journal_entry_lines l
             JOIN journal_entries je ON je.id = l.entry_id
             JOIN branches b ON b.id = je.branch_id
             JOIN accounts acc ON acc.id = l.account_id
-            LEFT JOIN emp_acc ea ON ea.account_id = l.account_id
+            JOIN mapping mp ON mp.account_id = l.account_id
+            LEFT JOIN employees emp ON mp.owners = 1 AND emp.id = mp.employee_id
+            LEFT JOIN LATERAL (
+                -- اسم الموظف من مستند المصدر (اختيار الموظف وقت الصرف)
+                SELECT e2.id AS employee_id, e2.name_ar AS employee_name
+                FROM (
+                    SELECT ea.employee_id
+                    FROM employee_advances ea
+                    WHERE je.source_type = 'employee_advance' AND ea.id = je.source_id
+                    UNION ALL
+                    SELECT COALESCE(bk.assigned_employee_id, bl.employee_id)
+                    FROM booking_execution_lines el
+                    JOIN booking_lines bl ON bl.id = el.booking_line_id
+                    JOIN bookings bk ON bk.id = bl.booking_id
+                    WHERE je.source_type = 'execution' AND el.id = je.source_id
+                    UNION ALL
+                    SELECT s2.employee_id
+                    FROM employee_advance_settlements s2
+                    WHERE je.source_type = 'employee_advance_settlement' AND s2.id = je.source_id
+                ) src0
+                JOIN employees e2 ON e2.id = src0.employee_id
+                LIMIT 1
+            ) src ON true
             LEFT JOIN (SELECT source_line_id, SUM(amount) AS total
                        FROM employee_advance_settlements
                        WHERE source_line_id IS NOT NULL GROUP BY source_line_id) st
                    ON st.source_line_id = l.id
             WHERE je.status = 'posted'
               AND COALESCE(je.source_type, '') <> 'employee_advance'
-              AND (ea.employee_id IS NOT NULL
-                   OR l.account_id IN (SELECT account_id FROM posting_defaults
-                                       WHERE setting_key = 'employee_advances'))
               AND COALESCE(st.total, 0) < (l.debit - l.credit)
               AND (@branchId::uuid IS NULL OR je.branch_id = @branchId)
-              AND (@employeeId::uuid IS NULL OR ea.employee_id = @employeeId)
+              AND (@employeeId::uuid IS NULL
+                   OR COALESCE(emp.id, src.employee_id) = @employeeId)
               AND (@from::date IS NULL OR je.entry_date >= @from)
               AND (@to::date IS NULL OR je.entry_date <= @to)
             ORDER BY je.entry_date DESC, je.id DESC, l.line_no
@@ -200,11 +241,12 @@ public sealed partial class EmployeeAdvanceRepository
             branchId = line.BranchId;
             creditAccount = line.AccountId;
             available = Math.Max(line.Debit - line.Credit, 0) - line.Settled;
-            // التسجيل على حساب موظف مربوط: يُستنتج الموظف من حسابه إن لم يُحدَّد.
+            // التسجيل على حساب موظف مربوط: يُستنتج الموظف فقط إذا كان الحساب مملوكًا لموظف واحد.
             employeeId ??= await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
-                SELECT id FROM employees
-                WHERE treatment_account_id = @account AND is_active
-                ORDER BY code
+                SELECT e.id FROM employees e
+                WHERE e.treatment_account_id = @account AND e.is_active
+                  AND (SELECT COUNT(*) FROM employees x
+                       WHERE x.treatment_account_id = @account AND x.is_active) = 1
                 LIMIT 1
                 """, new { account = creditAccount }, tx, cancellationToken: ct));
         }
@@ -436,6 +478,74 @@ public sealed partial class EmployeeAdvanceRepository
 
         await tx.CommitAsync(ct);
         return plan;
+    }
+
+    public async Task<IReadOnlyList<EmployeeAdvanceLinkedAccount>> ListLinkedAccountsAsync(
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<EmployeeAdvanceLinkedAccount>(new CommandDefinition("""
+            SELECT la.id AS Id, la.account_id AS AccountId, acc.code AS AccountCode,
+                   acc.name_ar AS AccountName, la.employee_id AS EmployeeId,
+                   e.name_ar AS EmployeeName, la.kind AS Kind, la.notes AS Notes,
+                   la.created_at AS CreatedAt,
+                   (SELECT COUNT(*)::int FROM journal_entry_lines l
+                    JOIN journal_entries je ON je.id = l.entry_id
+                    WHERE l.account_id = la.account_id AND je.status = 'posted'
+                      AND COALESCE(je.source_type, '') <> 'employee_advance'
+                      AND l.debit > l.credit) AS OpenPostings
+            FROM employee_advance_linked_accounts la
+            JOIN accounts acc ON acc.id = la.account_id
+            LEFT JOIN employees e ON e.id = la.employee_id
+            ORDER BY acc.code, e.code
+            """, cancellationToken: ct))).ToList();
+    }
+
+    public async Task<EmployeeAdvanceLinkedAccount> AddLinkedAccountAsync(
+        EmployeeAdvanceLinkedAccountInput input, Guid userId, CancellationToken ct = default)
+    {
+        if (input.AccountId == Guid.Empty)
+            throw new ValidationAppException("validation.required_fields");
+        if (input.Kind is not ("advance" or "treatment"))
+            throw new ValidationAppException("validation.required_fields");
+        var employeeId = input.EmployeeId is { } employee && employee != Guid.Empty ? employee : (Guid?)null;
+
+        await using var connection = await _factory.OpenAsync(ct);
+        var exists = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT id FROM employee_advance_linked_accounts
+            WHERE account_id = @accountId AND employee_id IS NOT DISTINCT FROM @employeeId
+            """, new { accountId = input.AccountId, employeeId }, cancellationToken: ct));
+        if (exists is not null)
+            throw new ValidationAppException("validation.linked_account_exists");
+
+        var id = Guid.CreateVersion7();
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO employee_advance_linked_accounts (id, account_id, employee_id, kind, notes,
+                                                          created_by)
+            VALUES (@id, @accountId, @employeeId, @kind, @notes, @userId)
+            """, new { id, accountId = input.AccountId, employeeId, kind = input.Kind,
+            notes = input.Notes, userId }, cancellationToken: ct));
+
+        return (await connection.QuerySingleAsync<EmployeeAdvanceLinkedAccount>(new CommandDefinition("""
+            SELECT la.id AS Id, la.account_id AS AccountId, acc.code AS AccountCode,
+                   acc.name_ar AS AccountName, la.employee_id AS EmployeeId,
+                   e.name_ar AS EmployeeName, la.kind AS Kind, la.notes AS Notes,
+                   la.created_at AS CreatedAt, 0 AS OpenPostings
+            FROM employee_advance_linked_accounts la
+            JOIN accounts acc ON acc.id = la.account_id
+            LEFT JOIN employees e ON e.id = la.employee_id
+            WHERE la.id = @id
+            """, new { id }, cancellationToken: ct)));
+    }
+
+    public async Task RemoveLinkedAccountAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var removed = await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM employee_advance_linked_accounts WHERE id = @id", new { id },
+            cancellationToken: ct));
+        if (removed == 0)
+            throw new ValidationAppException("validation.linked_account_not_found");
     }
 
     private static string NormalizeStatus(string? status) =>

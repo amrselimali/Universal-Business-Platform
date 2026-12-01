@@ -83,6 +83,35 @@ public sealed partial class EmployeeAdvanceService
         return plan;
     }
 
+    /// <summary>الحسابات المربوطة بالشاشة (سلف/علاج) — 0227.</summary>
+    public async Task<IReadOnlyList<EmployeeAdvanceLinkedAccount>> LinkedAccountsAsync(
+        ActorContext actor, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.View, ct: ct);
+        return await _repo.ListLinkedAccountsAsync(ct);
+    }
+
+    /// <summary>ربط حساب سلف/علاج بالشاشة (اختياريًا لموظف محدد) — 0227.</summary>
+    public async Task<EmployeeAdvanceLinkedAccount> AddLinkedAccountAsync(ActorContext actor,
+        EmployeeAdvanceLinkedAccountInput input, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Edit, ct: ct);
+        var linked = await _repo.AddLinkedAccountAsync(input, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "employee_advance_linked_accounts", linked.Id.ToString(),
+            "INSERT", null, new { linked.AccountId, linked.EmployeeId, linked.Kind }, ct);
+        return linked;
+    }
+
+    /// <summary>فك ربط حساب من الشاشة — 0227.</summary>
+    public async Task RemoveLinkedAccountAsync(ActorContext actor, Guid id,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Edit, ct: ct);
+        await _repo.RemoveLinkedAccountAsync(id, ct);
+        await _audit.WriteAsync(actor, "employee_advance_linked_accounts", id.ToString(), "DELETE",
+            new { Id = id }, null, ct);
+    }
+
     private static void EnsureScope(ActorContext actor, Guid? branchId)
     {
         if (branchId is { } selected && selected != Guid.Empty)

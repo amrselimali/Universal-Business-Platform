@@ -213,6 +213,82 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
             }, actor.UserId));
     }
 
+    [Fact]
+    public async Task Shared_treatment_account_rows_are_flagged_and_need_employee()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("ADS-S5", "فرع حساب علاج مشترك");
+
+        // موظفان مربوطان بنفس حساب تحميل الجلسة العلاجية ⇒ لا يمكن الجزم بموظف واحد.
+        await CreateEmployeeAsync(actor.UserId, branch, "ADS-E5A", "موظف مشترك أ", chart["5420"].Id);
+        await CreateEmployeeAsync(actor.UserId, branch, "ADS-E5B", "موظف مشترك ب", chart["5420"].Id);
+        await _db.PostBalancedEntryAsync(branch, new DateTime(2026, 4, 7), chart["5420"].Id,
+            chart["1101"].Id, 60);
+
+        var repo = new EmployeeAdvanceRepository(_db.Factory);
+        var filter = new EmployeeAdvanceFilter
+        {
+            BranchId = branch, From = new DateTime(2026, 4, 1), To = new DateTime(2026, 4, 30)
+        };
+        var row = Assert.Single(await repo.ListLinkedPostingsAsync(filter));
+        Assert.Null(row.EmployeeId);
+        Assert.Null(row.EmployeeName);
+        Assert.Equal(EmployeeAdvancePostingKinds.TreatmentAccountShared, row.Kind);
+        Assert.Equal(60m, row.Debit);
+
+        // التسوية بلا تحديد موظف لا تُخمّن الموظف، وبعد التسوية يختفي السطر.
+        var settlement = await repo.SettleAsync(new EmployeeAdvanceSettlementInput
+        {
+            SourceLineId = row.LineId, Amount = 60,
+            Method = EmployeeAdvanceSettlementMethods.Account, OffsetAccountId = chart["1101"].Id,
+            SettleDate = new DateTime(2026, 4, 8)
+        }, actor.UserId);
+        Assert.Null(settlement.EmployeeId);
+        Assert.Empty(await repo.ListLinkedPostingsAsync(filter));
+    }
+
+
+    [Fact]
+    public async Task Manually_linked_account_pulls_postings_with_its_employee()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("ADS-S6", "فرع ربط حساب إضافي");
+        var employeeId = await CreateEmployeeAsync(actor.UserId, branch, "ADS-E6", "موظف حساب إضافي",
+            chart["5490"].Id);
+
+        // حركة على حساب ليس حساب سلف الموظفين العام ولا حساب علاج في ملف الموظف.
+        await _db.PostBalancedEntryAsync(branch, new DateTime(2026, 4, 9), chart["5430"].Id,
+            chart["1101"].Id, 45);
+
+        var repo = new EmployeeAdvanceRepository(_db.Factory);
+        var filter = new EmployeeAdvanceFilter
+        {
+            BranchId = branch, From = new DateTime(2026, 4, 1), To = new DateTime(2026, 4, 30)
+        };
+        Assert.Empty(await repo.ListLinkedPostingsAsync(filter));
+
+        // ربط الحساب بالموظف من تبويب «الحسابات المربوطة» ⇒ تظهر الحركة باسمه.
+        var linked = await repo.AddLinkedAccountAsync(new EmployeeAdvanceLinkedAccountInput
+        {
+            AccountId = chart["5430"].Id, EmployeeId = employeeId, Kind = "advance"
+        }, actor.UserId);
+        Assert.Equal("موظف حساب إضافي", linked.EmployeeName);
+
+        var posting = Assert.Single(await repo.ListLinkedPostingsAsync(filter));
+        Assert.Equal(employeeId, posting.EmployeeId);
+        Assert.Equal("موظف حساب إضافي", posting.EmployeeName);
+        Assert.Equal(45m, posting.Debit);
+        Assert.Single(await repo.ListLinkedAccountsAsync());
+
+        // فك الربط ⇒ تختفي الحركة من الشاشة.
+        await repo.RemoveLinkedAccountAsync(linked.Id);
+        Assert.Empty(await repo.ListLinkedPostingsAsync(filter));
+        Assert.Empty(await repo.ListLinkedAccountsAsync());
+    }
+
+
     private async Task<Guid> CreateTreasuryAsync(Guid userId, Guid branchId, string code,
         Guid accountId)
     {

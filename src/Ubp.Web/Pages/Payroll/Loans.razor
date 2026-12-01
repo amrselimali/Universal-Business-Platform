@@ -75,6 +75,7 @@ else
                 <HeaderContent>
                     <MudTh>@T.T("payroll.loans.doc_no")</MudTh>
                     <MudTh>@T.T("common.date")</MudTh>
+                    <MudTh>@T.T("common.branch")</MudTh>
                     <MudTh>@T.T("common.employee")</MudTh>
                     <MudTh>@T.T("payroll.loans.charge_account")</MudTh>
                     <MudTh>@T.T("common.amount")</MudTh>
@@ -87,6 +88,7 @@ else
                 <RowTemplate>
                     <MudTd>@context.DocNo</MudTd>
                     <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd>@context.BranchName</MudTd>
                     <MudTd>@context.EmployeeName</MudTd>
                     <MudTd>@context.ChargeAccountName</MudTd>
                     <MudTd>@context.Amount.ToString("N2")</MudTd>
@@ -125,6 +127,7 @@ else
                       Class="ubp-table">
                 <HeaderContent>
                     <MudTh>@T.T("common.date")</MudTh>
+                    <MudTh>@T.T("common.branch")</MudTh>
                     <MudTh>@T.T("common.employee")</MudTh>
                     <MudTh>@T.T("payroll.loans.account")</MudTh>
                     <MudTh>@T.T("common.description")</MudTh>
@@ -136,6 +139,7 @@ else
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd>@context.EntryDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd>@context.BranchName</MudTd>
                     <MudTd>@(context.EmployeeName ?? T.T("payroll.loans.unlinked"))</MudTd>
                     <MudTd>@context.AccountName</MudTd>
                     <MudTd>@context.Description</MudTd>
@@ -144,9 +148,12 @@ else
                     <MudTd><b>@((context.Debit - context.Credit - context.SettledAmount).ToString("N2"))</b></MudTd>
                     <MudTd>
                         <MudChip T="string" Size="Size.Small" Color="Color.Info">
-                            @T.T(context.Kind == EmployeeAdvancePostingKinds.TreatmentAccount
-                                ? "payroll.loans.kind_treatment"
-                                : "payroll.loans.kind_advances")
+                            @T.T(context.Kind switch
+                            {
+                                EmployeeAdvancePostingKinds.TreatmentAccount => "payroll.loans.kind_treatment",
+                                EmployeeAdvancePostingKinds.TreatmentAccountShared => "payroll.loans.kind_treatment_shared",
+                                _ => "payroll.loans.kind_advances"
+                            })
                         </MudChip>
                     </MudTd>
                     <MudTd>
@@ -154,6 +161,74 @@ else
                         {
                             <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text"
                                        OnClick="@(() => SettlePostingAsync(context))">@T.T("payroll.loans.settle")</MudButton>
+                        }
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2">@T.T("common.no_data")</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudTabPanel>
+        <MudTabPanel Text="@T.T("payroll.loans.tab_accounts")" Icon="@Icons.Material.Filled.Link">
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                @T.T("payroll.loans.accounts_hint")
+            </MudAlert>
+            <div class="ubp-toolbar mb-3">
+                <MudSelect T="Guid?" @bind-Value="_newAccountId" Label="@T.T("payroll.loans.account")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var account in _accounts)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+                            @account.Code — @account.DisplayName(IsEnglish)
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="Guid?" @bind-Value="_newLinkedEmployeeId" Label="@T.T("common.employee")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                    @foreach (var employee in _employees)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                            @employee.Code — @employee.NameAr
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="string" @bind-Value="_newKind" Label="@T.T("payroll.loans.kind")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense">
+                    <MudSelectItem T="string" Value="@("advance")">@T.T("payroll.loans.kind_advances")</MudSelectItem>
+                    <MudSelectItem T="string" Value="@("treatment")">@T.T("payroll.loans.kind_treatment")</MudSelectItem>
+                </MudSelect>
+                @if (Can(ActionCodes.Edit))
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Add" OnClick="AddLinkedAccountAsync"
+                               Disabled="_busy">@T.T("common.add")</MudButton>
+                }
+            </div>
+            <MudTable Items="_linkedAccounts" Dense="true" Hover="true" Striped="true" Elevation="0"
+                      Class="ubp-table">
+                <HeaderContent>
+                    <MudTh>@T.T("payroll.loans.account")</MudTh>
+                    <MudTh>@T.T("common.employee")</MudTh>
+                    <MudTh>@T.T("payroll.loans.kind")</MudTh>
+                    <MudTh>@T.T("payroll.loans.open_postings")</MudTh>
+                    <MudTh>@T.T("common.actions")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.AccountCode — @context.AccountName</MudTd>
+                    <MudTd>@(context.EmployeeName ?? T.T("payroll.loans.unlinked"))</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Info">
+                            @T.T(context.Kind == "treatment"
+                                ? "payroll.loans.kind_treatment"
+                                : "payroll.loans.kind_advances")
+                        </MudChip>
+                    </MudTd>
+                    <MudTd>@context.OpenPostings</MudTd>
+                    <MudTd>
+                        @if (Can(ActionCodes.Edit))
+                        {
+                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text"
+                                       OnClick="@(() => RemoveLinkedAccountAsync(context))">@T.T("common.delete")</MudButton>
                         }
                     </MudTd>
                 </RowTemplate>

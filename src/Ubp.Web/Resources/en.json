@@ -2228,6 +2228,7 @@
   ,"payroll.loans.source": "Source"
   ,"payroll.loans.unlinked": "Not linked to an employee"
   ,"payroll.loans.kind_treatment": "Treatment account"
+  ,"payroll.loans.kind_treatment_shared": "Shared treatment account — pick the employee"
   ,"payroll.loans.kind_advances": "Advances account"
   ,"payroll.loans.postings_hint": "Every posted entry on each employee's treatment charge account and on the global employee advances account is pulled automatically; anything not settled yet is listed here"
   ,"payroll.loans.method": "Settlement method"
@@ -2245,6 +2246,14 @@
   ,"payroll.loans.plan_total": "Total to split"
   ,"payroll.loans.plan_hint": "Installment amount"
   ,"payroll.loans.plan_done": "Installment plan created"
+  ,"payroll.loans.tab_accounts": "Linked accounts"
+  ,"payroll.loans.accounts_hint": "Add all advance and treatment accounts here — any number, with an employee per account (or leave it empty to pick the employee while settling). Manual linking takes precedence over the employee profile account and the global advances account."
+  ,"payroll.loans.kind": "Type"
+  ,"payroll.loans.open_postings": "Open postings"
+  ,"payroll.loans.account_linked": "Account linked"
+  ,"payroll.loans.account_unlinked": "Account unlinked"
+  ,"validation.linked_account_exists": "This account is already linked to the same employee"
+  ,"validation.linked_account_not_found": "Link not found"
 
 ,
   "action.calculate": "Calculate",
