@@ -258,7 +258,7 @@ public sealed partial class TreasuryRepository
         NpgsqlTransaction tx, Guid entryId, string treasuryType, Guid branchId, DateTime docDate,
         string docNo, string description, IReadOnlyList<JournalLine> gl, Guid userId,
         Guid? sourceId, CancellationToken ct, string sourceType = "voucher",
-        string? journalTypeOverride = null, Guid? deferToShift = null)
+        string? journalTypeOverride = null, Guid? deferToShift = null, bool postImmediately = false)
     {
         var debit = gl.Sum(x => x.Debit);
         var credit = gl.Sum(x => x.Credit);
@@ -300,17 +300,18 @@ public sealed partial class TreasuryRepository
             }, tx, cancellationToken: ct));
         }
 
-        // شفت محدد صراحةً (مغلق تحت المراجعة) ⇒ القيد مسودة مرتبط به حتى اعتماد مراجعته — 0220.
+        // شفت محدد صراحةً (مغلق تحت المراجعة) ⇒ ربط القيد به؛ ويُرحَّل فورًا عند طلب ذلك
+        // (قيود اعتماد المراجعة نفسها لا تُؤجَّل إلى شفت أحدث) — 0221.
         if (deferToShift is { } forcedShift)
         {
             await connection.ExecuteAsync(new CommandDefinition(
                 "UPDATE journal_entries SET shift_id = @forcedShift WHERE id = @entryId",
                 new { forcedShift, entryId }, tx, cancellationToken: ct));
-            return;
+            if (!postImmediately) return;
         }
-
         // أثناء شفت مفتوح: يبقى القيد مسودة مرتبطة بالشفت ويُعتمد عند اعتماد المراجعة — 0220.
-        if (await ShiftPostingGate.TryDeferAsync(connection, tx, branchId, entryId, ct))
+        else if (!postImmediately &&
+                 await ShiftPostingGate.TryDeferAsync(connection, tx, branchId, entryId, ct))
             return;
 
         await connection.ExecuteAsync(new CommandDefinition(

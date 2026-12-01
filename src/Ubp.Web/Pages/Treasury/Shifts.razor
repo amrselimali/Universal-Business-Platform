@@ -13,6 +13,14 @@ else
 {
     <PageHeader Title="@T.T("screen.treasury_shifts")" Subtitle="@T.T("treasury.shifts_hint")">
         <Actions>
+            @if (Can(ActionCodes.Approve) && _branchId is not null)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                           StartIcon="@Icons.Material.Filled.PlaylistAddCheck"
+                           OnClick="PostLeftoverDraftsAsync">
+                    @T.T("treasury.post_leftover_drafts")
+                </MudButton>
+            }
             @if (Can(ActionCodes.Open))
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
@@ -206,6 +214,17 @@ else
         await ReloadAsync();
         ShowSuccess("treasury.posted_review");
     });
+
+    private async Task PostLeftoverDraftsAsync()
+    {
+        if (_branchId is not { } branchId) return;
+        await RunAsync(async () =>
+        {
+            var posted = await Treasury.PostLeftoverDraftsAsync(Actor!, branchId);
+            await ReloadAsync();
+            Snackbar.Add($"{T.T("treasury.post_leftover_drafts")}: {posted}", Severity.Success);
+        });
+    }
 
     private async Task ReviewAsync(Shift shift)
     {

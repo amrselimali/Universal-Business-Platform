@@ -213,6 +213,22 @@ public sealed partial class TreasuryService
         return await _treasury.ListDenominationsAsync(shiftId, ct);
     }
 
+    /// <summary>
+    /// شبكة أمان/إصلاح: ترحيل المسودات المتبقية على شفتات الفرع التي **تم اعتماد مراجعتها**
+    /// (مثل بيانات قديمة لم تُرحَّل بسبب خلل سابق) — يُعيد عدد السندات التي رُحّلت — 0221.
+    /// </summary>
+    public async Task<int> PostLeftoverDraftsAsync(ActorContext actor, Guid branchId,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Approve,
+            ct: ct);
+        BranchScope.Ensure(actor, branchId);
+        var posted = await _treasury.PostLeftoverDraftsAsync(branchId, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "cashier_shifts", branchId.ToString(), "UPDATE", null,
+            new { action = "post_leftover_drafts", posted }, ct);
+        return posted;
+    }
+
     /// <summary>إعادة فتح شفت مغلقة بسبب موثّق وعكس قيد فرقها.</summary>
     public async Task<Shift> ReopenShiftAsync(ActorContext actor, Guid shiftId, string reason,
         CancellationToken ct = default)

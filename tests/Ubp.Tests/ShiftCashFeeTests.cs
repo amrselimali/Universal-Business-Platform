@@ -135,16 +135,20 @@ public sealed class ShiftCashFeeTests : IClassFixture<TestDb>
 
         await treasury.CloseShiftAsync(actor, shift.Id,
             new List<ShiftCashCountInput> { new() { TreasuryId = treasuryId, CountedCash = 103 } });
+
+        // شفت أحدث مفتوح قبل الاعتماد: قيود اعتماد المراجعة تُرحَّل فورًا ولا تُؤجَّل له — 0221.
+        await treasury.OpenShiftAsync(actor, new ShiftInput { BranchId = branch, NormalShift = true });
         await treasury.ReviewShiftAsync(actor, shift.Id);
 
         await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
         await connection.OpenAsync();
-        var dates = (await connection.QueryAsync<DateTime>("""
-            SELECT entry_date FROM journal_entries
+        var entries = (await connection.QueryAsync<(DateTime EntryDate, string Status)>("""
+            SELECT entry_date, status FROM journal_entries
             WHERE source_type = 'cash_shift' AND description LIKE '%' || @code || '%'
             """, new { code = shift.Code })).ToList();
-        Assert.NotEmpty(dates);
-        Assert.All(dates, d => Assert.Equal(shiftDay, d.Date));
+        Assert.NotEmpty(entries);
+        Assert.All(entries, e => Assert.Equal(shiftDay, e.EntryDate.Date));
+        Assert.All(entries, e => Assert.Equal("posted", e.Status));
     }
 
     private async Task SellAsync(ActorContext actor, Guid branch, Guid warehouse, Item item,

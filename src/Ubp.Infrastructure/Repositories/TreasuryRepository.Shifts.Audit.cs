@@ -175,7 +175,7 @@ public sealed partial class TreasuryRepository
                 await CreateVoucherEntryAsync(connection, tx, Guid.CreateVersion7(),
                     row.TreasuryType, shift.BranchId, shiftDay, shift.Code,
                     $"{(variance > 0 ? "زيادة" : "عجز")} شفت {shift.Code}", gl, userId,
-                    row.Id, ct, "cash_shift");
+                    row.Id, ct, "cash_shift", deferToShift: shift.Id, postImmediately: true);
 
                 entryId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
                     SELECT id FROM journal_entries
@@ -219,7 +219,7 @@ public sealed partial class TreasuryRepository
             await CreateVoucherEntryAsync(connection, tx, Guid.CreateVersion7(),
                 fee.TreasuryType, shift.BranchId, shiftDay, shift.Code,
                 $"عمولة تحصيل محملة على العميل {shift.Code}", feeGl, userId, null, ct,
-                "cash_shift");
+                "cash_shift", deferToShift: shift.Id, postImmediately: true);
         }
 
         // عمولة مزود الخدمة: مدين حساب العمولة (مصروف موجب) ودائن الخزينة (تُخصم منها).
@@ -248,7 +248,8 @@ public sealed partial class TreasuryRepository
             };
             await CreateVoucherEntryAsync(connection, tx, Guid.CreateVersion7(),
                 fee.TreasuryType, shift.BranchId, shiftDay, shift.Code,
-                $"عمولة مزود الخدمة {shift.Code}", feeGl, userId, null, ct, "cash_shift");
+                $"عمولة مزود الخدمة {shift.Code}", feeGl, userId, null, ct, "cash_shift",
+                deferToShift: shift.Id, postImmediately: true);
         }
 
         // تطبيق تعديلات المراجعة على المستندات الأصلية وإنشاء قيود الفرق (موجب/سالب) — 0084.
@@ -279,6 +280,10 @@ public sealed partial class TreasuryRepository
         foreach (var voucherId in pendingSettlements)
             await BookingSettlementRepository.PostCoreAsync(connection, tx, voucherId, userId, ct);
 
+        // شبكة أمان (0221): ترحيل أي قيود/سندات مسودة متبقية على هذا الشفت — فلا يبقى مسودة
+        // في شفت تم اعتماد مراجعته (يشمل ما أُنشئ أثناء نفس الاعتماد أو بسبب فشل جزئي سابق).
+        await PostLeftoverShiftDraftsAsync(connection, tx, shiftId, userId, ct);
+
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE shift_review_items
             SET status = 'reviewed', reviewed_at = now(), reviewed_by = @userId
@@ -294,5 +299,72 @@ public sealed partial class TreasuryRepository
 
         await tx.CommitAsync(ct);
         return (await GetShiftAsync(shiftId, ct))!;
+    }
+
+    /// <summary>
+    /// ترحيل أي مسودات متبقية على شفت (شبكة أمان 0221): كل قيود الشفت المسودة (بـ`shift_id`)،
+    /// وقيود/سندات الإيصالات والصرف المسودة داخل نافذة الشفت أو المرتبطة به — مع تعليم السند
+    /// «مرحّل» وربطه بقيده. يُعيد عدد السندات التي رُحّلت.
+    /// </summary>
+    private static async Task<int> PostLeftoverShiftDraftsAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid shiftId, Guid userId, CancellationToken ct)
+    {
+        // 1) كل قيود الشفت المسودة (مرتبة زمنيًا) — نفس بوابة الترحيل المستخدمة في الاعتماد.
+        await ShiftPostingGate.PostDeferredAsync(connection, tx, shiftId, userId, ct);
+
+        // 2) سندات مسودة لها قيد (مسودة أو مرحّل) — تُعلَّم «مرحّلة» ويُرحَّل قيدها إن كان مسودة.
+        var rows = (await connection.QueryAsync<(Guid EntryId, string EntryStatus, Guid VoucherId)>(
+            new CommandDefinition("""
+            SELECT e.id AS EntryId, e.status AS EntryStatus, v.id AS VoucherId
+            FROM vouchers v
+            JOIN cashier_shifts s ON s.id = @shiftId
+            JOIN journal_entries e ON e.source_type = 'voucher' AND e.source_id = v.id
+            WHERE v.status = 'draft' AND v.branch_id = s.branch_id
+              AND NOT EXISTS (SELECT 1 FROM customer_account_settlements bs
+                              WHERE bs.voucher_id = v.id)
+              AND (v.shift_id = s.id
+                   OR (v.created_at >= s.opened_at
+                       AND (s.closed_at IS NULL OR v.created_at <= s.closed_at)))
+            """, new { shiftId }, tx, cancellationToken: ct))).ToList();
+
+        foreach (var row in rows)
+        {
+            if (row.EntryStatus == EntryStatuses.Draft)
+                await connection.ExecuteAsync(new CommandDefinition(
+                    "SELECT fn_gl_post_entry(@entryId, @userId)",
+                    new { entryId = row.EntryId, userId }, tx, cancellationToken: ct));
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE vouchers
+                SET status = 'posted', posted_at = now(), posted_by = @userId,
+                    updated_by = @userId,
+                    journal_entry_id = COALESCE(journal_entry_id, @entryId)
+                WHERE id = @voucherId AND status = 'draft'
+                """, new { voucherId = row.VoucherId, entryId = row.EntryId, userId }, tx,
+                cancellationToken: ct));
+        }
+        return rows.Count;
+    }
+
+    /// <summary>
+    /// إصلاح/شبكة أمان: ترحيل المسودات المتبقية على كل شفتات الفرع التي **تم اعتماد مراجعتها**
+    /// (يُستخدم زر «ترحيل المسودات المعلّقة» بعد أي خلل سابق) — 0221.
+    /// </summary>
+    public async Task<int> PostLeftoverDraftsAsync(Guid branchId, Guid userId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        var shiftIds = (await connection.QueryAsync<Guid>(new CommandDefinition("""
+            SELECT id FROM cashier_shifts
+            WHERE branch_id = @branchId AND status = 'closed' AND review_status = 'reviewed'
+            ORDER BY opened_at
+            """, new { branchId }, tx, cancellationToken: ct))).ToList();
+
+        var posted = 0;
+        foreach (var shiftId in shiftIds)
+            posted += await PostLeftoverShiftDraftsAsync(connection, tx, shiftId, userId, ct);
+
+        await tx.CommitAsync(ct);
+        return posted;
     }
 }

@@ -1441,6 +1441,7 @@
   "validation.shift_required": "Open a branch shift before registering.",
   "treasury.auto_closed": "Auto-closed",
   "treasury.approve_review": "Approve review",
+  "treasury.post_leftover_drafts": "Post leftover drafts",
   "treasury.carried_from_accounts": "Carried balance from accounts",
   "treasury.cash_count": "Cash count",
   "treasury.close_posts_review": "Closing moves every shift registration (drafts and posted) to the accountant review.",

@@ -13,4 +13,10 @@ public partial interface ITreasuryRepository
     /// </summary>
     Task<IReadOnlyList<Guid>> AdoptAndListDraftReceiptIdsForShiftAsync(Guid shiftId,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// إصلاح/شبكة أمان: ترحيل المسودات المتبقية على كل شفتات الفرع التي تم اعتماد مراجعتها (0221).
+    /// </summary>
+    Task<int> PostLeftoverDraftsAsync(Guid branchId, Guid userId,
+        CancellationToken ct = default);
 }

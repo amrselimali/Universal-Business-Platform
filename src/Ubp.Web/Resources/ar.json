@@ -1441,6 +1441,7 @@
   "validation.shift_required": "لا يمكن التسجيل قبل فتح شفت للفرع.",
   "treasury.auto_closed": "إغلاق آلي",
   "treasury.approve_review": "اعتماد المراجعة",
+  "treasury.post_leftover_drafts": "ترحيل المسودات المعلّقة",
   "treasury.carried_from_accounts": "الرصيد المرحل من الحسابات",
   "treasury.cash_count": "عدّ النقدية",
   "treasury.close_posts_review": "عند الإغلاق تُرحَّل كل تسجيلات الشفت (مسودات ومرحّلة) إلى مراجعة المحاسب.",
