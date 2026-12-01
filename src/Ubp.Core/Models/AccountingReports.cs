@@ -96,6 +96,8 @@ public sealed class LedgerRow
     public string? AccountName { get; set; }
     public string? CostCenterName { get; set; }
     public string? PartyName { get; set; }
+    /// <summary>اسم الموظف على السطر (سلف الموظفين/العلاج/الشكاوى) — 0221.</summary>
+    public string? EmployeeName { get; set; }
     public decimal Debit { get; set; }
     public decimal Credit { get; set; }
     public decimal RunningBalance { get; set; }

@@ -81,6 +81,21 @@ public sealed partial class AccountingReportRepository
                    e.reference AS Reference, a.code AS AccountCode, a.name_ar AS AccountName,
                    cc.name_ar AS CostCenterName,
                    coalesce(cu.name_ar, su.name_ar) AS PartyName,
+                   COALESCE(
+                       -- سلف الموظفين: الموظف من مستند السلفة المصدر
+                       (SELECT emp.name_ar
+                        FROM employee_advances ea
+                        JOIN employees emp ON emp.id = ea.employee_id
+                        WHERE e.source_type = 'employee_advance' AND ea.id = e.source_id),
+                       -- تنفيذ الخدمات (علاجي/شكاوى): الموظف المسؤول ثم موظف بند الحجز
+                       (SELECT COALESCE(resp.name_ar, le.name_ar)
+                        FROM booking_execution_lines el
+                        JOIN booking_lines bl ON bl.id = el.booking_line_id
+                        JOIN bookings b ON b.id = bl.booking_id
+                        LEFT JOIN employees resp ON resp.id = b.assigned_employee_id
+                        LEFT JOIN employees le ON le.id = bl.employee_id
+                        WHERE e.source_type = 'execution' AND el.id = e.source_id)
+                   ) AS EmployeeName,
                    l.debit AS Debit, l.credit AS Credit
             FROM journal_entry_lines l
             JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'posted'

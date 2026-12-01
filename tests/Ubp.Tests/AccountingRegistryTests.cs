@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Ubp.Core.Models;
 using Ubp.Core.Security;
+using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -156,6 +157,46 @@ public sealed class AccountingRegistryTests : IClassFixture<TestDb>
         });
         Assert.Equal(12 * 10 + 66, june.OpeningBalance);
         Assert.Empty(june.Rows);
+    }
+
+    /// <summary>
+    /// كشف الأستاذ يعرض **اسم الموظف** في سطور حساب السلف (ويشمل مصدر التنفيذ للعلاج/الشكاوى)
+    /// عبر ربط القيد بمستنده المصدر — يعمل على القيود القديمة أيضًا — 0221.
+    /// </summary>
+    [Fact]
+    public async Task Ledger_shows_employee_name_for_advance_entries()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("GL-EMP", "فرع سلف الموظف");
+
+        var treasuryId = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateTreasuryAsync(treasuryId, new TreasuryInput
+        {
+            BranchId = branch, Code = "GE-T1", NameAr = "خزينة سلف الموظف",
+            TreasuryType = TreasuryTypes.Cash, AccountId = chart["1101"].Id
+        }, actor.UserId);
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        { Code = "GE-E1", NameAr = "موظف السلفة", BranchId = branch }, actor.UserId);
+
+        await new EmployeeAdvanceRepository(_db.Factory).CreateAndPostAsync(new EmployeeAdvanceInput
+        {
+            BranchId = branch, EmployeeId = employeeId, TreasuryId = treasuryId,
+            ChargeAccountId = chart["5300"].Id, Amount = 150,
+            DocDate = new DateTime(2026, 4, 10)
+        }, actor.UserId);
+
+        var ledger = await _db.AccountingReports().LedgerAsync(actor, new LedgerRequest
+        {
+            AccountId = chart["5300"].Id, BranchId = branch,
+            From = new DateTime(2026, 4, 1), To = new DateTime(2026, 4, 30),
+            IncludeChildren = false
+        });
+
+        var row = Assert.Single(ledger.Rows);
+        Assert.Equal(150m, row.Debit);
+        Assert.Equal("موظف السلفة", row.EmployeeName);
     }
 
     private static string? FindWebRoot()

@@ -70,6 +70,7 @@ else
                     <MudTh>@T.T("accounting.journal")</MudTh>
                     <MudTh>@T.T("common.description")</MudTh>
                     <MudTh>@T.T("accounting.party")</MudTh>
+                    <MudTh>@T.T("common.employee")</MudTh>
                     <MudTh>@T.T("accounting.cost_center")</MudTh>
                     <MudTh Align="Right">@T.T("accounting.debit")</MudTh>
                     <MudTh Align="Right">@T.T("accounting.credit")</MudTh>
@@ -81,6 +82,7 @@ else
                     <MudTd>@context.JournalCode</MudTd>
                     <MudTd>@context.Description</MudTd>
                     <MudTd>@context.PartyName</MudTd>
+                    <MudTd>@context.EmployeeName</MudTd>
                     <MudTd>@context.CostCenterName</MudTd>
                     <MudTd Align="Right">@context.Debit.ToString("N2")</MudTd>
                     <MudTd Align="Right">@context.Credit.ToString("N2")</MudTd>
