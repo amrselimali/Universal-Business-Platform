@@ -27,14 +27,41 @@ public partial class Ledger
     private string DraftMessage => string.Format(T.T("accounting.draft_pending"),
         _page?.DraftEntries ?? 0, (_page?.DraftDebit ?? 0).ToString("N2"));
 
+    /// <summary>فلاتر تأتي من رابط «ميزان المراجعة» (نفس الحساب/الفترة/الفروع) — 0221.</summary>
+    [SupplyParameterFromQuery(Name = "account")] public Guid? AccountParam { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public DateTime? FromParam { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public DateTime? ToParam { get; set; }
+    [SupplyParameterFromQuery(Name = "branches")] public string? BranchesParam { get; set; }
+    [SupplyParameterFromQuery(Name = "children")] public bool? ChildrenParam { get; set; }
+
     protected override string ScreenCode => ScreenCodes.LedgerReport;
 
     protected override async Task OnLoadAsync()
     {
         _accounts = await AccountsService.PostableAsync(Actor!);
         _branches = await BranchService.OptionsAsync(Actor!);
-        _accountId = _accounts.FirstOrDefault()?.Id;
+
+        // تطبيق فلاتر الرابط (إن وُجدت) قبل البحث التلقائي.
+        _accountId = AccountParam is { } requested && _accounts.Any(a => a.Id == requested)
+            ? requested
+            : _accounts.FirstOrDefault()?.Id;
+        if (FromParam is { } from) _from = from;
+        if (ToParam is { } to) _to = to;
+        if (ChildrenParam is { } children) _includeChildren = children;
+        _branchIds = ParseBranches(BranchesParam);
+
+        // فتح من الميزان = بحث فوري بنفس الفلاتر.
+        if (AccountParam is not null) await SearchAsync();
     }
+
+    /// <summary>تحليل قائمة معرّفات الفروع المفصولة بفاصلة من الرابط.</summary>
+    private static IReadOnlyList<Guid> ParseBranches(string? csv) =>
+        string.IsNullOrWhiteSpace(csv)
+            ? Array.Empty<Guid>()
+            : csv.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(part => Guid.TryParse(part, out var id) ? id : Guid.Empty)
+                .Where(id => id != Guid.Empty)
+                .ToArray();
 
     /// <summary>ظ†ط·ط§ظ‚ ط§ظ„ظپط±ظˆط¹: ظ„ط§ ط§ط®طھظٹط§ط± = ظƒظ„ ظپط±ظˆط¹ ط§ظ„ظ…ط³طھط®ط¯ظ… (ظٹظ‚طµظ‘ظ‡ط§ ط§ظ„ط³ظٹط±ظپط±).</summary>
     private async Task OnBranchScope(IReadOnlyList<Guid> branchIds)

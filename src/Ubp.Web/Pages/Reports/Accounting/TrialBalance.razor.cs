@@ -49,4 +49,18 @@ public partial class TrialBalance
     });
 
     private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+
+    /// <summary>
+    /// فتح «حساب الأستاذ» لنفس الحساب بنفس فلاتر الميزان المعروضة (الفترة + الفروع) — 0221.
+    /// </summary>
+    private void OpenLedger(TrialBalanceRow row)
+    {
+        var from = (_from ?? new DateTime(DateTime.Today.Year, 1, 1)).ToString("yyyy-MM-dd");
+        var to = (_to ?? DateTime.Today).ToString("yyyy-MM-dd");
+        var url = $"/reports/accounting/ledger?account={row.AccountId}&from={from}&to={to}" +
+                  "&children=false";
+        if (_branchIds.Count > 0)
+            url += "&branches=" + string.Join(",", _branchIds);
+        Navigation.NavigateTo(url);
+    }
 }

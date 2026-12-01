@@ -70,6 +70,11 @@ else
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Text"
                                      Color="Color.Warning">@T.T("accounting.account_inactive")</MudChip>
                         }
+                        <MudTooltip Text="@T.T("screen.ledger")">
+                            <MudIconButton Icon="@Icons.Material.Filled.MenuBook" Size="Size.Small"
+                                           Color="Color.Primary" Class="ms-2"
+                                           OnClick="@(() => OpenLedger(context))" />
+                        </MudTooltip>
                     </MudTd>
                     <MudTd Align="Right">@context.OpeningDebit.ToString("N2")</MudTd>
                     <MudTd Align="Right">@context.OpeningCredit.ToString("N2")</MudTd>
