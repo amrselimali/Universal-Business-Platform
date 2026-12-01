@@ -1,4 +1,5 @@
 using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 
@@ -18,6 +19,8 @@ public sealed partial class TreasuryRepository
         var args = new
         {
             shiftId, branchId = shift.BranchId, openedAt = shift.OpenedAt, until = shift.ClosedAt,
+            // إغلاق آلي: لا يُدخل أحد قراءة فعلية، فتُؤخذ آخر قراءة مسجَّلة قبل فتح الشفت.
+            autoClosed = shift.AutoClosed,
             // يوم الشفت: تُربط به ملاحظات التقرير (عملاء بلا متابعة/حجوزات الغد/مواعيد الغد)
             // بدلًا من تاريخ فتح التقرير، فلا تتغير ملاحظات الشفتات المقفولة — 0220.
             shiftDate = shift.OpenedAt.Date
@@ -290,6 +293,14 @@ public sealed partial class TreasuryRepository
             count.Variance = count.CountedCash is { } counted
                 ? Math.Round(counted - count.ExpectedCash, 2, MidpointRounding.AwayFromZero)
                 : null;
+            // عرض فقط: المتوقع المحسوب أعلاه يبقى كما هو للحارس/الترحيل، ويُعرض صفرًا خلال
+            // الشفت، وفي الإغلاق الآلي = آخر نقد معدود مسجَّل في الشفت السابق أياً كانت حالته،
+            // وإلا المتوقع المحسوب — 0221.
+            count.DisplayExpectedCash = shift.IsOpen ? 0m
+                : shift.AutoClosed
+                    ? await PreviousCountedCashAsync(connection, count.TreasuryId,
+                        shift.BranchId, shift.OpenedAt, ct) ?? 0m
+                    : count.ExpectedCash;
             expectedTotal += count.ExpectedCash;
 
             // تُحفظ القيم المحسوبة للشفت المفتوحة حتى يُبنى أي عدّ/فرق لاحق على المتوقع
@@ -319,13 +330,21 @@ public sealed partial class TreasuryRepository
                        + COALESCE(cons.consumed, 0) AS Closing,
                    -- القراءة الفعلية **غير محسوبة**: تُسجَّل فقط بالقيمة المُدخلة داخل الشفت
                    -- (قراءة يدوية) والافتراضي صفر — فلا تتغيّر بعد «اعتماد المراجعة» عندما
-                   -- يزيد ترحيل المسودات قيمة العداد الحالية للأصل.
+                   -- يزيد ترحيل المسودات قيمة العداد الحالية للأصل. وفي **الإغلاق الآلي** بلا
+                   -- إدخال: تُؤخذ آخر قراءة فعلية مسجَّلة قبل فتح الشفت أياً كانت حالة الشفت
+                   -- السابق بدل الصفر.
                    COALESCE((SELECT r.value FROM asset_meter_readings r
                              WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
                                AND r.created_at >= @openedAt
                                AND (@until::timestamptz IS NULL
                                     OR r.created_at <= @until::timestamptz)
-                             ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0) AS Actual
+                             ORDER BY r.created_at DESC, r.value DESC LIMIT 1),
+                            CASE WHEN @autoClosed THEN
+                                COALESCE((SELECT r.value FROM asset_meter_readings r
+                                          WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
+                                            AND r.created_at < @openedAt
+                                          ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0)
+                            ELSE 0 END) AS Actual
             FROM fixed_assets fa
             LEFT JOIN LATERAL (
                 SELECT SUM(el.meter_units) AS consumed
@@ -509,6 +528,24 @@ public sealed partial class TreasuryRepository
 
         return report;
     }
+
+    /// <summary>
+    /// آخر نقد معدود مسجَّل لخزينة في شفت سابق (أياً كانت حالة الشفت) — يُستخدم لعرض «النقد
+    /// المتوقع» في الشفت المُغلق آليًا (عرض فقط) — 0221.
+    /// </summary>
+    private static async Task<decimal?> PreviousCountedCashAsync(NpgsqlConnection connection,
+        Guid treasuryId, Guid branchId, DateTimeOffset openedAt, CancellationToken ct) =>
+        await connection.ExecuteScalarAsync<decimal?>(new CommandDefinition("""
+            SELECT c.counted_cash
+            FROM shift_cash_counts c
+            JOIN cashier_shifts s ON s.id = c.shift_id
+            JOIN treasuries t ON t.id = c.treasury_id
+            WHERE c.treasury_id = @treasuryId AND c.counted_cash IS NOT NULL
+              AND s.opened_at < @openedAt
+              AND (NOT t.is_company_wide OR s.branch_id = @branchId)
+            ORDER BY s.opened_at DESC, c.counted_cash DESC
+            LIMIT 1
+            """, new { treasuryId, branchId, openedAt }, cancellationToken: ct));
 
     /// <summary>حركة عدادات الأجهزة في الشفت (للجزء المستقل في شاشة الشفتات).</summary>
     public async Task<IReadOnlyList<ShiftMeterMovementRow>> ListShiftMetersAsync(Guid shiftId,

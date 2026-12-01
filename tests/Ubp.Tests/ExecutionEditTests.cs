@@ -450,6 +450,13 @@ public sealed class ExecutionEditTests : IClassFixture<TestDb>
         Assert.Equal(3m, nextMeter.Opening);
         Assert.Equal(0m, nextMeter.Consumed);
         Assert.Equal(0m, nextMeter.Actual);
+
+        // الإغلاق الآلي بلا إدخال: القراءة الفعلية = آخر قراءة فعلية مسجَّلة قبل الشفت (3) لا صفر.
+        await _db.TreasuryRepo.CloseShiftAsync(next.Id, null, null, actor.UserId, autoClosed: true);
+        var autoClosed = MeterOf(await shifts.GetShiftReportAsync(actor, next.Id), assetId);
+        Assert.Equal(3m, autoClosed.Opening);
+        Assert.Equal(3m, autoClosed.Actual);
+        Assert.Equal(0m, autoClosed.Variance);
     }
 
     /// <summary>صف عدّاد جهاز واحد من جدول رصيد عدادات الأجهزة في تقرير الشفت.</summary>

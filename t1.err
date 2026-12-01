@@ -1,2 +1,0 @@
-[xUnit.net 00:01:04.93]     Ubp.Tests.AssetMeterStatementTests.Monthly_statement_reports_opening_consumed_adjustments_and_balance [FAIL]
-[xUnit.net 00:01:04.93]     Ubp.Tests.AssetMeterStatementTests.Single_day_statement_and_adjustment_validation [FAIL]

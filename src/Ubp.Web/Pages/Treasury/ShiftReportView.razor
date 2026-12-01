@@ -154,7 +154,7 @@
             <MudTd>@TreasuryTypeText(context.TreasuryType)</MudTd>
             <MudTd Align="Right">@context.OpeningCash.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.Movement.ToString("N2")</MudTd>
-            <MudTd Align="Right">@context.ExpectedCash.ToString("N2")</MudTd>
+            <MudTd Align="Right">@context.DisplayExpectedCash.ToString("N2")</MudTd>
             <MudTd Align="Right">
                 @if (Editable)
                 {
@@ -168,10 +168,12 @@
                 }
             </MudTd>
             <MudTd Align="Right">
-                @(context.CountedCash is null
-                    ? "—"
-                    : Math.Round(context.CountedCash.Value - context.ExpectedCash, 2,
-                        MidpointRounding.AwayFromZero).ToString("N2"))
+                @{
+                    // فرق العرض = المعدود − «النقد المتوقع» المعروض (عرض فقط، وفي كل الشاشات)؛
+                    // القيم المخزَّنة/المُرحَّلة تعتمد على ExpectedCash المحسوب ولم تتغيّر — 0221.
+                    var shownDifference = context.DisplayVariance;
+                }
+                @(shownDifference?.ToString("N2") ?? "—")
             </MudTd>
         </RowTemplate>
     </MudTable>
