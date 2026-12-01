@@ -27,6 +27,9 @@ public interface IAssetRepository
         CancellationToken ct = default);
     Task<IReadOnlyList<AssetMeterAdjustment>> ListAdjustmentsUpToAsync(Guid assetId, DateTime to,
         CancellationToken ct = default);
+    /// <summary>استهلاك تنفيذات مسودة (لم تُرحَّل) حتى تاريخ — يظهر مع المرحّل في كشف العدّاد.</summary>
+    Task<IReadOnlyList<AssetMeterDraftUsage>> ListDraftUsagesUpToAsync(Guid assetId, DateTime to,
+        CancellationToken ct = default);
     Task<Guid> AddAdjustmentAsync(Guid assetId, DateTime adjustedAt, decimal units, string? note,
         Guid userId, CancellationToken ct = default);
     Task SetMeterValueAsync(Guid assetId, decimal value, Guid userId, CancellationToken ct = default);

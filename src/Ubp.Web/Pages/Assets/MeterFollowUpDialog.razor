@@ -60,6 +60,8 @@
                 <MudTh Align="Right">@T.T("assets.consumed")</MudTh>
                 <MudTh Align="Right">@T.T("assets.adjustments")</MudTh>
                 <MudTh Align="Right">@T.T("assets.balance")</MudTh>
+                <MudTh Align="Right">@T.T("assets.actual_reading")</MudTh>
+                <MudTh Align="Right">@T.T("assets.difference")</MudTh>
                 <MudTh>@T.T("assets.adjustment_notes")</MudTh>
                 <MudTh Align="Right">@T.T("common.actions")</MudTh>
             </HeaderContent>
@@ -69,6 +71,12 @@
                 <MudTd Align="Right">@Fmt.Decimal(context.Consumed)</MudTd>
                 <MudTd Align="Right">@Fmt.Decimal(context.Adjustments)</MudTd>
                 <MudTd Align="Right"><b>@Fmt.Decimal(context.Closing)</b></MudTd>
+                <MudTd Align="Right">@Fmt.Decimal(context.ActualReading)</MudTd>
+                <MudTd Align="Right">
+                    <MudText Color="@(context.Difference < 0 ? Color.Error : Color.Default)">
+                        @Fmt.Decimal(context.Difference)
+                    </MudText>
+                </MudTd>
                 <MudTd>@(string.IsNullOrWhiteSpace(context.AdjustmentNotes) ? "—" : context.AdjustmentNotes)</MudTd>
                 <MudTd Align="Right">
                     <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
@@ -93,8 +101,9 @@
             </HeaderContent>
             <RowTemplate>
                 <MudTd>@Fmt.DateTime(context.At)</MudTd>
-                <MudTd>@T.T(context.IsAdjustment ? "assets.kind_adjustment" : "assets.kind_reading")</MudTd>
-                <MudTd Align="Right">@(context.IsAdjustment ? "—" : Fmt.Decimal(context.Value))</MudTd>
+                <MudTd>@T.T(context.IsAdjustment ? "assets.kind_adjustment"
+                    : context.IsDraft ? "assets.kind_draft" : "assets.kind_reading")</MudTd>
+                <MudTd Align="Right">@(context.IsAdjustment || context.IsDraft ? "—" : Fmt.Decimal(context.Value))</MudTd>
                 <MudTd Align="Right">@Fmt.Decimal(context.Units)</MudTd>
                 <MudTd>@(string.IsNullOrWhiteSpace(context.Note) ? "—" : context.Note)</MudTd>
             </RowTemplate>

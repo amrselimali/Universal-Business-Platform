@@ -207,7 +207,26 @@ public sealed class AssetMeterStatementRow
     public decimal Consumed { get; set; }
     public decimal Adjustments { get; set; }
     public decimal Closing => Opening + Consumed + Adjustments;
+    /// <summary>
+    /// آخر قراءة فعلية (يدوية) داخل الفترة — بلا أي حساب — وافتراضيها صفر إن لم تُسجَّل قراءة.
+    /// </summary>
+    public decimal ActualReading { get; set; }
+    /// <summary>الفرق = القراءة الفعلية − الرصيد المحسوب (سالب = رصيد أقل من القراءة).</summary>
+    public decimal Difference =>
+        Math.Round(ActualReading - Closing, 2, MidpointRounding.AwayFromZero);
     public string? AdjustmentNotes { get; set; }
+}
+
+/// <summary>
+/// استهلاك عدّاد من تنفيذ **مسودة** لم يُرحَّل بعد (لا يوجد له قراءة عدّاد حتى اعتماد المراجعة)،
+/// يُحسب في كشف متابعة العدّاد مع المرحّل — 0221.
+/// </summary>
+public sealed class AssetMeterDraftUsage
+{
+    public DateTimeOffset At { get; set; }
+    public decimal Units { get; set; }
+    public string? DocNo { get; set; }
+    public string? ItemName { get; set; }
 }
 
 /// <summary>حركة تفصيلية داخل الفترة: قراءة عدّاد أو تسوية.</summary>
@@ -221,6 +240,8 @@ public sealed class AssetMeterMovement
     public string? Note { get; set; }
 
     public bool IsAdjustment => Kind == "ADJUSTMENT";
+    /// <summary>استهلاك تنفيذ مسودة لم يُرحَّل بعد — 0221.</summary>
+    public bool IsDraft => Kind == "DRAFT";
 }
 
 /// <summary>كشف متابعة العدّاد: بيانات الأصل + سطور الفترات + الحركات التفصيلية.</summary>

@@ -42,10 +42,11 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
     {
         await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
         await connection.OpenAsync();
+        // Npgsql لا يقبل DateTimeOffset بإزاحة غير صفرية في timestamptz ⇒ يُرسل نفس اللحظة بتوقيت UTC.
         await connection.ExecuteAsync("""
             INSERT INTO asset_meter_readings (asset_id, reading_at, value, delta, source)
             VALUES (@assetId, @at, @value, @delta, 'MANUAL')
-            """, new { assetId, at, value, delta });
+            """, new { assetId, at = at.ToUniversalTime(), value, delta });
     }
 
     [Fact]
@@ -119,5 +120,95 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
             _db.Assets().AddMeterAdjustmentAsync(actor, new AssetMeterAdjustmentInput
             { AssetId = asset.Id, Units = 3 }));
         Assert.Equal("validation.meter_adjustment_note", noNote.Code);
+    }
+
+    /// <summary>
+    /// كشف متابعة العدّاد يحتسب استهلاك **التنفيذات المسودة** (لم تُرحَّل) مع المرحّل، ويعرض
+    /// «القراءة الفعلية» = آخر قراءة يدوية في الفترة (غير محسوبة) و«الفرق» = الفعلية − الرصيد — 0221.
+    /// </summary>
+    [Fact]
+    public async Task Statement_includes_draft_consumption_and_actual_reading_columns()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.CustomerReceivable,
+            chart["1110"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.SalesRevenue,
+            chart["4100"].Id);
+
+        var branch = await _db.CreateBranchAsync("MC-B-3", "فرع كشف العداد");
+        var warehouse = await _db.CreateWarehouseAsync("MC-W-3", "مخزن كشف العداد", branch);
+        var unit = await _db.UnitRepo.CreateAsync(new UnitInput
+        { Code = "MC-U-3", NameAr = "وحدة كشف العداد" });
+        var service = await _db.ItemRepo.CreateAsync(new ItemInput
+        {
+            Code = "MC-SV-3", NameAr = "خدمة كشف العداد", ItemType = "SERVICE",
+            BaseUnitId = unit.Id,
+            Units = new List<ItemUnitInput> { new() { UnitId = unit.Id, ConversionFactor = 1 } }
+        });
+        var categoryId = Guid.CreateVersion7();
+        var assetId = Guid.CreateVersion7();
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            await c.ExecuteAsync("""
+                INSERT INTO asset_categories
+                    (id, code, name_ar, depreciation_method, useful_life_months, is_metered)
+                VALUES (@id, 'MC-AC-3', 'تصنيف كشف العداد', 'LINEAR', 60, true)
+                """, new { id = categoryId });
+            await c.ExecuteAsync("""
+                INSERT INTO fixed_assets
+                    (id, code, name_ar, category_id, branch_id, purchase_date, cost, is_metered,
+                     meter_type, current_meter_value)
+                VALUES (@id, 'MC-AS-3', 'ماكينة كشف العداد', @category, @branch, current_date, 1000,
+                        true, 'UNITS', 0)
+                """, new { id = assetId, category = categoryId, branch });
+            await c.ExecuteAsync("UPDATE items SET is_metered = true WHERE id = @id",
+                new { id = service.Id });
+        }
+
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
+        { Code = "MC-C-3", NameAr = "عميل كشف العداد" });
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        { Code = "MC-E-3", NameAr = "موظف كشف العداد", IsServiceExecutor = true },
+            actor.UserId);
+
+        var shift = await _db.TreasuryService().OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        var booking = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = branch, BookingDate = DateTime.Today, CustomerId = customer.Id,
+            AssignedEmployeeId = employeeId,
+            Lines = { new BookingLineInput { ItemId = service.Id, UnitId = service.BaseUnitId,
+                WarehouseId = warehouse, Quantity = 1, UnitPrice = 100 } }
+        });
+        await _db.BookingService().ConfirmAsync(actor, booking.Id);
+        var line = (await _db.BookingService().GetAsync(actor, booking.Id)).Lines.Single();
+        await _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
+        { BookingLineId = line.Id, Quantity = 1, MeteredAssetId = assetId, MeterUnits = 3 });
+        // القراءة الفعلية يدويًا داخل الشفت = 3 (بلا وحدات استهلاك إضافية).
+        await _db.TreasuryService().SetMeterReadingAsync(actor, assetId, 3);
+
+        var statement = await _db.Assets().MeterStatementAsync(actor, assetId,
+            MeterStatementModes.SingleDay, DateTime.Today);
+        var row = Assert.Single(statement.Rows);
+        Assert.Equal(3m, row.Consumed);       // تنفيذ مسودة لم يُرحَّل بعد
+        Assert.Equal(3m, row.Closing);
+        Assert.Equal(3m, row.ActualReading);
+        Assert.Equal(0m, row.Difference);
+        Assert.Contains(statement.Movements, m => m.IsDraft && m.Units == 3m);
+
+        // بعد الاعتماد: الترحيل يُنشئ قراءة عدّاد بنفس الوحدات ⇒ لا احتساب مزدوج.
+        await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
+        await _db.TreasuryService().ReviewShiftAsync(actor, shift.Id);
+        var after = await _db.Assets().MeterStatementAsync(actor, assetId,
+            MeterStatementModes.SingleDay, DateTime.Today);
+        var afterRow = Assert.Single(after.Rows);
+        Assert.Equal(3m, afterRow.Consumed);
+        Assert.Equal(3m, afterRow.Closing);
+        Assert.Equal(3m, afterRow.ActualReading);
+        Assert.Equal(0m, afterRow.Difference);
+        Assert.DoesNotContain(after.Movements, m => m.IsDraft);
     }
 }

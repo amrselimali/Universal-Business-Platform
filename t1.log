@@ -1,0 +1,40 @@
+VSTest version 18.7.0 (x64)
+
+Starting test execution, please wait...
+A total of 1 test files matched the specified pattern.
+  Failed Ubp.Tests.AssetMeterStatementTests.Monthly_statement_reports_opening_consumed_adjustments_and_balance [27 ms]
+  Error Message:
+   System.ArgumentException : Cannot write DateTimeOffset with Offset=02:00:00 to PostgreSQL type 'timestamp with time zone', only offset 0 (UTC) is supported.  (Parameter 'value')
+  Stack Trace:
+     at Npgsql.Internal.Converters.DateTimeOffsetConverter.WriteCore(PgWriter writer, DateTimeOffset value)
+   at Npgsql.Internal.PgBufferedConverter`1.WriteAsObject(Boolean async, PgWriter writer, Object value, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlParameter.Write(Boolean async, PgWriter writer, CancellationToken cancellationToken)
+   at Npgsql.Internal.NpgsqlConnector.WriteBind(List`1 parameters, String portal, Byte[] asciiName, Boolean allResultTypesAreUnknown, Boolean[] unknownResultTypeList, Boolean async, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.<Write>g__WriteExecute|103_0(NpgsqlConnector connector, Boolean async, Boolean flush, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 663
+   at Ubp.Tests.AssetMeterStatementTests.AddReadingRowAsync(Guid assetId, DateTimeOffset at, Decimal value, Decimal delta) in D:\Universal Business Management Platform\Universal-Business-Platform\tests\Ubp.Tests\AssetMeterStatementTests.cs:line 45
+   at Ubp.Tests.AssetMeterStatementTests.AddReadingRowAsync(Guid assetId, DateTimeOffset at, Decimal value, Decimal delta) in D:\Universal Business Management Platform\Universal-Business-Platform\tests\Ubp.Tests\AssetMeterStatementTests.cs:line 45
+   at Ubp.Tests.AssetMeterStatementTests.Monthly_statement_reports_opening_consumed_adjustments_and_balance() in D:\Universal Business Management Platform\Universal-Business-Platform\tests\Ubp.Tests\AssetMeterStatementTests.cs:line 60
+--- End of stack trace from previous location ---
+  Failed Ubp.Tests.AssetMeterStatementTests.Single_day_statement_and_adjustment_validation [10 ms]
+  Error Message:
+   System.ArgumentException : Cannot write DateTimeOffset with Offset=02:00:00 to PostgreSQL type 'timestamp with time zone', only offset 0 (UTC) is supported.  (Parameter 'value')
+  Stack Trace:
+     at Npgsql.Internal.Converters.DateTimeOffsetConverter.WriteCore(PgWriter writer, DateTimeOffset value)
+   at Npgsql.Internal.PgBufferedConverter`1.WriteAsObject(Boolean async, PgWriter writer, Object value, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlParameter.Write(Boolean async, PgWriter writer, CancellationToken cancellationToken)
+   at Npgsql.Internal.NpgsqlConnector.WriteBind(List`1 parameters, String portal, Byte[] asciiName, Boolean allResultTypesAreUnknown, Boolean[] unknownResultTypeList, Boolean async, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.<Write>g__WriteExecute|103_0(NpgsqlConnector connector, Boolean async, Boolean flush, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.ExecuteReader(Boolean async, CommandBehavior behavior, CancellationToken cancellationToken)
+   at Npgsql.NpgsqlCommand.ExecuteNonQuery(Boolean async, CancellationToken cancellationToken)
+   at Dapper.SqlMapper.ExecuteImplAsync(IDbConnection cnn, CommandDefinition command, Object param) in /_/Dapper/SqlMapper.Async.cs:line 663
+   at Ubp.Tests.AssetMeterStatementTests.AddReadingRowAsync(Guid assetId, DateTimeOffset at, Decimal value, Decimal delta) in D:\Universal Business Management Platform\Universal-Business-Platform\tests\Ubp.Tests\AssetMeterStatementTests.cs:line 45
+   at Ubp.Tests.AssetMeterStatementTests.AddReadingRowAsync(Guid assetId, DateTimeOffset at, Decimal value, Decimal delta) in D:\Universal Business Management Platform\Universal-Business-Platform\tests\Ubp.Tests\AssetMeterStatementTests.cs:line 45
+   at Ubp.Tests.AssetMeterStatementTests.Single_day_statement_and_adjustment_validation() in D:\Universal Business Management Platform\Universal-Business-Platform\tests\Ubp.Tests\AssetMeterStatementTests.cs:line 105
+--- End of stack trace from previous location ---
+
+Failed!  - Failed:     2, Passed:   162, Skipped:     0, Total:   164, Duration: 5 m 33 s - Ubp.Tests.dll (net10.0)

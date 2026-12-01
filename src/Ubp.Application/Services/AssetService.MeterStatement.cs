@@ -24,14 +24,16 @@ public sealed partial class AssetService
 
         var readings = await _assets.ListReadingsUpToAsync(assetId, end, ct);
         var adjustments = await _assets.ListAdjustmentsUpToAsync(assetId, end, ct);
+        // استهلاك التنفيذات المسودة (لم تُرحَّل) — يظهر مع المرحّل في الكشف — 0221.
+        var drafts = await _assets.ListDraftUsagesUpToAsync(assetId, end, ct);
 
         return new AssetMeterStatement
         {
             AssetId = asset.Id, AssetCode = asset.Code, AssetName = asset.NameAr,
             BranchName = asset.BranchName, MeterType = asset.MeterType,
             CurrentValue = asset.CurrentMeterValue, Mode = mode, From = start, To = end,
-            Rows = BuildRows(mode, start, end, readings, adjustments),
-            Movements = BuildMovements(start, end, readings, adjustments)
+            Rows = BuildRows(mode, start, end, readings, adjustments, drafts),
+            Movements = BuildMovements(start, end, readings, adjustments, drafts)
         };
     }
 

@@ -36,6 +36,28 @@ public sealed partial class AssetRepository
         return rows.ToList();
     }
 
+    /// <summary>
+    /// استهلاك العدّاد من تنفيذات **مسودة** حتى تاريخ معيّن (تصاعديًا) — 0221: المسودة لا تُنشئ
+    /// قراءة عدّاد إلا عند الترحيل، فتُحسب هنا مع المرحّل في كشف المتابعة.
+    /// </summary>
+    public async Task<IReadOnlyList<AssetMeterDraftUsage>> ListDraftUsagesUpToAsync(Guid assetId,
+        DateTime to, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<AssetMeterDraftUsage>(new CommandDefinition("""
+            SELECT be.created_at AS At, el.meter_units AS Units, be.doc_no AS DocNo,
+                   i.name_ar AS ItemName
+            FROM booking_execution_lines el
+            JOIN booking_executions be ON be.id = el.execution_id
+            LEFT JOIN items i ON i.id = el.item_id
+            WHERE el.metered_asset_id = @assetId
+              AND be.status = 'draft' AND NOT be.is_reversed
+              AND be.created_at < @to
+            ORDER BY be.created_at
+            """, new { assetId, to }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
     public async Task<Guid> AddAdjustmentAsync(Guid assetId, DateTime adjustedAt, decimal units,
         string? note, Guid userId, CancellationToken ct = default)
     {

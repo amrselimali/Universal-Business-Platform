@@ -305,17 +305,27 @@ public sealed partial class TreasuryRepository
 
         report.Meters = (await connection.QueryAsync<ShiftMeterMovementRow>(new CommandDefinition("""
             SELECT fa.id AS AssetId, fa.code AS Code, fa.name_ar AS NameAr,
-                   -- أول المدة = القراءة الفعلية المسجَّلة في آخر شفت سابق (أياً كانت حالته)،
-                   -- وليس القراءة المسجَّلة داخل الشفت الحالي — 0095.
+                   -- أول المدة = آخر **قراءة فعلية** مسجَّلة قبل فتح الشفت (أياً كانت حالة الشفت
+                   -- السابق) — نفس معاملة أرصدة أول المدة للخزائن، والافتراضي صفر.
                    COALESCE((SELECT r.value FROM asset_meter_readings r
-                             WHERE r.asset_id = fa.id AND r.created_at < @openedAt
+                             WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
+                               AND r.created_at < @openedAt
                              ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0) AS Opening,
                    COALESCE(cons.consumed, 0) AS Consumed,
                    COALESCE((SELECT r.value FROM asset_meter_readings r
-                             WHERE r.asset_id = fa.id AND r.created_at < @openedAt
+                             WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
+                               AND r.created_at < @openedAt
                              ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0)
                        + COALESCE(cons.consumed, 0) AS Closing,
-                   fa.current_meter_value AS Actual
+                   -- القراءة الفعلية **غير محسوبة**: تُسجَّل فقط بالقيمة المُدخلة داخل الشفت
+                   -- (قراءة يدوية) والافتراضي صفر — فلا تتغيّر بعد «اعتماد المراجعة» عندما
+                   -- يزيد ترحيل المسودات قيمة العداد الحالية للأصل.
+                   COALESCE((SELECT r.value FROM asset_meter_readings r
+                             WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
+                               AND r.created_at >= @openedAt
+                               AND (@until::timestamptz IS NULL
+                                    OR r.created_at <= @until::timestamptz)
+                             ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0) AS Actual
             FROM fixed_assets fa
             LEFT JOIN LATERAL (
                 SELECT SUM(el.meter_units) AS consumed
