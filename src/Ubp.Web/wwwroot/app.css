@@ -1,4 +1,4 @@
-@import url('css/components.css');
+﻿@import url('css/components.css');
 @import url('css/pages.css');
 
 :root {
@@ -138,7 +138,7 @@ a { color: inherit; text-decoration: none; }
     }
 }
 
-/* تصدير/طباعة تقرير الشفت (PDF من نافذة الطباعة) — 0094 */
+/* طھطµط¯ظٹط±/ط·ط¨ط§ط¹ط© طھظ‚ط±ظٹط± ط§ظ„ط´ظپطھ (PDF ظ…ظ† ظ†ط§ظپط°ط© ط§ظ„ط·ط¨ط§ط¹ط©) â€” 0094 */
 .ubp-print-page { padding: 16px; background: #fff; }
 .ubp-shift-report-head {
     margin-bottom: 10px; padding-bottom: 6px;
@@ -149,13 +149,13 @@ a { color: inherit; text-decoration: none; }
     display: flex; flex-wrap: wrap; gap: 2px 16px;
     font-size: .78rem; color: var(--ubp-muted);
 }
-/* تمييز أعمدة جداول تقرير الشفت بلونين متبادلين — 0095 */
+/* طھظ…ظٹظٹط² ط£ط¹ظ…ط¯ط© ط¬ط¯ط§ظˆظ„ طھظ‚ط±ظٹط± ط§ظ„ط´ظپطھ ط¨ظ„ظˆظ†ظٹظ† ظ…طھط¨ط§ط¯ظ„ظٹظ† â€” 0095 */
 .ubp-shift-report .ubp-table td:nth-child(odd) { background: #FFFFFF; }
 .ubp-shift-report .ubp-table td:nth-child(even) { background: #F1F5F9; }
 .ubp-shift-report .ubp-table th:nth-child(odd) { background: #EEF2F6 !important; }
 .ubp-shift-report .ubp-table th:nth-child(even) { background: #E2E8F0 !important; }
 
-/* تقرير الشفت: كل خلية في سطر واحد بلا التفاف، والأعمدة بعرض محتواها — 0104 */
+/* طھظ‚ط±ظٹط± ط§ظ„ط´ظپطھ: ظƒظ„ ط®ظ„ظٹط© ظپظٹ ط³ط·ط± ظˆط§ط­ط¯ ط¨ظ„ط§ ط§ظ„طھظپط§ظپطŒ ظˆط§ظ„ط£ط¹ظ…ط¯ط© ط¨ط¹ط±ط¶ ظ…ط­طھظˆط§ظ‡ط§ â€” 0104 */
 .ubp-shift-report .mud-table-container { overflow-x: auto; }
 .ubp-shift-report .mud-table-root {
     width: auto !important; min-width: 100% !important; table-layout: auto !important;
@@ -172,7 +172,7 @@ a { color: inherit; text-decoration: none; }
     .ubp-print-hide { display: none !important; }
     .ubp-print-page { padding: 0; background: #fff; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    /* الصفحة بالطول (Portrait) مع تصغير الخطوط لتناسب عرض الصفحة — 0094 */
+    /* ط§ظ„طµظپط­ط© ط¨ط§ظ„ط·ظˆظ„ (Portrait) ظ…ط¹ طھطµط؛ظٹط± ط§ظ„ط®ط·ظˆط· ظ„طھظ†ط§ط³ط¨ ط¹ط±ط¶ ط§ظ„طµظپط­ط© â€” 0094 */
     .ubp-shift-report { font-size: 8.5px; }
     .ubp-shift-report .ubp-shift-report-title { font-size: 12px; }
     .ubp-shift-report .ubp-shift-report-meta { font-size: 8px; gap: 0 10px; }
@@ -203,7 +203,7 @@ a { color: inherit; text-decoration: none; }
 .pos-product { cursor: pointer; min-height: 72px; }
 .pos-product:hover { border-color: var(--mud-palette-primary); }
 
-/* نقطة البيع: فلتر التصنيفات السريع + شبكة الأصناف الهادئة */
+/* ظ†ظ‚ط·ط© ط§ظ„ط¨ظٹط¹: ظپظ„طھط± ط§ظ„طھطµظ†ظٹظپط§طھ ط§ظ„ط³ط±ظٹط¹ + ط´ط¨ظƒط© ط§ظ„ط£طµظ†ط§ظپ ط§ظ„ظ‡ط§ط¯ط¦ط© */
 .pos-cats {
     display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 0 12px;
     border-bottom: 1px solid var(--ubp-line, #E2E8F0); margin-bottom: 14px;
@@ -231,7 +231,7 @@ a { color: inherit; text-decoration: none; }
 }
 .pos-grid {
     display: grid; gap: 10px;
-    /* مربعات متساوية الحجم: أعمدة ثابتة وارتفاع الخلية = العرض (مربع) */
+    /* ظ…ط±ط¨ط¹ط§طھ ظ…طھط³ط§ظˆظٹط© ط§ظ„ط­ط¬ظ…: ط£ط¹ظ…ط¯ط© ط«ط§ط¨طھط© ظˆط§ط±طھظپط§ط¹ ط§ظ„ط®ظ„ظٹط© = ط§ظ„ط¹ط±ط¶ (ظ…ط±ط¨ط¹) */
     grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
     grid-auto-rows: 1fr;
 }
@@ -263,22 +263,35 @@ a { color: inherit; text-decoration: none; }
 .pos-totals > div { display: flex; justify-content: space-between; }
 .pos-totals .pos-grand { font-size: 1.1rem; border-top: 1px dashed #ccc; padding-top: 4px; }
 
-/* سلة نقطة البيع — 0221: أعمدة مضغوطة، تمرير أفقي عند الحاجة، ولفّ النصوص داخل الخلايا
-   حتى تظهر كل الأرقام وكل الكلام كاملًا */
+/* ط³ظ„ط© ظ†ظ‚ط·ط© ط§ظ„ط¨ظٹط¹ â€” 0221: ط£ط¹ظ…ط¯ط© ظ…ط¶ط؛ظˆط·ط©طŒ طھظ…ط±ظٹط± ط£ظپظ‚ظٹ ط¹ظ†ط¯ ط§ظ„ط­ط§ط¬ط©طŒ ظˆظ„ظپظ‘ ط§ظ„ظ†طµظˆطµ ط¯ط§ط®ظ„ ط§ظ„ط®ظ„ط§ظٹط§
+   ط­طھظ‰ طھط¸ظ‡ط± ظƒظ„ ط§ظ„ط£ط±ظ‚ط§ظ… ظˆظƒظ„ ط§ظ„ظƒظ„ط§ظ… ظƒط§ظ…ظ„ظ‹ط§ */
 .pos-cart .mud-table-container { overflow-x: auto; }
 .pos-cart .mud-table-cell {
     white-space: normal; word-break: break-word; vertical-align: middle;
     padding-inline: 6px; min-width: 64px;
 }
 .pos-cart .mud-input-control { min-width: 0; }
-.pos-cart .pos-num { max-width: 112px; }
-.pos-cart .pos-num .mud-input {
+/* ط­ظ‚ظˆظ„ ط§ظ„ط£ط±ظ‚ط§ظ…: ط®ظ„ظٹط© ط£ظˆط³ط¹ + ظ…ظƒط§ظ† ظ…ط®طµظ‘طµ ظ„ط£ط³ظ‡ظ… ط§ظ„ط²ظٹط§ط¯ط©/ط§ظ„ظ†ظ‚طµ ط¨ط¬ظˆط§ط± ط§ظ„ط±ظ‚ظ… ظ„ط§ ظپظˆظ‚ظ‡ â€” 0221 */
+.pos-num { max-width: 156px; min-width: 132px; }
+.pos-num .mud-input {
     text-align: start; font-variant-numeric: tabular-nums; direction: ltr;
+}
+.pos-num .mud-input-numeric-spin {
+    width: 22px; align-items: center; justify-content: center; gap: 2px;
+}
+.pos-num .mud-input-numeric-spin button {
+    padding: 0; height: 16px; min-height: 16px; min-width: 22px;
+}
+.pos-num .mud-input-numeric-spin svg { width: 16px; height: 16px; }
+/* ط­ط¬ط² ظ…ط³ط§ط­ط© ط§ظ„ظ†طµ ط¨ط¹ظٹط¯ظ‹ط§ ط¹ظ† ط§ظ„ط£ط³ظ‡ظ… ظپظٹ ط§ظ„ط§طھط¬ط§ظ‡ظٹظ† (RTL/LTR) */
+.pos-num input.mud-input-root,
+.pos-num .mud-input-slot {
+    padding-inline-start: 26px; padding-inline-end: 26px;
 }
 .pos-cart .mud-select { min-width: 0; }
 .pos-cart .mud-table-cell:first-child { min-width: 120px; }
 
-/* إجماليات نقطة البيع: لا تُقصّ الأرقام عند ضيق الشاشة */
+/* ط¥ط¬ظ…ط§ظ„ظٹط§طھ ظ†ظ‚ط·ط© ط§ظ„ط¨ظٹط¹: ظ„ط§ طھظڈظ‚طµظ‘ ط§ظ„ط£ط±ظ‚ط§ظ… ط¹ظ†ط¯ ط¶ظٹظ‚ ط§ظ„ط´ط§ط´ط© */
 .pos-totals > div { gap: 12px; flex-wrap: wrap; }
 .pos-totals > div b {
     font-variant-numeric: tabular-nums; white-space: nowrap; direction: ltr;
@@ -290,31 +303,31 @@ a { color: inherit; text-decoration: none; }
 .pos-receipt-note { margin-top: 6px; font-size: .78rem; border-top: 1px dashed #ccc;
     padding-top: 4px; }
 
-/* سطر الشرح داخل إيصال القبض (خدمة/تاريخ حجز/مسدد سابقًا/متبقي) — 0095 */
+/* ط³ط·ط± ط§ظ„ط´ط±ط­ ط¯ط§ط®ظ„ ط¥ظٹطµط§ظ„ ط§ظ„ظ‚ط¨ط¶ (ط®ط¯ظ…ط©/طھط§ط±ظٹط® ط­ط¬ط²/ظ…ط³ط¯ط¯ ط³ط§ط¨ظ‚ظ‹ط§/ظ…طھط¨ظ‚ظٹ) â€” 0095 */
 .ubp-receipt-booking { margin: 6px 0 10px; font-size: .82rem; }
 .ubp-receipt-booking > div { display: flex; justify-content: space-between; gap: 10px; }
 
-/* جدول الإيصال: رؤوس الأعمدة (الخدمة/الكمية/القيمة) — 0095 */
+/* ط¬ط¯ظˆظ„ ط§ظ„ط¥ظٹطµط§ظ„: ط±ط¤ظˆط³ ط§ظ„ط£ط¹ظ…ط¯ط© (ط§ظ„ط®ط¯ظ…ط©/ط§ظ„ظƒظ…ظٹط©/ط§ظ„ظ‚ظٹظ…ط©) â€” 0095 */
 .pos-receipt table thead th {
     border-bottom: 1px dashed #94A3B8; font-size: .72rem; font-weight: 700;
     text-align: start; padding: 2px 0;
 }
 .pos-receipt table thead th.num { text-align: end; }
 
-/* معاينة إيصال التحصيل داخل نافذة السداد — 0095 */
+/* ظ…ط¹ط§ظٹظ†ط© ط¥ظٹطµط§ظ„ ط§ظ„طھط­طµظٹظ„ ط¯ط§ط®ظ„ ظ†ط§ظپط°ط© ط§ظ„ط³ط¯ط§ط¯ â€” 0095 */
 .ubp-preview-table { width: 100%; border-collapse: collapse; font-size: .8rem; margin: 4px 0 8px; }
 .ubp-preview-table th { border-bottom: 1px dashed #94A3B8; text-align: start; font-weight: 700; padding: 2px 0; }
 .ubp-preview-table th.num, .ubp-preview-table td.num { text-align: end; }
 .ubp-preview-table td { padding: 2px 0; border-bottom: 1px solid #E2E8F0; }
 
-/* معاينة الإيصالات: إيصال لكل وسيلة تحصيل، جنب بعض — 0095 */
+/* ظ…ط¹ط§ظٹظ†ط© ط§ظ„ط¥ظٹطµط§ظ„ط§طھ: ط¥ظٹطµط§ظ„ ظ„ظƒظ„ ظˆط³ظٹظ„ط© طھط­طµظٹظ„طŒ ط¬ظ†ط¨ ط¨ط¹ط¶ â€” 0095 */
 .ubp-preview-receipts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
 .ubp-preview-receipt {
     flex: 1 1 340px; max-width: 100%; background: #fff; border: 1px solid #E2E8F0;
     border-radius: 10px; padding: 10px;
 }
 
-/* عنوان صفحة الطباعة (تقرير/تصدير) — 0095 */
+/* ط¹ظ†ظˆط§ظ† طµظپط­ط© ط§ظ„ط·ط¨ط§ط¹ط© (طھظ‚ط±ظٹط±/طھطµط¯ظٹط±) â€” 0095 */
 .ubp-print-title {
     font-size: 1.05rem; font-weight: 800; color: var(--ubp-primary);
     margin: 6px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--ubp-primary);

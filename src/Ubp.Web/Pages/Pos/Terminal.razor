@@ -230,7 +230,7 @@ else
                         <MudTd Align="Right">
                             <MudNumericField T="decimal" Value="context.Total" Min="0m"
                                              ValueChanged="@(v => SetTotal(context, v))"
-                                             Format="N2" Dense="true" />
+                                             Format="N2" Dense="true" Class="pos-num" />
                         </MudTd>
                         <MudTd Align="Right">@context.Collected.ToString("N2")</MudTd>
                         <MudTd Align="Right">@context.Fee.ToString("N2")</MudTd>
