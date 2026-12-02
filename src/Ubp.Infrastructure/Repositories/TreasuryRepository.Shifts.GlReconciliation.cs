@@ -8,11 +8,11 @@ public partial interface ITreasuryRepository
 {
     /// <summary>مطابقة أرصدة الخزائن: رصيد الشفت (معدود/متوقع) مقابل رصيد الأستاذ.</summary>
     Task<IReadOnlyList<ShiftGlReconciliationRow>> ListShiftGlReconciliationAsync(Guid? branchId,
-        CancellationToken ct = default);
+        DateTime? to = null, CancellationToken ct = default);
 
     /// <summary>تحليل الفرق لخزينة ومصادره (مسودات/سندات بلا قيد/مصروفات مسودة/قيود لاحقة).</summary>
     Task<ShiftGlReconciliationDetail?> GetShiftGlReconciliationDetailAsync(Guid treasuryId,
-        Guid? branchId, CancellationToken ct = default);
+        Guid? branchId, DateTime? to = null, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -23,14 +23,14 @@ public partial interface ITreasuryRepository
 public sealed partial class TreasuryRepository
 {
     public async Task<IReadOnlyList<ShiftGlReconciliationRow>> ListShiftGlReconciliationAsync(
-        Guid? branchId, CancellationToken ct = default)
+        Guid? branchId, DateTime? to = null, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return await ListShiftGlReconciliationAsync(connection, branchId, ct);
+        return await ListShiftGlReconciliationAsync(connection, branchId, to, ct);
     }
 
     private static async Task<IReadOnlyList<ShiftGlReconciliationRow>> ListShiftGlReconciliationAsync(
-        NpgsqlConnection connection, Guid? branchId, CancellationToken ct)
+        NpgsqlConnection connection, Guid? branchId, DateTime? to, CancellationToken ct)
     {
         var rows = (await connection.QueryAsync<ShiftGlReconciliationRow>(new CommandDefinition("""
             SELECT t.id AS TreasuryId, t.code AS Code, t.name_ar AS NameAr,
@@ -57,6 +57,7 @@ public sealed partial class TreasuryRepository
                 JOIN cashier_shifts s ON s.id = c.shift_id
                 WHERE c.treasury_id = t.id
                   AND (@branchId::uuid IS NULL OR s.branch_id = @branchId::uuid)
+                  AND (@to::date IS NULL OR s.opened_at::date <= @to::date)
                 ORDER BY s.opened_at DESC
                 LIMIT 1
             ) lc ON true
@@ -75,7 +76,7 @@ public sealed partial class TreasuryRepository
                    OR t.branch_id = @branchId::uuid)
               AND (t.follow_in_shift OR lc.shift_id IS NOT NULL)
             ORDER BY t.code
-            """, new { branchId }, cancellationToken: ct))).ToList();
+            """, new { branchId, to = to?.Date }, cancellationToken: ct))).ToList();
 
         // الشفت المفتوح: يُعاد حساب «المتوقع» من المستندات (نفس منطق تقرير الشفت) لأن
         // القيمة المحفوظة قد تكون قديمة بعد أي إضافة/تعديل — والمغلق سجل تاريخي.
@@ -97,10 +98,10 @@ public sealed partial class TreasuryRepository
     }
 
     public async Task<ShiftGlReconciliationDetail?> GetShiftGlReconciliationDetailAsync(
-        Guid treasuryId, Guid? branchId, CancellationToken ct = default)
+        Guid treasuryId, Guid? branchId, DateTime? to = null, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        var rows = await ListShiftGlReconciliationAsync(connection, branchId, ct);
+        var rows = await ListShiftGlReconciliationAsync(connection, branchId, to, ct);
         var row = rows.FirstOrDefault(r => r.TreasuryId == treasuryId);
         if (row is null) return null;
 

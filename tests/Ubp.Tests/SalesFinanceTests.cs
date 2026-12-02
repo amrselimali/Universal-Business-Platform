@@ -252,10 +252,10 @@ public sealed class SalesFinanceTests : IClassFixture<TestDb>
             """, new { id = Guid.CreateVersion7(), branch = f.Branch, party = f.Customer.Id,
                 treasury = f.TreasuryId });
 
-        var unposted = await _db.SalesFinance().ListUnpostedAsync(actor, f.Branch);
+        var unposted = await _db.SalesFinance().ListUnpostedAsync(actor, f.Branch, null, null);
         Assert.NotEmpty(unposted);
 
-        var checks = await _db.SalesFinance().ReconcileAsync(actor, f.Branch);
+        var checks = await _db.SalesFinance().ReconcileAsync(actor, f.Branch, null, null);
         Assert.Equal(3, checks.Count);
         Assert.Contains(checks, c => c.Key == "customers");
     }

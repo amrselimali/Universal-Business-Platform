@@ -1,0 +1,145 @@
+@inherits ComponentBase
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("posting.rec_title") — @Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+        }
+        else if (_detail is null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">@T.T("common.error")</MudAlert>
+        }
+        else
+        {
+            <MudText Typo="Typo.caption">
+                @T.T("posting.rec_period"): @(From?.ToString("yyyy-MM-dd") ?? "—")
+                → @(To?.ToString("yyyy-MM-dd") ?? "—")
+            </MudText>
+            <div class="ubp-toolbar mb-3">
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.documents")</MudText>
+                    <MudText Typo="Typo.h6">@_detail.DocumentValue.ToString("N2")</MudText>
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.gl")</MudText>
+                    <MudText Typo="Typo.h6">@_detail.GlValue.ToString("N2")</MudText>
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.difference")</MudText>
+                    <MudText Typo="Typo.h6"
+                             Color="@(_detail.Difference == 0 ? Color.Success : Color.Error)">
+                        @_detail.Difference.ToString("N2")
+                    </MudText>
+                </div>
+            </div>
+
+            <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("posting.rec_components")</MudText>
+            <MudSimpleTable Dense="true" Elevation="0" Class="ubp-table">
+                <thead>
+                    <tr>
+                        <th>@T.T("posting.rec_kind")</th>
+                        <th style="text-align:end">@T.T("posting.rec_effect")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var component in _detail.Components)
+                    {
+                        <tr>
+                            <td>@T.T("posting.rec_comp_" + component.Key)</td>
+                            <td style="text-align:end">@component.Amount.ToString("N2")</td>
+                        </tr>
+                    }
+                    <tr>
+                        <td><b>@T.T("posting.rec_unexplained")</b></td>
+                        <td style="text-align:end"><b>@_detail.Unexplained.ToString("N2")</b></td>
+                    </tr>
+                </tbody>
+            </MudSimpleTable>
+            @if (_detail.Note is { } note)
+            {
+                <MudText Typo="Typo.caption">@T.T("posting.rec_note_" + note)</MudText>
+            }
+
+            <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("posting.rec_sources")</MudText>
+            @if (_detail.Items.Count == 0)
+            {
+                <MudText Typo="Typo.body2">@T.T("posting.rec_no_sources")</MudText>
+            }
+            else
+            {
+                <MudTable Items="_detail.Items" Dense="true" Elevation="0" Class="ubp-table">
+                    <HeaderContent>
+                        <MudTh>@T.T("posting.rec_kind")</MudTh>
+                        <MudTh>@T.T("treasury.doc_no")</MudTh>
+                        <MudTh>@T.T("common.date")</MudTh>
+                        <MudTh>@T.T("common.status")</MudTh>
+                        <MudTh>@T.T("common.description")</MudTh>
+                        <MudTh Align="Right">@T.T("posting.rec_effect")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@T.T("posting.rec_kind_" + context.Kind)</MudTd>
+                        <MudTd><span class="ubp-code">@(context.DocNo ?? "—")</span></MudTd>
+                        <MudTd>@(context.DocDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
+                        <MudTd>@(context.Status ?? "—")</MudTd>
+                        <MudTd>@(context.Description ?? "—")</MudTd>
+                        <MudTd Align="Right">
+                            <MudText Color="@(context.Amount == 0 ? Color.Default
+                                             : context.Amount > 0 ? Color.Warning : Color.Info)">
+                                @context.Amount.ToString("N2")
+                            </MudText>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+            @if (_detail.Unexplained != 0)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
+                    @T.T("posting.rec_unexplained_hint")
+                </MudAlert>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@T.T("common.close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    /// <summary>check (مخزون/عملاء/موردون) أو account (حساب مستندات).</summary>
+    [Parameter] public string Kind { get; set; } = "check";
+    [Parameter] public string? Key { get; set; }
+    [Parameter] public Guid AccountId { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public Guid? BranchId { get; set; }
+    [Parameter] public DateTime? From { get; set; }
+    [Parameter] public DateTime? To { get; set; }
+
+    [Inject] private SalesFinanceService Finance { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private ReconciliationDetail? _detail;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _detail = Kind == "account"
+                ? await Finance.DocumentAccountDetailAsync(actor, AccountId, BranchId,
+                    From ?? DateTime.Today, To ?? DateTime.Today)
+                : await Finance.CheckReconciliationDetailAsync(actor, Key ?? "", BranchId, From, To);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void Close() => MudDialog.Close();
+}

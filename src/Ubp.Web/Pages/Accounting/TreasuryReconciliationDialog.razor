@@ -121,6 +121,7 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public ShiftGlReconciliationRow Row { get; set; } = new();
     [Parameter] public Guid? BranchId { get; set; }
+    [Parameter] public DateTime? To { get; set; }
 
     [Inject] private TreasuryService Treasury { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
@@ -136,7 +137,7 @@
         {
             var actor = await UserContext.RequireAsync();
             _detail = await Treasury.GetShiftGlReconciliationDetailAsync(actor, Row.TreasuryId,
-                BranchId);
+                BranchId, To);
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
         finally { _loading = false; }

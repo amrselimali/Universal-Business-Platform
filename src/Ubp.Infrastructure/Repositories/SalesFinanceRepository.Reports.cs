@@ -144,7 +144,7 @@ public sealed partial class SalesFinanceRepository
     }
 
     public async Task<IReadOnlyList<UnpostedDocument>> ListUnpostedAsync(Guid? branchId,
-        CancellationToken ct = default)
+        DateTime? from, DateTime? to, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         return (await connection.QueryAsync<UnpostedDocument>(new CommandDefinition("""
@@ -152,55 +152,78 @@ public sealed partial class SalesFinanceRepository
                    doc_no AS DocNo, doc_date AS DocDate, status AS Status, amount AS Amount
             FROM v_unposted_documents
             WHERE (@branchId::uuid IS NULL OR branch_id = @branchId::uuid)
+              AND (@from::date IS NULL OR doc_date >= @from::date)
+              AND (@to::date IS NULL OR doc_date <= @to::date)
             ORDER BY doc_date DESC
             LIMIT 200
-            """, new { branchId }, cancellationToken: ct))).ToList();
+            """, new { branchId, from = from?.Date, to = to?.Date },
+            cancellationToken: ct))).ToList();
     }
 
-    /// <summary>ثلاث مطابقات (D19): مخزون، عملاء، موردون — كلها بالرصيد الصافي.</summary>
+    /// <summary>
+    /// ثلاث مطابقات (D19) **كما في تاريخ**: مخزون، عملاء، موردون — بالرصيد الصافي، وجانب
+    /// الأستاذ من القيود المرحّلة حتى تاريخ «إلى» (بدل الأرصدة الشهرية) — 0229.
+    /// </summary>
     public async Task<IReadOnlyList<ReconciliationCheck>> ReconcileAsync(Guid? branchId,
-        CancellationToken ct = default)
+        DateTime? from, DateTime? to, CancellationToken ct = default)
     {
+        var toDate = to?.Date ?? DateTime.Today;
         await using var connection = await _factory.OpenAsync(ct);
         var stockDoc = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition(
             "SELECT COALESCE(SUM(inventory_value), 0) FROM stock_balances", cancellationToken: ct));
         var stockGl = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT COALESCE(SUM(g.debit - g.credit), 0) FROM gl_balances g
-            JOIN posting_defaults p ON p.account_id = g.account_id AND p.setting_key = 'stock_inventory'
-            WHERE (@branchId::uuid IS NULL OR g.branch_id = @branchId::uuid)
-            """, new { branchId }, cancellationToken: ct));
+            SELECT COALESCE(SUM(l.debit - l.credit), 0)
+            FROM journal_entry_lines l
+            JOIN journal_entries e ON e.id = l.entry_id
+            JOIN posting_defaults p ON p.account_id = l.account_id
+                                    AND p.setting_key = 'stock_inventory'
+            WHERE e.status = 'posted' AND l.entry_date <= @to
+              AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)
+            """, new { branchId, to = toDate }, cancellationToken: ct));
 
         var customersDoc = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT COALESCE((SELECT SUM(d.total - d.allocated_total) FROM commercial_documents d
-                             WHERE d.doc_type = 'sales_invoice' AND d.status = 'posted'), 0)
+                             WHERE d.doc_type = 'sales_invoice' AND d.status = 'posted'
+                               AND d.doc_date <= @to
+                               AND (@branchId::uuid IS NULL OR d.branch_id = @branchId::uuid)), 0)
                  - COALESCE((SELECT SUM(v.total_amount - COALESCE(a.allocated, 0))
                              FROM vouchers v
                              LEFT JOIN (SELECT source_voucher_id, SUM(amount) AS allocated
                                         FROM document_allocations GROUP BY source_voucher_id) a
                                     ON a.source_voucher_id = v.id
                              WHERE v.status = 'posted' AND v.voucher_type = 'receipt'
-                               AND v.party_type = 'C'), 0)
-            """, cancellationToken: ct));
+                               AND v.party_type = 'C' AND v.doc_date <= @to
+                               AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)), 0)
+            """, new { branchId, to = toDate }, cancellationToken: ct));
         var customersGl = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT COALESCE(SUM(debit - credit), 0) FROM party_balances
-            WHERE party_type = 'C' AND (@branchId::uuid IS NULL OR branch_id = @branchId::uuid)
-            """, new { branchId }, cancellationToken: ct));
+            SELECT COALESCE(SUM(l.debit - l.credit), 0)
+            FROM journal_entry_lines l
+            JOIN journal_entries e ON e.id = l.entry_id
+            WHERE e.status = 'posted' AND l.customer_id IS NOT NULL AND l.entry_date <= @to
+              AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)
+            """, new { branchId, to = toDate }, cancellationToken: ct));
 
         var suppliersDoc = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT COALESCE((SELECT SUM(d.total - d.allocated_total) FROM commercial_documents d
-                             WHERE d.doc_type = 'purchase_invoice' AND d.status = 'posted'), 0)
+                             WHERE d.doc_type = 'purchase_invoice' AND d.status = 'posted'
+                               AND d.doc_date <= @to
+                               AND (@branchId::uuid IS NULL OR d.branch_id = @branchId::uuid)), 0)
                  - COALESCE((SELECT SUM(v.total_amount - COALESCE(a.allocated, 0))
                              FROM vouchers v
                              LEFT JOIN (SELECT source_voucher_id, SUM(amount) AS allocated
                                         FROM document_allocations GROUP BY source_voucher_id) a
                                     ON a.source_voucher_id = v.id
                              WHERE v.status = 'posted' AND v.voucher_type = 'payment'
-                               AND v.party_type = 'S'), 0)
-            """, cancellationToken: ct));
+                               AND v.party_type = 'S' AND v.doc_date <= @to
+                               AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)), 0)
+            """, new { branchId, to = toDate }, cancellationToken: ct));
         var suppliersGl = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT COALESCE(SUM(debit - credit), 0) FROM party_balances
-            WHERE party_type = 'S' AND (@branchId::uuid IS NULL OR branch_id = @branchId::uuid)
-            """, new { branchId }, cancellationToken: ct));
+            SELECT COALESCE(SUM(l.debit - l.credit), 0)
+            FROM journal_entry_lines l
+            JOIN journal_entries e ON e.id = l.entry_id
+            WHERE e.status = 'posted' AND l.supplier_id IS NOT NULL AND l.entry_date <= @to
+              AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)
+            """, new { branchId, to = toDate }, cancellationToken: ct));
 
         return new List<ReconciliationCheck>
         {

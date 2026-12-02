@@ -142,30 +142,52 @@ public sealed class SalesFinanceService
         return await _finance.BookingQuantityAgingAsync(BranchScope.Effective(actor, branchId), asOf, search, ct);
     }
 
-    /// <summary>حسابات مرتبطة بمستندات مع تحليل فروق قيودها مقابل الأستاذ — 0080.</summary>
+    /// <summary>حسابات مرتبطة بمستندات مع تحليل فروق قيودها مقابل الأستاذ خلال فترة — 0080/0229.</summary>
     public async Task<IReadOnlyList<DocumentAccountRow>> DocumentAccountsAsync(ActorContext actor,
-        Guid? branchId, CancellationToken ct = default)
+        Guid? branchId, DateTime from, DateTime to, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
         var branchIds = branchId is { } id
             ? new[] { id }
             : (actor.IsSuperAdmin ? Array.Empty<Guid>() : actor.AllowedBranchIds.ToArray());
-        return await _reports.DocumentAccountsAsync(branchIds, ct);
+        return await _reports.DocumentAccountsAsync(branchIds, from, to, ct);
+    }
+
+    /// <summary>تفاصيل فرق حساب: القيود اليدوية خلال الفترة — تُفتح بالضغط على الفرق.</summary>
+    public async Task<ReconciliationDetail> DocumentAccountDetailAsync(ActorContext actor,
+        Guid accountId, Guid? branchId, DateTime from, DateTime to, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
+        var branchIds = branchId is { } id
+            ? new[] { id }
+            : (actor.IsSuperAdmin ? Array.Empty<Guid>() : actor.AllowedBranchIds.ToArray());
+        return await _reports.GetDocumentAccountDetailAsync(accountId, branchIds, from, to, ct)
+               ?? throw new NotFoundAppException();
     }
 
     public async Task<IReadOnlyList<UnpostedDocument>> ListUnpostedAsync(ActorContext actor,
-        Guid? branchId, CancellationToken ct = default)
+        Guid? branchId, DateTime? from, DateTime? to, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter,
             ActionCodes.ViewUnposted, ct: ct);
-        return await _finance.ListUnpostedAsync(BranchScope.Effective(actor, branchId), ct);
+        return await _finance.ListUnpostedAsync(BranchScope.Effective(actor, branchId), from, to,
+            ct);
     }
 
     public async Task<IReadOnlyList<ReconciliationCheck>> ReconcileAsync(ActorContext actor,
-        Guid? branchId, CancellationToken ct = default)
+        Guid? branchId, DateTime? from, DateTime? to, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.Reconcile,
             ct: ct);
-        return await _finance.ReconcileAsync(BranchScope.Effective(actor, branchId), ct);
+        return await _finance.ReconcileAsync(BranchScope.Effective(actor, branchId), from, to, ct);
+    }
+
+    /// <summary>تفاصيل فرق مطابقة (مخزون/عملاء/موردون) — تُفتح بالضغط على الفرق.</summary>
+    public async Task<ReconciliationDetail> CheckReconciliationDetailAsync(ActorContext actor,
+        string key, Guid? branchId, DateTime? from, DateTime? to, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
+        return await _finance.GetCheckReconciliationDetailAsync(key,
+            BranchScope.Effective(actor, branchId), from, to, ct) ?? throw new NotFoundAppException();
     }
 }

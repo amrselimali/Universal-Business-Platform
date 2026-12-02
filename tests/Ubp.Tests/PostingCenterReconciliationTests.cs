@@ -1,0 +1,98 @@
+using Ubp.Core.Models;
+using Xunit;
+
+namespace Ubp.Tests;
+
+/// <summary>
+/// مركز الترحيل والمطابقات — تفاصيل الفروق لكل المطابقات + فلترة الفترة (0229):
+/// «الحسابات المرتبطة بالمستندات» تقارن قيود المستندات بالأستاذ خلال الفترة (الفرق = القيود
+/// اليدوية)، ومطابقات العملاء/الموردين أرصدة «كما في» نهاية الفترة مع تفصيل المصادر.
+/// </summary>
+public sealed class PostingCenterReconciliationTests : IClassFixture<TestDb>
+{
+    private readonly TestDb _db;
+
+    public PostingCenterReconciliationTests(TestDb db) => _db = db;
+
+    private sealed record Fixture(Guid Branch, Dictionary<string, Account> Chart, Guid CustomerId);
+
+    private async Task<Fixture> SetupAsync(string suffix)
+    {
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("PCC-B-" + suffix, "فرع مركز المطابقات " + suffix);
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
+        { Code = "PCC-C-" + suffix, NameAr = "عميل مركز المطابقات " + suffix });
+        return new Fixture(branch, chart, customer.Id);
+    }
+
+    /// <summary>الحساب: الفرق = القيود اليدوية داخل الفترة، والتفاصيل تسردها وتُغلق الفرق.</summary>
+    [Fact]
+    public async Task Account_difference_is_the_manual_entries_of_the_period()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("1");
+        var today = DateTime.Today;
+
+        await _db.PostBalancedEntryAsync(f.Branch, today, f.Chart["1101"].Id,
+            f.Chart["4100"].Id, 100);
+
+        var rows = await _db.SalesFinance().DocumentAccountsAsync(actor, f.Branch,
+            today.AddDays(-7), today);
+        var row = Assert.Single(rows.Where(r => r.AccountId == f.Chart["1101"].Id));
+        Assert.Equal(0m, row.DocumentsNet);
+        Assert.Equal(100m, row.GlNet);
+        Assert.Equal(-100m, row.Difference);
+
+        var detail = await _db.SalesFinance().DocumentAccountDetailAsync(actor,
+            f.Chart["1101"].Id, f.Branch, today.AddDays(-7), today);
+        Assert.Equal(-100m, detail.Difference);
+        Assert.Equal(0m, detail.Unexplained);
+        Assert.Contains(detail.Components, c => c.Key == "manual_entries" && c.Amount == -100m);
+        Assert.Contains(detail.Items, i => i.Kind == "manual_entry" && i.Amount == -100m);
+
+        // خارج الفترة: لا نشاط للحساب ولا صف.
+        var outside = await _db.SalesFinance().DocumentAccountsAsync(actor, f.Branch,
+            today.AddDays(-30), today.AddDays(-10));
+        Assert.DoesNotContain(outside, r => r.AccountId == f.Chart["1101"].Id);
+    }
+
+    /// <summary>العملاء: المطابقة «كما في» نهاية الفترة، والقيود اليدوية على حساب العميل تفسّر الفرق.</summary>
+    [Fact]
+    public async Task Customers_check_is_as_of_period_end_and_explains_manual_entries()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("2");
+        var today = DateTime.Today;
+
+        var entry = await _db.JournalEntryService().CreateAsync(actor, new JournalEntryInput
+        {
+            JournalId = await _db.JournalIdByCodeAsync("GEN"), BranchId = f.Branch,
+            EntryDate = today, Description = "قيد يدوي على عميل",
+            Lines =
+            {
+                new JournalEntryLineInput
+                { AccountId = f.Chart["1110"].Id, Debit = 200, CustomerId = f.CustomerId },
+                new JournalEntryLineInput { AccountId = f.Chart["4100"].Id, Credit = 200 }
+            }
+        });
+        await _db.JournalEntryService().PostAsync(actor, entry.Header.Id);
+
+        var checks = await _db.SalesFinance().ReconcileAsync(actor, f.Branch,
+            today.AddDays(-7), today);
+        var customers = Assert.Single(checks.Where(c => c.Key == "customers"));
+        Assert.Equal(0m, customers.DocumentValue);
+        Assert.Equal(200m, customers.GlValue);
+
+        var detail = await _db.SalesFinance().CheckReconciliationDetailAsync(actor, "customers",
+            f.Branch, today.AddDays(-7), today);
+        Assert.Equal(-200m, detail.Difference);
+        Assert.Equal(0m, detail.Unexplained);
+        Assert.Contains(detail.Components, c => c.Key == "manual_entries" && c.Amount == -200m);
+        Assert.Contains(detail.Items, i => i.Kind == "manual_entry" && i.Amount == -200m);
+
+        // قبل تاريخ القيد: لا فرق (فلترة الفترة تعمل على جانب الأستاذ).
+        var before = await _db.SalesFinance().ReconcileAsync(actor, f.Branch,
+            today.AddDays(-30), today.AddDays(-1));
+        Assert.Equal(0m, Assert.Single(before.Where(c => c.Key == "customers")).Difference);
+    }
+}

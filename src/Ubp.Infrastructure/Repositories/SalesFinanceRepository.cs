@@ -30,10 +30,14 @@ public interface ISalesFinanceRepository
     Task<IReadOnlyList<AgingQuantityRow>> BookingQuantityAgingAsync(Guid? branchId, DateTime asOf,
         string? search = null, CancellationToken ct = default);
 
-    Task<IReadOnlyList<UnpostedDocument>> ListUnpostedAsync(Guid? branchId,
-        CancellationToken ct = default);
-    Task<IReadOnlyList<ReconciliationCheck>> ReconcileAsync(Guid? branchId,
-        CancellationToken ct = default);
+    Task<IReadOnlyList<UnpostedDocument>> ListUnpostedAsync(Guid? branchId, DateTime? from,
+        DateTime? to, CancellationToken ct = default);
+    Task<IReadOnlyList<ReconciliationCheck>> ReconcileAsync(Guid? branchId, DateTime? from,
+        DateTime? to, CancellationToken ct = default);
+
+    /// <summary>تفاصيل فرق مطابقة (مخزون/عملاء/موردون): المكوّنات والمستندات المسبِّبة.</summary>
+    Task<ReconciliationDetail?> GetCheckReconciliationDetailAsync(string key, Guid? branchId,
+        DateTime? from, DateTime? to, CancellationToken ct = default);
 }
 
 /// <summary>تسويات الحجوزات (D17) بعشرة أنواع دورة: استرداد/إلغاء/تحويل/مصادرة.</summary>

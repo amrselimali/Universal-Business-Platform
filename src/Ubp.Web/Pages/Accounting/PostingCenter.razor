@@ -23,6 +23,12 @@ else
                     <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
                 }
             </MudSelect>
+            <MudDatePicker Date="_from" Label="@T.T("common.from_date")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateChanged="OnFromChanged" />
+            <MudDatePicker Date="_to" Label="@T.T("common.to_date")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateChanged="OnToChanged" />
         </div>
 
         <MudTable Items="_checks" Dense="true" Elevation="0" Class="ubp-table">
@@ -37,9 +43,19 @@ else
                 <MudTd Align="Right">@context.DocumentValue.ToString("N2")</MudTd>
                 <MudTd Align="Right">@context.GlValue.ToString("N2")</MudTd>
                 <MudTd Align="Right">
-                    <MudText Color="@(context.Difference == 0 ? Color.Success : Color.Error)">
-                        @context.Difference.ToString("N2")
-                    </MudText>
+                    @if (context.Difference == 0)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="Color.Success">@T.T("posting.rec_ok")</MudChip>
+                    }
+                    else
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                   EndIcon="@Icons.Material.Filled.Analytics"
+                                   OnClick="@(() => AnalyzeCheckAsync(context))">
+                            @context.Difference.ToString("N2")
+                        </MudButton>
+                    }
                 </MudTd>
             </RowTemplate>
         </MudTable>
@@ -112,9 +128,19 @@ else
                 <MudTd Align="Right">@context.DocumentsNet.ToString("N2")</MudTd>
                 <MudTd Align="Right">@context.GlNet.ToString("N2")</MudTd>
                 <MudTd Align="Right">
-                    <MudText Color="@(context.HasVariance ? Color.Error : Color.Success)">
-                        @context.Difference.ToString("N2")
-                    </MudText>
+                    @if (!context.HasVariance)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="Color.Success">@T.T("posting.rec_ok")</MudChip>
+                    }
+                    else
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                   EndIcon="@Icons.Material.Filled.Analytics"
+                                   OnClick="@(() => AnalyzeAccountAsync(context))">
+                            @context.Difference.ToString("N2")
+                        </MudButton>
+                    }
                 </MudTd>
                 <MudTd>
                     @T.T(context.HasVariance ? "posting.treatment_review" : "posting.treatment_ok")
@@ -151,27 +177,60 @@ else
         Array.Empty<ShiftGlReconciliationRow>();
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private Guid? _branchId;
+    private DateTime? _from;
+    private DateTime? _to;
 
     protected override string ScreenCode => ScreenCodes.PostingCenter;
 
     protected override async Task OnLoadAsync()
     {
+        // الفترة الافتراضية: من أول الشهر الحالي حتى اليوم (قابلة للتغيير).
+        _from ??= new DateTime(Fmt.Today.Year, Fmt.Today.Month, 1);
+        _to ??= Fmt.Today;
         _branches = await Branches.OptionsAsync(Actor!);
         await ReloadAsync();
     }
 
+    private DateTime FromDate => _from ?? new DateTime(2000, 1, 1);
+    private DateTime ToDate => _to ?? Fmt.Today;
+
     private async Task ReloadAsync()
     {
-        _checks = await Finance.ReconcileAsync(Actor!, _branchId);
-        _unposted = await Finance.ListUnpostedAsync(Actor!, _branchId);
-        _accounts = await Finance.DocumentAccountsAsync(Actor!, _branchId);
-        _treasuryRecon = await Treasury.ListShiftGlReconciliationAsync(Actor!, _branchId);
+        _checks = await Finance.ReconcileAsync(Actor!, _branchId, _from, _to);
+        _unposted = await Finance.ListUnpostedAsync(Actor!, _branchId, _from, _to);
+        _accounts = await Finance.DocumentAccountsAsync(Actor!, _branchId, FromDate, ToDate);
+        _treasuryRecon = await Treasury.ListShiftGlReconciliationAsync(Actor!, _branchId, _to);
     }
+
+    private Task OnFromChanged(DateTime? value) { _from = value; return RunAsync(ReloadAsync); }
+    private Task OnToChanged(DateTime? value) { _to = value; return RunAsync(ReloadAsync); }
 
     /// <summary>فتح تحليل فرق الخزينة: المكوّنات + المستندات المسبِّبة (0228).</summary>
     private async Task AnalyzeAsync(ShiftGlReconciliationRow row) =>
         await Dialogs.ShowAsync<TreasuryReconciliationDialog>(T.T("posting.rec_title"),
-            new DialogParameters { ["Row"] = row, ["BranchId"] = _branchId });
+            new DialogParameters
+            {
+                ["Row"] = row, ["BranchId"] = _branchId, ["To"] = _to
+            });
+
+    /// <summary>تفاصيل فرق مطابقة (مخزون/عملاء/موردون).</summary>
+    private async Task AnalyzeCheckAsync(ReconciliationCheck check) =>
+        await Dialogs.ShowAsync<ReconciliationDetailDialog>(T.T("posting.rec_title"),
+            new DialogParameters
+            {
+                ["Kind"] = "check", ["Key"] = check.Key, ["Title"] = T.T("posting.check_" + check.Key),
+                ["BranchId"] = _branchId, ["From"] = _from, ["To"] = _to
+            });
+
+    /// <summary>تفاصيل فرق حساب (قيود المستندات مقابل الأستاذ خلال الفترة).</summary>
+    private async Task AnalyzeAccountAsync(DocumentAccountRow row) =>
+        await Dialogs.ShowAsync<ReconciliationDetailDialog>(T.T("posting.rec_title"),
+            new DialogParameters
+            {
+                ["Kind"] = "account", ["AccountId"] = row.AccountId,
+                ["Title"] = row.Code + " " + row.NameAr,
+                ["BranchId"] = _branchId, ["From"] = _from, ["To"] = _to
+            });
 
     private Task OnBranchChanged(Guid? value) { _branchId = value; return RunAsync(ReloadAsync); }
 

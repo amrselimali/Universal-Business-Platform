@@ -16,7 +16,10 @@ public interface IAccountingReportRepository
     Task<IReadOnlyList<StockVsGlRow>> StockVsGlAsync(Guid[] branchIds, CancellationToken ct = default);
     /// <summary>الحسابات المرتبطة بمستندات مع تحليل فروق قيود المستندات مقابل الأستاذ — 0080.</summary>
     Task<IReadOnlyList<DocumentAccountRow>> DocumentAccountsAsync(Guid[] branchIds,
-        CancellationToken ct = default);
+        DateTime from, DateTime to, CancellationToken ct = default);
+    /// <summary>تفاصيل فرق حساب: القيود اليدوية خلال الفترة ومصادر أخرى — 0229.</summary>
+    Task<ReconciliationDetail?> GetDocumentAccountDetailAsync(Guid accountId, Guid[] branchIds,
+        DateTime from, DateTime to, CancellationToken ct = default);
 }
 
 public sealed partial class AccountingReportRepository : IAccountingReportRepository
