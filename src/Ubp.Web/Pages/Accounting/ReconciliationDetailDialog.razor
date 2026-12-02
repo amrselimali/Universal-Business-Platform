@@ -176,6 +176,9 @@
     {
         var translated = T.T("posting.rec_comp_" + key);
         if (translated != "posting.rec_comp_" + key) return translated;
+        // مفاتيح مثل gap_invoice / gap_voucher مسجَّلة مباشرة باسم posting.<key>.
+        var direct = T.T("posting." + key);
+        if (direct != "posting." + key) return direct;
         if (!key.StartsWith("source_")) return T.T("posting.rec_comp_other");
         var kindKey = "posting.rec_kind_" + key;
         var kind = T.T(kindKey);

@@ -182,7 +182,7 @@ public sealed partial class SalesFinanceRepository
             """, new { branchId, to = toDate }, cancellationToken: ct));
 
         var customersDoc = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT COALESCE((SELECT SUM(d.total - d.allocated_total) FROM commercial_documents d
+            SELECT COALESCE((SELECT SUM(d.total) FROM commercial_documents d
                              WHERE d.doc_type = 'sales_invoice' AND d.status = 'posted'
                                AND d.doc_date <= @to
                                AND (@branchId::uuid IS NULL OR d.branch_id = @branchId::uuid)), 0)
@@ -193,11 +193,8 @@ public sealed partial class SalesFinanceRepository
                              WHERE e.status = 'posted' AND e.source_type = 'execution'
                                AND l.customer_id IS NOT NULL AND l.entry_date <= @to
                                AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)), 0)
-                 - COALESCE((SELECT SUM(v.total_amount - COALESCE(a.allocated, 0))
-                             FROM vouchers v
-                             LEFT JOIN (SELECT source_voucher_id, SUM(amount) AS allocated
-                                        FROM document_allocations GROUP BY source_voucher_id) a
-                                    ON a.source_voucher_id = v.id
+                 -- إيصالات القبض **بالصافي المقيَّد على حساب العميل** (بعد عمولة التحصيل)
+                 - COALESCE((SELECT SUM(v.total_amount - v.fee_total) FROM vouchers v
                              WHERE v.status = 'posted' AND v.voucher_type = 'receipt'
                                AND v.party_type = 'C' AND v.doc_date <= @to
                                AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)), 0)
@@ -213,7 +210,7 @@ public sealed partial class SalesFinanceRepository
         // جانب مستندات الموردين: فواتير الشراء + **المصروفات التشغيلية المحمَّلة على المورد**
         // − مرتجعات المشتريات − سندات الصرف (فالمصروف المدفوع من مورد كاش لا يُحدث فرقًا) — 0229.
         var suppliersDoc = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT COALESCE((SELECT SUM(d.total - d.allocated_total) FROM commercial_documents d
+            SELECT COALESCE((SELECT SUM(d.total) FROM commercial_documents d
                              WHERE d.doc_type = 'purchase_invoice' AND d.status = 'posted'
                                AND d.doc_date <= @to
                                AND (@branchId::uuid IS NULL OR d.branch_id = @branchId::uuid)), 0)
@@ -223,11 +220,7 @@ public sealed partial class SalesFinanceRepository
                  - COALESCE((SELECT SUM(r.total_amount) FROM purchase_returns r
                              WHERE r.status = 'POSTED' AND r.doc_date <= @to
                                AND (@branchId::uuid IS NULL OR r.branch_id = @branchId::uuid)), 0)
-                 - COALESCE((SELECT SUM(v.total_amount - COALESCE(a.allocated, 0))
-                             FROM vouchers v
-                             LEFT JOIN (SELECT source_voucher_id, SUM(amount) AS allocated
-                                        FROM document_allocations GROUP BY source_voucher_id) a
-                                    ON a.source_voucher_id = v.id
+                 - COALESCE((SELECT SUM(v.total_amount) FROM vouchers v
                              WHERE v.status = 'posted' AND v.voucher_type = 'payment'
                                AND v.party_type = 'S' AND v.doc_date <= @to
                                AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)), 0)

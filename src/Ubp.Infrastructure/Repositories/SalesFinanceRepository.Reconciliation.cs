@@ -75,8 +75,22 @@ public sealed partial class SalesFinanceRepository
             {
                 var gap = Math.Round(docsContribution - GlContrib(SourceNet(sourceType)), 2,
                     MidpointRounding.AwayFromZero);
-                if (gap != 0)
-                    components.Add(new ReconciliationComponent { Key = key, Amount = gap });
+                if (gap == 0) return;
+                components.Add(new ReconciliationComponent { Key = key, Amount = gap });
+                // سطر مستقل يوضّح مقدار فرق المصدر نفسه (مستندات مقابل قيود).
+                items.Add(new ReconciliationItem
+                {
+                    Kind = key, Amount = gap, Status = "posted"
+                });
+                // سطور القيود نفسها للمصدر (ببياناتها) ليتضح من أين جاء الفرق.
+                items.AddRange(glRows.Where(r => r.SourceType == sourceType).Select(x =>
+                    new ReconciliationItem
+                    {
+                        Kind = "source_" + x.SourceType, DocNo = x.DocNo,
+                        DocDate = x.DocDate.Date, Status = "posted",
+                        Description = x.Description,
+                        Amount = Math.Round(-GlContrib(x.Net), 2, MidpointRounding.AwayFromZero)
+                    }));
             }
 
             // فروق المستندات مقابل قيودها (تخصيصات/ترحيل ناقص) لكل مصدر.
@@ -129,7 +143,7 @@ public sealed partial class SalesFinanceRepository
     {
         var docType = isCustomer ? "sales_invoice" : "purchase_invoice";
         var invoices = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT COALESCE(SUM(d.total - d.allocated_total), 0) FROM commercial_documents d
+            SELECT COALESCE(SUM(d.total), 0) FROM commercial_documents d
             WHERE d.doc_type = @docType AND d.status = 'posted'
               AND d.doc_date BETWEEN @from AND @to
               AND (@branchId::uuid IS NULL OR d.branch_id = @branchId::uuid)
@@ -137,12 +151,12 @@ public sealed partial class SalesFinanceRepository
 
         var voucherType = isCustomer ? "receipt" : "payment";
         var partyType = isCustomer ? "C" : "S";
-        var vouchers = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT COALESCE(SUM(v.total_amount - COALESCE(a.allocated, 0)), 0)
+        // إيصالات القبض بالصافي المقيَّد على حساب العميل (بعد عمولة التحصيل)،
+        // وسندات الصرف بالإجمالي (تُقيَّد على المورد بالإجمالي).
+        var voucherExpr = isCustomer ? "v.total_amount - v.fee_total" : "v.total_amount";
+        var vouchers = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition($"""
+            SELECT COALESCE(SUM({voucherExpr}), 0)
             FROM vouchers v
-            LEFT JOIN (SELECT source_voucher_id, SUM(amount) AS allocated
-                       FROM document_allocations GROUP BY source_voucher_id) a
-                   ON a.source_voucher_id = v.id
             WHERE v.status = 'posted' AND v.voucher_type = @voucherType
               AND v.party_type = @partyType
               AND v.doc_date BETWEEN @from AND @to
@@ -292,8 +306,11 @@ public sealed partial class SalesFinanceRepository
                  acknowledged_by, acknowledged_at)
             VALUES (@id, @scopeKind, @scopeKey, @branchId, @periodFrom, @periodTo, @difference,
                     @note, @userId, now())
-            ON CONFLICT (scope_kind, scope_key, branch_id, period_from, period_to)
+            -- اعتماد واحد لكل بُعد/فرع: إعادة الاعتماد تُحدّث المبلغ/الفترة/الملاحظة.
+            ON CONFLICT (scope_kind, scope_key, branch_id)
             DO UPDATE SET difference = EXCLUDED.difference,
+                          period_from = EXCLUDED.period_from,
+                          period_to = EXCLUDED.period_to,
                           note = EXCLUDED.note,
                           acknowledged_by = EXCLUDED.acknowledged_by,
                           acknowledged_at = now()
@@ -311,15 +328,13 @@ public sealed partial class SalesFinanceRepository
     public async Task<bool> ClearDifferenceAcknowledgementAsync(string scopeKind, string scopeKey,
         Guid? branchId, DateTime? from, DateTime? to, CancellationToken ct = default)
     {
+        // الإلغاء لكل بُعد/فرع بغض النظر عن الفترة (الاعتماد لم يعد مرتبطًا بالفترة) — 0229.
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteAsync(new CommandDefinition("""
             DELETE FROM posting_center_difference_acks
             WHERE scope_kind = @scopeKind AND scope_key = @scopeKey
-              AND branch_id = @branchId AND period_from = @periodFrom AND period_to = @periodTo
-            """, new
-        {
-            scopeKind, scopeKey, branchId = branchId ?? Guid.Empty,
-            periodFrom = from ?? AckMinDate, periodTo = to ?? AckMaxDate
-        }, cancellationToken: ct)) > 0;
+              AND branch_id = @branchId
+            """, new { scopeKind, scopeKey, branchId = branchId ?? Guid.Empty },
+            cancellationToken: ct)) > 0;
     }
 }

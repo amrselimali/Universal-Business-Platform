@@ -121,8 +121,11 @@ public sealed class PostingCenterReconciliationTests : IClassFixture<TestDb>
         Assert.Equal("فرق مبرَّر: إعادة تصنيف", ack.Note);
         Assert.False(string.IsNullOrWhiteSpace(ack.AcknowledgedByName));
 
-        // إعادة الاعتماد بنفس المفتاح تُحدّث المبلغ ولا تُكرّر الصف.
+        // إعادة الاعتماد **بفترة مختلفة** تُحدّث نفس الصف (الاعتماد لم يعد مرتبطًا بالفترة)
+        // ولا تُكرّره — فلا يعود الفرق عند تغيير فلتر الفترة.
         input.Difference = -150m;
+        input.PeriodFrom = input.PeriodFrom!.Value.AddMonths(-1);
+        input.PeriodTo = input.PeriodTo!.Value.AddMonths(-1);
         await _db.SalesFinance().AcknowledgeDifferenceAsync(actor, input);
         var updated = (await _db.SalesFinance().ListDifferenceAcknowledgementsAsync(actor, f.Branch))
             .Where(a => a.ScopeKind == "account" && a.ScopeKey == accountKey).ToList();

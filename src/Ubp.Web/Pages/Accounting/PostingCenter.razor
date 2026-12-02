@@ -48,7 +48,7 @@ else
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                  Color="Color.Success">@T.T("posting.rec_ok")</MudChip>
                     }
-                    else if (IsAcked("check", context.Key, _from, _to, context.Difference))
+                    else if (IsAcked("check", context.Key, context.Difference))
                     {
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                  Color="Color.Success"
@@ -63,7 +63,7 @@ else
                                    OnClick="@(() => AnalyzeCheckAsync(context))">
                             @context.Difference.ToString("N2")
                         </MudButton>
-                        @if (AckFor("check", context.Key, _from, _to) is { } prevCheck)
+                        @if (AckFor("check", context.Key) is { } prevCheck)
                         {
                             <MudText Typo="Typo.caption">
                                 @T.T("posting.rec_ack_prev"): @prevCheck.Difference.ToString("N2")
@@ -112,8 +112,7 @@ else
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                  Color="Color.Success">@T.T("posting.rec_ok")</MudChip>
                     }
-                    else if (IsAcked("treasury", context.TreasuryId.ToString(), null, _to,
-                                 context.Difference))
+                    else if (IsAcked("treasury", context.TreasuryId.ToString(), context.Difference))
                     {
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                  Color="Color.Success" OnClick="@(() => AnalyzeAsync(context))">
@@ -127,7 +126,7 @@ else
                                    OnClick="@(() => AnalyzeAsync(context))">
                             @context.Difference.ToString("N2")
                         </MudButton>
-                        @if (AckFor("treasury", context.TreasuryId.ToString(), null, _to)
+                        @if (AckFor("treasury", context.TreasuryId.ToString())
                              is { } prevTreasury)
                         {
                             <MudText Typo="Typo.caption">
@@ -162,8 +161,7 @@ else
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                  Color="Color.Success">@T.T("posting.rec_ok")</MudChip>
                     }
-                    else if (IsAcked("account", context.AccountId.ToString(), _from, _to,
-                                 context.Difference))
+                    else if (IsAcked("account", context.AccountId.ToString(), context.Difference))
                     {
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                  Color="Color.Success" OnClick="@(() => AnalyzeAccountAsync(context))">
@@ -177,7 +175,7 @@ else
                                    OnClick="@(() => AnalyzeAccountAsync(context))">
                             @context.Difference.ToString("N2")
                         </MudButton>
-                        @if (AckFor("account", context.AccountId.ToString(), _from, _to)
+                        @if (AckFor("account", context.AccountId.ToString())
                              is { } prevAccount)
                         {
                             <MudText Typo="Typo.caption">
@@ -256,15 +254,12 @@ else
     private Task OnFromChanged(DateTime? value) { _from = value; return RunAsync(ReloadAsync); }
     private Task OnToChanged(DateTime? value) { _to = value; return RunAsync(ReloadAsync); }
 
-    /// <summary>الاعتماد المخزَّن لنفس البُعد والفترة (إن وُجد) — 0228.</summary>
-    private DifferenceAcknowledgement? AckFor(string kind, string key, DateTime? from,
-        DateTime? to) =>
-        _acks.FirstOrDefault(a => a.ScopeKind == kind && a.ScopeKey == key
-            && a.PeriodFrom == (from?.Date ?? AckMin) && a.PeriodTo == (to?.Date ?? AckMax));
+    /// <summary>الاعتماد المخزَّن لنفس البُعد (بغض النظر عن الفترة) — 0229.</summary>
+    private DifferenceAcknowledgement? AckFor(string kind, string key) =>
+        _acks.FirstOrDefault(a => a.ScopeKind == kind && a.ScopeKey == key);
 
-    private bool IsAcked(string kind, string key, DateTime? from, DateTime? to,
-        decimal difference) =>
-        AckFor(kind, key, from, to) is { } ack && ack.Difference == difference;
+    private bool IsAcked(string kind, string key, decimal difference) =>
+        AckFor(kind, key) is { } ack && ack.Difference == difference;
 
     /// <summary>فتح تحليل فرق الخزينة: المكوّنات + المستندات المسبِّبة (0228).</summary>
     private async Task AnalyzeAsync(ShiftGlReconciliationRow row)
@@ -274,7 +269,7 @@ else
             new DialogParameters
             {
                 ["Row"] = row, ["BranchId"] = _branchId, ["To"] = _to,
-                ["Ack"] = AckFor("treasury", key, null, _to)
+                ["Ack"] = AckFor("treasury", key)
             });
         if ((await dialog.Result) is { Canceled: false }) await RunAsync(ReloadAsync);
     }
@@ -288,7 +283,7 @@ else
                 ["Kind"] = "check", ["Key"] = check.Key,
                 ["Title"] = T.T("posting.check_" + check.Key),
                 ["BranchId"] = _branchId, ["From"] = _from, ["To"] = _to,
-                ["Ack"] = AckFor("check", check.Key, _from, _to)
+                ["Ack"] = AckFor("check", check.Key)
             });
         if ((await dialog.Result) is { Canceled: false }) await RunAsync(ReloadAsync);
     }
@@ -303,7 +298,7 @@ else
                 ["Kind"] = "account", ["AccountId"] = row.AccountId,
                 ["Title"] = row.Code + " " + row.NameAr,
                 ["BranchId"] = _branchId, ["From"] = _from, ["To"] = _to,
-                ["Ack"] = AckFor("account", key, _from, _to)
+                ["Ack"] = AckFor("account", key)
             });
         if ((await dialog.Result) is { Canceled: false }) await RunAsync(ReloadAsync);
     }
