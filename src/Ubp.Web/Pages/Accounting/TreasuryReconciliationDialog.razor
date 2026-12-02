@@ -110,6 +110,34 @@
                     @T.T("posting.rec_unexplained_hint")
                 </MudAlert>
             }
+
+            <MudDivider Class="my-3" />
+            <MudText Typo="Typo.subtitle2">@T.T("posting.rec_ack")</MudText>
+            @if (Ack is not null)
+            {
+                <MudAlert Severity="Severity.Success" Dense="true" Class="my-2">
+                    @T.T("posting.rec_acked_by"): @Ack.AcknowledgedByName —
+                    @Ack.AcknowledgedAt.LocalDateTime.ToString("yyyy-MM-dd HH:mm")
+                    @if (!string.IsNullOrWhiteSpace(Ack.Note))
+                    {
+                        <text> — @Ack.Note</text>
+                    }
+                </MudAlert>
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
+                           Disabled="@_busy" OnClick="ClearAckAsync">
+                    @T.T("posting.rec_ack_clear")
+                </MudButton>
+            }
+            else if (_detail.Row.Difference != 0)
+            {
+                <MudTextField @bind-Value="_ackNote" Label="@T.T("posting.rec_ack_note")"
+                              Lines="2" Variant="Variant.Outlined" MaxLength="300"
+                              Class="my-2" />
+                <MudButton Variant="Variant.Filled" Color="Color.Success" Size="Size.Small"
+                           Disabled="@_busy" OnClick="AckAsync">
+                    @T.T("posting.rec_ack_btn")
+                </MudButton>
+            }
         }
     </DialogContent>
     <DialogActions>
@@ -122,14 +150,21 @@
     [Parameter] public ShiftGlReconciliationRow Row { get; set; } = new();
     [Parameter] public Guid? BranchId { get; set; }
     [Parameter] public DateTime? To { get; set; }
+    /// <summary>اعتماد قائم على هذا الفرق (يُمرَّر من الشاشة) — 0228.</summary>
+    [Parameter] public DifferenceAcknowledgement? Ack { get; set; }
 
     [Inject] private TreasuryService Treasury { get; set; } = default!;
+    [Inject] private SalesFinanceService Finance { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
     private ShiftGlReconciliationDetail? _detail;
     private bool _loading = true;
+    private bool _busy;
+    private string? _ackNote;
+
+    private string ScopeKey => Row.TreasuryId.ToString();
 
     protected override async Task OnInitializedAsync()
     {
@@ -141,6 +176,41 @@
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
         finally { _loading = false; }
+    }
+
+    /// <summary>اعتماد فرق الخزينة مع سبب/ملاحظة (المستخدم والتاريخ والمبلغ) — 0228.</summary>
+    private async Task AckAsync()
+    {
+        if (_detail is null || _busy) return;
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            await Finance.AcknowledgeDifferenceAsync(actor, new DifferenceAckInput
+            {
+                ScopeKind = "treasury", ScopeKey = ScopeKey, BranchId = BranchId,
+                PeriodFrom = null, PeriodTo = To, Difference = _detail.Row.Difference,
+                Note = _ackNote
+            });
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task ClearAckAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            await Finance.ClearDifferenceAcknowledgementAsync(actor, "treasury", ScopeKey,
+                BranchId, null, To);
+            MudDialog.Close(DialogResult.Ok(true));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
     }
 
     private void Close() => MudDialog.Close();

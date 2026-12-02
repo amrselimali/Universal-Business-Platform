@@ -190,4 +190,46 @@ public sealed class SalesFinanceService
         return await _finance.GetCheckReconciliationDetailAsync(key,
             BranchScope.Effective(actor, branchId), from, to, ct) ?? throw new NotFoundAppException();
     }
+
+    /// <summary>اعتمادات فروق مركز الترحيل (لكل بُعد وفترة) — تُعرض كـ«معتمد» في الشاشة.</summary>
+    public async Task<IReadOnlyList<DifferenceAcknowledgement>> ListDifferenceAcknowledgementsAsync(
+        ActorContext actor, Guid? branchId, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
+        return await _finance.ListDifferenceAcknowledgementsAsync(
+            BranchScope.Effective(actor, branchId), ct);
+    }
+
+    /// <summary>اعتماد فرق: يُسجّل المبلغ المعتمد + السبب/الملاحظة + المستخدم والتاريخ — 0228.</summary>
+    public async Task AcknowledgeDifferenceAsync(ActorContext actor, DifferenceAckInput input,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter,
+            ActionCodes.Reconcile, ct: ct);
+        if (input.ScopeKind is not ("account" or "check" or "treasury") ||
+            string.IsNullOrWhiteSpace(input.ScopeKey) || input.Difference == 0)
+            throw new ValidationAppException("validation.required_fields");
+
+        input.BranchId = BranchScope.Effective(actor, input.BranchId);
+        await _finance.UpsertDifferenceAcknowledgementAsync(Guid.CreateVersion7(), input,
+            actor.UserId, ct);
+        await _audit.WriteAsync(actor, "posting_center_difference_acks", input.ScopeKey,
+            "INSERT", null, input, ct);
+    }
+
+    /// <summary>إلغاء اعتماد فرق (يعود الفرق للظهور كتنبيه).</summary>
+    public async Task<bool> ClearDifferenceAcknowledgementAsync(ActorContext actor,
+        string scopeKind, string scopeKey, Guid? branchId, DateTime? from, DateTime? to,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter,
+            ActionCodes.Reconcile, ct: ct);
+        var scoped = BranchScope.Effective(actor, branchId);
+        var cleared = await _finance.ClearDifferenceAcknowledgementAsync(scopeKind, scopeKey,
+            scoped, from, to, ct);
+        if (cleared)
+            await _audit.WriteAsync(actor, "posting_center_difference_acks", scopeKey, "DELETE",
+                null, new { scopeKind, branchId = scoped, from, to }, ct);
+        return cleared;
+    }
 }

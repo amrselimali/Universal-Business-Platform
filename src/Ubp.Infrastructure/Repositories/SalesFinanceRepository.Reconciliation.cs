@@ -154,4 +154,70 @@ public sealed partial class SalesFinanceRepository
         }
         return Math.Round(effect, 2, MidpointRounding.AwayFromZero);
     }
+
+    // قيم محايدة للفلاتر الفارغة (كل الفروع/بلا حدود زمنية) — تطابق فهرس الاعتماد الفريد.
+    private static readonly DateTime AckMinDate = new(1, 1, 1);
+    private static readonly DateTime AckMaxDate = new(9999, 12, 31);
+
+    public async Task<IReadOnlyList<DifferenceAcknowledgement>> ListDifferenceAcknowledgementsAsync(
+        Guid? branchId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<DifferenceAcknowledgement>(new CommandDefinition("""
+            SELECT a.id AS Id, a.scope_kind AS ScopeKind, a.scope_key AS ScopeKey,
+                   a.branch_id AS BranchId, a.period_from AS PeriodFrom, a.period_to AS PeriodTo,
+                   a.difference AS Difference, a.note AS Note,
+                   a.acknowledged_by AS AcknowledgedBy, u.name AS AcknowledgedByName,
+                   a.acknowledged_at AS AcknowledgedAt
+            FROM posting_center_difference_acks a
+            LEFT JOIN users u ON u.id = a.acknowledged_by
+            WHERE (@branchId::uuid IS NULL OR @branchId::uuid = @allBranches
+                   OR a.branch_id = @branchId::uuid OR a.branch_id = @allBranches)
+            ORDER BY a.acknowledged_at DESC
+            """, new
+        {
+            branchId, allBranches = Guid.Empty
+        }, cancellationToken: ct))).ToList();
+    }
+
+    public async Task UpsertDifferenceAcknowledgementAsync(Guid id, DifferenceAckInput input,
+        Guid userId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO posting_center_difference_acks
+                (id, scope_kind, scope_key, branch_id, period_from, period_to, difference, note,
+                 acknowledged_by, acknowledged_at)
+            VALUES (@id, @scopeKind, @scopeKey, @branchId, @periodFrom, @periodTo, @difference,
+                    @note, @userId, now())
+            ON CONFLICT (scope_kind, scope_key, branch_id, period_from, period_to)
+            DO UPDATE SET difference = EXCLUDED.difference,
+                          note = EXCLUDED.note,
+                          acknowledged_by = EXCLUDED.acknowledged_by,
+                          acknowledged_at = now()
+            """, new
+        {
+            id, scopeKind = input.ScopeKind, scopeKey = input.ScopeKey,
+            branchId = input.BranchId ?? Guid.Empty,
+            periodFrom = input.PeriodFrom ?? AckMinDate, periodTo = input.PeriodTo ?? AckMaxDate,
+            difference = Math.Round(input.Difference, 2, MidpointRounding.AwayFromZero),
+            note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim(),
+            userId
+        }, cancellationToken: ct));
+    }
+
+    public async Task<bool> ClearDifferenceAcknowledgementAsync(string scopeKind, string scopeKey,
+        Guid? branchId, DateTime? from, DateTime? to, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteAsync(new CommandDefinition("""
+            DELETE FROM posting_center_difference_acks
+            WHERE scope_kind = @scopeKind AND scope_key = @scopeKey
+              AND branch_id = @branchId AND period_from = @periodFrom AND period_to = @periodTo
+            """, new
+        {
+            scopeKind, scopeKey, branchId = branchId ?? Guid.Empty,
+            periodFrom = from ?? AckMinDate, periodTo = to ?? AckMaxDate
+        }, cancellationToken: ct)) > 0;
+    }
 }

@@ -95,4 +95,41 @@ public sealed class PostingCenterReconciliationTests : IClassFixture<TestDb>
             today.AddDays(-30), today.AddDays(-1));
         Assert.Equal(0m, Assert.Single(before.Where(c => c.Key == "customers")).Difference);
     }
+
+    /// <summary>يمكن اعتماد الفرق (بسبب) وإلغاء الاعتماد — والاعتماد يُستبدل لنفس البُعد/الفترة.</summary>
+    [Fact]
+    public async Task Difference_can_be_acknowledged_updated_and_cleared()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("3");
+        var today = DateTime.Today;
+        var accountKey = f.Chart["1101"].Id.ToString();
+
+        var input = new DifferenceAckInput
+        {
+            ScopeKind = "account", ScopeKey = accountKey, BranchId = f.Branch,
+            PeriodFrom = new DateTime(today.Year, today.Month, 1), PeriodTo = today,
+            Difference = -100m, Note = "فرق مبرَّر: إعادة تصنيف"
+        };
+        await _db.SalesFinance().AcknowledgeDifferenceAsync(actor, input);
+
+        var acks = await _db.SalesFinance().ListDifferenceAcknowledgementsAsync(actor, f.Branch);
+        var ack = Assert.Single(acks.Where(a => a.ScopeKind == "account" && a.ScopeKey == accountKey));
+        Assert.Equal(-100m, ack.Difference);
+        Assert.Equal("فرق مبرَّر: إعادة تصنيف", ack.Note);
+        Assert.False(string.IsNullOrWhiteSpace(ack.AcknowledgedByName));
+
+        // إعادة الاعتماد بنفس المفتاح تُحدّث المبلغ ولا تُكرّر الصف.
+        input.Difference = -150m;
+        await _db.SalesFinance().AcknowledgeDifferenceAsync(actor, input);
+        var updated = (await _db.SalesFinance().ListDifferenceAcknowledgementsAsync(actor, f.Branch))
+            .Where(a => a.ScopeKind == "account" && a.ScopeKey == accountKey).ToList();
+        Assert.Single(updated);
+        Assert.Equal(-150m, updated[0].Difference);
+
+        Assert.True(await _db.SalesFinance().ClearDifferenceAcknowledgementAsync(actor, "account",
+            accountKey, f.Branch, input.PeriodFrom, input.PeriodTo));
+        Assert.Empty((await _db.SalesFinance().ListDifferenceAcknowledgementsAsync(actor, f.Branch))
+            .Where(a => a.ScopeKind == "account" && a.ScopeKey == accountKey));
+    }
 }

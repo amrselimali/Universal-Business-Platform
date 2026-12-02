@@ -38,6 +38,14 @@ public interface ISalesFinanceRepository
     /// <summary>تفاصيل فرق مطابقة (مخزون/عملاء/موردون): المكوّنات والمستندات المسبِّبة.</summary>
     Task<ReconciliationDetail?> GetCheckReconciliationDetailAsync(string key, Guid? branchId,
         DateTime? from, DateTime? to, CancellationToken ct = default);
+
+    /// <summary>اعتمادات فروق مركز الترحيل (لكل بُعد وفترة) — 0228.</summary>
+    Task<IReadOnlyList<DifferenceAcknowledgement>> ListDifferenceAcknowledgementsAsync(
+        Guid? branchId, CancellationToken ct = default);
+    Task UpsertDifferenceAcknowledgementAsync(Guid id, DifferenceAckInput input, Guid userId,
+        CancellationToken ct = default);
+    Task<bool> ClearDifferenceAcknowledgementAsync(string scopeKind, string scopeKey,
+        Guid? branchId, DateTime? from, DateTime? to, CancellationToken ct = default);
 }
 
 /// <summary>تسويات الحجوزات (D17) بعشرة أنواع دورة: استرداد/إلغاء/تحويل/مصادرة.</summary>
