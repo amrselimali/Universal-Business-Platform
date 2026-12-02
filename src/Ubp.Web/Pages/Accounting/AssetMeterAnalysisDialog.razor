@@ -54,24 +54,28 @@
                 <MudTable Items="_detail.Days" Dense="true" Elevation="0" Class="ubp-table">
                     <HeaderContent>
                         <MudTh>@T.T("common.date")</MudTh>
-                        <MudTh Align="Right">@T.T("posting.meter_daily_consumed")</MudTh>
-                        <MudTh Align="Right">@T.T("posting.meter_daily_expected")</MudTh>
+                        <MudTh Align="Right">@T.T("treasury.meter_opening")</MudTh>
+                        <MudTh Align="Right">@T.T("treasury.meter_consumed")</MudTh>
+                        <MudTh Align="Right">@T.T("assets.adjustments")</MudTh>
+                        <MudTh Align="Right">@T.T("posting.meter_expected")</MudTh>
                         <MudTh Align="Right">@T.T("treasury.meter_actual")</MudTh>
                         <MudTh Align="Right">@T.T("posting.meter_readings_count")</MudTh>
                         <MudTh Align="Right">@T.T("posting.difference")</MudTh>
                     </HeaderContent>
                     <RowTemplate>
                         <MudTd>@context.Date.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd Align="Right">@context.Opening.ToString("N2")</MudTd>
                         <MudTd Align="Right">@context.Consumed.ToString("N2")</MudTd>
+                        <MudTd Align="Right">@context.Adjustments.ToString("N2")</MudTd>
                         <MudTd Align="Right">@context.Expected.ToString("N2")</MudTd>
                         <MudTd Align="Right">
                             @(context.Actual?.ToString("N2") ?? "—")
                         </MudTd>
                         <MudTd Align="Right">@context.Readings</MudTd>
                         <MudTd Align="Right">
-                            <MudText Color="@(context.Variance is null or 0 ? Color.Default
-                                             : context.Variance > 0 ? Color.Warning : Color.Error)">
-                                @(context.Variance?.ToString("N2") ?? "—")
+                            <MudText Color="@(context.Difference is null or 0 ? Color.Default
+                                             : context.Difference > 0 ? Color.Warning : Color.Error)">
+                                @(context.Difference?.ToString("N2") ?? "—")
                             </MudText>
                         </MudTd>
                     </RowTemplate>

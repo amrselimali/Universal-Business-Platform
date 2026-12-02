@@ -145,8 +145,11 @@ else
         <MudTable Items="_meters" Dense="true" Hover="true" Elevation="0" Class="ubp-table">
             <HeaderContent>
                 <MudTh>@T.T("assets.meter")</MudTh>
+                <MudTh>@T.T("common.branch")</MudTh>
                 <MudTh>@T.T("assets.meter_type")</MudTh>
                 <MudTh Align="Right">@T.T("treasury.meter_opening")</MudTh>
+                <MudTh Align="Right">@T.T("treasury.meter_consumed")</MudTh>
+                <MudTh Align="Right">@T.T("assets.adjustments")</MudTh>
                 <MudTh Align="Right">@T.T("posting.meter_movement")</MudTh>
                 <MudTh Align="Right">@T.T("posting.meter_expected")</MudTh>
                 <MudTh Align="Right">@T.T("treasury.meter_actual")</MudTh>
@@ -154,9 +157,12 @@ else
             </HeaderContent>
             <RowTemplate>
                 <MudTd><span class="ubp-code">@context.Code</span> @context.NameAr</MudTd>
+                <MudTd>@(context.BranchName ?? "—")</MudTd>
                 <MudTd>@(string.IsNullOrWhiteSpace(context.MeterType) ? "—" : context.MeterType)</MudTd>
                 <MudTd Align="Right">@context.Opening.ToString("N2")</MudTd>
                 <MudTd Align="Right">@context.Consumed.ToString("N2")</MudTd>
+                <MudTd Align="Right">@context.Adjustments.ToString("N2")</MudTd>
+                <MudTd Align="Right">@context.Movement.ToString("N2")</MudTd>
                 <MudTd Align="Right">@context.Expected.ToString("N2")</MudTd>
                 <MudTd Align="Right">@context.Actual.ToString("N2")</MudTd>
                 <MudTd Align="Right">

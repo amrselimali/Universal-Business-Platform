@@ -1,42 +1,52 @@
 namespace Ubp.Core.Models;
 
 /// <summary>
-/// متابعة عداد جهاز (أصل ثابت مُكوَّد وله عداد): رصيد أول المدة + الحركات المسجلة مقابل
-/// القراءة الفعلية، والفرق بينهما — يُعرض في مركز الترحيل والمطابقات (0229).
+/// متابعة عداد جهاز (أصل ثابت له عداد) بنفس منطق شاشة «متابعة العدّاد»:
+/// بداية المدة = آخر قراءة قبل الفترة + مسوداتها + تسوياتها، المستهلك = حركات القراءات
+/// + استهلاك التنفيذات المسودة، التسويات، والرصيد المتوقع = بداية المدة + المستهلك + التسويات،
+/// مقابل القراءة الفعلية — 0229.
 /// </summary>
 public sealed class AssetMeterMonitorRow
 {
     public Guid AssetId { get; set; }
+    public Guid BranchId { get; set; }
+    public string? BranchName { get; set; }
     public string Code { get; set; } = "";
     public string NameAr { get; set; } = "";
     public string? MeterType { get; set; }
 
-    /// <summary>آخر قراءة فعلية (يدوية) قبل بداية الفترة.</summary>
+    /// <summary>بداية المدة (نفس عمود «بداية المدة» في متابعة العدّاد).</summary>
     public decimal Opening { get; set; }
-    /// <summary>الحركات المسجلة خلال الفترة (وحدات العدّاد من التنفيذات).</summary>
+    /// <summary>المستهلك (قراءات + تنفيذات مسودة) داخل الفترة.</summary>
     public decimal Consumed { get; set; }
-    /// <summary>آخر قراءة فعلية حتى نهاية الفترة.</summary>
+    /// <summary>تسويات العدّاد داخل الفترة.</summary>
+    public decimal Adjustments { get; set; }
+    /// <summary>الحركات المسجَّلة = المستهلك + التسويات.</summary>
+    public decimal Movement => Math.Round(Consumed + Adjustments, 2, MidpointRounding.AwayFromZero);
+    /// <summary>المتوقع = الرصيد في متابعة العدّاد = بداية المدة + المستهلك + التسويات.</summary>
+    public decimal Expected => Math.Round(Opening + Consumed + Adjustments, 2,
+        MidpointRounding.AwayFromZero);
+
+    /// <summary>آخر قراءة فعلية (يدوية) داخل الفترة — صفر إن لم تُسجَّل.</summary>
     public decimal Actual { get; set; }
     public DateTimeOffset? LastReadingAt { get; set; }
     public int Readings { get; set; }
 
-    public decimal Expected => Math.Round(Opening + Consumed, 2, MidpointRounding.AwayFromZero);
-    /// <summary>الفرق = الفعلي − المتوقع (موجب زيادة / سالب عجز).</summary>
     public decimal Difference => Math.Round(Actual - Expected, 2, MidpointRounding.AwayFromZero);
     public bool HasVariance => Difference != 0;
 }
 
-/// <summary>حركة عداد يوم: المسجَّل والقراءة الفعلية والفرق — لتحليل سبب الفرق بالأيام.</summary>
+/// <summary>حركة عداد يوم: بداية اليوم + المستهلك + التسويات ⇒ المتوقع، مقابل القراءة الفعلية.</summary>
 public sealed class AssetMeterDailyRow
 {
     public DateTime Date { get; set; }
-    /// <summary>وحدات مسجَّلة في اليوم (تنفيذات).</summary>
+    public decimal Opening { get; set; }
     public decimal Consumed { get; set; }
-    /// <summary>التراكمي المسجَّل حتى نهاية اليوم (شامل أول المدة).</summary>
-    public decimal Expected { get; set; }
-    /// <summary>آخر قراءة فعلية في اليوم (إن وُجدت).</summary>
+    public decimal Adjustments { get; set; }
+    public decimal Expected => Math.Round(Opening + Consumed + Adjustments, 2,
+        MidpointRounding.AwayFromZero);
     public decimal? Actual { get; set; }
-    public decimal? Variance { get; set; }
+    public decimal? Difference { get; set; }
     public int Readings { get; set; }
     public bool HasReading => Actual is not null;
 }

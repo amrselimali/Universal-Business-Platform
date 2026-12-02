@@ -6,118 +6,178 @@ namespace Ubp.Infrastructure.Repositories;
 
 public partial interface ITreasuryRepository
 {
-    /// <summary>متابعة عدادات الأجهزة (أصول ثابتة لها عداد) خلال فترة.</summary>
-    Task<IReadOnlyList<AssetMeterMonitorRow>> ListAssetMetersAsync(Guid branchId, DateTime from,
+    /// <summary>متابعة عدادات الأجهزة (أصول ثابتة لها عداد) — بدون فرع = كل الفروع.</summary>
+    Task<IReadOnlyList<AssetMeterMonitorRow>> ListAssetMetersAsync(Guid? branchId, DateTime from,
         DateTime to, CancellationToken ct = default);
     /// <summary>تحليل الفرق بالأيام لجهاز واحد.</summary>
-    Task<AssetMeterDetail?> GetAssetMeterDetailAsync(Guid assetId, Guid branchId, DateTime from,
+    Task<AssetMeterDetail?> GetAssetMeterDetailAsync(Guid assetId, Guid? branchId, DateTime from,
         DateTime to, CancellationToken ct = default);
 }
 
 /// <summary>
-/// متابعة عدادات الأجهزة المكوَّدة في الأصول الثابتة (0229): القراءة الافتتاحية + وحدات
-/// التنفيذات المسجَّلة مقابل آخر قراءة فعلية، وتفكيك الفرق يومًا بيوم.
+/// متابعة عدادات الأجهزة (0229) بنفس منطق شاشة «متابعة العدّاد»:
+/// بداية المدة = آخر قراءة قبل الفترة + مسوداتها + تسوياتها؛ المستهلك = حركات القراءات
+/// (delta) + وحدات التنفيذات المسودة؛ التسويات = حسابات التسوية؛ المتوقع = الرصيد.
 /// </summary>
 public sealed partial class TreasuryRepository
 {
-    public async Task<IReadOnlyList<AssetMeterMonitorRow>> ListAssetMetersAsync(Guid branchId,
-        DateTime from, DateTime to, CancellationToken ct = default)
+    private sealed record MeterReadingRow(Guid AssetId, DateTime At, decimal Value,
+        decimal Delta, string Source);
+    private sealed record MeterAdjustmentRow(Guid AssetId, DateTime At, decimal Units);
+    private sealed record MeterDraftRow(Guid AssetId, DateTime At, decimal Units);
+
+    public async Task<IReadOnlyList<AssetMeterMonitorRow>> ListAssetMetersAsync(
+        Guid? branchId, DateTime from, DateTime to, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return await ListAssetMetersAsync(connection, branchId, from.Date, to.Date, ct);
+        var assets = (await connection.QueryAsync<AssetMeterMonitorRow>(new CommandDefinition("""
+            SELECT fa.id AS AssetId, fa.branch_id AS BranchId, b.name_ar AS BranchName,
+                   fa.code AS Code, fa.name_ar AS NameAr, fa.meter_type AS MeterType
+            FROM fixed_assets fa
+            LEFT JOIN branches b ON b.id = fa.branch_id
+            WHERE (@branchId::uuid IS NULL OR fa.branch_id = @branchId::uuid)
+              AND fa.is_metered AND fa.status <> 'DISPOSED'
+            ORDER BY fa.code
+            """, new { branchId }, cancellationToken: ct))).ToList();
+        if (assets.Count == 0) return assets;
+
+        var ids = assets.Select(a => a.AssetId).ToArray();
+        var start = from.Date;
+        var end = to.Date.AddDays(1);
+        var readings = await LoadMeterReadingsAsync(connection, ids, end, ct);
+        var adjustments = await LoadMeterAdjustmentsAsync(connection, ids, end, ct);
+        var drafts = await LoadMeterDraftsAsync(connection, ids, end, ct);
+
+        foreach (var asset in assets)
+        {
+            var assetReadings = readings.Where(x => x.AssetId == asset.AssetId).ToList();
+            var assetAdjustments = adjustments.Where(x => x.AssetId == asset.AssetId).ToList();
+            var assetDrafts = drafts.Where(x => x.AssetId == asset.AssetId).ToList();
+
+            asset.Opening = MeterOpening(assetReadings, assetAdjustments, assetDrafts, start);
+            asset.Consumed = MeterConsumed(assetReadings, assetDrafts, start, end);
+            asset.Adjustments = MeterAdjustments(assetAdjustments, start, end);
+            var actuals = assetReadings
+                .Where(x => x.Source == "MANUAL" && MeterInRange(x.At, start, end))
+                .OrderBy(x => x.At).ToList();
+            asset.Actual = actuals.Count > 0 ? actuals[^1].Value : 0m;
+            asset.LastReadingAt = actuals.Count > 0 ? new DateTimeOffset(actuals[^1].At) : null;
+            asset.Readings = actuals.Count;
+        }
+        return assets;
     }
 
-    private static async Task<IReadOnlyList<AssetMeterMonitorRow>> ListAssetMetersAsync(
-        NpgsqlConnection connection, Guid branchId, DateTime from, DateTime to,
-        CancellationToken ct) =>
-        (await connection.QueryAsync<AssetMeterMonitorRow>(new CommandDefinition("""
-            SELECT fa.id AS AssetId, fa.code AS Code, fa.name_ar AS NameAr,
-                   fa.meter_type AS MeterType,
-                   -- أول المدة = آخر قراءة فعلية قبل بداية الفترة
-                   COALESCE((SELECT r.value FROM asset_meter_readings r
-                             WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
-                               AND r.created_at < @from
-                             ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0) AS Opening,
-                   -- الحركات المسجلة = وحدات العدّاد في تنفيذات الفترة (غير الملغاة)
-                   COALESCE((SELECT SUM(el.meter_units)
-                             FROM booking_execution_lines el
-                             JOIN booking_executions be ON be.id = el.execution_id
-                             WHERE el.metered_asset_id = fa.id AND be.branch_id = @branchId
-                               AND be.status <> 'cancelled'
-                               AND be.execution_date BETWEEN @from AND @to), 0) AS Consumed,
-                   -- القراءة الفعلية = آخر قراءة يدوية حتى نهاية الفترة
-                   COALESCE((SELECT r.value FROM asset_meter_readings r
-                             WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
-                               AND r.created_at::date <= @to
-                             ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0) AS Actual,
-                   (SELECT MAX(r.created_at) FROM asset_meter_readings r
-                    WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
-                      AND r.created_at::date <= @to) AS LastReadingAt,
-                   (SELECT count(*)::int FROM asset_meter_readings r
-                    WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
-                      AND r.created_at::date BETWEEN @from AND @to) AS Readings
-            FROM fixed_assets fa
-            WHERE fa.branch_id = @branchId AND fa.is_metered AND fa.status <> 'DISPOSED'
-            ORDER BY fa.code
-            """, new { branchId, from, to }, cancellationToken: ct))).ToList();
-
-    public async Task<AssetMeterDetail?> GetAssetMeterDetailAsync(Guid assetId, Guid branchId,
+    public async Task<AssetMeterDetail?> GetAssetMeterDetailAsync(Guid assetId, Guid? branchId,
         DateTime from, DateTime to, CancellationToken ct = default)
     {
-        await using var connection = await _factory.OpenAsync(ct);
-        var row = (await ListAssetMetersAsync(connection, branchId, from.Date, to.Date, ct))
-            .FirstOrDefault(x => x.AssetId == assetId);
+        var rows = await ListAssetMetersAsync(branchId, from, to, ct);
+        var row = rows.FirstOrDefault(x => x.AssetId == assetId);
         if (row is null) return null;
 
-        var consumed = (await connection.QueryAsync<(DateTime Day, decimal Units)>(
-            new CommandDefinition("""
-            SELECT be.execution_date::timestamp AS Day, ROUND(SUM(el.meter_units), 2) AS Units
-            FROM booking_execution_lines el
-            JOIN booking_executions be ON be.id = el.execution_id
-            WHERE el.metered_asset_id = @assetId AND be.branch_id = @branchId
-              AND be.status <> 'cancelled'
-              AND be.execution_date BETWEEN @from AND @to
-            GROUP BY be.execution_date
-            ORDER BY be.execution_date
-            """, new { assetId, branchId, from = from.Date, to = to.Date },
-            cancellationToken: ct))).ToList();
-
-        // آخر قراءة يدوية في كل يوم (مع عدد القراءات في اليوم).
-        var readings = (await connection.QueryAsync<(DateTime Day, decimal Value, int Count)>(
-            new CommandDefinition("""
-            SELECT DISTINCT ON (r.created_at::date)
-                   r.created_at::date::timestamp AS Day, ROUND(r.value, 2) AS Value,
-                   (SELECT count(*)::int FROM asset_meter_readings r2
-                    WHERE r2.asset_id = r.asset_id AND r2.source = 'MANUAL'
-                      AND r2.created_at::date = r.created_at::date) AS Count
-            FROM asset_meter_readings r
-            WHERE r.asset_id = @assetId AND r.source = 'MANUAL'
-              AND r.created_at::date BETWEEN @from AND @to
-            ORDER BY r.created_at::date, r.created_at DESC, r.value DESC
-            """, new { assetId, from = from.Date, to = to.Date }, cancellationToken: ct))).ToList();
+        await using var connection = await _factory.OpenAsync(ct);
+        var start = from.Date;
+        var end = to.Date.AddDays(1);
+        var ids = new[] { assetId };
+        var readings = await LoadMeterReadingsAsync(connection, ids, end, ct);
+        var adjustments = await LoadMeterAdjustmentsAsync(connection, ids, end, ct);
+        var drafts = await LoadMeterDraftsAsync(connection, ids, end, ct);
 
         var days = new List<AssetMeterDailyRow>();
-        var cumulative = row.Opening;
-        var dates = consumed.Select(x => x.Day.Date).Union(readings.Select(x => x.Day.Date))
-            .OrderBy(d => d);
-        foreach (var date in dates)
+        var opening = MeterOpening(readings, adjustments, drafts, start);
+        for (var day = start; day < end; day = day.AddDays(1))
         {
-            var dayUnits = consumed.Where(x => x.Day.Date == date).Sum(x => x.Units);
-            cumulative = Math.Round(cumulative + dayUnits, 2, MidpointRounding.AwayFromZero);
-            var reading = readings.FirstOrDefault(x => x.Day.Date == date);
-            days.Add(new AssetMeterDailyRow
-            {
-                Date = date,
-                Consumed = Math.Round(dayUnits, 2, MidpointRounding.AwayFromZero),
-                Expected = cumulative,
-                Actual = reading.Count > 0 ? reading.Value : null,
-                Variance = reading.Count > 0
-                    ? Math.Round(reading.Value - cumulative, 2, MidpointRounding.AwayFromZero)
-                    : null,
-                Readings = reading.Count
-            });
+            var dayEnd = day.AddDays(1);
+            var consumed = MeterConsumed(readings, drafts, day, dayEnd);
+            var dayAdjustments = MeterAdjustments(adjustments, day, dayEnd);
+            var actuals = readings
+                .Where(x => x.Source == "MANUAL" && MeterInRange(x.At, day, dayEnd))
+                .OrderBy(x => x.At).ToList();
+            var expected = Math.Round(opening + consumed + dayAdjustments, 2,
+                MidpointRounding.AwayFromZero);
+            if (consumed != 0 || dayAdjustments != 0 || actuals.Count > 0)
+                days.Add(new AssetMeterDailyRow
+                {
+                    Date = day, Opening = opening, Consumed = consumed,
+                    Adjustments = dayAdjustments,
+                    Actual = actuals.Count > 0 ? actuals[^1].Value : null,
+                    Difference = actuals.Count > 0
+                        ? Math.Round(actuals[^1].Value - expected, 2,
+                            MidpointRounding.AwayFromZero)
+                        : null,
+                    Readings = actuals.Count
+                });
+            opening = expected;
         }
-
         return new AssetMeterDetail { Row = row, Days = days };
     }
+
+    private static bool MeterInRange(DateTime at, DateTime start, DateTime end)
+    {
+        var local = at.ToLocalTime();
+        return local >= start && local < end;
+    }
+
+    /// <summary>بداية المدة = آخر قراءة قبل الفترة + مسوداتها + تسوياتها (نفس منطق الكشف).</summary>
+    private static decimal MeterOpening(IReadOnlyList<MeterReadingRow> readings,
+        IReadOnlyList<MeterAdjustmentRow> adjustments, IReadOnlyList<MeterDraftRow> drafts,
+        DateTime start)
+    {
+        var lastReading = readings
+            .Where(x => x.At.ToLocalTime() < start)
+            .OrderBy(x => x.At).LastOrDefault();
+        var pending = drafts.Where(x => x.At.ToLocalTime() < start).Sum(x => x.Units);
+        var before = adjustments.Where(x => x.At.ToLocalTime() < start).Sum(x => x.Units);
+        return Math.Round((lastReading?.Value ?? 0m) + pending + before, 2,
+            MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>المستهلك = حركات القراءات (delta) + استهلاك التنفيذات المسودة داخل الفترة.</summary>
+    private static decimal MeterConsumed(IReadOnlyList<MeterReadingRow> readings,
+        IReadOnlyList<MeterDraftRow> drafts, DateTime start, DateTime end) =>
+        Math.Round(readings.Where(x => MeterInRange(x.At, start, end)).Sum(x => x.Delta)
+                   + drafts.Where(x => MeterInRange(x.At, start, end)).Sum(x => x.Units),
+            2, MidpointRounding.AwayFromZero);
+
+    private static decimal MeterAdjustments(IReadOnlyList<MeterAdjustmentRow> adjustments,
+        DateTime start, DateTime end) =>
+        Math.Round(adjustments.Where(x => MeterInRange(x.At, start, end)).Sum(x => x.Units), 2,
+            MidpointRounding.AwayFromZero);
+
+    private static async Task<IReadOnlyList<MeterReadingRow>> LoadMeterReadingsAsync(
+        NpgsqlConnection connection, Guid[] assetIds, DateTime end, CancellationToken ct) =>
+        (await connection.QueryAsync<MeterReadingRow>(new CommandDefinition("""
+            SELECT r.asset_id AS AssetId,
+                   COALESCE(sh.opened_at, be.created_at, r.reading_at) AS At,
+                   r.value AS Value, r.delta AS Delta, r.source AS Source
+            FROM asset_meter_readings r
+            LEFT JOIN booking_execution_lines el ON el.id = r.source_line_id
+            LEFT JOIN booking_executions be ON be.id = el.execution_id
+            LEFT JOIN cashier_shifts sh ON sh.id = be.shift_id
+            WHERE r.asset_id = ANY(@assetIds)
+              AND COALESCE(sh.opened_at, be.created_at, r.reading_at) < @end
+            ORDER BY COALESCE(sh.opened_at, be.created_at, r.reading_at)
+            """, new { assetIds, end }, cancellationToken: ct))).ToList();
+
+    private static async Task<IReadOnlyList<MeterAdjustmentRow>> LoadMeterAdjustmentsAsync(
+        NpgsqlConnection connection, Guid[] assetIds, DateTime end, CancellationToken ct) =>
+        (await connection.QueryAsync<MeterAdjustmentRow>(new CommandDefinition("""
+            SELECT asset_id AS AssetId, adjusted_at AS At, units AS Units
+            FROM asset_meter_adjustments
+            WHERE asset_id = ANY(@assetIds) AND adjusted_at < @end
+            ORDER BY adjusted_at
+            """, new { assetIds, end }, cancellationToken: ct))).ToList();
+
+    private static async Task<IReadOnlyList<MeterDraftRow>> LoadMeterDraftsAsync(
+        NpgsqlConnection connection, Guid[] assetIds, DateTime end, CancellationToken ct) =>
+        (await connection.QueryAsync<MeterDraftRow>(new CommandDefinition("""
+            SELECT el.metered_asset_id AS AssetId,
+                   COALESCE(sh.opened_at, be.created_at) AS At, el.meter_units AS Units
+            FROM booking_execution_lines el
+            JOIN booking_executions be ON be.id = el.execution_id
+            LEFT JOIN cashier_shifts sh ON sh.id = be.shift_id
+            WHERE el.metered_asset_id = ANY(@assetIds)
+              AND be.status = 'draft' AND NOT be.is_reversed
+              AND COALESCE(sh.opened_at, be.created_at) < @end
+            ORDER BY COALESCE(sh.opened_at, be.created_at)
+            """, new { assetIds, end }, cancellationToken: ct))).ToList();
 }

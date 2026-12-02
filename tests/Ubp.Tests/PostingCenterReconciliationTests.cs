@@ -219,18 +219,24 @@ public sealed class PostingCenterReconciliationTests : IClassFixture<TestDb>
         var rows = await _db.TreasuryService().ListAssetMetersAsync(actor, f.Branch,
             today.AddDays(-6), today);
         var row = Assert.Single(rows.Where(r => r.AssetId == assetId));
+        // بداية المدة = آخر قراءة قبل الفترة (100)، والمستهلك = حركة القراءة (delta 50)،
+        // المتوقع (الرصيد) = 150، والقراءة الفعلية 150 ⇒ لا فرق.
         Assert.Equal(100m, row.Opening);
-        Assert.Equal(0m, row.Consumed);
+        Assert.Equal(50m, row.Consumed);
+        Assert.Equal(0m, row.Adjustments);
+        Assert.Equal(50m, row.Movement);
+        Assert.Equal(150m, row.Expected);
         Assert.Equal(150m, row.Actual);
-        Assert.Equal(50m, row.Difference);
+        Assert.Equal(0m, row.Difference);
 
         var detail = await _db.TreasuryService().GetAssetMeterDetailAsync(actor, assetId, f.Branch,
             today.AddDays(-6), today);
         var day = detail.Days.Single(d => d.Date == today.AddDays(-2));
-        Assert.Equal(0m, day.Consumed);
-        Assert.Equal(100m, day.Expected);
+        Assert.Equal(100m, day.Opening);
+        Assert.Equal(50m, day.Consumed);
+        Assert.Equal(150m, day.Expected);
         Assert.Equal(150m, day.Actual);
-        Assert.Equal(50m, day.Variance);
+        Assert.Equal(0m, day.Difference);
         Assert.Equal(1, day.Readings);
     }
 }

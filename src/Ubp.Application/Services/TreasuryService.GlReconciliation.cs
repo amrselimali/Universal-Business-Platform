@@ -28,15 +28,15 @@ public sealed partial class TreasuryService
             BranchScope.Effective(actor, branchId), to, ct) ?? throw new NotFoundAppException();
     }
 
-    /// <summary>متابعة عدادات الأجهزة (أصول ثابتة لها عداد) خلال فترة — 0229.</summary>
+    /// <summary>متابعة عدادات الأجهزة (أصول ثابتة لها عداد) — بدون فرع = كل الفروع.</summary>
     public async Task<IReadOnlyList<AssetMeterMonitorRow>> ListAssetMetersAsync(
         ActorContext actor, Guid? branchId, DateTime from, DateTime to,
         CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
-        var branch = BranchScope.Effective(actor, branchId)
-                     ?? throw new ValidationAppException("validation.required_fields");
-        return await _treasury.ListAssetMetersAsync(branch, from, to, ct);
+        // بدون فلتر: السوبر أدمن يرى كل الفروع، وغيره نطاقه الفعلي.
+        return await _treasury.ListAssetMetersAsync(BranchScope.Effective(actor, branchId),
+            from, to, ct);
     }
 
     /// <summary>تحليل فرق عدّاد جهاز بالأيام (سبب الفرق).</summary>
@@ -44,9 +44,7 @@ public sealed partial class TreasuryService
         Guid assetId, Guid? branchId, DateTime from, DateTime to, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
-        var branch = BranchScope.Effective(actor, branchId)
-                     ?? throw new ValidationAppException("validation.required_fields");
-        return await _treasury.GetAssetMeterDetailAsync(assetId, branch, from, to, ct)
-               ?? throw new NotFoundAppException();
+        return await _treasury.GetAssetMeterDetailAsync(assetId,
+            BranchScope.Effective(actor, branchId), from, to, ct) ?? throw new NotFoundAppException();
     }
 }
