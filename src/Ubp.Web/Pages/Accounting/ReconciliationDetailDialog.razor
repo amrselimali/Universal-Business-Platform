@@ -49,7 +49,7 @@
                     @foreach (var component in _detail.Components)
                     {
                         <tr>
-                            <td>@T.T("posting.rec_comp_" + component.Key)</td>
+                            <td>@ComponentLabel(component.Key)</td>
                             <td style="text-align:end">@component.Amount.ToString("N2")</td>
                         </tr>
                     }
@@ -78,6 +78,7 @@
                         <MudTh>@T.T("common.date")</MudTh>
                         <MudTh>@T.T("common.status")</MudTh>
                         <MudTh>@T.T("common.description")</MudTh>
+                        <MudTh>@T.T("posting.rec_why")</MudTh>
                         <MudTh Align="Right">@T.T("posting.rec_effect")</MudTh>
                     </HeaderContent>
                     <RowTemplate>
@@ -86,6 +87,7 @@
                         <MudTd>@(context.DocDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
                         <MudTd>@(context.Status ?? "—")</MudTd>
                         <MudTd>@(context.Description ?? "—")</MudTd>
+                        <MudTd>@Reason(context.Kind)</MudTd>
                         <MudTd Align="Right">
                             <MudText Color="@(context.Amount == 0 ? Color.Default
                                              : context.Amount > 0 ? Color.Warning : Color.Info)">
@@ -160,6 +162,27 @@
     private string? _ackNote;
 
     private string ScopeKey => Kind == "account" ? AccountId.ToString() : Key ?? "";
+
+    /// <summary>سبب ظهور السطر كفرق (شرح مختصر لكل نوع مصدر).</summary>
+    private string Reason(string kind)
+    {
+        var key = "posting.rec_why_" + kind;
+        var text = T.T(key);
+        return text == key ? T.T("posting.rec_why_default") : text;
+    }
+
+    /// <summary>عنوان المكوّن: مفاتيح معروفة، أو «قيود {المصدر} (لا مستند مقابل)».</summary>
+    private string ComponentLabel(string key)
+    {
+        var translated = T.T("posting.rec_comp_" + key);
+        if (translated != "posting.rec_comp_" + key) return translated;
+        if (!key.StartsWith("source_")) return T.T("posting.rec_comp_other");
+        var kindKey = "posting.rec_kind_" + key;
+        var kind = T.T(kindKey);
+        return kind == kindKey
+            ? T.T("posting.rec_comp_other_source")
+            : string.Format(T.T("posting.rec_comp_source_fmt"), kind);
+    }
 
     protected override async Task OnInitializedAsync()
     {

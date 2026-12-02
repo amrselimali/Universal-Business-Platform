@@ -44,27 +44,66 @@ public sealed partial class SalesFinanceRepository
         {
             detail.Note = "balance_as_of";
             var isCustomer = key == "customers";
-            var manual = await ManualEntriesAsync(connection, branchId, toDate,
-                isCustomer ? "customers" : "suppliers", ct);
-            var net = manual.Sum(x => x.Net);
-            // جانب الموردين يُعرض معكوسًا في المطابقة (دائن موجب).
-            var manualEffect = isCustomer ? -net : net;
-            if (manualEffect != 0)
-                components.Add(new ReconciliationComponent
-                { Key = "manual_entries", Amount = manualEffect });
-            items.AddRange(manual.Select(x => new ReconciliationItem
-            {
-                Kind = "manual_entry", DocNo = x.DocNo, DocDate = x.DocDate.Date,
-                Status = "posted", Description = x.Description,
-                Amount = isCustomer ? -x.Net : x.Net
-            }));
+            var partyFilter = isCustomer ? "l.customer_id IS NOT NULL" : "l.supplier_id IS NOT NULL";
 
-            // مستندات مرحّلة بلا قيد: في جانب المستندات وليست في الأستاذ.
-            var unpostedEffect = await AddUnpostedDocumentsAsync(connection, detail, items,
-                branchId, toDate, isCustomer, ct);
-            if (unpostedEffect != 0)
-                components.Add(new ReconciliationComponent
-                { Key = "documents_without_entries", Amount = unpostedEffect });
+            // كل قيود الأستاذ المرحّلة على الطرف حتى التاريخ — مجمّعة لكل قيد مع بياناته.
+            var glRows = (await connection.QueryAsync<GlEntryRow>(new CommandDefinition($"""
+                SELECT e.source_type AS SourceType, e.reference AS DocNo,
+                       e.entry_date::timestamp AS DocDate,
+                       COALESCE(e.description, '') AS Description,
+                       ROUND(SUM(l.debit - l.credit), 2) AS Net
+                FROM journal_entry_lines l
+                JOIN journal_entries e ON e.id = l.entry_id
+                WHERE e.status = 'posted' AND {partyFilter} AND l.entry_date <= @to
+                  AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)
+                GROUP BY e.id, e.source_type, e.reference, e.entry_date, e.description, e.created_at
+                ORDER BY e.entry_date
+                """, new { branchId, to = toDate }, cancellationToken: ct))).ToList();
+
+            // اتجاه العرض: العملاء (مدين موجب)، الموردون (دائن موجب) — مطابق للمطابقة.
+            decimal GlContrib(decimal net) => isCustomer ? net : -net;
+            var bySource = glRows.GroupBy(r => r.SourceType)
+                .ToDictionary(g => g.Key, g => g.Sum(x => x.Net));
+            decimal SourceNet(string source) => bySource.TryGetValue(source, out var value) ? value : 0m;
+
+            // مبالغ جانب المستندات داخل الفترة (نفس اشتقاق المطابقة).
+            var docs = await DocumentSidesAsync(connection, branchId, detail.From ?? new DateTime(1, 1, 1),
+                toDate, isCustomer, ct);
+
+            void AddGap(string key, decimal docsContribution, string sourceType)
+            {
+                var gap = Math.Round(docsContribution - GlContrib(SourceNet(sourceType)), 2,
+                    MidpointRounding.AwayFromZero);
+                if (gap != 0)
+                    components.Add(new ReconciliationComponent { Key = key, Amount = gap });
+            }
+
+            // فروق المستندات مقابل قيودها (تخصيصات/ترحيل ناقص) لكل مصدر.
+            AddGap("gap_invoice", docs.Invoices, "invoice");
+            AddGap("gap_voucher", isCustomer ? -docs.Receipts : -docs.Payments, "voucher");
+            if (!isCustomer)
+            {
+                AddGap("gap_operating_expense", docs.Expenses, "operating_expense");
+                AddGap("gap_purchase_return", -docs.Returns, "purchase_return");
+            }
+
+            // كل قيد على الطرف من مصدر لا يقابله مستند في هذه المطابقة ⇒ سطر مستقل بسبب الفرق.
+            foreach (var group in glRows.Where(r => r.SourceType is not ("invoice" or "voucher"
+                         or "operating_expense" or "purchase_return"))
+                     .GroupBy(r => r.SourceType))
+            {
+                var groupAmount = Math.Round(-group.Sum(x => GlContrib(x.Net)), 2,
+                    MidpointRounding.AwayFromZero);
+                if (groupAmount != 0)
+                    components.Add(new ReconciliationComponent
+                    { Key = "source_" + group.Key, Amount = groupAmount });
+                items.AddRange(group.Select(x => new ReconciliationItem
+                {
+                    Kind = "source_" + x.SourceType, DocNo = x.DocNo, DocDate = x.DocDate.Date,
+                    Status = "posted", Description = x.Description,
+                    Amount = Math.Round(-GlContrib(x.Net), 2, MidpointRounding.AwayFromZero)
+                }));
+            }
         }
 
         detail.Components = components;
@@ -74,6 +113,55 @@ public sealed partial class SalesFinanceRepository
 
     private sealed record ManualRow(string? DocNo, DateTime DocDate, string Description,
         decimal Net);
+
+    private sealed record GlEntryRow(string SourceType, string? DocNo, DateTime DocDate,
+        string Description, decimal Net);
+
+    private sealed record DocSides(decimal Invoices, decimal Receipts, decimal Expenses,
+        decimal Returns, decimal Payments);
+
+    /// <summary>مبالغ جانب المستندات (نفس اشتقاق المطابقة) داخل الفترة للطرف.</summary>
+    private static async Task<DocSides> DocumentSidesAsync(NpgsqlConnection connection,
+        Guid? branchId, DateTime from, DateTime to, bool isCustomer, CancellationToken ct)
+    {
+        var docType = isCustomer ? "sales_invoice" : "purchase_invoice";
+        var invoices = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
+            SELECT COALESCE(SUM(d.total - d.allocated_total), 0) FROM commercial_documents d
+            WHERE d.doc_type = @docType AND d.status = 'posted'
+              AND d.doc_date BETWEEN @from AND @to
+              AND (@branchId::uuid IS NULL OR d.branch_id = @branchId::uuid)
+            """, new { docType, from, to, branchId }, cancellationToken: ct));
+
+        var voucherType = isCustomer ? "receipt" : "payment";
+        var partyType = isCustomer ? "C" : "S";
+        var vouchers = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
+            SELECT COALESCE(SUM(v.total_amount - COALESCE(a.allocated, 0)), 0)
+            FROM vouchers v
+            LEFT JOIN (SELECT source_voucher_id, SUM(amount) AS allocated
+                       FROM document_allocations GROUP BY source_voucher_id) a
+                   ON a.source_voucher_id = v.id
+            WHERE v.status = 'posted' AND v.voucher_type = @voucherType
+              AND v.party_type = @partyType
+              AND v.doc_date BETWEEN @from AND @to
+              AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)
+            """, new { voucherType, partyType, from, to, branchId }, cancellationToken: ct));
+
+        var expenses = isCustomer ? 0m : await connection.ExecuteScalarAsync<decimal>(
+            new CommandDefinition("""
+            SELECT COALESCE(SUM(o.total_amount), 0) FROM operating_expenses o
+            WHERE o.status = 'POSTED' AND o.doc_date BETWEEN @from AND @to
+              AND (@branchId::uuid IS NULL OR o.branch_id = @branchId::uuid)
+            """, new { from, to, branchId }, cancellationToken: ct));
+        var returns = isCustomer ? 0m : await connection.ExecuteScalarAsync<decimal>(
+            new CommandDefinition("""
+            SELECT COALESCE(SUM(r.total_amount), 0) FROM purchase_returns r
+            WHERE r.status = 'POSTED' AND r.doc_date BETWEEN @from AND @to
+              AND (@branchId::uuid IS NULL OR r.branch_id = @branchId::uuid)
+            """, new { from, to, branchId }, cancellationToken: ct));
+
+        return new DocSides(invoices, isCustomer ? vouchers : 0m, expenses, returns,
+            isCustomer ? 0m : vouchers);
+    }
 
     /// <summary>القيود اليدوية على حسابات/أطراف المطابقة حتى التاريخ (صافي مدين − دائن).</summary>
     private static async Task<IReadOnlyList<ManualRow>> ManualEntriesAsync(

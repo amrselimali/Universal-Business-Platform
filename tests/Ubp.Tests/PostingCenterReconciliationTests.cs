@@ -87,8 +87,8 @@ public sealed class PostingCenterReconciliationTests : IClassFixture<TestDb>
             f.Branch, today.AddDays(-7), today);
         Assert.Equal(-200m, detail.Difference);
         Assert.Equal(0m, detail.Unexplained);
-        Assert.Contains(detail.Components, c => c.Key == "manual_entries" && c.Amount == -200m);
-        Assert.Contains(detail.Items, i => i.Kind == "manual_entry" && i.Amount == -200m);
+        Assert.Contains(detail.Components, c => c.Key == "source_manual" && c.Amount == -200m);
+        Assert.Contains(detail.Items, i => i.Kind == "source_manual" && i.Amount == -200m);
 
         // قبل تاريخ القيد: لا فرق (فلترة الفترة تعمل على جانب الأستاذ).
         var before = await _db.SalesFinance().ReconcileAsync(actor, f.Branch,

@@ -203,11 +203,19 @@ public sealed partial class SalesFinanceRepository
               AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)
             """, new { branchId, to = toDate }, cancellationToken: ct));
 
+        // جانب مستندات الموردين: فواتير الشراء + **المصروفات التشغيلية المحمَّلة على المورد**
+        // − مرتجعات المشتريات − سندات الصرف (فالمصروف المدفوع من مورد كاش لا يُحدث فرقًا) — 0229.
         var suppliersDoc = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT COALESCE((SELECT SUM(d.total - d.allocated_total) FROM commercial_documents d
                              WHERE d.doc_type = 'purchase_invoice' AND d.status = 'posted'
                                AND d.doc_date <= @to
                                AND (@branchId::uuid IS NULL OR d.branch_id = @branchId::uuid)), 0)
+                 + COALESCE((SELECT SUM(o.total_amount) FROM operating_expenses o
+                             WHERE o.status = 'POSTED' AND o.doc_date <= @to
+                               AND (@branchId::uuid IS NULL OR o.branch_id = @branchId::uuid)), 0)
+                 - COALESCE((SELECT SUM(r.total_amount) FROM purchase_returns r
+                             WHERE r.status = 'POSTED' AND r.doc_date <= @to
+                               AND (@branchId::uuid IS NULL OR r.branch_id = @branchId::uuid)), 0)
                  - COALESCE((SELECT SUM(v.total_amount - COALESCE(a.allocated, 0))
                              FROM vouchers v
                              LEFT JOIN (SELECT source_voucher_id, SUM(amount) AS allocated
@@ -229,7 +237,7 @@ public sealed partial class SalesFinanceRepository
         {
             new() { Key = "stock", DocumentValue = stockDoc, GlValue = stockGl },
             new() { Key = "customers", DocumentValue = customersDoc, GlValue = customersGl },
-            new() { Key = "suppliers", DocumentValue = -suppliersDoc, GlValue = -suppliersGl }
+            new() { Key = "suppliers", DocumentValue = suppliersDoc, GlValue = -suppliersGl }
         };
     }
 }
