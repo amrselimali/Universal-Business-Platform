@@ -2,6 +2,8 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject SalesFinanceService Finance
+@inject TreasuryService Treasury
+@inject IDialogService Dialogs
 @inject BranchService Branches
 <PageTitle>@T.T("screen.posting_center")</PageTitle>
 
@@ -38,6 +40,56 @@ else
                     <MudText Color="@(context.Difference == 0 ? Color.Success : Color.Error)">
                         @context.Difference.ToString("N2")
                     </MudText>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+
+    <MudPaper Elevation="0" Class="ubp-card mb-4">
+        <MudText Typo="Typo.subtitle1" Class="pa-3">@T.T("posting.treasury_reconciliation")</MudText>
+        <MudText Typo="Typo.caption" Class="px-3 pb-2">@T.T("posting.treasury_reconciliation_hint")</MudText>
+        <MudTable Items="_treasuryRecon" Dense="true" Hover="true" Elevation="0" Class="ubp-table">
+            <HeaderContent>
+                <MudTh>@T.T("posting.treasury")</MudTh>
+                <MudTh>@T.T("posting.gl_account")</MudTh>
+                <MudTh>@T.T("posting.shift")</MudTh>
+                <MudTh Align="Right">@T.T("posting.shift_balance")</MudTh>
+                <MudTh Align="Right">@T.T("posting.gl_balance")</MudTh>
+                <MudTh Align="Right">@T.T("posting.difference")</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd><span class="ubp-code">@context.Code</span> @context.NameAr</MudTd>
+                <MudTd><span class="ubp-code">@context.AccountCode</span> @context.AccountName</MudTd>
+                <MudTd>
+                    @if (!context.HasShift)
+                    {
+                        <MudText Typo="Typo.caption">—</MudText>
+                    }
+                    else
+                    {
+                        <span class="ubp-code">@context.ShiftCode</span>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@(context.ShiftStatus == "open" ? Color.Warning : Color.Success)">
+                            @T.T(context.ShiftStatus == "open" ? "treasury.shift_open" : "treasury.shift_closed")
+                        </MudChip>
+                    }
+                </MudTd>
+                <MudTd Align="Right">@context.ShiftBalance.ToString("N2")</MudTd>
+                <MudTd Align="Right">@context.GlBalance.ToString("N2")</MudTd>
+                <MudTd Align="Right">
+                    @if (!context.HasVariance)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="Color.Success">@T.T("posting.rec_ok")</MudChip>
+                    }
+                    else
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+                                   EndIcon="@Icons.Material.Filled.Analytics"
+                                   OnClick="@(() => AnalyzeAsync(context))">
+                            @context.Difference.ToString("N2")
+                        </MudButton>
+                    }
                 </MudTd>
             </RowTemplate>
         </MudTable>
@@ -95,6 +147,8 @@ else
     private IReadOnlyList<ReconciliationCheck> _checks = Array.Empty<ReconciliationCheck>();
     private IReadOnlyList<UnpostedDocument> _unposted = Array.Empty<UnpostedDocument>();
     private IReadOnlyList<DocumentAccountRow> _accounts = Array.Empty<DocumentAccountRow>();
+    private IReadOnlyList<ShiftGlReconciliationRow> _treasuryRecon =
+        Array.Empty<ShiftGlReconciliationRow>();
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private Guid? _branchId;
 
@@ -111,7 +165,13 @@ else
         _checks = await Finance.ReconcileAsync(Actor!, _branchId);
         _unposted = await Finance.ListUnpostedAsync(Actor!, _branchId);
         _accounts = await Finance.DocumentAccountsAsync(Actor!, _branchId);
+        _treasuryRecon = await Treasury.ListShiftGlReconciliationAsync(Actor!, _branchId);
     }
+
+    /// <summary>فتح تحليل فرق الخزينة: المكوّنات + المستندات المسبِّبة (0228).</summary>
+    private async Task AnalyzeAsync(ShiftGlReconciliationRow row) =>
+        await Dialogs.ShowAsync<TreasuryReconciliationDialog>(T.T("posting.rec_title"),
+            new DialogParameters { ["Row"] = row, ["BranchId"] = _branchId });
 
     private Task OnBranchChanged(Guid? value) { _branchId = value; return RunAsync(ReloadAsync); }
 

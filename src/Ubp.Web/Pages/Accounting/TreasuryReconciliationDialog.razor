@@ -1,0 +1,146 @@
+@inherits ComponentBase
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("posting.rec_title") — @Row.Code @Row.NameAr</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+        }
+        else if (_detail is null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">@T.T("common.error")</MudAlert>
+        }
+        else if (!_detail.Row.HasShift)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true">@T.T("posting.rec_no_shift")</MudAlert>
+        }
+        else
+        {
+            <div class="ubp-toolbar mb-3">
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.shift_balance")</MudText>
+                    <MudText Typo="Typo.h6">@_detail.Row.ShiftBalance.ToString("N2")</MudText>
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.gl_balance")</MudText>
+                    <MudText Typo="Typo.h6">@_detail.Row.GlBalance.ToString("N2")</MudText>
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.difference")</MudText>
+                    <MudText Typo="Typo.h6"
+                             Color="@(_detail.Row.HasVariance ? Color.Error : Color.Success)">
+                        @_detail.Row.Difference.ToString("N2")
+                    </MudText>
+                </div>
+            </div>
+            <MudText Typo="Typo.caption">
+                @T.T("posting.rec_gl_before_open"): @_detail.GlBeforeOpen.ToString("N2")
+            </MudText>
+
+            <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("posting.rec_components")</MudText>
+            <MudSimpleTable Dense="true" Elevation="0" Class="ubp-table">
+                <thead>
+                    <tr>
+                        <th>@T.T("posting.rec_kind")</th>
+                        <th style="text-align:end">@T.T("posting.rec_effect")</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>@T.T("posting.rec_opening_gap")</td>
+                        <td style="text-align:end">@_detail.OpeningGap.ToString("N2")</td>
+                    </tr>
+                    <tr>
+                        <td>@T.T("posting.rec_unposted_movement")</td>
+                        <td style="text-align:end">@_detail.UnpostedMovement.ToString("N2")</td>
+                    </tr>
+                    <tr>
+                        <td>@T.T("posting.rec_count_variance")</td>
+                        <td style="text-align:end">@_detail.CountVariance.ToString("N2")</td>
+                    </tr>
+                    <tr>
+                        <td>@T.T("posting.rec_posted_after")</td>
+                        <td style="text-align:end">@_detail.PostedAfterShift.ToString("N2")</td>
+                    </tr>
+                    <tr>
+                        <td><b>@T.T("posting.rec_unexplained")</b></td>
+                        <td style="text-align:end"><b>@_detail.Unexplained.ToString("N2")</b></td>
+                    </tr>
+                </tbody>
+            </MudSimpleTable>
+            <MudText Typo="Typo.caption">@T.T("posting.rec_movement_note")</MudText>
+
+            <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("posting.rec_sources")</MudText>
+            @if (_detail.Items.Count == 0)
+            {
+                <MudText Typo="Typo.body2">@T.T("posting.rec_no_sources")</MudText>
+            }
+            else
+            {
+                <MudTable Items="_detail.Items" Dense="true" Elevation="0" Class="ubp-table">
+                    <HeaderContent>
+                        <MudTh>@T.T("posting.rec_kind")</MudTh>
+                        <MudTh>@T.T("treasury.doc_no")</MudTh>
+                        <MudTh>@T.T("common.date")</MudTh>
+                        <MudTh>@T.T("common.status")</MudTh>
+                        <MudTh>@T.T("common.description")</MudTh>
+                        <MudTh Align="Right">@T.T("posting.rec_effect")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@T.T("posting.rec_kind_" + context.Kind)</MudTd>
+                        <MudTd><span class="ubp-code">@(context.DocNo ?? "—")</span></MudTd>
+                        <MudTd>@(context.DocDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
+                        <MudTd>@(context.Status ?? "—")</MudTd>
+                        <MudTd>@(context.Description ?? "—")</MudTd>
+                        <MudTd Align="Right">
+                            <MudText Color="@(context.Amount == 0 ? Color.Default
+                                             : context.Amount > 0 ? Color.Warning : Color.Info)">
+                                @context.Amount.ToString("N2")
+                            </MudText>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+            @if (_detail.Unexplained != 0)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
+                    @T.T("posting.rec_unexplained_hint")
+                </MudAlert>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@T.T("common.close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public ShiftGlReconciliationRow Row { get; set; } = new();
+    [Parameter] public Guid? BranchId { get; set; }
+
+    [Inject] private TreasuryService Treasury { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private ShiftGlReconciliationDetail? _detail;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _detail = await Treasury.GetShiftGlReconciliationDetailAsync(actor, Row.TreasuryId,
+                BranchId);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void Close() => MudDialog.Close();
+}
