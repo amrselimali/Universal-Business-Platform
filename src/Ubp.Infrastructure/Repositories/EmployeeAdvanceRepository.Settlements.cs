@@ -161,6 +161,13 @@ public sealed partial class EmployeeAdvanceRepository
                     SELECT s2.employee_id
                     FROM employee_advance_settlements s2
                     WHERE je.source_type = 'employee_advance_settlement' AND s2.id = je.source_id
+                    UNION ALL
+                    -- تسويات عدّاد الأجهزة: الموظف المحمَّل عليه الفرق معروف في مستند التسوية
+                    -- نفسه، فيظهر باسمه حتى لو كان حساب العلاج مشتركًا بين أكثر من موظف — 0230.
+                    SELECT am.employee_id
+                    FROM asset_meter_adjustments am
+                    WHERE je.source_type = 'meter_adjustment' AND am.id = je.source_id
+                      AND am.employee_id IS NOT NULL
                 ) src0
                 JOIN employees e2 ON e2.id = src0.employee_id
                 LIMIT 1

@@ -147,6 +147,11 @@ else
                     <MudTd>@context.SettledAmount.ToString("N2")</MudTd>
                     <MudTd><b>@((context.Debit - context.Credit - context.SettledAmount).ToString("N2"))</b></MudTd>
                     <MudTd>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Default">
+                            @SourceLabel(context.SourceType)
+                        </MudChip>
+                    </MudTd>
+                    <MudTd>
                         <MudChip T="string" Size="Size.Small" Color="Color.Info">
                             @T.T(context.Kind switch
                             {

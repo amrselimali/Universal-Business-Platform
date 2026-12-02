@@ -1,4 +1,5 @@
 using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Infrastructure.Repositories;
 using Xunit;
@@ -311,5 +312,70 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
             TreatmentAccountId = treatmentAccountId
         }, userId);
         return employeeId;
+    }
+
+    /// <summary>أصل بعدّاد في فرع (تصنيف + أصل) لاختبار تسويات العدّاد — 0230.</summary>
+    private static async Task<Guid> CreateMeteredAssetAsync(Guid branchId, string code)
+    {
+        var categoryId = Guid.CreateVersion7();
+        var assetId = Guid.CreateVersion7();
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        await connection.ExecuteAsync("""
+            INSERT INTO asset_categories (id, code, name_ar, depreciation_method,
+                useful_life_months, is_metered)
+            VALUES (@id, @code, 'تصنيف تسوية العدّاد', 'LINEAR', 60, true)
+            """, new { id = categoryId, code = "AC-" + code });
+        await connection.ExecuteAsync("""
+            INSERT INTO fixed_assets (id, code, name_ar, category_id, branch_id, purchase_date,
+                cost, is_metered, meter_type, current_meter_value)
+            VALUES (@id, @code, 'ماكينة تسوية العدّاد', @category, @branch, current_date, 1000,
+                    true, 'UNITS', 0)
+            """, new { id = assetId, code, category = categoryId, branch = branchId });
+        return assetId;
+    }
+
+    /// <summary>
+    /// تسوية عدّاد محمَّلة على موظف تظهر في تبويب «التسجيلات المربوطة» باسمه وبالمصدر
+    /// «تسوية عدّاد»، حتى لو كان حساب علاجه مشتركًا بين أكثر من موظف (الموظف يُؤخذ من مستند
+    /// التسوية نفسه) — 0230.
+    /// </summary>
+    [Fact]
+    public async Task Meter_adjustment_charged_to_employee_shows_in_linked_postings()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.SalesRevenue,
+            chart["4100"].Id);
+        var branch = await _db.CreateBranchAsync("ADS-S7", "فرع تسوية العدّاد");
+        // حساب علاج مشترك بين موظفين: الاسم لا يُستنتج من الحساب بل من مستند التسوية.
+        var employeeId = await CreateEmployeeAsync(actor.UserId, branch, "ADS-E7A",
+            "موظف تسوية أ", chart["5490"].Id);
+        await CreateEmployeeAsync(actor.UserId, branch, "ADS-E7B", "موظف تسوية ب",
+            chart["5490"].Id);
+        var assetId = await CreateMeteredAssetAsync(branch, "ADS-AS-7");
+
+        var adjustment = await _db.Assets().AddMeterAdjustmentAsync(actor,
+            new AssetMeterAdjustmentInput
+            {
+                AssetId = assetId, AdjustedAt = new DateTime(2026, 4, 12), Units = 10,
+                UnitPrice = 3, ChargeType = MeterAdjustmentChargeTypes.Employee,
+                EmployeeId = employeeId, Note = "فرق عدّاد محمّل"
+            });
+        Assert.Equal(30m, adjustment.TotalAmount);
+        Assert.NotNull(adjustment.JournalEntryId);
+
+        var repo = new EmployeeAdvanceRepository(_db.Factory);
+        var posting = Assert.Single(await repo.ListLinkedPostingsAsync(new EmployeeAdvanceFilter
+        {
+            BranchId = branch, EmployeeId = employeeId,
+            From = new DateTime(2026, 4, 1), To = new DateTime(2026, 4, 30)
+        }));
+        Assert.Equal(employeeId, posting.EmployeeId);
+        Assert.Equal("موظف تسوية أ", posting.EmployeeName);
+        Assert.Equal(30m, posting.Debit);
+        Assert.Equal(0m, posting.SettledAmount);
+        Assert.Equal("meter_adjustment", posting.SourceType);
+        Assert.Equal(EmployeeAdvancePostingKinds.TreatmentAccount, posting.Kind);
     }
 }

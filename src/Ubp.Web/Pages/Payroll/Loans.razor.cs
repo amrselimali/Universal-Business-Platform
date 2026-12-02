@@ -173,6 +173,17 @@ public partial class Loans
         _ => Color.Error
     };
 
+    /// <summary>اسم مصدر التسجيل (سلفة/تنفيذ جلسة/تسوية عدّاد/تسوية سلفة/قيد يدوي) — 0230.</summary>
+    private string SourceLabel(string? sourceType) => sourceType switch
+    {
+        "employee_advance" => T.T("payroll.loans.source_employee_advance"),
+        "employee_advance_settlement" => T.T("payroll.loans.source_employee_advance_settlement"),
+        "execution" => T.T("payroll.loans.source_execution"),
+        "meter_adjustment" => T.T("payroll.loans.source_meter_adjustment"),
+        "manual" or null or "" => T.T("payroll.loans.source_manual"),
+        _ => sourceType
+    };
+
     private static string StatusKey(string? status) => status switch
     {
         EmployeeAdvanceSettleStatuses.Settled => "payroll.loans.status_settled",
