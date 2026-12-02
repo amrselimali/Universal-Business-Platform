@@ -9,23 +9,25 @@ namespace Ubp.Application.Services;
 /// </summary>
 public sealed partial class TreasuryService
 {
-    /// <summary>سطور المطابقة: رصيد الشفت (معدود/متوقع) مقابل رصيد الأستاذ لكل خزينة.</summary>
+    /// <summary>سطور المطابقة: رصيد الشفت (معدود/متوقع) مقابل رصيد الأستاذ خلال الفترة.</summary>
     public async Task<IReadOnlyList<ShiftGlReconciliationRow>> ListShiftGlReconciliationAsync(
-        ActorContext actor, Guid? branchId, DateTime? to = null, CancellationToken ct = default)
-    {
-        await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
-        return await _treasury.ListShiftGlReconciliationAsync(
-            BranchScope.Effective(actor, branchId), to, ct);
-    }
-
-    /// <summary>تحليل فرق خزينة: مكوّناته والمستندات المسبِّبة له.</summary>
-    public async Task<ShiftGlReconciliationDetail> GetShiftGlReconciliationDetailAsync(
-        ActorContext actor, Guid treasuryId, Guid? branchId, DateTime? to = null,
+        ActorContext actor, Guid? branchId, DateTime? from = null, DateTime? to = null,
         CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
+        return await _treasury.ListShiftGlReconciliationAsync(
+            BranchScope.Effective(actor, branchId), from, to, ct);
+    }
+
+    /// <summary>تحليل فرق خزينة **خلال الفترة**: شفتات الفترة + قيود الأستاذ داخلها.</summary>
+    public async Task<ShiftGlReconciliationDetail> GetShiftGlReconciliationDetailAsync(
+        ActorContext actor, Guid treasuryId, Guid? branchId, DateTime? from = null,
+        DateTime? to = null, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PostingCenter, ActionCodes.View, ct: ct);
         return await _treasury.GetShiftGlReconciliationDetailAsync(treasuryId,
-            BranchScope.Effective(actor, branchId), to, ct) ?? throw new NotFoundAppException();
+            BranchScope.Effective(actor, branchId), from, to, ct)
+            ?? throw new NotFoundAppException();
     }
 
     /// <summary>متابعة عدادات الأجهزة (أصول ثابتة لها عداد) — بدون فرع = كل الفروع.</summary>

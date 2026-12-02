@@ -149,6 +149,7 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public ShiftGlReconciliationRow Row { get; set; } = new();
     [Parameter] public Guid? BranchId { get; set; }
+    [Parameter] public DateTime? From { get; set; }
     [Parameter] public DateTime? To { get; set; }
     /// <summary>اعتماد قائم على هذا الفرق (يُمرَّر من الشاشة) — 0228.</summary>
     [Parameter] public DifferenceAcknowledgement? Ack { get; set; }
@@ -172,7 +173,7 @@
         {
             var actor = await UserContext.RequireAsync();
             _detail = await Treasury.GetShiftGlReconciliationDetailAsync(actor, Row.TreasuryId,
-                BranchId, To);
+                BranchId, From, To);
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
         finally { _loading = false; }

@@ -293,7 +293,7 @@ else
         _checks = await Finance.ReconcileAsync(Actor!, _branchId, _from, _to);
         _unposted = await Finance.ListUnpostedAsync(Actor!, _branchId, _from, _to);
         _accounts = await Finance.DocumentAccountsAsync(Actor!, _branchId, FromDate, ToDate);
-        _treasuryRecon = await Treasury.ListShiftGlReconciliationAsync(Actor!, _branchId, _to);
+        _treasuryRecon = await Treasury.ListShiftGlReconciliationAsync(Actor!, _branchId, _from, _to);
         _acks = await Finance.ListDifferenceAcknowledgementsAsync(Actor!, _branchId);
         _meters = await Treasury.ListAssetMetersAsync(Actor!, _branchId, FromDate, ToDate);
     }
@@ -315,7 +315,7 @@ else
         var dialog = await Dialogs.ShowAsync<TreasuryReconciliationDialog>(T.T("posting.rec_title"),
             new DialogParameters
             {
-                ["Row"] = row, ["BranchId"] = _branchId, ["To"] = _to,
+                ["Row"] = row, ["BranchId"] = _branchId, ["From"] = _from, ["To"] = _to,
                 ["Ack"] = AckFor("treasury", key)
             });
         if ((await dialog.Result) is { Canceled: false }) await RunAsync(ReloadAsync);
