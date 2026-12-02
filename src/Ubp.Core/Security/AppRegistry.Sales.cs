@@ -13,7 +13,8 @@ public static partial class AppRegistry
     {
         new(Reservations, "/sales/reservations", "BookmarkAdded", "screen.reservations", GroupSales,
             new[] { SA(View), SA(Execute), SA(EditExecuted), SA(ReleaseReservation),
-                    SA(ExtendReservation), SA(SettleAccount), SA(ExportCsv), SA(Print) }),
+                    SA(ExtendReservation), SA(SettleAccount), SA(AdjustPrice), SA(ExportCsv),
+                    SA(Print) }),
 
 
         // نقطة البيع وإيصالاتها (نُقلت هنا للحفاظ على سقف 300 سطر في AppRegistry.cs).

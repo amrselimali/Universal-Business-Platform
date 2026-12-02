@@ -2197,6 +2197,7 @@
   "action.complete_collection": "Complete collection (post and close)",
   "action.export": "Export",
   "action.extend_reservation": "Extend booking",
+  "action.adjust_price": "Correct booked service price",
   "action.mark_as_read": "Mark as read",
   "action.open_maintenance": "Open maintenance",
   "action.reconcile": "Reconcile",
@@ -2415,6 +2416,22 @@
   ,"payroll.loans.payroll_item": "Linked payroll item"
   ,"payroll.items.nature_addition": "Addition"
   ,"payroll.items.nature_deduction": "Deduction"
+  ,"booking.price_adjust.action": "Correct price"
+  ,"booking.price_adjust.title": "Correct booked service price"
+  ,"booking.price_adjust.hint": "Changes the booking line unit price and posts an independent settlement entry for the difference: increase => customer debit / revenue credit, decrease => the reverse. Works even after the shift is closed and the review is approved."
+  ,"booking.price_adjust.line": "Service line"
+  ,"booking.price_adjust.at": "at"
+  ,"booking.price_adjust.new_price": "New unit price"
+  ,"booking.price_adjust.reason": "Correction reason"
+  ,"booking.price_adjust.old_price": "Current price"
+  ,"booking.price_adjust.old_total": "Current line total"
+  ,"booking.price_adjust.new_total": "Total after correction"
+  ,"booking.price_adjust.diff": "Settlement difference"
+  ,"booking.price_adjust.done": "Price corrected and settlement entry posted"
+  ,"validation.booking_price_invalid": "Unit price must be zero or greater"
+  ,"validation.booking_price_reason_required": "A correction reason is required for the audit trail"
+  ,"validation.booking_line_not_found": "Booking line not found - reload the screen"
+  ,"validation.booking_cancelled": "The booking is cancelled - its price can no longer be corrected"
   ,"payroll.loans.installment": "Installment"
   ,"payroll.loans.settle_done": "Settlement posted"
   ,"payroll.loans.plan_count": "Installments count"

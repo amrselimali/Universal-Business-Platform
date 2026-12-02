@@ -11,7 +11,7 @@ namespace Ubp.Application.Services;
 /// الحجوزات: الالتزام بلا قيد محاسبي (D2)، التأكيد يحجز المتاح عند تفعيل الإعداد (D21)،
 /// والتنفيذ يحدّث الكميات المنجزة ويولّد التكلفة.
 /// </summary>
-public sealed class BookingService
+public sealed partial class BookingService
 {
     private readonly IBookingRepository _bookings;
     private readonly IReservationRepository _reservations;

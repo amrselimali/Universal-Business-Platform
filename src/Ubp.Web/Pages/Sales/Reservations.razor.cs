@@ -136,6 +136,22 @@ public partial class Reservations
         }
     }
 
+    /// <summary>تصحيح سعر بند الخدمة المحجوزة (يعمل حتى بعد إغلاق الشفت واعتماد المراجعة) — 0237.</summary>
+    private async Task AdjustPriceAsync(ReservationRow row)
+    {
+        if (_busy) return;
+        var dialog = await Dialogs.ShowAsync<BookingPriceAdjustDialog>(
+            T.T("booking.price_adjust.title"),
+            new DialogParameters
+            {
+                ["BookingId"] = row.BookingId,
+                ["LineId"] = row.BookingLineId
+            },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        if ((await dialog.Result) is { Canceled: false })
+            await RefreshAsync();
+    }
+
     private async Task ReleaseAsync(ReservationRow row)
     {
         if (_busy) return;

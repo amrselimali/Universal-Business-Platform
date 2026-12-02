@@ -2195,6 +2195,7 @@
   "action.complete_collection": "اتمام التحصيل (ترحيل وإغلاق)",
   "action.export": "تصدير",
   "action.extend_reservation": "تمديد الحجز",
+  "action.adjust_price": "تصحيح سعر خدمة محجوزة",
   "action.mark_as_read": "تعليم كمقروء",
   "action.open_maintenance": "فتح صيانة",
   "action.reconcile": "مطابقة",
@@ -2413,6 +2414,22 @@
   ,"payroll.loans.payroll_item": "بند المرتب المربوط"
   ,"payroll.items.nature_addition": "إضافة"
   ,"payroll.items.nature_deduction": "خصم"
+  ,"booking.price_adjust.action": "تصحيح سعر"
+  ,"booking.price_adjust.title": "تصحيح سعر خدمة محجوزة"
+  ,"booking.price_adjust.hint": "يعدّل سعر وحدة بند الحجز ويُرحّل قيد تسوية مستقلًا بالفرق: زيادة ⇒ مدين العميل / دائن الإيراد، تخفيض ⇒ العكس. يعمل حتى بعد إغلاق الشفت واعتماد المراجعة."
+  ,"booking.price_adjust.line": "بند الخدمة"
+  ,"booking.price_adjust.at": "بسعر"
+  ,"booking.price_adjust.new_price": "سعر الوحدة الجديد"
+  ,"booking.price_adjust.reason": "سبب التصحيح"
+  ,"booking.price_adjust.old_price": "السعر الحالي"
+  ,"booking.price_adjust.old_total": "إجمالي البند الحالي"
+  ,"booking.price_adjust.new_total": "الإجمالي بعد التصحيح"
+  ,"booking.price_adjust.diff": "فرق التسوية"
+  ,"booking.price_adjust.done": "تم تصحيح السعر وترحيل قيد التسوية"
+  ,"validation.booking_price_invalid": "سعر الوحدة يجب أن يكون صفرًا أو أكبر"
+  ,"validation.booking_price_reason_required": "سبب تصحيح السعر مطلوب للتوثيق"
+  ,"validation.booking_line_not_found": "بند الحجز غير موجود — أعد تحميل الشاشة"
+  ,"validation.booking_cancelled": "الحجز ملغى — لا يمكن تصحيح سعره"
   ,"payroll.loans.installment": "القسط"
   ,"payroll.loans.settle_done": "تمت التسوية"
   ,"payroll.loans.plan_count": "عدد الأقساط"

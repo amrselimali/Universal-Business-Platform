@@ -247,7 +247,7 @@ public static partial class AppRegistry
             GroupSales,
             new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Edit),
                     A(ActionCodes.Confirm), A(ActionCodes.CancelEntry), A(ActionCodes.AssignOthers),
-                    A(ActionCodes.ExtendReservation) },
+                    A(ActionCodes.ExtendReservation), A(ActionCodes.AdjustPrice) },
             "sales.bookings"),
         new(ScreenCodes.SalesAppointments, "/sales/appointments", "CalendarMonth",
             "screen.sales_appointments", GroupSales,

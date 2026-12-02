@@ -99,6 +99,12 @@ else
                     <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
                                Disabled="@(_busy || context.RemainingQty <= 0 || !Can(ActionCodes.Execute))"
                                OnClick="@(() => ExecuteAsync(context))">@T.T("reservations.execute")</MudButton>
+                    @if (Can(ActionCodes.AdjustPrice))
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
+                                   Disabled="@_busy"
+                                   OnClick="@(() => AdjustPriceAsync(context))">@T.T("booking.price_adjust.action")</MudButton>
+                    }
                     @if (Can(ActionCodes.ExtendReservation))
                     {
                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"

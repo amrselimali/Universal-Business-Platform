@@ -209,6 +209,8 @@ public static class ActionCodes
     public const string CompleteCollection = "COMPLETE_COLLECTION";
     /// <summary>تسوية حساب عميل للخدمات المحجوزة (استهلاك المتبقي وإيصال وقيد) — 0096.</summary>
     public const string SettleAccount = "SETTLE_ACCOUNT";
+    /// <summary>تصحيح سعر بند خدمة محجوزة بعد التثبيت/المراجعة بقيد تسوية مستقل — 0237.</summary>
+    public const string AdjustPrice = "ADJUST_PRICE";
     /// <summary>إدارة تصنيفات العملاء/الموردين من شاشة الأطراف.</summary>
     public const string ManageCategories = "MANAGE_CATEGORIES";
     /// <summary>حساب دورة مرتبات / حساب تجريبي.</summary>

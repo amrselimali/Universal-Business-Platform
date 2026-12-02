@@ -1,0 +1,160 @@
+@inject BookingService Bookings
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("booking.price_adjust.title")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (_booking is null)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                @T.T("validation.booking_line_not_found")
+            </MudAlert>
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                @_booking.DocNo — @_booking.CustomerName
+            </MudAlert>
+            <MudText Typo="Typo.caption" Class="ubp-muted mb-3">
+                @T.T("booking.price_adjust.hint")
+            </MudText>
+            <div class="ubp-form-grid">
+                <MudSelect T="Guid" @bind-Value="_lineId" Label="@T.T("booking.price_adjust.line")"
+                           Variant="Variant.Outlined" Required="true" Class="ubp-span-2">
+                    @foreach (var line in _booking.Lines)
+                    {
+                        <MudSelectItem T="Guid" Value="@line.Id">
+                            @line.ItemCode — @line.ItemName × @line.Quantity.ToString("N2")
+                            @T.T("booking.price_adjust.at") @line.UnitPrice.ToString("N2")
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudNumericField T="decimal" @bind-Value="_newPrice" Min="0" Format="N2"
+                                 Label="@T.T("booking.price_adjust.new_price")"
+                                 Variant="Variant.Outlined" Required="true" />
+                <MudDatePicker @bind-Date="_date" Label="@T.T("common.date")"
+                               Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
+                <MudTextField @bind-Value="_reason" Label="@T.T("booking.price_adjust.reason")"
+                              Variant="Variant.Outlined" MaxLength="500" Required="true"
+                              Class="ubp-span-2" />
+                @if (SelectedLine is { } line)
+                {
+                    <MudPaper Elevation="0" Class="ubp-card ubp-span-2">
+                        <MudText Typo="Typo.body2">
+                            @T.T("booking.price_adjust.old_price"): <b>@line.UnitPrice.ToString("N2")</b>
+                            — @T.T("booking.price_adjust.old_total"): <b>@line.TotalAmount.ToString("N2")</b>
+                        </MudText>
+                        <MudText Typo="Typo.body2">
+                            @T.T("booking.price_adjust.new_total"): <b>@PreviewTotal.ToString("N2")</b>
+                            — @T.T("booking.price_adjust.diff"): <b>@PreviewDiff.ToString("N2")</b>
+                        </MudText>
+                    </MudPaper>
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="@(_busy || _booking is null)">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid BookingId { get; set; }
+    [Parameter] public Guid? LineId { get; set; }
+
+    private Booking? _booking;
+    private Guid _lineId;
+    private decimal _newPrice;
+    private string? _reason;
+    private DateTime? _date = DateTime.Today;
+    private bool _loading = true;
+    private bool _busy;
+
+    private BookingLine? SelectedLine =>
+        _booking?.Lines.FirstOrDefault(l => l.Id == _lineId);
+
+    /// <summary>معاينة الإجمالي بعد التصحيح (بعد الخصم والضريبة) — 0237.</summary>
+    private decimal PreviewTotal
+    {
+        get
+        {
+            if (SelectedLine is not { } line) return 0;
+            var gross = line.Quantity * _newPrice;
+            var discount = Math.Round(gross * line.DiscountPercent / 100m, 2,
+                MidpointRounding.AwayFromZero);
+            var net = Math.Round(gross - discount, 2, MidpointRounding.AwayFromZero);
+            var tax = Math.Round(net * line.TaxRate / 100m, 2, MidpointRounding.AwayFromZero);
+            return Math.Round(net + tax, 2, MidpointRounding.AwayFromZero);
+        }
+    }
+
+    private decimal PreviewDiff =>
+        SelectedLine is { } line ? PreviewTotal - line.TotalAmount : 0m;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _booking = await Bookings.GetAsync(actor, BookingId);
+            _lineId = LineId is { } preset && _booking.Lines.Any(l => l.Id == preset)
+                ? preset
+                : _booking.Lines.FirstOrDefault()?.Id ?? Guid.Empty;
+            _newPrice = SelectedLine?.UnitPrice ?? 0;
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (SelectedLine is null || _lineId == Guid.Empty)
+        {
+            Snackbar.Add(T.T("validation.booking_line_not_found"), Severity.Warning);
+            return;
+        }
+        if (_newPrice < 0)
+        {
+            Snackbar.Add(T.T("validation.booking_price_invalid"), Severity.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_reason))
+        {
+            Snackbar.Add(T.T("validation.booking_price_reason_required"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var adjustment = await Bookings.AdjustLinePriceAsync(actor,
+                new BookingPriceAdjustmentInput
+                {
+                    BookingId = BookingId,
+                    LineId = _lineId,
+                    NewUnitPrice = _newPrice,
+                    Reason = _reason.Trim(),
+                    AdjustedAt = _date ?? DateTime.Today
+                });
+            Snackbar.Add(
+                $"{adjustment.DocNo} — {T.T("booking.price_adjust.done")} ({adjustment.DiffAmount:N2})",
+                Severity.Success);
+            MudDialog.Close(DialogResult.Ok(adjustment));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

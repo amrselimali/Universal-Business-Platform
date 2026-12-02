@@ -28,6 +28,13 @@ public interface IBookingRepository
     Task<decimal> AvailableAsync(Guid itemId, Guid warehouseId, CancellationToken ct = default);
     Task<bool> ExtendAsync(Guid id, DateTimeOffset newExpiry, Guid userId,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// تصحيح سعر بند خدمة محجوزة بعد التثبيت/المراجعة: يعدّل سعر الوحدة ويُعيد حساب
+    /// إجماليات البند والحجز، ويُرحّل **قيد تسوية مستقل** بالفرق (مدين/دائن) — 0237.
+    /// </summary>
+    Task<BookingPriceAdjustment> AdjustLinePriceAsync(BookingPriceAdjustmentInput input,
+        Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>الحجوزات: مسودة ← تأكيد (حجز المتاح) ← تنفيذ يحدّث الكميات المنجزة.</summary>

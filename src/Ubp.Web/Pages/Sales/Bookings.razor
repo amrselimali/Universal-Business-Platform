@@ -112,6 +112,11 @@ else
                             <MudMenuItem OnClick="@(() => AssignAsync(context))"
                                          Icon="@Icons.Material.Filled.PersonAdd">@T.T("sales.assign_responsible")</MudMenuItem>
                         }
+                        @if (!context.IsClosed && Can(ActionCodes.AdjustPrice))
+                        {
+                            <MudMenuItem OnClick="@(() => AdjustPriceAsync(context))"
+                                         Icon="@Icons.Material.Filled.PriceChange">@T.T("booking.price_adjust.action")</MudMenuItem>
+                        }
                         @if (!context.IsClosed && Can(ActionCodes.CancelEntry))
                         {
                             <MudMenuItem OnClick="@(() => CancelAsync(context))"
@@ -256,6 +261,20 @@ else
         {
             await _table.ReloadServerData();
             ShowSuccess("common.saved");
+        }
+    }
+
+    /// <summary>تصحيح سعر بند خدمة محجوزة بقيد تسوية مستقل (يعمل بعد اعتماد المراجعة) — 0237.</summary>
+    private async Task AdjustPriceAsync(Booking booking)
+    {
+        var dialog = await Dialogs.ShowAsync<BookingPriceAdjustDialog>(
+            T.T("booking.price_adjust.title"),
+            new DialogParameters { ["BookingId"] = booking.Id },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await _table.ReloadServerData();
+            ShowSuccess("booking.price_adjust.done");
         }
     }
 
