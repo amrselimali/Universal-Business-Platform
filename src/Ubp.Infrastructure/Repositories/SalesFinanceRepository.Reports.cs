@@ -193,10 +193,14 @@ public sealed partial class SalesFinanceRepository
                              WHERE e.status = 'posted' AND e.source_type = 'execution'
                                AND l.customer_id IS NOT NULL AND l.entry_date <= @to
                                AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)), 0)
-                 -- إيصالات القبض **بالصافي المقيَّد على حساب العميل** (بعد عمولة التحصيل)
+                 -- إيصالات القبض **بالصافي المقيَّد على حساب العميل** (بعد عمولة التحصيل)،
+                 -- مع استبعاد تسويات حسابات العملاء وتسويات الشفت (إعادة تصنيف داخلية صافيها صفر).
                  - COALESCE((SELECT SUM(v.total_amount - v.fee_total) FROM vouchers v
                              WHERE v.status = 'posted' AND v.voucher_type = 'receipt'
                                AND v.party_type = 'C' AND v.doc_date <= @to
+                               AND NOT v.is_shift_settlement
+                               AND NOT EXISTS (SELECT 1 FROM customer_account_settlements bs
+                                               WHERE bs.voucher_id = v.id)
                                AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)), 0)
             """, new { branchId, to = toDate }, cancellationToken: ct));
         var customersGl = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""

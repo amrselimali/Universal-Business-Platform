@@ -95,11 +95,36 @@ public sealed partial class SalesFinanceRepository
 
             // فروق المستندات مقابل قيودها (تخصيصات/ترحيل ناقص) لكل مصدر.
             AddGap("gap_invoice", docs.Invoices, "invoice");
-            AddGap("gap_voucher", isCustomer ? -docs.Receipts : -docs.Payments, "voucher");
             if (isCustomer)
+            {
                 AddGap("gap_execution", docs.Executions, "execution");
+                // سندات القبض: فرق **لكل سند** (المستند مقابل قيده) بدل مبلغ مجمّع.
+                var receiptGaps = await ReceiptGapsAsync(connection, branchId, toDate, ct);
+                var voucherGapTotal = 0m;
+                foreach (var receipt in receiptGaps)
+                {
+                    var gap = Math.Round(-receipt.DocsAmount - receipt.GlNet, 2,
+                        MidpointRounding.AwayFromZero);
+                    if (gap == 0) continue;
+                    voucherGapTotal += gap;
+                    items.Add(new ReconciliationItem
+                    {
+                        Kind = receipt.ReceiptType == "REVERSAL"
+                            ? "gap_voucher_reversal" : "gap_voucher_doc",
+                        DocNo = receipt.DocNo, DocDate = receipt.DocDate.Date,
+                        Status = receipt.Status, Amount = gap
+                    });
+                }
+                if (voucherGapTotal != 0)
+                    components.Add(new ReconciliationComponent
+                    {
+                        Key = "gap_voucher",
+                        Amount = Math.Round(voucherGapTotal, 2, MidpointRounding.AwayFromZero)
+                    });
+            }
             else
             {
+                AddGap("gap_voucher", -docs.Payments, "voucher");
                 AddGap("gap_operating_expense", docs.Expenses, "operating_expense");
                 AddGap("gap_purchase_return", -docs.Returns, "purchase_return");
             }
@@ -134,6 +159,31 @@ public sealed partial class SalesFinanceRepository
     private sealed record GlEntryRow(string SourceType, string? DocNo, DateTime DocDate,
         string Description, decimal Net);
 
+    private sealed record ReceiptGap(string? DocNo, DateTime DocDate, string? Status,
+        decimal DocsAmount, decimal GlNet, string? ReceiptType);
+
+    /// <summary>كل سند قبض (بلا تسويات) مع مبلغه في المستندات وأثره في الأستاذ — لبيان فرقه.</summary>
+    private static async Task<IReadOnlyList<ReceiptGap>> ReceiptGapsAsync(
+        NpgsqlConnection connection, Guid? branchId, DateTime to, CancellationToken ct) =>
+        (await connection.QueryAsync<ReceiptGap>(new CommandDefinition("""
+            SELECT v.doc_no AS DocNo, v.doc_date::timestamp AS DocDate, v.status AS Status,
+                   ROUND(v.total_amount - v.fee_total, 2) AS DocsAmount,
+                   COALESCE(ROUND(SUM(l.debit - l.credit), 2), 0) AS GlNet,
+                   v.receipt_type AS ReceiptType
+            FROM vouchers v
+            LEFT JOIN journal_entries e ON e.source_type = 'voucher' AND e.source_id = v.id
+                                       AND e.status = 'posted'
+            LEFT JOIN journal_entry_lines l ON l.entry_id = e.id AND l.customer_id IS NOT NULL
+            WHERE v.voucher_type = 'receipt' AND v.party_type = 'C' AND v.status = 'posted'
+              AND v.doc_date <= @to
+              AND NOT v.is_shift_settlement
+              AND NOT EXISTS (SELECT 1 FROM customer_account_settlements bs
+                              WHERE bs.voucher_id = v.id)
+              AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)
+            GROUP BY v.id, v.doc_no, v.doc_date, v.status, v.total_amount, v.fee_total,
+                     v.receipt_type
+            """, new { branchId, to }, cancellationToken: ct))).ToList();
+
     private sealed record DocSides(decimal Invoices, decimal Receipts, decimal Expenses,
         decimal Returns, decimal Payments, decimal Executions);
 
@@ -154,12 +204,17 @@ public sealed partial class SalesFinanceRepository
         // إيصالات القبض بالصافي المقيَّد على حساب العميل (بعد عمولة التحصيل)،
         // وسندات الصرف بالإجمالي (تُقيَّد على المورد بالإجمالي).
         var voucherExpr = isCustomer ? "v.total_amount - v.fee_total" : "v.total_amount";
+        // تسويات حسابات العملاء وتسويات الشفت إعادة تصنيف داخلية (صافيها صفر) ⇒ تُستبعد.
+        var voucherExtra = isCustomer
+            ? "AND NOT v.is_shift_settlement AND NOT EXISTS (SELECT 1 FROM customer_account_settlements bs WHERE bs.voucher_id = v.id)"
+            : "";
         var vouchers = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition($"""
             SELECT COALESCE(SUM({voucherExpr}), 0)
             FROM vouchers v
             WHERE v.status = 'posted' AND v.voucher_type = @voucherType
               AND v.party_type = @partyType
               AND v.doc_date BETWEEN @from AND @to
+              {voucherExtra}
               AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)
             """, new { voucherType, partyType, from, to, branchId }, cancellationToken: ct));
 
