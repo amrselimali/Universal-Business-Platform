@@ -1,0 +1,116 @@
+@inherits ComponentBase
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("posting.meter_analysis") — @Row.Code @Row.NameAr</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+        }
+        else if (_detail is null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">@T.T("common.error")</MudAlert>
+        }
+        else
+        {
+            <MudText Typo="Typo.caption">
+                @T.T("posting.rec_period"): @(From?.ToString("yyyy-MM-dd") ?? "—") → @(To?.ToString("yyyy-MM-dd") ?? "—")
+            </MudText>
+            <div class="ubp-toolbar mb-3">
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("treasury.meter_opening")</MudText>
+                    <MudText Typo="Typo.h6">@_detail.Row.Opening.ToString("N2")</MudText>
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.meter_movement")</MudText>
+                    <MudText Typo="Typo.h6">@_detail.Row.Consumed.ToString("N2")</MudText>
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.meter_expected")</MudText>
+                    <MudText Typo="Typo.h6">@_detail.Row.Expected.ToString("N2")</MudText>
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("treasury.meter_actual")</MudText>
+                    <MudText Typo="Typo.h6">@_detail.Row.Actual.ToString("N2")</MudText>
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption">@T.T("posting.difference")</MudText>
+                    <MudText Typo="Typo.h6"
+                             Color="@(_detail.Row.HasVariance ? Color.Error : Color.Success)">
+                        @_detail.Row.Difference.ToString("N2")
+                    </MudText>
+                </div>
+            </div>
+
+            <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("posting.meter_daily")</MudText>
+            @if (_detail.Days.Count == 0)
+            {
+                <MudText Typo="Typo.body2">@T.T("posting.meter_no_data")</MudText>
+            }
+            else
+            {
+                <MudTable Items="_detail.Days" Dense="true" Elevation="0" Class="ubp-table">
+                    <HeaderContent>
+                        <MudTh>@T.T("common.date")</MudTh>
+                        <MudTh Align="Right">@T.T("posting.meter_daily_consumed")</MudTh>
+                        <MudTh Align="Right">@T.T("posting.meter_daily_expected")</MudTh>
+                        <MudTh Align="Right">@T.T("treasury.meter_actual")</MudTh>
+                        <MudTh Align="Right">@T.T("posting.meter_readings_count")</MudTh>
+                        <MudTh Align="Right">@T.T("posting.difference")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.Date.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd Align="Right">@context.Consumed.ToString("N2")</MudTd>
+                        <MudTd Align="Right">@context.Expected.ToString("N2")</MudTd>
+                        <MudTd Align="Right">
+                            @(context.Actual?.ToString("N2") ?? "—")
+                        </MudTd>
+                        <MudTd Align="Right">@context.Readings</MudTd>
+                        <MudTd Align="Right">
+                            <MudText Color="@(context.Variance is null or 0 ? Color.Default
+                                             : context.Variance > 0 ? Color.Warning : Color.Error)">
+                                @(context.Variance?.ToString("N2") ?? "—")
+                            </MudText>
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+            <MudText Typo="Typo.caption">@T.T("posting.meter_analysis_hint")</MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@T.T("common.close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public AssetMeterMonitorRow Row { get; set; } = new();
+    [Parameter] public Guid? BranchId { get; set; }
+    [Parameter] public DateTime? From { get; set; }
+    [Parameter] public DateTime? To { get; set; }
+
+    [Inject] private TreasuryService Treasury { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private AssetMeterDetail? _detail;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _detail = await Treasury.GetAssetMeterDetailAsync(actor, Row.AssetId, BranchId,
+                From ?? DateTime.Today, To ?? DateTime.Today);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void Close() => MudDialog.Close();
+}

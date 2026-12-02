@@ -178,4 +178,59 @@ public sealed class PostingCenterReconciliationTests : IClassFixture<TestDb>
         Assert.DoesNotContain(detail.Components, c => c.Key == "source_execution");
         Assert.DoesNotContain(detail.Components, c => c.Key == "gap_execution");
     }
+
+    /// <summary>
+    /// متابعة عدادات الأجهزة: أول المدة (آخر قراءة قبل الفترة) + الحركات المسجَّلة مقابل آخر
+    /// قراءة فعلية حتى نهاية الفترة، والفرق يُفكَّك بالأيام — 0229.
+    /// </summary>
+    [Fact]
+    public async Task Asset_meter_monitor_shows_opening_actual_and_daily_variance()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("5");
+        var today = DateTime.Today;
+        var assetId = Guid.CreateVersion7();
+        var categoryId = Guid.CreateVersion7();
+
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        await connection.ExecuteAsync("""
+            INSERT INTO asset_categories (id, code, name_ar, depreciation_method, is_metered)
+            VALUES (@categoryId, 'PCM-CAT-5', 'تصنيف عداد', 'UNITS', true)
+            """, new { categoryId });
+        await connection.ExecuteAsync("""
+            INSERT INTO fixed_assets (id, code, name_ar, category_id, branch_id, purchase_date,
+                cost, is_metered, meter_type, current_meter_value, status)
+            VALUES (@assetId, 'PCM-A-5', 'جهاز عداد', @categoryId, @branch,
+                    @purchase, 1000, true, 'PAGES', 150, 'ACTIVE')
+            """, new { assetId, categoryId, branch = f.Branch, purchase = today.AddMonths(-6) });
+        // قراءة افتتاحية قبل الفترة (100) وقراءة فعلية داخل الفترة (150).
+        await connection.ExecuteAsync("""
+            INSERT INTO asset_meter_readings (id, asset_id, reading_at, value, delta, source,
+                created_at)
+            VALUES (@id1, @assetId, @at1, 100, 0, 'MANUAL', @at1),
+                   (@id2, @assetId, @at2, 150, 50, 'MANUAL', @at2)
+            """, new
+        {
+            id1 = Guid.CreateVersion7(), id2 = Guid.CreateVersion7(), assetId,
+            at1 = DateTime.UtcNow.AddDays(-10), at2 = DateTime.UtcNow.AddDays(-2)
+        });
+
+        var rows = await _db.TreasuryService().ListAssetMetersAsync(actor, f.Branch,
+            today.AddDays(-6), today);
+        var row = Assert.Single(rows.Where(r => r.AssetId == assetId));
+        Assert.Equal(100m, row.Opening);
+        Assert.Equal(0m, row.Consumed);
+        Assert.Equal(150m, row.Actual);
+        Assert.Equal(50m, row.Difference);
+
+        var detail = await _db.TreasuryService().GetAssetMeterDetailAsync(actor, assetId, f.Branch,
+            today.AddDays(-6), today);
+        var day = detail.Days.Single(d => d.Date == today.AddDays(-2));
+        Assert.Equal(0m, day.Consumed);
+        Assert.Equal(100m, day.Expected);
+        Assert.Equal(150m, day.Actual);
+        Assert.Equal(50m, day.Variance);
+        Assert.Equal(1, day.Readings);
+    }
 }
