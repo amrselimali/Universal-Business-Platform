@@ -118,13 +118,34 @@ public partial class Loans
 
     private async Task AddAdvanceAsync()
     {
-        if (_branchId is not { } branchId)
-        {
-            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
-            return;
-        }
+        // الفرع أصبح داخل نافذة الإضافة (بافتراضي فرع المستخدم) — لا يُشترط اختياره في الفلتر.
         var dialog = await Dialogs.ShowAsync<EmployeeAdvanceDialog>(T.T("payroll.loans.new_advance"),
-            new DialogParameters { ["BranchId"] = branchId },
+            new DialogParameters
+            {
+                ["BranchId"] = _branchId,
+                // من شاشة السلف: القيد يُرحَّل فورًا بلا تأجيل على الشفت — 0232.
+                ["PostImmediately"] = true
+            },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (!(await dialog.Result).Canceled) await SearchAsync();
+    }
+
+    /// <summary>جزاء على موظف يُحمَّل على حساب علاجه المربوط — 0232.</summary>
+    private async Task AddPenaltyAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<EmployeePenaltyDialog>(
+            T.T("payroll.loans.new_penalty"),
+            new DialogParameters { ["BranchId"] = _branchId },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (!(await dialog.Result).Canceled) await SearchAsync();
+    }
+
+    /// <summary>تسوية عجز خزينة تُحمَّل على حساب عجز الخزينة — 0232.</summary>
+    private async Task AddShortageAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<TreasuryShortageDialog>(
+            T.T("payroll.loans.new_shortage"),
+            new DialogParameters { ["BranchId"] = _branchId },
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (!(await dialog.Result).Canceled) await SearchAsync();
     }
@@ -173,11 +194,17 @@ public partial class Loans
         _ => Color.Error
     };
 
+    /// <summary>المتبقي على السطر = مدين − دائن − المسوَّى (سالب = تخفيض/عكس قيد) — 0230.</summary>
+    private static decimal Remaining(EmployeeAdvancePosting posting) =>
+        posting.Debit - posting.Credit - posting.SettledAmount;
+
     /// <summary>اسم مصدر التسجيل (سلفة/تنفيذ جلسة/تسوية عدّاد/تسوية سلفة/قيد يدوي) — 0230.</summary>
     private string SourceLabel(string? sourceType) => sourceType switch
     {
         "employee_advance" => T.T("payroll.loans.source_employee_advance"),
         "employee_advance_settlement" => T.T("payroll.loans.source_employee_advance_settlement"),
+        "employee_penalty" => T.T("payroll.loans.source_employee_penalty"),
+        "treasury_shortage" => T.T("payroll.loans.source_treasury_shortage"),
         "execution" => T.T("payroll.loans.source_execution"),
         "meter_adjustment" => T.T("payroll.loans.source_meter_adjustment"),
         "manual" or null or "" => T.T("payroll.loans.source_manual"),

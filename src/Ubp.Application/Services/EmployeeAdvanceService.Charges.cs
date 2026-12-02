@@ -1,0 +1,48 @@
+using Ubp.Core.Models;
+using Ubp.Core.Results;
+using Ubp.Core.Security;
+
+namespace Ubp.Application.Services;
+
+/// <summary>
+/// حركات مالية من شاشة «سلف وجزاءات الموظفين» (0232): جزاء على موظف، وتسوية عجز خزينة.
+/// تُرحَّل القيود فورًا (لا تُؤجَّل على الشفت).
+/// </summary>
+public sealed partial class EmployeeAdvanceService
+{
+    /// <summary>جزاء موظف: مدين حساب العلاج المربوط به / دائن إيرادات الجزاءات.</summary>
+    public async Task<EmployeeChargeResult> CreatePenaltyAsync(ActorContext actor,
+        EmployeePenaltyInput input, CancellationToken ct = default)
+    {
+        await RequireChargePermissionAsync(actor, ct);
+        BranchScope.Ensure(actor, input.BranchId);
+        var result = await _repo.CreatePenaltyAsync(input, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "journal_entries", result.JournalEntryId.ToString(),
+            "INSERT", null,
+            new { result.DocNo, result.Amount, Kind = "employee_penalty" }, ct);
+        return result;
+    }
+
+    /// <summary>تسوية عجز خزينة: مدين حساب عجز الخزينة / دائن الخزينة.</summary>
+    public async Task<EmployeeChargeResult> CreateShortageSettlementAsync(ActorContext actor,
+        TreasuryShortageInput input, CancellationToken ct = default)
+    {
+        await RequireChargePermissionAsync(actor, ct);
+        BranchScope.Ensure(actor, input.BranchId);
+        var result = await _repo.CreateShortageSettlementAsync(input, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "journal_entries", result.JournalEntryId.ToString(),
+            "INSERT", null,
+            new { result.DocNo, result.Amount, Kind = "treasury_shortage" }, ct);
+        return result;
+    }
+
+    /// <summary>صلاحية التسجيل: سلف/جزاءات الموظفين أو المصروفات التشغيلية (إنشاء).</summary>
+    private async Task RequireChargePermissionAsync(ActorContext actor, CancellationToken ct)
+    {
+        if (await _permissions.HasAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct)
+            || await _permissions.HasAsync(actor, ScreenCodes.OperatingExpenses,
+                ActionCodes.Create, ct))
+            return;
+        throw new ForbiddenException();
+    }
+}

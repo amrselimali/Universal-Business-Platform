@@ -75,12 +75,18 @@ public partial class MeterFollowUpDialog : ComponentBase
             {
                 ["AssetId"] = AssetId,
                 ["BranchId"] = _statement?.BranchId,
+                ["DefaultUnitPrice"] = _statement?.MeterUnitPrice ?? 0m,
                 ["DefaultDate"] = row.Start.Date
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
 
-        if ((await dialog.Result) is { Canceled: false })
+        var result = await dialog.Result;
+        if (result is { Canceled: false })
         {
-            Snackbar.Add(T.T("common.saved"), Severity.Success);
+            // قيد التسوية قد يكون مسودة معلّقة على الشفت (يُرحَّل باعتماد المراجعة) — 0230.
+            var message = result.Data is AssetMeterAdjustment { EntryStatus: "draft" }
+                ? "assets.meter_adjustment_deferred"
+                : "common.saved";
+            Snackbar.Add(T.T(message), Severity.Success);
             await LoadAsync();
         }
     }

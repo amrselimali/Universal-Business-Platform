@@ -1,0 +1,145 @@
+@inherits ComponentBase
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("treasury.meter_adjust_title")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("treasury.meter_adjust_hint")</MudText>
+        <MudText Typo="Typo.subtitle2" Class="mt-2">
+            @AssetLabel — @T.T("treasury.variance"): <b>@Difference.ToString("N2")</b>
+        </MudText>
+
+        @if (_locked)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                @T.T("treasury.meter_adjust_locked")
+            </MudAlert>
+        }
+
+        <div class="ubp-form-grid mt-2">
+            <MudSelect T="Guid?" @bind-Value="_employeeId" Label="@T.T("assets.employee")"
+                       Variant="Variant.Outlined" Class="ubp-span-2" Disabled="_locked">
+                @foreach (var employee in _employees)
+                {
+                    <MudSelectItem T="Guid?" Value="@employee.Id">
+                        @employee.Code — @employee.NameAr
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            <MudNumericField T="decimal" @bind-Value="_units"
+                             Label="@T.T("assets.adjustment_units")" Variant="Variant.Outlined"
+                             Format="N2" Disabled="_locked" />
+            <MudNumericField T="decimal" @bind-Value="_unitPrice"
+                             Label="@T.T("assets.unit_price")" Variant="Variant.Outlined"
+                             Min="0" Format="N2" Disabled="_locked" />
+            <MudTextField T="string" Value="@Total.ToString("N2")" ReadOnly="true"
+                          Label="@T.T("assets.total_amount")" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="_note" Label="@T.T("assets.adjustment_note")"
+                          Variant="Variant.Outlined" MaxLength="300" Disabled="_locked" />
+        </div>
+
+        @if (Effect is { } effect)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@effect</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="@(_busy || _locked)">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid ShiftId { get; set; }
+    [Parameter] public Guid AssetId { get; set; }
+    [Parameter] public string AssetLabel { get; set; } = "";
+    /// <summary>فرق العدّاد في الشفت (افتراضي عدد الوحدات المطلوب تحميله) — 0231.</summary>
+    [Parameter] public decimal Difference { get; set; }
+    [Parameter] public decimal DefaultUnitPrice { get; set; }
+    [Parameter] public DateTime DefaultDate { get; set; } = DateTime.Today;
+
+    [Inject] private AssetService AssetsApi { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private Guid? _employeeId;
+    private decimal _units;
+    private decimal _unitPrice;
+    private string? _note;
+    private bool _busy;
+    private bool _locked;
+    private bool _loaded;
+
+    private decimal Total => Math.Round(Math.Abs(_units) * _unitPrice, 2,
+        MidpointRounding.AwayFromZero);
+
+    private string EmployeeLabel => _employees.FirstOrDefault(e => e.Id == _employeeId)
+        is { } employee ? $"{employee.Code} — {employee.NameAr}" : T.T("assets.employee");
+
+    /// <summary>القيد دائمًا: مدين حساب علاج الموظف / دائن إيرادات تسويات العدادات — 0231.</summary>
+    private string? Effect => _employeeId is null || _unitPrice <= 0 || _units == 0
+        ? null
+        : T.T("assets.meter_entry_effect", EmployeeLabel,
+            T.T("assets.meter_revenue_label"), Total.ToString("N2"));
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded) return;
+        _loaded = true;
+        _units = Difference;
+        _unitPrice = DefaultUnitPrice;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _employees = await AssetsApi.ShiftDayEmployeesAsync(actor, ShiftId);
+            var existing = await AssetsApi.GetShiftAdjustmentAsync(actor, ShiftId, AssetId);
+            if (existing is not null)
+            {
+                _employeeId = existing.EmployeeId;
+                _units = existing.Units;
+                _unitPrice = existing.UnitPrice;
+                _note = existing.Note;
+                _locked = existing.EntryStatus == "posted";
+            }
+            else if (!string.IsNullOrWhiteSpace(AssetLabel))
+            {
+                _note = $"{AssetLabel}: {Difference:N2}";
+            }
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (_employeeId is null || _units == 0 || _unitPrice <= 0)
+        {
+            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var adjustment = await AssetsApi.AddMeterAdjustmentAsync(actor,
+                new AssetMeterAdjustmentInput
+                {
+                    AssetId = AssetId, AdjustedAt = DefaultDate, Units = _units,
+                    UnitPrice = _unitPrice, Note = _note,
+                    ChargeType = MeterAdjustmentChargeTypes.Employee,
+                    EmployeeId = _employeeId, ShiftId = ShiftId,
+                    Source = MeterAdjustmentSources.Shift
+                });
+            MudDialog.Close(DialogResult.Ok(adjustment));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

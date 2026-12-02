@@ -33,6 +33,12 @@ public interface IAssetRepository
     /// <summary>تسوية عدّاد مع تحميل الفرق على موظف/حساب وإنشاء قيدها — 0230.</summary>
     Task<AssetMeterAdjustment> AddAdjustmentAsync(AssetMeterAdjustmentInput input, Guid userId,
         CancellationToken ct = default);
+    /// <summary>موظفو دوام يوم الشفت المحدد (تسوية فروق العدادات من تقرير الشفت) — 0231.</summary>
+    Task<IReadOnlyList<Employee>> ListShiftDayEmployeesAsync(Guid shiftId,
+        CancellationToken ct = default);
+    /// <summary>تسوية فرق الشفت المسجَّلة لهذا الأصل (إن وُجدت) — 0231.</summary>
+    Task<AssetMeterAdjustment?> GetShiftAdjustmentAsync(Guid shiftId, Guid assetId,
+        CancellationToken ct = default);
     Task SetMeterValueAsync(Guid assetId, decimal value, Guid userId, CancellationToken ct = default);
     /// <summary>خطط/أوامر الصيانة (8أ).</summary>
     Task<Guid> CreatePlanAsync(Guid assetId, string kind, int? intervalDays, decimal? intervalUnits,
@@ -86,7 +92,8 @@ public sealed partial class AssetRepository : IAssetRepository
         a.cost AS Cost, a.salvage_value AS SalvageValue, a.status AS Status,
         a.is_metered AS IsMetered, a.meter_type AS MeterType,
         a.current_meter_value AS CurrentMeterValue,
-        a.meter_resets_on_maintenance AS MeterResetsOnMaintenance, a.version AS Version
+        a.meter_resets_on_maintenance AS MeterResetsOnMaintenance,
+        a.meter_unit_price AS MeterUnitPrice, a.version AS Version
         """;
 
     internal const string AssetJoin = """

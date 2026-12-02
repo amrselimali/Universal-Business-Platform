@@ -1,41 +1,72 @@
 @inject EmployeeAdvanceService Advances
 @inject LookupService Lookup
 @inject MasterDataService MasterData
+@inject BranchService Branching
 @inject UserContext UserContext
 @inject UiCulture T
 @inject ISnackbar Snackbar
 
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">صرف سلفة لموظف</MudText>
+        <MudText Typo="Typo.h6">@T.T("payroll.loans.new_advance")</MudText>
     </TitleContent>
     <DialogContent>
-        <MudForm @ref="_form">
-            <div class="ubp-form-grid">
-                <MudSelect T="Guid" @bind-Value="_employeeId" Label="الموظف" Required="true"
-                           Variant="Variant.Outlined">
-                    @foreach (var employee in _employees)
+        <div class="ubp-form-grid">
+            <MudSelect T="Guid?" Value="_branchId" Label="@T.T("common.branch")" Required="true"
+                       Variant="Variant.Outlined" ValueChanged="OnBranchChanged">
+                @foreach (var branch in _branches)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="Guid" Value="_employeeId" Label="@T.T("payroll.loans.employee")"
+                       Required="true" Variant="Variant.Outlined"
+                       ValueChanged="@(v => _employeeId = v)">
+                @foreach (var employee in _employees)
+                {
+                    <MudSelectItem T="Guid" Value="@employee.Id">
+                        @employee.Code â€” @employee.NameAr
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="string" Value="_source" Label="@T.T("payroll.loans.paid_from")"
+                       Variant="Variant.Outlined" ValueChanged="OnSourceChanged">
+                <MudSelectItem T="string" Value="@("treasury")">
+                    @T.T("payroll.loans.from_treasury")
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@("account")">
+                    @T.T("payroll.loans.from_account")
+                </MudSelectItem>
+            </MudSelect>
+            @if (_source == "account")
+            {
+                <MudSelect T="Guid?" Value="_accountId" Label="@T.T("payroll.loans.credit_account")"
+                           Variant="Variant.Outlined" Searchable="true"
+                           ValueChanged="@(v => _accountId = v)">
+                    @foreach (var account in _accounts)
                     {
-                        <MudSelectItem T="Guid" Value="@employee.Id">
-                            @employee.Code — @employee.NameAr
+                        <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+                            @account.Code â€” @(T.IsRtl ? account.NameAr : account.NameEn ?? account.NameAr)
                         </MudSelectItem>
                     }
                 </MudSelect>
-                <MudSelect T="Guid" @bind-Value="_treasuryId" Label="الخزينة" Required="true"
-                           Variant="Variant.Outlined">
+            }
+            else
+            {
+                <MudSelect T="Guid" Value="_treasuryId" Label="@T.T("payroll.loans.treasury")"
+                           Variant="Variant.Outlined" ValueChanged="@(v => _treasuryId = v)">
                     @foreach (var treasury in _treasuries)
                     {
-                        <MudSelectItem T="Guid" Value="@treasury.Id">
-                            @treasury.NameAr
-                        </MudSelectItem>
+                        <MudSelectItem T="Guid" Value="@treasury.Id">@treasury.NameAr</MudSelectItem>
                     }
                 </MudSelect>
-                <MudNumericField @bind-Value="_amount" Label="قيمة السلفة"
-                                 Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true" />
-                <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
-                              Variant="Variant.Outlined" MaxLength="500" />
-            </div>
-        </MudForm>
+            }
+            <MudNumericField T="decimal" @bind-Value="_amount"
+                             Label="@T.T("payroll.loans.advance_amount")"
+                             Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true" />
+            <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
+                          Variant="Variant.Outlined" MaxLength="500" />
+        </div>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
@@ -46,13 +77,23 @@
 
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
-    [Parameter] public Guid BranchId { get; set; }
+    /// <summary>ط§ظ„ظپط±ط¹ ط§ظ„ط§ظپطھط±ط§ط¶ظٹ (ظ…ظ† ظپظ„طھط± ط§ظ„ط´ط§ط´ط©) â€” ظ‚ط§ط¨ظ„ ظ„ظ„طھط؛ظٹظٹط± ط¯ط§ط®ظ„ ط§ظ„ظ†ط§ظپط°ط© â€” 0232.</summary>
+    [Parameter] public Guid? BranchId { get; set; }
+    /// <summary>
+    /// طھط±ط­ظٹظ„ ظپظˆط±ظٹ ط¨ظ„ط§ طھط£ط¬ظٹظ„ ط¹ظ„ظ‰ ط§ظ„ط´ظپطھ â€” طھظڈظ…ط±ظ‘ط±ظ‡ ط´ط§ط´ط© **ط³ظ„ظپ ظˆط¬ط²ط§ط،ط§طھ ط§ظ„ظ…ظˆط¸ظپظٹظ†** ظپظ‚ط· (0232).
+    /// ط´ط§ط´ط© ط§ظ„ظ…طµط±ظˆظپط§طھ ط§ظ„طھط´ط؛ظٹظ„ظٹط© طھطھط±ظƒظ‡ false ظپظٹط¨ظ‚ظ‰ ط§ظ„ظ‚ظٹط¯ ظ…ط³ظˆط¯ط© ط¹ظ„ظ‰ ط§ظ„ط´ظپطھ ط§ظ„ظ…ظپطھظˆط­.
+    /// </summary>
+    [Parameter] public bool PostImmediately { get; set; }
 
-    private MudForm _form = default!;
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
     private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+    private Guid? _branchId;
     private Guid _employeeId;
     private Guid _treasuryId;
+    private Guid? _accountId;
+    private string _source = "treasury";
     private decimal _amount;
     private string? _notes;
     private bool _busy;
@@ -62,21 +103,42 @@
         try
         {
             var actor = await UserContext.RequireAsync();
-            // كل الموظفين النشطين في الفرع + كل الخزائن المكوَّدة — 0093.
-            _employees = await MasterData.EmployeeBranchOptionsAsync(actor, BranchId);
-            _treasuries = await Lookup.TreasuriesAsync(actor, BranchId);
-            _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
-            _employeeId = _employees.FirstOrDefault()?.Id ?? Guid.Empty;
+            _branches = await Branching.OptionsAsync(actor);
+            _branchId = BranchId ?? _branches.FirstOrDefault()?.Id;
+            _accounts = await Lookup.PostableAccountsAsync(actor);
+            _accountId = _accounts.FirstOrDefault()?.Id;
+            await ReloadBranchDataAsync();
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
+
+    /// <summary>ظ…ظˆط¸ظپظˆ ط§ظ„ظپط±ط¹ ط§ظ„ظ†ط´ط·ظˆظ† + ط®ط²ط§ط¦ظ†ظ‡ (0093) ط¨ط¹ط¯ طھط؛ظٹظٹط± ط§ظ„ظپط±ط¹ â€” 0232.</summary>
+    private async Task ReloadBranchDataAsync()
+    {
+        var actor = await UserContext.RequireAsync();
+        _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId);
+        _treasuries = await Lookup.TreasuriesAsync(actor, _branchId);
+        _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
+        _employeeId = _employees.FirstOrDefault()?.Id ?? Guid.Empty;
+    }
+
+    private async Task OnBranchChanged(Guid? branchId)
+    {
+        _branchId = branchId;
+        try { await ReloadBranchDataAsync(); }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private void OnSourceChanged(string source) => _source = source;
 
     private void Cancel() => MudDialog.Cancel();
 
     private async Task SaveAsync()
     {
-        await _form.Validate();
-        if (_employeeId == Guid.Empty || _treasuryId == Guid.Empty || _amount <= 0)
+        var sourceReady = _source == "treasury"
+            ? _treasuryId != Guid.Empty
+            : _accountId is not null;
+        if (_branchId is null || _employeeId == Guid.Empty || _amount <= 0 || !sourceReady)
         {
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
             return;
@@ -87,12 +149,16 @@
             var actor = await UserContext.RequireAsync();
             var advance = await Advances.CreateAsync(actor, new EmployeeAdvanceInput
             {
-                BranchId = BranchId, EmployeeId = _employeeId, TreasuryId = _treasuryId,
+                BranchId = _branchId.Value, EmployeeId = _employeeId,
+                // ظ…طµط¯ط± ط§ظ„طµط±ظپ: ط®ط²ظٹظ†ط© ط§ظ„ظپط±ط¹طŒ ط£ظˆ ط­ط³ط§ط¨ ظ…ظ† ط´ط¬ط±ط© ط§ظ„ط­ط³ط§ط¨ط§طھ â€” 0232.
+                TreasuryId = _source == "treasury" ? _treasuryId : Guid.Empty,
+                CreditAccountId = _source == "account" ? _accountId : null,
                 ChargeAccountId = null, Amount = _amount,
-                DocDate = DateTime.Today, Notes = _notes
+                DocDate = DateTime.Today, Notes = _notes,
+                PostImmediately = PostImmediately
             });
-            Snackbar.Add($"تم صرف سلفة {advance.Amount:N2} للموظف {advance.EmployeeName}",
-                Severity.Success);
+            Snackbar.Add(T.T("payroll.loans.advance_saved", advance.DocNo ?? "",
+                advance.Amount.ToString("N2"), advance.EmployeeName ?? ""), Severity.Success);
             MudDialog.Close(DialogResult.Ok(advance));
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }

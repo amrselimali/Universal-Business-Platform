@@ -1592,6 +1592,11 @@
   "treasury.type_wallet": "Wallet",
   "treasury.use_denomination_total": "Use denomination total",
   "treasury.variance": "Variance",
+  "treasury.meter_adjust": "Adjust difference",
+  "treasury.meter_adjust_title": "Device meter difference adjustment",
+  "treasury.meter_adjust_hint": "Pick the employee responsible for the difference (employees on duty that shift day), then set the units and unit price; the entry debits the employee treatment account and credits the meter adjustment revenue account, and posts with the shift review approval.",
+  "treasury.meter_adjust_saved": "Difference adjustment saved - the entry is a shift draft and posts on review approval",
+  "treasury.meter_adjust_locked": "This adjustment entry is already posted - it can no longer be edited.",
   "treasury.voucher_cancelled": "Voucher cancelled",
   "treasury.voucher_payment": "Payment",
   "treasury.voucher_receipt": "Receipt",
@@ -2001,6 +2006,7 @@
   "validation.expense_amount_required": "The line amount must be greater than zero",
   "validation.expense_account_not_postable": "The account is a group or inactive - pick a postable account",
   "validation.meter_adjustment_price": "Unit price is required and must be greater than zero when charging the difference to an employee or an account",
+  "validation.shift_meter_adjustment_posted": "The shift adjustment entry is already posted - units, price and employee can no longer be edited",
   "validation.employee_treatment_account_missing": "The employee has no treatment account - link one from the employees screen first",
   "validation.expense_cost_center_policy": "The account cost-center policy does not match the selection",
   "validation.expense_item_not_stockable": "A stock line must be an active goods item",
@@ -2130,6 +2136,12 @@
   "assets.total_amount": "Total (units × unit price)",
   "assets.adjustment_charge": "Charged to",
   "assets.adjustment_total": "Charge amount",
+  "assets.meter_units_sign_hint": "The units sign only affects the meter balance - the created entry always debits the charge target and credits the meter adjustment revenue account",
+  "assets.meter_revenue_label": "Asset meter adjustment revenue",
+  "assets.meter_unit_price": "Meter unit price",
+  "assets.meter_unit_price_hint": "Default meter unit price - used automatically when adjusting shift meter differences.",
+  "assets.meter_entry_effect": "Entry: Debit {0} / Credit {1} - {2}",
+  "assets.meter_adjustment_deferred": "Adjustment saved - the entry is kept as a shift draft and posts on review approval",
   "assets.add_adjustment": "Add adjustment",
   "assets.view_by_month": "By month",
   "assets.view_by_day": "By day",
@@ -2309,7 +2321,7 @@
   ,"screen.payroll_attendance": "Attendance"
   ,"screen.payroll_leaves": "Leaves"
   ,"screen.payroll_adjustments": "Payroll adjustments"
-  ,"screen.payroll_loans": "Employee loans"
+  ,"screen.payroll_loans": "Employee advances and penalties"
   ,"validation.advance_amount": "Advance amount must be greater than zero"
   ,"validation.advance_target_required": "Select an advance or an accounting posting to settle"
   ,"validation.advance_not_found": "Advance not found"
@@ -2319,8 +2331,25 @@
   ,"validation.advance_plan_locked": "Installment plan cannot be rebuilt after settlement started"
   ,"validation.installment_not_found": "Installment not found"
   ,"validation.offset_account_party_required": "The offset account must not be a party account (receivable/payable)"
-  ,"payroll.loans.hint": "Employee advances and loans: auto-pulled postings from linked accounts, settlements in cash, against an account or within payroll, plus installment plans"
-  ,"payroll.loans.new_advance": "New advance"
+  ,"payroll.loans.hint": "Employee advances and penalties: advances paid from the branch treasury or a chart account, penalties charged to the employee treatment account, treasury shortage settlements, and linked-account postings with their settlements (cash/account/payroll)"
+  ,"payroll.loans.new_advance": "Add advance"
+  ,"payroll.loans.new_penalty": "Add penalty"
+  ,"payroll.loans.new_shortage": "Treasury shortage settlement"
+  ,"payroll.loans.employee": "Employee"
+  ,"payroll.loans.advance_amount": "Advance amount"
+  ,"payroll.loans.paid_from": "Paid from"
+  ,"payroll.loans.from_treasury": "Branch treasury"
+  ,"payroll.loans.from_account": "Chart account"
+  ,"payroll.loans.credit_account": "Credit account"
+  ,"payroll.loans.advance_saved": "Advance {0} of {1} paid to {2}"
+  ,"payroll.loans.penalty_hint": "The penalty debits the employee treatment account and credits the employee penalties revenue account (key employee_penalty_revenue in accounting settings)."
+  ,"payroll.loans.penalty_amount": "Penalty amount"
+  ,"payroll.loans.penalty_effect": "Entry: Debit {0} / Credit employee penalties revenue - {1}"
+  ,"payroll.loans.penalty_saved": "Penalty {0} of {1} recorded"
+  ,"payroll.loans.shortage_hint": "The shortage is debited to the treasury over/short account (linked to the treasury or the default cash_over_short) and credited to the treasury account."
+  ,"payroll.loans.shortage_amount": "Shortage amount"
+  ,"payroll.loans.shortage_effect": "Entry: Debit treasury over/short account / Credit treasury - posted immediately"
+  ,"payroll.loans.shortage_saved": "Treasury shortage settlement {0} of {1} recorded"
   ,"payroll.loans.total_advances": "Total advances"
   ,"payroll.loans.total_paid": "Total settled"
   ,"payroll.loans.total_remaining": "Total remaining"
@@ -2347,6 +2376,8 @@
   ,"payroll.loans.source_employee_advance_settlement": "Advance settlement"
   ,"payroll.loans.source_execution": "Session execution"
   ,"payroll.loans.source_meter_adjustment": "Meter adjustment"
+  ,"payroll.loans.source_employee_penalty": "Employee penalty"
+  ,"payroll.loans.source_treasury_shortage": "Treasury shortage settlement"
   ,"payroll.loans.source_manual": "Manual entry"
   ,"payroll.loans.unlinked": "Not linked to an employee"
   ,"payroll.loans.kind_treatment": "Treatment account"

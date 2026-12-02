@@ -11,9 +11,11 @@ public sealed partial class AssetRepository
         const string sql = """
             INSERT INTO fixed_assets
                 (code, name_ar, category_id, branch_id, vendor_id, purchase_date, in_service_date,
-                 cost, salvage_value, is_metered, meter_type, meter_resets_on_maintenance, created_by)
+                 cost, salvage_value, is_metered, meter_type, meter_resets_on_maintenance,
+                 meter_unit_price, created_by)
             VALUES (@Code, @NameAr, @CategoryId, @BranchId, @VendorId, @PurchaseDate, @InServiceDate,
-                    @Cost, @SalvageValue, @IsMetered, @MeterType, @MeterResetsOnMaintenance, @userId)
+                    @Cost, @SalvageValue, @IsMetered, @MeterType, @MeterResetsOnMaintenance,
+                    @MeterUnitPrice, @userId)
             RETURNING id
             """;
         await using var connection = await _factory.OpenAsync(ct);
@@ -23,7 +25,7 @@ public sealed partial class AssetRepository
             input.PurchaseDate, input.InServiceDate, input.Cost, input.SalvageValue,
             input.IsMetered,
             MeterType = input.IsMetered ? MeterTypes.Normalize(input.MeterType) : null,
-            input.MeterResetsOnMaintenance, userId
+            input.MeterResetsOnMaintenance, input.MeterUnitPrice, userId
         }, cancellationToken: ct));
     }
 
@@ -37,6 +39,7 @@ public sealed partial class AssetRepository
                 in_service_date = @InServiceDate, cost = @Cost, salvage_value = @SalvageValue,
                 is_metered = @IsMetered, meter_type = @MeterType,
                 meter_resets_on_maintenance = @MeterResetsOnMaintenance,
+                meter_unit_price = @MeterUnitPrice,
                 updated_by = @userId, updated_at = now(), version = version + 1
             WHERE id = @id AND version = @version AND status <> 'DISPOSED'
             RETURNING id
@@ -48,7 +51,7 @@ public sealed partial class AssetRepository
             input.PurchaseDate, input.InServiceDate, input.Cost, input.SalvageValue,
             input.IsMetered,
             MeterType = input.IsMetered ? MeterTypes.Normalize(input.MeterType) : null,
-            input.MeterResetsOnMaintenance, userId
+            input.MeterResetsOnMaintenance, input.MeterUnitPrice, userId
         }, cancellationToken: ct));
         return updated is null ? null : await GetAsync(id, ct);
     }

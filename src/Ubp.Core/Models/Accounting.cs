@@ -58,6 +58,10 @@ public static class PostingKeys
     public const string OpeningEquity = "opening_equity";
     public const string Rounding = "rounding";
     public const string SalesRevenue = "sales_revenue";
+    /// <summary>حساب إيرادات تسويات عدادات الأجهزة — 0231 (يرجع إلى sales_revenue إن لم يُضبط).</summary>
+    public const string MeterAdjustmentRevenue = "meter_adjustment_revenue";
+    /// <summary>حساب إيرادات جزاءات الموظفين — 0232 (يرجع إلى sales_revenue إن لم يُضبط).</summary>
+    public const string EmployeePenaltyRevenue = "employee_penalty_revenue";
     public const string VatOutput = "vat_output";
     public const string VatInput = "vat_input";
     public const string CustomerReceivable = "customer_receivable";

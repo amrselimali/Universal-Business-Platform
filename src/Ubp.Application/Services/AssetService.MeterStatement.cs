@@ -31,6 +31,7 @@ public sealed partial class AssetService
         {
             AssetId = asset.Id, AssetCode = asset.Code, AssetName = asset.NameAr,
             BranchName = asset.BranchName, BranchId = asset.BranchId, MeterType = asset.MeterType,
+            MeterUnitPrice = asset.MeterUnitPrice,
             CurrentValue = asset.CurrentMeterValue, Mode = mode, From = start, To = end,
             Rows = BuildRows(mode, start, end, readings, adjustments, drafts),
             Movements = BuildMovements(start, end, readings, adjustments, drafts)
@@ -41,8 +42,7 @@ public sealed partial class AssetService
     public async Task<AssetMeterAdjustment> AddMeterAdjustmentAsync(ActorContext actor,
         AssetMeterAdjustmentInput input, CancellationToken ct = default)
     {
-        await _permissions.RequireAsync(actor, ScreenCodes.Assets, ActionCodes.AddMeterReading,
-            ct: ct);
+        await RequireMeterAdjustPermissionAsync(actor, input, ct);
         var asset = await _assets.GetAsync(input.AssetId, ct) ?? throw new NotFoundAppException();
         EnsureVisible(actor, asset);
         if (!asset.IsMetered)
@@ -55,6 +55,15 @@ public sealed partial class AssetService
         var note = (input.Note ?? string.Empty).Trim();
         if (note.Length == 0)
             throw new ValidationAppException("validation.meter_adjustment_note");
+
+        // تسوية فرق شفت (0231): تُحمَّل **على الموظف** دائمًا (حساب علاجه) بسعر وحدة إلزامي،
+        // وإلا فهي تسوية يدوية من شاشة العدادات.
+        if (input.Source == MeterAdjustmentSources.Shift)
+        {
+            if (input.ShiftId is null || input.EmployeeId is null)
+                throw new ValidationAppException("validation.required_fields");
+            input.ChargeType = MeterAdjustmentChargeTypes.Employee;
+        }
 
         if (!MeterAdjustmentChargeTypes.IsValid(input.ChargeType))
             input.ChargeType = MeterAdjustmentChargeTypes.None;
@@ -76,5 +85,44 @@ public sealed partial class AssetService
         await _audit.WriteAsync(actor, "asset_meter_adjustments", adjustment.Id.ToString(),
             "INSERT", null, adjustment, ct);
         return adjustment;
+    }
+
+    /// <summary>موظفو دوام يوم الشفت (قائمة اختيار جهة تحميل فرق العدّاد) — 0231.</summary>
+    public async Task<IReadOnlyList<Employee>> ShiftDayEmployeesAsync(ActorContext actor,
+        Guid shiftId, CancellationToken ct = default)
+    {
+        await RequireShiftMeterReadAsync(actor, ct);
+        return await _assets.ListShiftDayEmployeesAsync(shiftId, ct);
+    }
+
+    /// <summary>تسوية فرق الشفت المسجَّلة لهذا الأصل (لتعبئة نافذة التعديل) — 0231.</summary>
+    public async Task<AssetMeterAdjustment?> GetShiftAdjustmentAsync(ActorContext actor,
+        Guid shiftId, Guid assetId, CancellationToken ct = default)
+    {
+        await RequireShiftMeterReadAsync(actor, ct);
+        return await _assets.GetShiftAdjustmentAsync(shiftId, assetId, ct);
+    }
+
+    /// <summary>قراءة موظفي الشفت/التسوية القائمة: أصول (عرض) أو شفتات (عرض).</summary>
+    private async Task RequireShiftMeterReadAsync(ActorContext actor, CancellationToken ct)
+    {
+        if (await _permissions.HasAsync(actor, ScreenCodes.Assets, ActionCodes.View, ct)
+            || await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.View, ct))
+            return;
+        throw new ForbiddenException();
+    }
+
+    /// <summary>
+    /// حفظ تسوية: صلاحية «إضافة قراءة عدّاد» أو تعديل الشفتات (تسوية فرق الشفت من تقرير الشفت).
+    /// </summary>
+    private async Task RequireMeterAdjustPermissionAsync(ActorContext actor,
+        AssetMeterAdjustmentInput input, CancellationToken ct)
+    {
+        if (await _permissions.HasAsync(actor, ScreenCodes.Assets, ActionCodes.AddMeterReading, ct))
+            return;
+        if (input.Source == MeterAdjustmentSources.Shift
+            && await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Edit, ct))
+            return;
+        throw new ForbiddenException();
     }
 }

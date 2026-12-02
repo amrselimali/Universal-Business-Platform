@@ -356,6 +356,17 @@ public sealed class ShiftMeterMovementRow
     public decimal Closing { get; set; }
     public decimal Actual { get; set; }
     public decimal Variance => Math.Round(Actual - Closing, 2, MidpointRounding.AwayFromZero);
+    /// <summary>سعر وحدة العدّاد الافتراضي من ملف الأصل — 0231.</summary>
+    public decimal MeterUnitPrice { get; set; }
+    /// <summary>تسوية الفرق المسجَّلة على هذا الشفت (إن وُجدت) — 0231.</summary>
+    public Guid? AdjustmentId { get; set; }
+    public Guid? AdjustmentEmployeeId { get; set; }
+    public string? AdjustmentEmployeeName { get; set; }
+    public decimal AdjustmentUnits { get; set; }
+
+    public decimal AdjustmentUnitPrice { get; set; }
+    public decimal AdjustmentTotal { get; set; }
+    public string? AdjustmentEntryStatus { get; set; }
 }
 
 /// <summary>تسجيل داخل الشفت حُصر عند الإغلاق ليراجعه يوزر محاسب.</summary>

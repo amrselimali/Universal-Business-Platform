@@ -1590,6 +1590,11 @@
   "treasury.type_wallet": "محفظة إلكترونية",
   "treasury.use_denomination_total": "استخدام مجموع الفئات",
   "treasury.variance": "الفرق",
+  "treasury.meter_adjust": "تسوية الفرق",
+  "treasury.meter_adjust_title": "تسوية فرق عدّاد الجهاز",
+  "treasury.meter_adjust_hint": "اختر الموظف المسؤول عن الفرق (موظفو دوام يوم الشفت) وحدّد الوحدات وسعر الوحدة؛ يُسجَّل القيد مدينًا على حساب علاج الموظف ودائنًا لإيرادات تسويات العدادات، ويُرحَّل مع اعتماد مراجعة الشفت.",
+  "treasury.meter_adjust_saved": "تم حفظ تسوية الفرق — القيد مسودة على الشفت ويُرحَّل عند اعتماد المراجعة",
+  "treasury.meter_adjust_locked": "قيد هذه التسوية مُرحَّل بالفعل — لا يمكن تعديلها بعد الترحيل.",
   "treasury.voucher_cancelled": "أُلغي السند",
   "treasury.voucher_payment": "صرف",
   "treasury.voucher_receipt": "قبض",
@@ -1999,6 +2004,7 @@
   "validation.expense_amount_required": "قيمة السطر يجب أن تكون أكبر من صفر",
   "validation.expense_account_not_postable": "الحساب مجموعة أو غير نشط — اختر حسابًا ورقيًا قابلًا للترحيل",
   "validation.meter_adjustment_price": "سعر الوحدة مطلوب وأكبر من صفر عند تحميل الفرق على موظف أو حساب",
+  "validation.shift_meter_adjustment_posted": "قيد تسوية الشفت مُرحَّل بالفعل — لا يمكن تعديل الكمية أو السعر أو الموظف بعد الترحيل",
   "validation.employee_treatment_account_missing": "الموظف غير مربوط بحساب علاج — اربط له حسابًا في شاشة الموظفين أولًا",
   "validation.expense_cost_center_policy": "سياسة مركز التكلفة للحساب لا تطابق الاختيار",
   "validation.expense_item_not_stockable": "البند المخزني يجب أن يكون صنفًا مخزنيًا نشطًا",
@@ -2128,6 +2134,12 @@
   "assets.total_amount": "الإجمالي (عدد الوحدات × سعر الوحدة)",
   "assets.adjustment_charge": "جهة التحميل",
   "assets.adjustment_total": "قيمة التحميل",
+  "assets.meter_units_sign_hint": "إشارة الوحدات تؤثر على رصيد العدّاد فقط — القيد المُنشأ دائمًا مدين جهة التحميل / دائن إيرادات تسويات العدادات",
+  "assets.meter_revenue_label": "إيرادات تسويات عدادات الأجهزة",
+  "assets.meter_unit_price": "سعر وحدة العدّاد",
+  "assets.meter_unit_price_hint": "السعر الافتراضي لوحدة العدّاد — يُستخدم تلقائيًا في تسوية فروق العدادات من تقرير الشفت.",
+  "assets.meter_entry_effect": "القيد المُنشأ: مدين {0} / دائن {1} — {2}",
+  "assets.meter_adjustment_deferred": "تم حفظ التسوية — القيد مسودة على الشفت ويُرحَّل عند اعتماد المراجعة",
   "assets.add_adjustment": "إضافة تسوية",
   "assets.view_by_month": "بالشهر",
   "assets.view_by_day": "باليوم",
@@ -2307,7 +2319,7 @@
   ,"screen.payroll_attendance": "الحضور والانصراف"
   ,"screen.payroll_leaves": "الإجازات"
   ,"screen.payroll_adjustments": "تسويات المرتبات"
-  ,"screen.payroll_loans": "سلف وقروض الموظفين"
+  ,"screen.payroll_loans": "سلف وجزاءات الموظفين"
   ,"validation.advance_amount": "قيمة السلفة يجب أن تكون أكبر من صفر"
   ,"validation.advance_target_required": "حدد السلفة أو التسجيل المحاسبي المراد تسويته"
   ,"validation.advance_not_found": "السلفة غير موجودة"
@@ -2317,8 +2329,25 @@
   ,"validation.advance_plan_locked": "لا يمكن إعادة التقسيط بعد بدء السداد"
   ,"validation.installment_not_found": "القسط غير موجود"
   ,"validation.offset_account_party_required": "الحساب المقابل يجب ألا يكون حساب أطراف (مدينون/دائنون)"
-  ,"payroll.loans.hint": "سلف وقروض الموظفين: التسجيلات الجديدة على الحسابات المربوطة، التسويات نقدًا أو على حساب أو ضمن المرتب، وخطة التقسيط"
-  ,"payroll.loans.new_advance": "سلفة جديدة"
+  ,"payroll.loans.hint": "سلف وجزاءات الموظفين: صرف السلف من خزينة الفرع أو من حساب من الشجرة، الجزاءات المحمّلة على حساب علاج الموظف، تسويات عجز الخزينة، والتسجيلات على الحسابات المربوطة مع تسوياتها (نقدًا/حساب/مرتب)"
+  ,"payroll.loans.new_advance": "إضافة سلفة"
+  ,"payroll.loans.new_penalty": "إضافة جزاء"
+  ,"payroll.loans.new_shortage": "تسوية عجز الخزينة"
+  ,"payroll.loans.employee": "الموظف"
+  ,"payroll.loans.advance_amount": "قيمة السلفة"
+  ,"payroll.loans.paid_from": "مصدر الصرف"
+  ,"payroll.loans.from_treasury": "خزينة الفرع"
+  ,"payroll.loans.from_account": "حساب من شجرة الحسابات"
+  ,"payroll.loans.credit_account": "حساب الصرف (دائن)"
+  ,"payroll.loans.advance_saved": "تم صرف سلفة {0} بقيمة {1} للموظف {2}"
+  ,"payroll.loans.penalty_hint": "الجزاء يُحمَّل مدينًا على حساب العلاج المربوط بالموظف، ودائنًا لحساب إيرادات جزاءات الموظفين (مفتاح employee_penalty_revenue في إعدادات الحسابات)."
+  ,"payroll.loans.penalty_amount": "قيمة الجزاء"
+  ,"payroll.loans.penalty_effect": "القيد: مدين {0} / دائن إيرادات جزاءات الموظفين — {1}"
+  ,"payroll.loans.penalty_saved": "تم تسجيل الجزاء {0} بقيمة {1}"
+  ,"payroll.loans.shortage_hint": "تسوية العجز تُحمَّل مدينًا على حساب عجز الخزينة المربوط بالخزينة (أو الافتراضي cash_over_short)، ودائنًا لحساب الخزينة."
+  ,"payroll.loans.shortage_amount": "قيمة العجز"
+  ,"payroll.loans.shortage_effect": "القيد: مدين حساب عجز الخزينة / دائن الخزينة — يُرحَّل فورًا"
+  ,"payroll.loans.shortage_saved": "تم تسجيل تسوية عجز الخزينة {0} بقيمة {1}"
   ,"payroll.loans.total_advances": "إجمالي السلف"
   ,"payroll.loans.total_paid": "إجمالي المسدد"
   ,"payroll.loans.total_remaining": "إجمالي المتبقي"
@@ -2345,6 +2374,8 @@
   ,"payroll.loans.source_employee_advance_settlement": "تسوية سلفة"
   ,"payroll.loans.source_execution": "تنفيذ جلسة"
   ,"payroll.loans.source_meter_adjustment": "تسوية عدّاد"
+  ,"payroll.loans.source_employee_penalty": "جزاء موظف"
+  ,"payroll.loans.source_treasury_shortage": "تسوية عجز خزينة"
   ,"payroll.loans.source_manual": "قيد يدوي"
   ,"payroll.loans.unlinked": "غير مرتبط بموظف"
   ,"payroll.loans.kind_treatment": "حساب علاجي"

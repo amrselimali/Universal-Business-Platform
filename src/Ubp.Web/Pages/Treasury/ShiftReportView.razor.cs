@@ -27,6 +27,7 @@ public partial class ShiftReportView : IDisposable
     [Inject] private UiCulture T { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
     [Inject] private IJSRuntime JS { get; set; } = default!;
+    [Inject] private IDialogService Dialogs { get; set; } = default!;
 
     private bool _saving;
     private string? _meterUnitsLabel;
@@ -141,6 +142,35 @@ public partial class ShiftReportView : IDisposable
     private string TreasuryTypeText(string? type) => string.IsNullOrWhiteSpace(type)
         ? "—"
         : T.T("treasury.type_" + type);
+
+    /// <summary>
+    /// تسوية فرق عدّاد الجهاز من تقرير الشفت (0231): تفتح نافذة الموظف/الوحدات/سعر الوحدة وتُسجّل
+    /// تسوية مربوطة بالشفت، ثم تُحدَّث بيانات التقرير (اسم الموظف والمبلغ وحالة القيد).
+    /// </summary>
+    private async Task AdjustMeterAsync(ShiftMeterMovementRow row)
+    {
+        _actor ??= await UserContext.RequireAsync();
+        var dialog = await Dialogs.ShowAsync<ShiftMeterAdjustmentDialog>(
+            T.T("treasury.meter_adjust_title"), new DialogParameters
+            {
+                ["ShiftId"] = Report.Shift.Id,
+                ["AssetId"] = row.AssetId,
+                ["AssetLabel"] = $"{row.Code} — {row.NameAr}",
+                ["Difference"] = row.Variance,
+                ["DefaultUnitPrice"] = row.MeterUnitPrice,
+                ["DefaultDate"] = Report.Shift.OpenedAt.ToLocalTime().Date
+            }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+
+        var result = await dialog.Result;
+        if (result is { Canceled: true }) return;
+        try
+        {
+            Report = await Treasury.GetShiftReportAsync(_actor, Report.Shift.Id);
+            Snackbar.Add(T.T("treasury.meter_adjust_saved"), Severity.Success);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        StateHasChanged();
+    }
 
     /// <summary>
     /// اسم الخزينة فقط (بلا كود) كما في جدول عدّ النقدية — 0220، وإلا نوع الخزينة

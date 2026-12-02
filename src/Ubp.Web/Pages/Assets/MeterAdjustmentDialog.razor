@@ -8,6 +8,7 @@
         <div class="ubp-form-grid mt-2">
             <MudNumericField T="decimal" @bind-Value="_units" Label="@T.T("assets.adjustment_units")"
                              Variant="Variant.Outlined" Format="N2" />
+            <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">@T.T("assets.meter_units_sign_hint")</MudText>
             <MudDatePicker @bind-Date="_date" Label="@T.T("common.date")"
                            Variant="Variant.Outlined" Required="true" />
 
@@ -58,6 +59,11 @@
                               Label="@T.T("assets.total_amount")" Variant="Variant.Outlined" />
             }
 
+            @if (EntryEffect() is { } effect)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Class="ubp-span-2 mt-2">@effect</MudAlert>
+            }
+
             <MudTextField @bind-Value="_note" Label="@T.T("assets.adjustment_note")"
                           Variant="Variant.Outlined" MaxLength="300" Required="true"
                           Class="ubp-span-2" />
@@ -75,6 +81,8 @@
     [Parameter] public Guid AssetId { get; set; }
     [Parameter] public Guid? BranchId { get; set; }
     [Parameter] public DateTime DefaultDate { get; set; } = DateTime.Today;
+    /// <summary>سعر الوحدة الافتراضي من ملف الأصل — 0231.</summary>
+    [Parameter] public decimal DefaultUnitPrice { get; set; }
 
     [Inject] private AssetService AssetsApi { get; set; } = default!;
     [Inject] private MasterDataService MasterData { get; set; } = default!;
@@ -98,7 +106,12 @@
     private decimal Total => Math.Round(Math.Abs(_units) * _unitPrice, 2,
         MidpointRounding.AwayFromZero);
 
-    protected override void OnInitialized() => _date = DefaultDate;
+    protected override void OnInitialized()
+    {
+        _date = DefaultDate;
+        // سعر الوحدة الافتراضي من ملف الأصل (يُحدَّد في شاشة عدادات الأجهزة) — 0231.
+        _unitPrice = DefaultUnitPrice;
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -116,6 +129,32 @@
 
     private string AccountLabel(Account account) => $"{account.Code} — " +
         (T.IsRtl ? account.NameAr : account.NameEn ?? account.NameAr);
+
+    /// <summary>اسم جهة التحميل (الموظف أو الحساب) لعرض أثر القيد قبل الحفظ — 0230.</summary>
+    private string ChargeLabel() => _chargeType switch
+    {
+        MeterAdjustmentChargeTypes.Employee =>
+            _employees.FirstOrDefault(e => e.Id == _employeeId) is { } employee
+                ? $"{employee.Code} — {employee.NameAr}"
+                : T.T("assets.employee"),
+        MeterAdjustmentChargeTypes.Account =>
+            _accounts.FirstOrDefault(a => a.Id == _accountId) is { } account
+                ? AccountLabel(account)
+                : T.T("assets.charge_account"),
+        _ => string.Empty
+    };
+
+    /// <summary>
+    /// معاينة القيد: دائمًا **مدين جهة التحميل / دائن إيرادات تسويات العدادات** بالمبلغ المطلق
+    /// مهما كانت إشارة التسوية — 0231.
+    /// </summary>
+    private string? EntryEffect()
+    {
+        if (_chargeType == MeterAdjustmentChargeTypes.None || _unitPrice <= 0 || _units == 0)
+            return null;
+        return T.T("assets.meter_entry_effect", ChargeLabel(),
+            T.T("assets.meter_revenue_label"), Total.ToString("N2"));
+    }
 
     private void Cancel() => MudDialog.Cancel();
 

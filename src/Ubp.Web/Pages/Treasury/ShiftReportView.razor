@@ -111,6 +111,7 @@
             <MudTh Align="Right">@T.T("treasury.meter_closing")</MudTh>
             <MudTh Align="Right">@T.T("treasury.meter_actual")</MudTh>
             <MudTh Align="Right">@T.T("treasury.variance")</MudTh>
+            <MudTh Align="Right">@T.T("treasury.meter_adjust")</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd>@context.Code — @context.NameAr</MudTd>
@@ -132,6 +133,28 @@
                 <MudText Color="@(context.Variance < 0 ? Color.Error : Color.Default)">
                     @context.Variance.ToString("N2")
                 </MudText>
+            </MudTd>
+            <MudTd Align="Right">
+                @if (context.AdjustmentId is not null)
+                {
+                    <MudChip T="string" Size="Size.Small"
+                             Color="@(context.AdjustmentEntryStatus == "posted"
+                                 ? Color.Success : Color.Warning)">
+                        @(context.AdjustmentEmployeeName ?? "—") · @context.AdjustmentTotal.ToString("N2")
+                    </MudChip>
+                    @if (Editable && context.AdjustmentEntryStatus != "posted")
+                    {
+                        <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
+                                       OnClick="@(() => AdjustMeterAsync(context))" />
+                    }
+                }
+                else if (Editable && context.Variance != 0)
+                {
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               OnClick="@(() => AdjustMeterAsync(context))">
+                        @T.T("treasury.meter_adjust")
+                    </MudButton>
+                }
             </MudTd>
         </RowTemplate>
     </MudTable>

@@ -56,6 +56,16 @@
                         }
                     </MudSelect>
                 </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudNumericField T="decimal" @bind-Value="_input.MeterUnitPrice"
+                                     Label="@T.T("assets.meter_unit_price")"
+                                     Variant="Variant.Outlined" Min="0" Format="N2" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Class="ubp-muted">
+                        @T.T("assets.meter_unit_price_hint")
+                    </MudText>
+                </MudItem>
                 <MudItem xs="12">
                     <MudSwitch T="bool" @bind-Value="_input.MeterResetsOnMaintenance"
                                Label="@T.T("assets.reset_on_maintenance")" Color="Color.Primary" />

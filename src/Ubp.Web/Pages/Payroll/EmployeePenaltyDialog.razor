@@ -1,0 +1,122 @@
+@inject EmployeeAdvanceService Advances
+@inject LookupService Lookup
+@inject MasterDataService MasterData
+@inject BranchService Branching
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("payroll.loans.new_penalty")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("payroll.loans.penalty_hint")</MudText>
+        <div class="ubp-form-grid mt-2">
+            <MudSelect T="Guid?" Value="_branchId" Label="@T.T("common.branch")" Required="true"
+                       Variant="Variant.Outlined" ValueChanged="OnBranchChanged">
+                @foreach (var branch in _branches)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="Guid" Value="_employeeId" Label="@T.T("payroll.loans.employee")"
+                       Required="true" Variant="Variant.Outlined"
+                       ValueChanged="@(v => _employeeId = v)">
+                @foreach (var employee in _employees)
+                {
+                    <MudSelectItem T="Guid" Value="@employee.Id">
+                        @employee.Code — @employee.NameAr
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            <MudNumericField T="decimal" @bind-Value="_amount"
+                             Label="@T.T("payroll.loans.penalty_amount")"
+                             Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true" />
+            <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
+                          Variant="Variant.Outlined" MaxLength="500" />
+        </div>
+        @if (Effect is { } effect)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@effect</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="_busy">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid? BranchId { get; set; }
+
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private Guid? _branchId;
+    private Guid _employeeId;
+    private decimal _amount;
+    private string? _notes;
+    private bool _busy;
+
+    private string EmployeeLabel => _employees.FirstOrDefault(e => e.Id == _employeeId)
+        is { } employee ? $"{employee.Code} — {employee.NameAr}" : "";
+
+    /// <summary>القيد: مدين حساب علاج الموظف / دائن إيرادات جزاءات الموظفين — 0232.</summary>
+    private string? Effect => _employeeId == Guid.Empty || _amount <= 0
+        ? null
+        : T.T("payroll.loans.penalty_effect", EmployeeLabel, _amount.ToString("N2"));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _branches = await Branching.OptionsAsync(actor);
+            _branchId = BranchId ?? _branches.FirstOrDefault()?.Id;
+            await ReloadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task ReloadAsync()
+    {
+        var actor = await UserContext.RequireAsync();
+        _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId);
+        _employeeId = _employees.FirstOrDefault()?.Id ?? Guid.Empty;
+    }
+
+    private async Task OnBranchChanged(Guid? branchId)
+    {
+        _branchId = branchId;
+        try { await ReloadAsync(); }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (_branchId is null || _employeeId == Guid.Empty || _amount <= 0)
+        {
+            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var result = await Advances.CreatePenaltyAsync(actor, new EmployeePenaltyInput
+            {
+                BranchId = _branchId.Value, EmployeeId = _employeeId, Amount = _amount,
+                DocDate = DateTime.Today, Notes = _notes
+            });
+            Snackbar.Add(T.T("payroll.loans.penalty_saved", result.DocNo,
+                result.Amount.ToString("N2")), Severity.Success);
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

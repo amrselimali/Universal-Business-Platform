@@ -10,6 +10,12 @@ public interface IEmployeeAdvanceRepository
 {
     Task<EmployeeAdvance> CreateAndPostAsync(EmployeeAdvanceInput input, Guid userId,
         CancellationToken ct = default);
+    /// <summary>جزاء موظف يُحمَّل على حساب علاجه — 0232.</summary>
+    Task<EmployeeChargeResult> CreatePenaltyAsync(EmployeePenaltyInput input, Guid userId,
+        CancellationToken ct = default);
+    /// <summary>تسوية عجز خزينة تُحمَّل على حساب عجز الخزينة — 0232.</summary>
+    Task<EmployeeChargeResult> CreateShortageSettlementAsync(TreasuryShortageInput input,
+        Guid userId, CancellationToken ct = default);
     Task<EmployeeAdvance?> GetAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<EmployeeAdvance>> ListAsync(Guid branchId, DateTime? from, DateTime? to,
         int limit = 200, CancellationToken ct = default);
@@ -62,8 +68,13 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
     public async Task<EmployeeAdvance> CreateAndPostAsync(EmployeeAdvanceInput input, Guid userId,
         CancellationToken ct = default)
     {
-        if (input.BranchId == Guid.Empty || input.EmployeeId == Guid.Empty ||
-            input.TreasuryId == Guid.Empty)
+        if (input.BranchId == Guid.Empty || input.EmployeeId == Guid.Empty)
+            throw new ValidationAppException("validation.required_fields");
+        var hasTreasury = input.TreasuryId is { } requestedTreasury
+                          && requestedTreasury != Guid.Empty;
+        var hasCreditAccount = input.CreditAccountId is { } requestedCredit
+                               && requestedCredit != Guid.Empty;
+        if (!hasTreasury && !hasCreditAccount)
             throw new ValidationAppException("validation.required_fields");
         if (input.Amount <= 0)
             throw new ValidationAppException("validation.advance_amount");
@@ -75,25 +86,42 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
             ? null
             : input.TreasuryMethodId;
 
-        // الخزائن هي طرق الدفع: تُستخدم طريقة الخزينة الافتراضية تلقائياً — 0093.
-        if (methodId is null)
-            methodId = await OperatingExpenseRepository.DefaultMethodIdAsync(connection, tx,
-                input.TreasuryId, ct);
+        Guid creditAccount;
+        if (hasTreasury)
+        {
+            // الخزائن هي طرق الدفع: تُستخدم طريقة الخزينة الافتراضية تلقائياً — 0093.
+            if (methodId is null)
+                methodId = await OperatingExpenseRepository.DefaultMethodIdAsync(connection, tx,
+                    input.TreasuryId!.Value, ct);
 
-        var treasury = await connection.QuerySingleOrDefaultAsync<(Guid AccountId, Guid BranchId,
-            bool IsCompanyWide, Guid? ClearingAccountId)>(new CommandDefinition("""
-            SELECT t.account_id AS AccountId, t.branch_id AS BranchId,
-                   t.is_company_wide AS IsCompanyWide,
-                   m.clearing_account_id AS ClearingAccountId
-            FROM treasuries t
-            LEFT JOIN treasury_methods m ON m.id = @methodId AND m.treasury_id = t.id
-            WHERE t.id = @treasuryId AND t.is_active
-            """, new { treasuryId = input.TreasuryId, methodId }, tx,
-            cancellationToken: ct));
-        if (treasury.AccountId == Guid.Empty)
-            throw new ValidationAppException("validation.treasury_not_found");
-        if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId)
-            throw new ValidationAppException("validation.treasury_branch_mismatch");
+            var treasury = await connection.QuerySingleOrDefaultAsync<(Guid AccountId, Guid BranchId,
+                bool IsCompanyWide, Guid? ClearingAccountId)>(new CommandDefinition("""
+                SELECT t.account_id AS AccountId, t.branch_id AS BranchId,
+                       t.is_company_wide AS IsCompanyWide,
+                       m.clearing_account_id AS ClearingAccountId
+                FROM treasuries t
+                LEFT JOIN treasury_methods m ON m.id = @methodId AND m.treasury_id = t.id
+                WHERE t.id = @treasuryId AND t.is_active
+                """, new { treasuryId = input.TreasuryId, methodId }, tx,
+                cancellationToken: ct));
+            if (treasury.AccountId == Guid.Empty)
+                throw new ValidationAppException("validation.treasury_not_found");
+            if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId)
+                throw new ValidationAppException("validation.treasury_branch_mismatch");
+
+            creditAccount = treasury.ClearingAccountId ?? treasury.AccountId;
+        }
+        else
+        {
+            // مصدر الصرف **حساب من الشجرة** بدل الخزينة (0232): يجب أن يكون ورقيًا ونشطًا.
+            creditAccount = input.CreditAccountId!.Value;
+            var postable = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = @id AND is_active AND NOT is_group)",
+                new { id = creditAccount }, tx, cancellationToken: ct));
+            if (!postable)
+                throw new ValidationAppException("validation.expense_account_not_postable");
+            methodId = null;
+        }
 
         var chargeAccount = input.ChargeAccountId is { } c && c != Guid.Empty ? c : (Guid?)null;
         if (chargeAccount is null)
@@ -116,7 +144,6 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
             cancellationToken: ct));
 
         var id = Guid.CreateVersion7();
-        var creditAccount = treasury.ClearingAccountId ?? treasury.AccountId;
         var entryId = Guid.CreateVersion7();
         var journalId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
             "SELECT id FROM journals WHERE journal_type = 'cash' AND is_active " +
@@ -143,11 +170,19 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
                 amount = input.Amount, branchId = input.BranchId, date = input.DocDate.Date }, tx,
             cancellationToken: ct));
 
-        // أثناء شفت مفتوح: يبقى القيد مسودة مرتبطة بالشفت ويُعتمد عند اعتماد المراجعة — 0220.
-        if (!await ShiftPostingGate.TryDeferAsync(connection, tx, input.BranchId, entryId, ct))
+        // الترحيل: من شاشة «سلف وجزاءات الموظفين» **فوري دائمًا** (0232)، ومن شاشة المصروفات
+        // التشغيلية يبقى السلوك القديم: مسودة على الشفت المفتوح تُعتمد مع اعتماد المراجعة — 0220.
+        if (!input.PostImmediately
+            && await ShiftPostingGate.TryDeferAsync(connection, tx, input.BranchId, entryId, ct))
+        {
+            // مسودة مرتبطة بالشفت — لا ترحيل الآن.
+        }
+        else
+        {
             await connection.ExecuteAsync(new CommandDefinition(
                 "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
                 cancellationToken: ct));
+        }
 
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO employee_advances
@@ -157,7 +192,8 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
             VALUES (@id, @branchId, @docNo, @date, @employeeId, @treasuryId, @methodId,
                     @charge, @amount, 'posted', @entryId, @notes, @userId, now(), @userId)
             """, new { id, branchId = input.BranchId, docNo, date = input.DocDate.Date,
-                employeeId = input.EmployeeId, treasuryId = input.TreasuryId,
+                employeeId = input.EmployeeId,
+                treasuryId = hasTreasury ? input.TreasuryId : (Guid?)null,
                 methodId, charge = chargeAccount.Value,
                 amount = input.Amount, entryId, notes = input.Notes, userId }, tx,
             cancellationToken: ct));
@@ -180,7 +216,7 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
             FROM employee_advances a
             JOIN branches b ON b.id = a.branch_id
             JOIN employees e ON e.id = a.employee_id
-            JOIN treasuries t ON t.id = a.treasury_id
+            LEFT JOIN treasuries t ON t.id = a.treasury_id
             LEFT JOIN treasury_methods m ON m.id = a.treasury_method_id
             JOIN accounts acc ON acc.id = a.charge_account_id
             WHERE a.id = @id
@@ -199,7 +235,7 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
                    a.notes AS Notes, a.created_at AS CreatedAt
             FROM employee_advances a
             JOIN employees e ON e.id = a.employee_id
-            JOIN treasuries t ON t.id = a.treasury_id
+            LEFT JOIN treasuries t ON t.id = a.treasury_id
             JOIN accounts acc ON acc.id = a.charge_account_id
             WHERE a.branch_id = @branchId
               AND (@from::date IS NULL OR a.doc_date >= @from)

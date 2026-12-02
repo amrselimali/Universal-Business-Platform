@@ -115,18 +115,34 @@ public sealed partial class EmployeeAdvanceRepository
                 FROM employees e
                 WHERE e.treatment_account_id IS NOT NULL AND e.is_active
                 GROUP BY e.treatment_account_id
+            ), meter AS (
+                -- حساب جهة التحميل المسجَّل في مستند تسوية العدّاد (يُخزَّن دائمًا وقت التسجيل):
+                -- يظهر السطر في «التسجيلات المربوطة» حتى لو لم يكن حساب علاج حاليًا — 0230.
+                SELECT am.account_id, COUNT(DISTINCT am.employee_id)::int AS owners,
+                       (array_agg(am.employee_id))[1] AS employee_id
+                FROM asset_meter_adjustments am
+                WHERE am.employee_id IS NOT NULL AND am.account_id IS NOT NULL
+                GROUP BY am.account_id
             ), mapping AS (
-                SELECT m.account_id, m.owners, m.employee_id, m.kind
-                FROM manual m
-                UNION ALL
-                SELECT pd.account_id, 0, NULL::uuid, 'advance'
-                FROM posting_defaults pd
-                WHERE pd.setting_key = 'employee_advances' AND pd.account_id IS NOT NULL
-                  AND NOT EXISTS (SELECT 1 FROM manual mm WHERE mm.account_id = pd.account_id)
-                UNION ALL
-                SELECT p.account_id, p.owners, p.employee_id, 'treatment'
-                FROM prof p
-                WHERE NOT EXISTS (SELECT 1 FROM manual mm WHERE mm.account_id = p.account_id)
+                -- سطر واحد لكل حساب (قد يتكرر الحساب في أكثر من مصدر) حتى لا تتكرر الحركات — 0230.
+                SELECT u.account_id, MAX(u.owners) AS owners, MIN(u.kind) AS kind,
+                       (array_agg(u.employee_id) FILTER (WHERE u.employee_id IS NOT NULL))[1]
+                           AS employee_id
+                FROM (
+                    SELECT m.account_id, m.owners, m.employee_id, m.kind
+                    FROM manual m
+                    UNION ALL
+                    SELECT pd.account_id, 0, NULL::uuid, 'advance'
+                    FROM posting_defaults pd
+                    WHERE pd.setting_key = 'employee_advances' AND pd.account_id IS NOT NULL
+                    UNION ALL
+                    SELECT p.account_id, p.owners, p.employee_id, 'treatment'
+                    FROM prof p
+                    UNION ALL
+                    SELECT mt.account_id, mt.owners, mt.employee_id, 'treatment'
+                    FROM meter mt
+                ) u
+                GROUP BY u.account_id
             )
             SELECT l.id AS LineId, je.id AS EntryId, je.reference AS EntryNo,
                    je.entry_date AS EntryDate, je.branch_id AS BranchId, b.name_ar AS BranchName,
@@ -177,8 +193,11 @@ public sealed partial class EmployeeAdvanceRepository
                        WHERE source_line_id IS NOT NULL GROUP BY source_line_id) st
                    ON st.source_line_id = l.id
             WHERE je.status = 'posted'
-              AND COALESCE(je.source_type, '') <> 'employee_advance'
-              AND COALESCE(st.total, 0) < (l.debit - l.credit)
+              AND COALESCE(je.source_type, '') NOT IN ('employee_advance',
+                                                       'employee_advance_settlement')
+              -- يظهر السطر ما دام غير مسوَّى بالكامل، ويظهر أيضًا لو كان **دائنًا** (تخفيض/عكس قيد
+              -- مثل تسوية عدّاد بوحدات سالبة) — 0230.
+              AND (COALESCE(st.total, 0) < (l.debit - l.credit) OR (l.debit - l.credit) < 0)
               AND (@branchId::uuid IS NULL OR je.branch_id = @branchId)
               AND (@employeeId::uuid IS NULL
                    OR COALESCE(emp.id, src.employee_id) = @employeeId)

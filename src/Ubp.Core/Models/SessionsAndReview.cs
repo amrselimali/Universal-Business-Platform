@@ -17,13 +17,56 @@ public sealed class EmployeeAdvanceInput
 {
     public Guid BranchId { get; set; }
     public Guid EmployeeId { get; set; }
-    public Guid TreasuryId { get; set; }
+    public Guid? TreasuryId { get; set; }
     public Guid? TreasuryMethodId { get; set; }
     /// <summary>الحساب الذي تُحمَّل عليه السلفة (مدين). إن كان فارغًا يُستخدم حساب سلف الموظفين الافتراضي.</summary>
     public Guid? ChargeAccountId { get; set; }
+    /// <summary>
+    /// مصدر الصرف من **حساب شجرة** بدل الخزينة (دائن السلفة). إن حُدِّد يُغني عن الخزينة — 0232.
+    /// </summary>
+    public Guid? CreditAccountId { get; set; }
     public decimal Amount { get; set; }
     public DateTime DocDate { get; set; } = DateTime.Today;
     public string? Notes { get; set; }
+    /// <summary>
+    /// ترحيل فوري بلا تأجيل على الشفت — يُستخدم من شاشة **سلف وجزاءات الموظفين** فقط (0232).
+    /// الافتراضي false: يبقى السلوك القديم (مسودة على الشفت المفتوح) كما من شاشة المصروفات.
+    /// </summary>
+    public bool PostImmediately { get; set; }
+}
+
+/// <summary>جزاء على موظف: يُحمَّل على **حساب علاجه** ويُقابل بحساب إيرادات الجزاءات — 0232.</summary>
+public sealed class EmployeePenaltyInput
+{
+    public Guid BranchId { get; set; }
+    public Guid EmployeeId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime DocDate { get; set; } = DateTime.Today;
+    public string? Notes { get; set; }
+    /// <summary>حساب الإيرادات المقابل (دائن)؛ الافتراضي مفتاح employee_penalty_revenue ثم sales_revenue.</summary>
+    public Guid? RevenueAccountId { get; set; }
+}
+
+/// <summary>تسوية عجز خزينة: مدين حساب عجز الخزينة (المربوط بالخزينة أو الافتراضي) / دائن الخزينة — 0232.</summary>
+public sealed class TreasuryShortageInput
+{
+    public Guid BranchId { get; set; }
+    public Guid? TreasuryId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime DocDate { get; set; } = DateTime.Today;
+    public string? Notes { get; set; }
+    /// <summary>حساب العجز؛ الافتراضي حساب عجز الخزينة المربوط بها ثم مفتاح cash_over_short.</summary>
+    public Guid? ShortageAccountId { get; set; }
+}
+
+/// <summary>نتيجة إنشاء حركة مالية من شاشة السلف (جزاء/عجز) — 0232.</summary>
+public sealed class EmployeeChargeResult
+{
+    public string DocNo { get; set; } = "";
+    public Guid JournalEntryId { get; set; }
+    public decimal Amount { get; set; }
+    public Guid DebitAccountId { get; set; }
+    public Guid CreditAccountId { get; set; }
 }
 
 public sealed class EmployeeAdvance
@@ -35,8 +78,10 @@ public sealed class EmployeeAdvance
     public DateTime DocDate { get; set; }
     public Guid EmployeeId { get; set; }
     public string? EmployeeName { get; set; }
-    public Guid TreasuryId { get; set; }
+    public Guid? TreasuryId { get; set; }
     public string? TreasuryName { get; set; }
+    /// <summary>حساب الصرف عند اختيار «حساب من الشجرة» بدل الخزينة — 0232.</summary>
+    public Guid? CreditAccountId { get; set; }
     public Guid? TreasuryMethodId { get; set; }
     public string? MethodName { get; set; }
     public Guid ChargeAccountId { get; set; }

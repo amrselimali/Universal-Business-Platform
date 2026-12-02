@@ -307,6 +307,12 @@ public sealed partial class TreasuryRepository
 
         report.Meters = (await connection.QueryAsync<ShiftMeterMovementRow>(new CommandDefinition("""
             SELECT fa.id AS AssetId, fa.code AS Code, fa.name_ar AS NameAr,
+                   fa.meter_unit_price AS MeterUnitPrice,
+                   -- تسوية فرق الشفت المسجَّلة على هذا الأصل (إن وُجدت) — 0231.
+                   adj.id AS AdjustmentId, adj.employee_id AS AdjustmentEmployeeId,
+                   adj_emp.name_ar AS AdjustmentEmployeeName, adj.units AS AdjustmentUnits,
+                   adj.unit_price AS AdjustmentUnitPrice, adj.total_amount AS AdjustmentTotal,
+                   adj_entry.status AS AdjustmentEntryStatus,
                    -- أول المدة = آخر **قراءة فعلية** مسجَّلة قبل فتح الشفت (أياً كانت حالة الشفت
                    -- السابق) — نفس معاملة أرصدة أول المدة للخزائن، والافتراضي صفر.
                    COALESCE((SELECT r.value FROM asset_meter_readings r
@@ -337,6 +343,10 @@ public sealed partial class TreasuryRepository
                                           ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0)
                             ELSE 0 END) AS Actual
             FROM fixed_assets fa
+            LEFT JOIN asset_meter_adjustments adj
+                   ON adj.asset_id = fa.id AND adj.shift_id = @shiftId
+            LEFT JOIN employees adj_emp ON adj_emp.id = adj.employee_id
+            LEFT JOIN journal_entries adj_entry ON adj_entry.id = adj.journal_entry_id
             LEFT JOIN LATERAL (
                 SELECT SUM(el.meter_units) AS consumed
                 FROM booking_execution_lines el

@@ -111,12 +111,26 @@ public sealed partial class AssetRepository
         }
 
         var total = input.TotalAmount;
-        var id = Guid.CreateVersion7();
+
+        // تسوية فرق شفت (0231): سطر واحد لكل (شفت، أصل)؛ التعديل يُحدِّث نفس التسوية ما دام
+        // قيدها **مسودة**، وبعد الترحيل تُرفض التعديلات.
+        AssetMeterAdjustment? existing = null;
+        if (input.ShiftId is { } shiftIdValue)
+        {
+            existing = await LoadShiftAdjustmentAsync(connection, tx, shiftIdValue, input.AssetId, ct);
+            if (existing is { EntryStatus: "posted" })
+                throw new ValidationAppException("validation.shift_meter_adjustment_posted");
+            if (existing?.JournalEntryId is { } oldEntryId)
+                await DeleteDraftEntryAsync(connection, tx, oldEntryId, ct);
+        }
+
+        var id = existing?.Id ?? Guid.CreateVersion7();
         Guid? entryId = null;
+        var entryStatus = "posted";
         if (total > 0 && chargeAccount is not null)
         {
             // الفرع من الأصل، وإلا من فرع الموظف (للأصول المشتركة) — وإلا خطأ واضح.
-            var entryBranch = asset.BranchId;
+            Guid? entryBranch = asset.BranchId;
             if (entryBranch is null && input.EmployeeId is { } chargedEmployee)
                 entryBranch = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
                     "SELECT branch_id FROM employees WHERE id = @id",
@@ -126,32 +140,143 @@ public sealed partial class AssetRepository
 
             entryId = await PostMeterAdjustmentEntryAsync(connection, tx, entryBranch.Value,
                 asset.Code, input, id, chargeAccount.Value, total, userId, ct);
+
+            // سلوك الشفت (0220/0231): الشفت المحدد في التسوية (تسوية فرق شفت) أو الشفت المفتوح /
+            // المغلق المنتظر للفرع ⇒ يبقى القيد **مسودة** ويُعتمد مع اعتماد المراجعة، وبلا شفت ⇒ فوري.
+            var deferred = await DeferOrPostAsync(connection, tx, entryBranch.Value, input.ShiftId,
+                entryId.Value, userId, ct);
+            entryStatus = deferred ? "draft" : "posted";
         }
 
-        await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO asset_meter_adjustments
-                (id, asset_id, adjusted_at, units, note, created_by, charge_type, employee_id,
-                 account_id, unit_price, total_amount, journal_entry_id)
-            VALUES (@id, @assetId, @adjustedAt, @units, @note, @userId, @chargeType, @employeeId,
-                    @accountId, @unitPrice, @total, @entryId)
-            """, new
+        var accountIdValue = chargeAccount ?? input.AccountId;
+        var adjustedAt = input.AdjustedAt.Date.AddHours(12);
+        if (existing is null)
         {
-            id, assetId = input.AssetId, adjustedAt = input.AdjustedAt.Date.AddHours(12),
-            units = input.Units, note = input.Note, userId, chargeType = input.ChargeType,
-            employeeId = input.EmployeeId, accountId = input.AccountId,
-            unitPrice = input.UnitPrice, total, entryId
-        }, tx, cancellationToken: ct));
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO asset_meter_adjustments
+                    (id, asset_id, adjusted_at, units, note, created_by, charge_type, employee_id,
+                     account_id, unit_price, total_amount, journal_entry_id, shift_id, source)
+                VALUES (@id, @assetId, @adjustedAt, @units, @note, @userId, @chargeType,
+                        @employeeId, @accountId, @unitPrice, @total, @entryId, @shiftId, @source)
+                """, new
+            {
+                id, assetId = input.AssetId, adjustedAt, units = input.Units, note = input.Note,
+                userId, chargeType = input.ChargeType, employeeId = input.EmployeeId,
+                // يُخزَّن **حساب التحميل الفعلي** دائمًا (حساب العلاج عند التحميل على موظف) — 0230.
+                accountId = accountIdValue, unitPrice = input.UnitPrice, total, entryId,
+                shiftId = input.ShiftId, source = input.Source
+            }, tx, cancellationToken: ct));
+        }
+        else
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE asset_meter_adjustments
+                SET adjusted_at = @adjustedAt, units = @units, note = @note,
+                    charge_type = @chargeType, employee_id = @employeeId, account_id = @accountId,
+                    unit_price = @unitPrice, total_amount = @total, journal_entry_id = @entryId,
+                    source = @source
+                WHERE id = @id
+                """, new
+            {
+                id, adjustedAt, units = input.Units, note = input.Note,
+                chargeType = input.ChargeType, employeeId = input.EmployeeId,
+                accountId = accountIdValue, unitPrice = input.UnitPrice, total, entryId,
+                source = input.Source
+            }, tx, cancellationToken: ct));
+        }
 
         await tx.CommitAsync(ct);
         return new AssetMeterAdjustment
         {
-            Id = id, AssetId = input.AssetId,
-            AdjustedAt = new DateTimeOffset(input.AdjustedAt.Date.AddHours(12)),
+            Id = id, AssetId = input.AssetId, AdjustedAt = new DateTimeOffset(adjustedAt),
             Units = input.Units, Note = input.Note, ChargeType = input.ChargeType,
-            EmployeeId = input.EmployeeId, AccountId = input.AccountId,
+            EmployeeId = input.EmployeeId, AccountId = accountIdValue,
             UnitPrice = input.UnitPrice, TotalAmount = total, JournalEntryId = entryId,
+            EntryStatus = entryStatus, ShiftId = input.ShiftId, Source = input.Source,
             CreatedAt = DateTimeOffset.UtcNow
         };
+    }
+
+    /// <summary>تسوية الشفت القائمة لهذا الأصل (إن وُجدت) مع حالة قيدها — 0231.</summary>
+    private static async Task<AssetMeterAdjustment?> LoadShiftAdjustmentAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid shiftId, Guid assetId,
+        CancellationToken ct)
+    {
+        var rows = await connection.QueryAsync<(Guid Id, decimal Units, string? Note,
+            string? ChargeType, Guid? EmployeeId, Guid? AccountId, decimal UnitPrice,
+            decimal TotalAmount, Guid? JournalEntryId, string? EntryStatus)>(
+            new CommandDefinition("""
+                SELECT a.id, a.units, a.note, a.charge_type, a.employee_id, a.account_id,
+                       a.unit_price, a.total_amount, a.journal_entry_id, e.status AS entry_status
+                FROM asset_meter_adjustments a
+                LEFT JOIN journal_entries e ON e.id = a.journal_entry_id
+                WHERE a.shift_id = @shiftId AND a.asset_id = @assetId
+                FOR UPDATE OF a
+                """, new { shiftId, assetId }, tx, cancellationToken: ct));
+        var row = rows.FirstOrDefault();
+        if (row.Id == Guid.Empty) return null;
+        return new AssetMeterAdjustment
+        {
+            Id = row.Id, AssetId = assetId, Units = row.Units, Note = row.Note,
+            ChargeType = row.ChargeType ?? MeterAdjustmentChargeTypes.None,
+            EmployeeId = row.EmployeeId, AccountId = row.AccountId, UnitPrice = row.UnitPrice,
+            TotalAmount = row.TotalAmount, JournalEntryId = row.JournalEntryId,
+            EntryStatus = row.EntryStatus ?? "posted", ShiftId = shiftId,
+            Source = MeterAdjustmentSources.Shift
+        };
+    }
+
+    /// <summary>حذف قيد مسودة قديم (سطوره ثم رأسه) عند تعديل تسوية شفت — 0231.</summary>
+    private static async Task DeleteDraftEntryAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid entryId, CancellationToken ct)
+    {
+        var draft = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT EXISTS (SELECT 1 FROM journal_entries WHERE id = @id AND status = 'draft')",
+            new { id = entryId }, tx, cancellationToken: ct));
+        if (!draft) return;
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM journal_entry_lines WHERE entry_id = @id", new { id = entryId }, tx,
+            cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM journal_entries WHERE id = @id AND status = 'draft'",
+            new { id = entryId }, tx, cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// ربط القيد بالشفت (مسودة تُعتمد مع اعتماد المراجعة) أو ترحيله فورًا إن لم يكن هناك شفت
+    /// قابل للتأجيل. يُعيد true إذا أُجِّل — 0230/0231.
+    /// </summary>
+    private static async Task<bool> DeferOrPostAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid branchId, Guid? explicitShiftId, Guid entryId, Guid userId,
+        CancellationToken ct)
+    {
+        if (explicitShiftId is { } shiftId)
+        {
+            var canDefer = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM cashier_shifts
+                               WHERE id = @id
+                                 AND (status = 'open'
+                                      OR (status = 'closed' AND review_status = 'pending')))
+                """, new { id = shiftId }, tx, cancellationToken: ct));
+            if (canDefer)
+            {
+                await connection.ExecuteAsync(new CommandDefinition("""
+                    UPDATE journal_entries SET shift_id = @shiftId
+                    WHERE id = @entryId AND status = 'draft'
+                    """, new { shiftId, entryId }, tx, cancellationToken: ct));
+                return true;
+            }
+        }
+        else if (await ShiftPostingGate.TryDeferAsync(connection, tx, branchId, entryId, ct,
+                     includeAwaitingReview: true))
+        {
+            return true;
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
+            cancellationToken: ct));
+        return false;
     }
 
     /// <summary>قيد تسوية العدّاد: مدين حساب التحميل / دائن الإيرادات (والعكس للوحدات السالبة).</summary>
@@ -163,12 +288,17 @@ public sealed partial class AssetRepository
             "SELECT id FROM journals WHERE journal_type = 'general' AND is_active " +
             "ORDER BY sort_order LIMIT 1", transaction: tx, cancellationToken: ct))
             ?? throw new ValidationAppException("validation.journal_not_found");
-        var revenue = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT account_id FROM posting_defaults WHERE setting_key = @key",
-            new { key = PostingKeys.SalesRevenue }, tx, cancellationToken: ct))
+        var revenue = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT account_id FROM posting_defaults
+            WHERE setting_key = @key AND account_id IS NOT NULL
+            """, new { key = PostingKeys.MeterAdjustmentRevenue }, tx, cancellationToken: ct))
+            ?? await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+                SELECT account_id FROM posting_defaults
+                WHERE setting_key = @key AND account_id IS NOT NULL
+                """, new { key = PostingKeys.SalesRevenue }, tx, cancellationToken: ct))
             ?? throw new ValidationAppException("validation.posting_account_missing",
                 new Dictionary<string, string>
-                { ["key"] = PostingKeys.SalesRevenue, ["module"] = "assets" });
+                { ["key"] = PostingKeys.MeterAdjustmentRevenue, ["module"] = "assets" });
 
         var entryId = Guid.CreateVersion7();
         await connection.ExecuteAsync(new CommandDefinition("""
@@ -185,26 +315,23 @@ public sealed partial class AssetRepository
             sourceId = adjustmentId, total, userId
         }, tx, cancellationToken: ct));
 
-        var positive = input.Units > 0;
+        // اتجاه القيد ثابت مهما كانت إشارة التسوية (0231): مدين **حساب التحميل** (حساب علاج
+        // الموظف أو الحساب المختار) / دائن **إيرادات تسويات العدادات** — بالمبلغ المطلق.
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO journal_entry_lines (id, entry_id, line_no, account_id, description,
                 debit, credit, supplier_id, cost_center_id, branch_id, entry_date)
-            VALUES (@line1, @entryId, 1, @drAccount, @desc, @amount, 0, NULL, NULL, @branchId::uuid,
-                    @date),
-                   (@line2, @entryId, 2, @crAccount, @desc, 0, @amount, NULL, NULL, @branchId::uuid,
-                    @date)
+            VALUES (@line1, @entryId, 1, @chargeAccount, @desc, @amount, 0, NULL, NULL,
+                    @branchId::uuid, @date),
+                   (@line2, @entryId, 2, @revenueAccount, @desc, 0, @amount, NULL, NULL,
+                    @branchId::uuid, @date)
             """, new
         {
             line1 = Guid.CreateVersion7(), line2 = Guid.CreateVersion7(), entryId,
-            drAccount = positive ? chargeAccount : revenue,
-            crAccount = positive ? revenue : chargeAccount,
-            amount = total, branchId, date = input.AdjustedAt.Date,
-            desc = $"تسوية عدّاد {assetCode}"
+            chargeAccount, revenueAccount = revenue, amount = total, branchId,
+            date = input.AdjustedAt.Date, desc = $"تسوية عدّاد {assetCode}"
         }, tx, cancellationToken: ct));
 
-        await connection.ExecuteAsync(new CommandDefinition(
-            "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
-            cancellationToken: ct));
+        // لا يُرحَّل هنا: الترحيل يقرره استدعاء بوابة الشفت (مسودة على الشفت أو ترحيل فوري) — 0230.
         return entryId;
     }
 }

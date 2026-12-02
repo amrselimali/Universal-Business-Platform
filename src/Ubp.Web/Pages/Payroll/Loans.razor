@@ -22,6 +22,12 @@ else
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Add" OnClick="AddAdvanceAsync"
                            Disabled="_busy">@T.T("payroll.loans.new_advance")</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error"
+                           StartIcon="@Icons.Material.Filled.Gavel" OnClick="AddPenaltyAsync"
+                           Disabled="_busy">@T.T("payroll.loans.new_penalty")</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                           StartIcon="@Icons.Material.Filled.MoneyOff" OnClick="AddShortageAsync"
+                           Disabled="_busy">@T.T("payroll.loans.new_shortage")</MudButton>
             }
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
                        OnClick="SearchAsync" Disabled="_busy">@T.T("common.search")</MudButton>
@@ -143,9 +149,14 @@ else
                     <MudTd>@(context.EmployeeName ?? T.T("payroll.loans.unlinked"))</MudTd>
                     <MudTd>@context.AccountName</MudTd>
                     <MudTd>@context.Description</MudTd>
-                    <MudTd>@context.Debit.ToString("N2")</MudTd>
+                    <MudTd>@((context.Debit - context.Credit).ToString("N2"))</MudTd>
                     <MudTd>@context.SettledAmount.ToString("N2")</MudTd>
-                    <MudTd><b>@((context.Debit - context.Credit - context.SettledAmount).ToString("N2"))</b></MudTd>
+                    <MudTd>
+                        <MudText Typo="Typo.body2"
+                                 Color="@(Remaining(context) < 0 ? Color.Error : Color.Default)">
+                            <b>@Remaining(context).ToString("N2")</b>
+                        </MudText>
+                    </MudTd>
                     <MudTd>
                         <MudChip T="string" Size="Size.Small" Color="Color.Default">
                             @SourceLabel(context.SourceType)
@@ -162,7 +173,7 @@ else
                         </MudChip>
                     </MudTd>
                     <MudTd>
-                        @if (Can(ActionCodes.Create))
+                        @if (Can(ActionCodes.Create) && Remaining(context) > 0)
                         {
                             <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text"
                                        OnClick="@(() => SettlePostingAsync(context))">@T.T("payroll.loans.settle")</MudButton>

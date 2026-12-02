@@ -377,5 +377,133 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
         Assert.Equal(0m, posting.SettledAmount);
         Assert.Equal("meter_adjustment", posting.SourceType);
         Assert.Equal(EmployeeAdvancePostingKinds.TreatmentAccount, posting.Kind);
+
+        // وحدات سالبة ⇒ القيد يبقى **مدينًا** على حساب الموظف (اتجاه ثابت) — 0231.
+        await _db.Assets().AddMeterAdjustmentAsync(actor, new AssetMeterAdjustmentInput
+        {
+            AssetId = assetId, AdjustedAt = new DateTime(2026, 4, 13), Units = -4, UnitPrice = 3,
+            ChargeType = MeterAdjustmentChargeTypes.Employee, EmployeeId = employeeId,
+            Note = "عكس جزء من الفرق"
+        });
+
+        var all = await repo.ListLinkedPostingsAsync(new EmployeeAdvanceFilter
+        {
+            BranchId = branch, EmployeeId = employeeId,
+            From = new DateTime(2026, 4, 1), To = new DateTime(2026, 4, 30)
+        });
+        Assert.Equal(2, all.Count);
+        Assert.All(all, posting => Assert.Equal(employeeId, posting.EmployeeId));
+        Assert.Equal(42m, all.Sum(posting => posting.Debit));
+        Assert.Equal(0m, all.Sum(posting => posting.Credit));
+    }
+
+    /// <summary>
+    /// السلفة تُرحَّل **فورًا** حتى مع شفت مفتوح (0232)، ويمكن صرفها من **حساب في الشجرة**
+    /// بدل الخزينة (دائن = الحساب المختار، وبلا خزينة على المستند).
+    /// </summary>
+    [Fact]
+    public async Task Advance_posts_immediately_with_open_shift_and_can_be_paid_from_a_chart_account()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.EmployeeAdvances,
+            chart["5100"].Id);
+        var branch = await _db.CreateBranchAsync("ADS-S8", "فرع سلفة فورية");
+        var employeeId = await CreateEmployeeAsync(actor.UserId, branch, "ADS-E8",
+            "موظف سلفة فورية", chart["5410"].Id);
+        var treasury = await CreateTreasuryAsync(actor.UserId, branch, "ADS-T8", chart["1101"].Id);
+        var shift = await _db.TreasuryService().OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        var repo = new EmployeeAdvanceRepository(_db.Factory);
+
+        // 1) سلفة من الخزينة أثناء شفت مفتوح **من شاشة السلف** ⇒ القيد **مرحّل** فورًا.
+        var cashAdvance = await repo.CreateAndPostAsync(new EmployeeAdvanceInput
+        {
+            BranchId = branch, EmployeeId = employeeId, TreasuryId = treasury, Amount = 100,
+            DocDate = DateTime.Today, PostImmediately = true
+        }, actor.UserId);
+
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        var cashEntry = await connection.QuerySingleAsync<(string Status, Guid? ShiftId)>(
+            "SELECT status, shift_id FROM journal_entries WHERE id = @id",
+            new { id = cashAdvance.JournalEntryId });
+        Assert.Equal("posted", cashEntry.Status);
+        Assert.Null(cashEntry.ShiftId);
+
+        // 1ب) نفس السلفة **من شاشة المصروفات التشغيلية** (بلا PostImmediately) تبقى مسودة
+        // مرتبطة بالشفت المفتوح — لم يتغيّر سلوكها — 0232.
+        var deferredAdvance = await repo.CreateAndPostAsync(new EmployeeAdvanceInput
+        {
+            BranchId = branch, EmployeeId = employeeId, TreasuryId = treasury, Amount = 40,
+            DocDate = DateTime.Today
+        }, actor.UserId);
+        var deferredEntry = await connection.QuerySingleAsync<(string Status, Guid? ShiftId)>(
+            "SELECT status, shift_id FROM journal_entries WHERE id = @id",
+            new { id = deferredAdvance.JournalEntryId });
+        Assert.Equal("draft", deferredEntry.Status);
+        Assert.Equal(shift.Id, deferredEntry.ShiftId);
+
+        // 2) سلفة من **حساب شجرة** بدل الخزينة ⇒ دائن = الحساب المختار وبلا خزينة.
+        var accountAdvance = await repo.CreateAndPostAsync(new EmployeeAdvanceInput
+        {
+            BranchId = branch, EmployeeId = employeeId, TreasuryId = Guid.Empty,
+            CreditAccountId = chart["1101"].Id, Amount = 75, DocDate = DateTime.Today,
+            PostImmediately = true
+        }, actor.UserId);
+        Assert.Null(accountAdvance.TreasuryId);
+        Assert.Equal("posted", await connection.ExecuteScalarAsync<string>(
+            "SELECT status FROM journal_entries WHERE id = @id",
+            new { id = accountAdvance.JournalEntryId }));
+        Assert.Equal(chart["1101"].Id, await connection.ExecuteScalarAsync<Guid>(
+            "SELECT account_id FROM journal_entry_lines WHERE entry_id = @id AND line_no = 2",
+            new { id = accountAdvance.JournalEntryId }));
+    }
+
+    /// <summary>
+    /// الجزاء: مدين **حساب علاج الموظف** / دائن إيرادات جزاءات الموظفين، وتُسوية عجز الخزينة:
+    /// مدين حساب العجز / دائن الخزينة — كلاهما يُرحَّل فورًا — 0232.
+    /// </summary>
+    [Fact]
+    public async Task Penalty_and_treasury_shortage_create_posted_entries()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.EmployeePenaltyRevenue,
+            chart["4100"].Id);
+        var branch = await _db.CreateBranchAsync("ADS-S9", "فرع الجزاءات والعجز");
+        var employeeId = await CreateEmployeeAsync(actor.UserId, branch, "ADS-E9", "موظف الجزاء",
+            chart["5410"].Id);
+        var treasury = await CreateTreasuryAsync(actor.UserId, branch, "ADS-T9", chart["1101"].Id);
+        var repo = new EmployeeAdvanceRepository(_db.Factory);
+
+        var penalty = await repo.CreatePenaltyAsync(new EmployeePenaltyInput
+        {
+            BranchId = branch, EmployeeId = employeeId, Amount = 50,
+            DocDate = DateTime.Today, Notes = "تأخير"
+        }, actor.UserId);
+        Assert.StartsWith("PEN", penalty.DocNo);
+        Assert.Equal(chart["5410"].Id, penalty.DebitAccountId);
+        Assert.Equal(chart["4100"].Id, penalty.CreditAccountId);
+
+        var shortage = await repo.CreateShortageSettlementAsync(new TreasuryShortageInput
+        {
+            BranchId = branch, TreasuryId = treasury, Amount = 30,
+            DocDate = DateTime.Today, ShortageAccountId = chart["5100"].Id, Notes = "عجز"
+        }, actor.UserId);
+        Assert.StartsWith("TSH", shortage.DocNo);
+        Assert.Equal(chart["5100"].Id, shortage.DebitAccountId);
+        Assert.Equal(chart["1101"].Id, shortage.CreditAccountId);
+
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        foreach (var entryId in new[] { penalty.JournalEntryId, shortage.JournalEntryId })
+        {
+            Assert.Equal("posted", await connection.ExecuteScalarAsync<string>(
+                "SELECT status FROM journal_entries WHERE id = @id", new { id = entryId }));
+            Assert.Equal(2, await connection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*)::int FROM journal_entry_lines WHERE entry_id = @id",
+                new { id = entryId }));
+        }
     }
 }

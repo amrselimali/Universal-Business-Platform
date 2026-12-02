@@ -73,6 +73,8 @@ public sealed class FixedAsset
     public string? MeterType { get; set; }
     public decimal CurrentMeterValue { get; set; }
     public bool MeterResetsOnMaintenance { get; set; }
+    /// <summary>سعر وحدة العدّاد الافتراضي (تسوية فروق الشفت) — 0231.</summary>
+    public decimal MeterUnitPrice { get; set; }
     public int Version { get; set; } = 1;
 
     /// <summary>أصل مشترك بين الفروع (بلا فرع).</summary>
@@ -93,6 +95,8 @@ public sealed class AssetInput
     public bool IsMetered { get; set; }
     public string? MeterType { get; set; }
     public bool MeterResetsOnMaintenance { get; set; }
+    /// <summary>سعر وحدة العدّاد الافتراضي — 0231.</summary>
+    public decimal MeterUnitPrice { get; set; }
 }
 
 public sealed class AssetCategory
@@ -178,6 +182,13 @@ public static class MeterStatementModes
     public static bool IsValid(string? value) => value is Month or Day or SingleDay;
 }
 
+/// <summary>أنواع تسويات العدّاد: يدوية من شاشة العدادات، أو فرق شفت من تقرير الشفت — 0231.</summary>
+public static class MeterAdjustmentSources
+{
+    public const string Manual = "MANUAL";
+    public const string Shift = "SHIFT";
+}
+
 /// <summary>أنواع تحميل فرق تسوية العدّاد — 0230.</summary>
 public static class MeterAdjustmentChargeTypes
 {
@@ -202,6 +213,10 @@ public sealed class AssetMeterAdjustmentInput
     public Guid? AccountId { get; set; }
     /// <summary>سعر الوحدة (الإجمالي = |الوحدات| × السعر).</summary>
     public decimal UnitPrice { get; set; }
+    /// <summary>الشفت المرتبط (تسوية فرق شفت من تقرير الشفت) — 0231.</summary>
+    public Guid? ShiftId { get; set; }
+    /// <summary>MANUAL من شاشة العدادات أو SHIFT من تقرير الشفت — 0231.</summary>
+    public string Source { get; set; } = MeterAdjustmentSources.Manual;
     public decimal TotalAmount => Math.Round(Math.Abs(Units) * UnitPrice, 2,
         MidpointRounding.AwayFromZero);
 }
@@ -219,6 +234,11 @@ public sealed class AssetMeterAdjustment
     public decimal UnitPrice { get; set; }
     public decimal TotalAmount { get; set; }
     public Guid? JournalEntryId { get; set; }
+    /// <summary>حالة قيد التسوية: posted فورًا، أو draft معلّق على الشفت يُرحَّل باعتماد المراجعة — 0230.</summary>
+    public string EntryStatus { get; set; } = "posted";
+    /// <summary>الشفت المرتبط (تسوية فرق شفت) — 0231.</summary>
+    public Guid? ShiftId { get; set; }
+    public string Source { get; set; } = MeterAdjustmentSources.Manual;
     public DateTimeOffset CreatedAt { get; set; }
 }
 
@@ -278,6 +298,8 @@ public sealed class AssetMeterStatement
     public string? BranchName { get; set; }
     /// <summary>فرع الأصل — لتصفية الموظفين في تسوية العدّاد (0230).</summary>
     public Guid? BranchId { get; set; }
+    /// <summary>سعر وحدة العدّاد الافتراضي من ملف الأصل — 0231.</summary>
+    public decimal MeterUnitPrice { get; set; }
     public string? MeterType { get; set; }
     public decimal CurrentValue { get; set; }
     public string Mode { get; set; } = MeterStatementModes.Month;
