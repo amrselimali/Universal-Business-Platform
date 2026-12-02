@@ -135,12 +135,12 @@
                 </MudText>
             </MudTd>
             <MudTd Align="Right">
-                @if (context.AdjustmentId is not null)
+                @if (context.AdjustmentCount > 0)
                 {
                     <MudChip T="string" Size="Size.Small"
                              Color="@(context.AdjustmentEntryStatus == "posted"
                                  ? Color.Success : Color.Warning)">
-                        @(context.AdjustmentEmployeeName ?? "—") · @context.AdjustmentTotal.ToString("N2")
+                        @context.AdjustmentCount × @context.AdjustmentTotal.ToString("N2")
                     </MudChip>
                     @if (Editable && context.AdjustmentEntryStatus != "posted")
                     {

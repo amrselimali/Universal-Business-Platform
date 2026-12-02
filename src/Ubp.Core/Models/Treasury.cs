@@ -75,6 +75,11 @@ public sealed class Treasury
     public Guid AccountId { get; set; }
     /// <summary>حساب ترحيل زيادة/عجز هذه الخزينة عند اعتماد المحاسب (0076).</summary>
     public Guid? OverShortAccountId { get; set; }
+    /// <summary>
+    /// عجز الشفت يُحمَّل على **حساب سلف العاملين** من إعدادات الحسابات (الافتراضي true)،
+    /// وإن كان false يُحمَّل على <see cref="OverShortAccountId"/> — 0235.
+    /// </summary>
+    public bool OverShortUseAdvancesAccount { get; set; } = true;
     /// <summary>نسبة عمولة التحصيل المحمَّلة على العميل (0081/0093).</summary>
     public decimal CollectionFeePercent { get; set; }
     /// <summary>حساب ترحيل عمولة التحصيل المحمَّلة على العميل (0081/0093).</summary>
@@ -112,6 +117,8 @@ public sealed class TreasuryInput
     public Guid AccountId { get; set; }
     /// <summary>حساب زيادة/عجز الخزينة (اختياري) — يُستخدم عند ترحيل فرق الشفت.</summary>
     public Guid? OverShortAccountId { get; set; }
+    /// <summary>تحميل عجز الشفت على حساب سلف العاملين (افتراضي) بدل الحساب المختار — 0235.</summary>
+    public bool OverShortUseAdvancesAccount { get; set; } = true;
     /// <summary>نسبة عمولة التحصيل المحمَّلة على العميل (0081/0093).</summary>
     public decimal CollectionFeePercent { get; set; }
     /// <summary>حساب ترحيل عمولة التحصيل المحمَّلة على العميل (0081/0093).</summary>

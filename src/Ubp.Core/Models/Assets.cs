@@ -189,6 +189,30 @@ public static class MeterAdjustmentSources
     public const string Shift = "SHIFT";
 }
 
+/// <summary>سطر توزيع فرق عدّاد الشفت على موظف — 0233.</summary>
+public sealed class ShiftMeterAllocation
+{
+    public Guid EmployeeId { get; set; }
+    public decimal Units { get; set; }
+}
+
+/// <summary>
+/// توزيع فرق عدّاد جهاز في شفت على أكثر من موظف: الجهاز/الفرع/سعر الوحدة تلقائي، والمدخل
+/// هو **الموظف وعدد الوحدات** فقط، بشرط ألا يتجاوز مجموع الوحدات فرق العدّاد — 0233.
+/// </summary>
+public sealed class ShiftMeterAllocationInput
+{
+    public Guid ShiftId { get; set; }
+    public Guid AssetId { get; set; }
+    /// <summary>سعر الوحدة الافتراضي من ملف الأصل (غير معروض للمستخدم).</summary>
+    public decimal UnitPrice { get; set; }
+    public DateTime AdjustedAt { get; set; } = DateTime.Today;
+    /// <summary>فرق العدّاد في الشفت (حد أعلى لمجموع الوحدات).</summary>
+    public decimal Difference { get; set; }
+    public string? Note { get; set; }
+    public List<ShiftMeterAllocation> Allocations { get; set; } = new();
+}
+
 /// <summary>أنواع تحميل فرق تسوية العدّاد — 0230.</summary>
 public static class MeterAdjustmentChargeTypes
 {

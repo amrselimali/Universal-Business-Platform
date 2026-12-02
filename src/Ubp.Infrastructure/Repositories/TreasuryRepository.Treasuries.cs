@@ -18,15 +18,19 @@ public sealed partial class TreasuryRepository
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO treasuries (id, branch_id, is_company_wide, code, name_ar, name_en,
                 treasury_type, account_id, opening_balance, over_short_account_id,
+                over_short_use_advances_account,
                 collection_fee_percent, collection_fee_account_id, provider_fee_percent,
                 provider_fee_amount, provider_fee_account_id, follow_in_shift, created_by)
             VALUES (@id, @BranchId, @IsCompanyWide, @Code, @NameAr, @NameEn, @TreasuryType,
-                    @AccountId, @OpeningBalance, @OverShortAccountId, @CollectionFeePercent,
+                    @AccountId, @OpeningBalance, @OverShortAccountId,
+                    @OverShortUseAdvancesAccount,
+                    @CollectionFeePercent,
                     @CollectionFeeAccountId, @ProviderFeePercent, @ProviderFeeAmount,
                     @ProviderFeeAccountId, @FollowInShift, @userId)
             """, new { id, input.BranchId, input.IsCompanyWide, input.Code, input.NameAr, input.NameEn,
                 input.TreasuryType, input.AccountId, input.OpeningBalance,
-                input.OverShortAccountId, input.CollectionFeePercent,
+                input.OverShortAccountId, input.OverShortUseAdvancesAccount,
+                input.CollectionFeePercent,
                 input.CollectionFeeAccountId, input.ProviderFeePercent,
                 input.ProviderFeeAmount, input.ProviderFeeAccountId, input.FollowInShift,
                 userId }, tx, cancellationToken: ct));
@@ -49,6 +53,7 @@ public sealed partial class TreasuryRepository
                 treasury_type = @TreasuryType, account_id = @AccountId,
                 opening_balance = @OpeningBalance,
                 over_short_account_id = @OverShortAccountId,
+                over_short_use_advances_account = @OverShortUseAdvancesAccount,
                 collection_fee_percent = @CollectionFeePercent,
                 collection_fee_account_id = @CollectionFeeAccountId,
                 provider_fee_percent = @ProviderFeePercent,
@@ -59,6 +64,7 @@ public sealed partial class TreasuryRepository
             WHERE id = @id AND is_active
             """, new { id, input.IsCompanyWide, input.Code, input.NameAr, input.NameEn,
                 input.TreasuryType, input.AccountId, input.OpeningBalance, input.OverShortAccountId,
+                input.OverShortUseAdvancesAccount,
                 input.CollectionFeePercent, input.CollectionFeeAccountId,
                 input.ProviderFeePercent, input.ProviderFeeAmount,
                 input.ProviderFeeAccountId, input.FollowInShift, userId }, tx,

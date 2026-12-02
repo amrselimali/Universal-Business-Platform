@@ -1592,9 +1592,24 @@
   "treasury.variance": "الفرق",
   "treasury.meter_adjust": "تسوية الفرق",
   "treasury.meter_adjust_title": "تسوية فرق عدّاد الجهاز",
-  "treasury.meter_adjust_hint": "اختر الموظف المسؤول عن الفرق (موظفو دوام يوم الشفت) وحدّد الوحدات وسعر الوحدة؛ يُسجَّل القيد مدينًا على حساب علاج الموظف ودائنًا لإيرادات تسويات العدادات، ويُرحَّل مع اعتماد مراجعة الشفت.",
+  "treasury.meter_adjust_hint": "توزيع فرق العدّاد على الموظفين: أدخل الموظف وعدد الوحدات فقط — الجهاز والفرع وسعر الوحدة والإجمالي تُحدَّد تلقائيًا، والقيد يُرحَّل مع اعتماد مراجعة الشفت.",
+  "treasury.meter_allocation_hint": "وزّع الفرق: اختر الموظف وأدخل عدد الوحدات، ويمكن إضافة أكثر من موظف بشرط ألا يتجاوز مجموع الوحدات فرق العدّاد.",
+  "treasury.meter_difference": "فرق العدّاد",
+  "treasury.meter_remaining": "المتبقي من الفرق",
+  "treasury.meter_add_employee": "إضافة موظف",
+  "treasury.meter_unit_price_missing": "سعر وحدة العدّاد غير محدد — حدده من ملف الأصل في شاشة عدادات الأجهزة أولًا.",
+  "validation.meter_allocation_required": "أضف موظفًا واحدًا على الأقل مع عدد وحدات",
+  "validation.meter_allocation_duplicate": "لا يمكن تكرار نفس الموظف في أكثر من سطر",
+  "validation.meter_allocation_over_difference": "مجموع الوحدات يتجاوز فرق العدّاد",
   "treasury.meter_adjust_saved": "تم حفظ تسوية الفرق — القيد مسودة على الشفت ويُرحَّل عند اعتماد المراجعة",
   "treasury.meter_adjust_locked": "قيد هذه التسوية مُرحَّل بالفعل — لا يمكن تعديلها بعد الترحيل.",
+  "treasury.shortage_use_advances": "تحميل عجز الخزينة على حساب سلف العاملين (مفعّل افتراضيًا)",
+  "treasury.shortage_use_advances_hint": "عند التفعيل: يُرحَّل عجز الشفت مدينًا على حساب سلف العاملين من إعدادات الحسابات. عند إلغاء التفعيل: اختر حسابًا من شجرة الحسابات يُحمَّل عليه العجز مباشرة عند اعتماد الشفت.",
+  "treasury.shortage_account": "حساب عجز الخزينة (يُحمَّل عليه العجز)",
+  "payroll.loans.kind_shortage": "عجز خزينة",
+  "payroll.loans.pending_payroll": "بانتظار ترحيل المرتب",
+  "payroll.loans.settled": "مسوَّى",
+  "payroll.loans.payroll_hint": "التسوية «ضمن المرتب» لا تُنشئ أي قيد عند الحفظ؛ يُنشأ القيد ويُرحَّل تلقائيًا عند ترحيل دورة المرتبات، على الحساب المربوط ببند المرتب المختار (خصم: مدين البند / دائن الموظف — إضافة: العكس).",
   "treasury.voucher_cancelled": "أُلغي السند",
   "treasury.voucher_payment": "صرف",
   "treasury.voucher_receipt": "قبض",
@@ -2005,6 +2020,10 @@
   "validation.expense_account_not_postable": "الحساب مجموعة أو غير نشط — اختر حسابًا ورقيًا قابلًا للترحيل",
   "validation.meter_adjustment_price": "سعر الوحدة مطلوب وأكبر من صفر عند تحميل الفرق على موظف أو حساب",
   "validation.shift_meter_adjustment_posted": "قيد تسوية الشفت مُرحَّل بالفعل — لا يمكن تعديل الكمية أو السعر أو الموظف بعد الترحيل",
+  "validation.payroll_run_required": "اختر دورة المرتبات — التسوية «ضمن المرتب» تُرحَّل مع ترحيل الدورة",
+  "validation.payroll_item_required": "اختر بند المرتب الذي تُربط به التسوية — طبيعته تحدد اتجاه القيد",
+  "validation.payroll_item_account_missing": "بند المرتب المختار غير مربوط بحساب في شجرة الحسابات — اربط له حسابًا من شاشة بنود المرتبات",
+  "validation.payroll_run_posted": "دورة المرتبات المختارة مُرحَّلة بالفعل — اختر دورة غير مُرحَّلة كي يُنشأ قيد التسوية عند ترحيلها",
   "validation.employee_treatment_account_missing": "الموظف غير مربوط بحساب علاج — اربط له حسابًا في شاشة الموظفين أولًا",
   "validation.expense_cost_center_policy": "سياسة مركز التكلفة للحساب لا تطابق الاختيار",
   "validation.expense_item_not_stockable": "البند المخزني يجب أن يكون صنفًا مخزنيًا نشطًا",
@@ -2344,9 +2363,9 @@
   ,"payroll.loans.penalty_amount": "قيمة الجزاء"
   ,"payroll.loans.penalty_effect": "القيد: مدين {0} / دائن إيرادات جزاءات الموظفين — {1}"
   ,"payroll.loans.penalty_saved": "تم تسجيل الجزاء {0} بقيمة {1}"
-  ,"payroll.loans.shortage_hint": "تسوية العجز تُحمَّل مدينًا على حساب عجز الخزينة المربوط بالخزينة (أو الافتراضي cash_over_short)، ودائنًا لحساب الخزينة."
+  ,"payroll.loans.shortage_hint": "تسوية العجز تُحمَّل مدينًا على **حساب جزاءات الموظفين** المربوط في إعدادات الحسابات باسم الموظف المختار، ودائنًا على حساب عجز الخزينة المربوط بالخزينة (أو الافتراضي cash_over_short)."
   ,"payroll.loans.shortage_amount": "قيمة العجز"
-  ,"payroll.loans.shortage_effect": "القيد: مدين حساب عجز الخزينة / دائن الخزينة — يُرحَّل فورًا"
+  ,"payroll.loans.shortage_effect": "القيد: مدين حساب الجزاءات (الموظف) / دائن حساب عجز الخزينة — يُرحَّل فورًا"
   ,"payroll.loans.shortage_saved": "تم تسجيل تسوية عجز الخزينة {0} بقيمة {1}"
   ,"payroll.loans.total_advances": "إجمالي السلف"
   ,"payroll.loans.total_paid": "إجمالي المسدد"
@@ -2379,6 +2398,8 @@
   ,"payroll.loans.source_manual": "قيد يدوي"
   ,"payroll.loans.unlinked": "غير مرتبط بموظف"
   ,"payroll.loans.kind_treatment": "حساب علاجي"
+  ,"payroll.loans.kind_penalty": "حساب جزاءات"
+  ,"payroll.loans.auto_account": "تلقائي من الإعدادات"
   ,"payroll.loans.kind_treatment_shared": "حساب علاج مشترك — حدّد الموظف"
   ,"payroll.loans.kind_advances": "حساب سلف"
   ,"payroll.loans.postings_hint": "تُسحب تلقائيًا كل التسجيلات المرحّلة على حساب تحميل الجلسة العلاجية لكل موظف وحساب سلف الموظفين العام، ويظهر ما لم يُسوَّ بعد"
@@ -2388,7 +2409,10 @@
   ,"payroll.loans.method_payroll": "ضمن المرتب"
   ,"payroll.loans.treasury": "الخزينة"
   ,"payroll.loans.offset_account": "الحساب المقابل"
-  ,"payroll.loans.payroll_run": "تشغيل المرتب (اختياري)"
+  ,"payroll.loans.payroll_run": "تشغيل المرتب"
+  ,"payroll.loans.payroll_item": "بند المرتب المربوط"
+  ,"payroll.items.nature_addition": "إضافة"
+  ,"payroll.items.nature_deduction": "خصم"
   ,"payroll.loans.installment": "القسط"
   ,"payroll.loans.settle_done": "تمت التسوية"
   ,"payroll.loans.plan_count": "عدد الأقساط"

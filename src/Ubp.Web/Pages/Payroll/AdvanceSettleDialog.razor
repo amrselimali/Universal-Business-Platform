@@ -1,5 +1,8 @@
 @inject EmployeeAdvanceService AdvancesService
+@inject PayrollRunService PayrollRuns
+@inject IPayrollConfigurationRepository PayrollConfiguration
 @inject LookupService Lookup
+@inject MasterDataService MasterData
 @inject UserContext UserContext
 @inject UiCulture T
 @inject ISnackbar Snackbar
@@ -25,6 +28,19 @@
             }
 
             <div class="ubp-form-grid">
+                @* تحديد الموظف المحمَّل عليه التسجيل (مطلوب للتسجيلات بلا موظف مثل عجز الخزينة) — 0235 *@
+                @if (NeedsEmployee)
+                {
+                    <MudSelect T="Guid?" @bind-Value="_employeeId" Label="@T.T("payroll.loans.employee")"
+                               Variant="Variant.Outlined" Required="true" Class="ubp-span-2">
+                        @foreach (var employee in _employees)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                                @employee.Code — @employee.NameAr
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                }
                 <MudSelect T="string" @bind-Value="_method" Label="@T.T("payroll.loans.method")"
                            Variant="Variant.Outlined" Required="true">
                     <MudSelectItem T="string" Value="@EmployeeAdvanceSettlementMethods.Cash">@T.T("payroll.loans.method_cash")</MudSelectItem>
@@ -42,11 +58,11 @@
                         }
                     </MudSelect>
                 }
-                else
+                else if (_method == EmployeeAdvanceSettlementMethods.Account)
                 {
                     <MudSelect T="Guid?" @bind-Value="_offsetAccountId"
                                Label="@T.T("payroll.loans.offset_account")"
-                               Variant="Variant.Outlined">
+                               Variant="Variant.Outlined" Required="true">
                         @foreach (var account in _accounts)
                         {
                             <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
@@ -58,8 +74,37 @@
 
                 @if (_method == EmployeeAdvanceSettlementMethods.Payroll)
                 {
-                    <MudTextField @bind-Value="_payrollRunText" Label="@T.T("payroll.loans.payroll_run")"
-                                  Variant="Variant.Outlined" MaxLength="40" />
+                    <MudSelect T="Guid?" @bind-Value="_payrollRunId"
+                               Label="@T.T("payroll.loans.payroll_run")" Required="true"
+                               Variant="Variant.Outlined">
+                        @foreach (var run in _payrollRuns)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)run.Id)">
+                                @run.SalaryFrom.ToString("yyyy-MM-dd") —
+                                @run.SalaryTo.ToString("yyyy-MM-dd") — @run.Status
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                    @* ربط التسوية ببند من بنود المرتب (طبيعته + حسابه من شجرة الحسابات) — 0236 *@
+                    <MudSelect T="Guid?" @bind-Value="_payrollItemId"
+                               Label="@T.T("payroll.loans.payroll_item")" Required="true"
+                               Variant="Variant.Outlined">
+                        @foreach (var item in _payrollItems)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">
+                                @item.Code — @item.NameAr (@NatureLabel(item.Nature))
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
+                        @T.T("payroll.loans.payroll_hint")
+                    </MudText>
+                    @if (_payrollItems.Count == 0)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="ubp-span-2">
+                            @T.T("validation.payroll_item_account_missing")
+                        </MudAlert>
+                    }
                 }
 
                 @if (_installments.Count > 0)
@@ -105,6 +150,8 @@
     private MudForm _form = default!;
     private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
     private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private Guid? _employeeId;
     private IReadOnlyList<EmployeeAdvanceInstallment> _installments =
         Array.Empty<EmployeeAdvanceInstallment>();
     private string _method = EmployeeAdvanceSettlementMethods.Cash;
@@ -113,10 +160,16 @@
     private Guid? _installmentId;
     private decimal _amount;
     private DateTime? _date = DateTime.Today;
-    private string? _payrollRunText;
+    private Guid? _payrollRunId;
+    private IReadOnlyList<PayrollRun> _payrollRuns = Array.Empty<PayrollRun>();
+    private Guid? _payrollItemId;
+    private IReadOnlyList<PayrollItem> _payrollItems = Array.Empty<PayrollItem>();
     private string? _notes;
     private bool _busy;
     private bool IsEnglish => T.Language == "en";
+
+    /// <summary>تسجيل بلا موظف (مثل عجز خزينة محمَّل على حساب السلف) ⇒ يلزم اختيار الموظف — 0235.</summary>
+    private bool NeedsEmployee => Advance is null && Posting?.EmployeeId is null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -128,6 +181,14 @@
             _treasuries = await Lookup.TreasuriesAsync(actor, BranchId);
             _accounts = await Lookup.PostableAccountsAsync(actor);
             _treasuryId = _treasuries.FirstOrDefault()?.Id;
+            if (NeedsEmployee)
+                _employees = await MasterData.EmployeeBranchOptionsAsync(actor, BranchId);
+            _payrollRuns = await PayrollRuns.ListAsync();
+            _payrollRunId = _payrollRuns.FirstOrDefault(r => r.Status == "approved")?.Id;
+            // بنود المرتب المربوطة بحساب محاسبي فقط تصلح لربط التسوية — 0236.
+            _payrollItems = (await PayrollConfiguration.ListItemsAsync())
+                .Where(i => i.AccountId is not null)
+                .ToList();
             if (Advance is not null)
                 _installments = await AdvancesService.InstallmentsAsync(actor, Advance.Id);
         }
@@ -136,12 +197,31 @@
 
     private void Cancel() => MudDialog.Cancel();
 
+    private string NatureLabel(string nature) => T.T(nature == PayrollItemNatures.Deduction
+        ? "payroll.items.nature_deduction"
+        : "payroll.items.nature_addition");
+
     private async Task SaveAsync()
     {
         await _form.Validate();
         if (_amount <= 0)
         {
             Snackbar.Add(T.T("validation.advance_amount"), Severity.Warning);
+            return;
+        }
+        if (NeedsEmployee && _employeeId is null)
+        {
+            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        if (_method == EmployeeAdvanceSettlementMethods.Payroll && _payrollRunId is null)
+        {
+            Snackbar.Add(T.T("validation.payroll_run_required"), Severity.Warning);
+            return;
+        }
+        if (_method == EmployeeAdvanceSettlementMethods.Payroll && _payrollItemId is null)
+        {
+            Snackbar.Add(T.T("validation.payroll_item_required"), Severity.Warning);
             return;
         }
         _busy = true;
@@ -153,15 +233,20 @@
                 AdvanceId = Advance?.Id,
                 SourceLineId = Posting?.LineId,
                 InstallmentId = _installmentId,
-                EmployeeId = Advance?.EmployeeId ?? Posting?.EmployeeId,
+                EmployeeId = Advance?.EmployeeId ?? Posting?.EmployeeId ?? _employeeId,
                 SettleDate = _date ?? DateTime.Today,
                 Amount = _amount,
                 Method = _method,
                 TreasuryId = _method == EmployeeAdvanceSettlementMethods.Cash ? _treasuryId : null,
-                OffsetAccountId = _method == EmployeeAdvanceSettlementMethods.Cash
-                    ? null
-                    : _offsetAccountId,
-                PayrollRunId = Guid.TryParse(_payrollRunText, out var runId) ? runId : null,
+                OffsetAccountId = _method == EmployeeAdvanceSettlementMethods.Account
+                    ? _offsetAccountId
+                    : null,
+                PayrollRunId = _method == EmployeeAdvanceSettlementMethods.Payroll
+                    ? _payrollRunId
+                    : null,
+                PayrollItemId = _method == EmployeeAdvanceSettlementMethods.Payroll
+                    ? _payrollItemId
+                    : null,
                 Notes = _notes
             });
             Snackbar.Add($"{settlement.DocNo} — {T.T("payroll.loans.settle_done")}", Severity.Success);

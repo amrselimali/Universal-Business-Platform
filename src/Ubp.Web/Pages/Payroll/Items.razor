@@ -3,6 +3,7 @@
 @inherits SecurePageBase
 @inject IPayrollConfigurationRepository PayrollConfiguration
 @inject PayrollActivityTemplateService TemplatesService
+@inject LookupService Lookup
 
 <PageTitle>بنود المرتبات</PageTitle>
 @if (Denied)
@@ -27,7 +28,24 @@ else
 				<MudItem xs="12" md="3"><MudTextField @bind-Value="_newCode" Label="الكود" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudTextField @bind-Value="_newName" Label="الاسم العربي" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudTextField @bind-Value="_newCategory" Label="التصنيف" Variant="Variant.Outlined" /></MudItem>
-				<MudItem xs="12" md="3"><MudCheckBox @bind-Value="_newVariable" Label="بند متغير" /></MudItem>
+				<MudItem xs="12" md="3">
+					<MudSelect T="string" @bind-Value="_newNature" Label="طبيعة البند" Variant="Variant.Outlined" Required="true">
+						<MudSelectItem T="string" Value="@PayrollItemNatures.Addition">إضافة</MudSelectItem>
+						<MudSelectItem T="string" Value="@PayrollItemNatures.Deduction">خصم</MudSelectItem>
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="4">
+					<MudSelect T="Guid?" @bind-Value="_newAccountId" Label="الحساب المربوط (شجرة الحسابات)"
+					           Variant="Variant.Outlined" Required="true">
+						@foreach (var account in _accounts)
+						{
+							<MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+								@account.Code — @account.DisplayName(IsEnglish)
+							</MudSelectItem>
+						}
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="2"><MudCheckBox @bind-Value="_newVariable" Label="بند متغير" /></MudItem>
 				<MudItem xs="12"><MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="CreateAsync">حفظ</MudButton></MudItem>
 			</MudGrid>
 		</MudPaper>
@@ -61,15 +79,45 @@ else
 		<MudTable Items="_items" Dense="true" Hover="true" Striped="true">
 			<HeaderContent>
 				<MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>التصنيف</MudTh>
-				<MudTh>متغير</MudTh><MudTh>ضريبي</MudTh><MudTh>تأمينات</MudTh>
+				<MudTh>الطبيعة</MudTh><MudTh>الحساب المربوط</MudTh>
+				<MudTh>متغير</MudTh><MudTh>ضريبي</MudTh><MudTh>تأمينات</MudTh><MudTh></MudTh>
 			</HeaderContent>
 			<RowTemplate>
 				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
 				<MudTd>@context.NameAr</MudTd>
 				<MudTd>@context.CategoryCode</MudTd>
+				<MudTd>@(context.Nature == PayrollItemNatures.Deduction ? "خصم" : "إضافة")</MudTd>
+				<MudTd>@(context.AccountName ?? (context.AccountId is null ? "—" : context.AccountId.ToString()))</MudTd>
 				<MudTd>@(context.IsVariable ? "نعم" : "لا")</MudTd>
 				<MudTd>@(context.IsTaxable ? "نعم" : "لا")</MudTd>
 				<MudTd>@(context.IsInsurable ? "نعم" : "لا")</MudTd>
+				<MudTd>
+					@if (_editingId == context.Id)
+					{
+						<div class="d-flex gap-2">
+							<MudSelect T="string" @bind-Value="_editNature" Dense="true" Variant="Variant.Outlined">
+								<MudSelectItem T="string" Value="@PayrollItemNatures.Addition">إضافة</MudSelectItem>
+								<MudSelectItem T="string" Value="@PayrollItemNatures.Deduction">خصم</MudSelectItem>
+							</MudSelect>
+							<MudSelect T="Guid?" @bind-Value="_editAccountId" Dense="true" Variant="Variant.Outlined">
+								@foreach (var account in _accounts)
+								{
+									<MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+										@account.Code — @account.DisplayName(IsEnglish)
+									</MudSelectItem>
+								}
+							</MudSelect>
+							<MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success"
+							               OnClick="SaveEditAsync" />
+							<MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="CancelEdit" />
+						</div>
+					}
+					else
+					{
+						<MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+						               OnClick="@(() => StartEdit(context))" />
+					}
+				</MudTd>
 			</RowTemplate>
 		</MudTable>
 	</MudPaper>
@@ -81,6 +129,12 @@ else
 	private string _newCode = "";
 	private string _newName = "";
 	private string _newCategory = "earning";
+	private string _newNature = PayrollItemNatures.Addition;
+	private Guid? _newAccountId;
+	private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+	private Guid? _editingId;
+	private string _editNature = PayrollItemNatures.Addition;
+	private Guid? _editAccountId;
 	private bool _newVariable;
 	private string _templateCode = PayrollActivityTemplates.Clinic;
 	private DateTime? _templateFrom = DateTime.Today;
@@ -90,19 +144,77 @@ else
 
 	protected override async Task OnLoadAsync()
 	{
+		if (Actor is not null)
+			_accounts = await Lookup.PostableAccountsAsync(Actor);
 		_items = await PayrollConfiguration.ListItemsAsync(false);
 	}
 
+	private bool IsEnglish => T.Language == "en";
+
 	private void ToggleCreate() => _showCreate = !_showCreate;
+
+	/// <summary>تعديل طبيعة البند وحسابه المربوط لاحقًا (لتفعيل ربط التسويات به) — 0236.</summary>
+	private void StartEdit(PayrollItem item)
+	{
+		_editingId = item.Id;
+		_editNature = item.Nature == PayrollItemNatures.Deduction
+			? PayrollItemNatures.Deduction
+			: PayrollItemNatures.Addition;
+		_editAccountId = item.AccountId;
+	}
+
+	private void CancelEdit()
+	{
+		_editingId = null;
+		_editAccountId = null;
+	}
+
+	private async Task SaveEditAsync()
+	{
+		if (_editingId is not { } itemId) return;
+		if (_editAccountId is null)
+		{
+			Snackbar.Add("حدّد الحساب المربوط بالبند من شجرة الحسابات.", Severity.Warning);
+			return;
+		}
+		try
+		{
+			await PayrollConfiguration.UpdateItemAccountingAsync(itemId, _editNature,
+				_editAccountId);
+			_items = await PayrollConfiguration.ListItemsAsync(false);
+			_editingId = null;
+			Snackbar.Add("تم تحديث طبيعة البند وحسابه المربوط.", Severity.Success);
+		}
+		catch (Exception ex)
+		{
+			Snackbar.Add(ex.Message, Severity.Error);
+		}
+	}
 
 	private async Task CreateAsync()
 	{
+		if (string.IsNullOrWhiteSpace(_newCode) || string.IsNullOrWhiteSpace(_newName))
+		{
+			Snackbar.Add("الكود والاسم مطلوبان.", Severity.Warning);
+			return;
+		}
+		if (!PayrollItemNatures.IsValid(_newNature))
+		{
+			Snackbar.Add("حدّد طبيعة البند (إضافة أو خصم).", Severity.Warning);
+			return;
+		}
+		if (_newAccountId is null)
+		{
+			Snackbar.Add("حدّد الحساب المربوط بالبند من شجرة الحسابات.", Severity.Warning);
+			return;
+		}
 		try
 		{
 			await PayrollConfiguration.CreateItemAsync(new PayrollItem
 			{
 				Id = Guid.NewGuid(), Code = _newCode.Trim(), NameAr = _newName.Trim(),
-				CategoryCode = _newCategory.Trim(), IsVariable = _newVariable
+				CategoryCode = _newCategory.Trim(), IsVariable = _newVariable,
+				Nature = _newNature, AccountId = _newAccountId
 			});
 			_items = await PayrollConfiguration.ListItemsAsync(false);
 			_showCreate = false;

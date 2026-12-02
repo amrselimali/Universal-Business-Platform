@@ -47,15 +47,20 @@ public sealed class EmployeePenaltyInput
     public Guid? RevenueAccountId { get; set; }
 }
 
-/// <summary>تسوية عجز خزينة: مدين حساب عجز الخزينة (المربوط بالخزينة أو الافتراضي) / دائن الخزينة — 0232.</summary>
+/// <summary>
+/// تسوية عجز خزينة: **مدين حساب جزاءات الموظفين** المربوط في إعدادات الحسابات (مع الموظف
+/// المسؤول) / **دائن حساب عجز الخزينة** المربوط بالخزينة أو الافتراضي cash_over_short — 0234.
+/// </summary>
 public sealed class TreasuryShortageInput
 {
     public Guid BranchId { get; set; }
     public Guid? TreasuryId { get; set; }
+    /// <summary>الموظف المسؤول عن العجز (يُحمَّل على حساب الجزاءات باسمه).</summary>
+    public Guid EmployeeId { get; set; }
     public decimal Amount { get; set; }
     public DateTime DocDate { get; set; } = DateTime.Today;
     public string? Notes { get; set; }
-    /// <summary>حساب العجز؛ الافتراضي حساب عجز الخزينة المربوط بها ثم مفتاح cash_over_short.</summary>
+    /// <summary>حساب عجز الخزينة (دائن)؛ الافتراضي المربوط بالخزينة ثم مفتاح cash_over_short.</summary>
     public Guid? ShortageAccountId { get; set; }
 }
 

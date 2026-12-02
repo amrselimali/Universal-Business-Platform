@@ -1594,9 +1594,24 @@
   "treasury.variance": "Variance",
   "treasury.meter_adjust": "Adjust difference",
   "treasury.meter_adjust_title": "Device meter difference adjustment",
-  "treasury.meter_adjust_hint": "Pick the employee responsible for the difference (employees on duty that shift day), then set the units and unit price; the entry debits the employee treatment account and credits the meter adjustment revenue account, and posts with the shift review approval.",
+  "treasury.meter_adjust_hint": "Allocate the meter difference to employees: enter the employee and the units only - the device, branch, unit price and total are filled automatically, and the entry posts with the shift review approval.",
+  "treasury.meter_allocation_hint": "Allocate the difference: pick the employee and enter units; you can add more than one employee as long as the total units do not exceed the meter difference.",
+  "treasury.meter_difference": "Meter difference",
+  "treasury.meter_remaining": "Remaining difference",
+  "treasury.meter_add_employee": "Add employee",
+  "treasury.meter_unit_price_missing": "The meter unit price is not set - set it on the asset in the asset meters screen first.",
+  "validation.meter_allocation_required": "Add at least one employee with a quantity",
+  "validation.meter_allocation_duplicate": "The same employee cannot be repeated in more than one row",
+  "validation.meter_allocation_over_difference": "Total units exceed the meter difference",
   "treasury.meter_adjust_saved": "Difference adjustment saved - the entry is a shift draft and posts on review approval",
   "treasury.meter_adjust_locked": "This adjustment entry is already posted - it can no longer be edited.",
+  "treasury.shortage_use_advances": "Charge the treasury shortage to the employee advances account (enabled by default)",
+  "treasury.shortage_use_advances_hint": "When enabled: the shift shortage is debited to the employee advances account from accounting settings. When disabled: pick a chart account to be charged directly on shift review approval.",
+  "treasury.shortage_account": "Treasury shortage account (charged)",
+  "payroll.loans.kind_shortage": "Treasury shortage",
+  "payroll.loans.pending_payroll": "Pending payroll posting",
+  "payroll.loans.settled": "Settled",
+  "payroll.loans.payroll_hint": "A payroll-method settlement creates no entry on save; the entry is created and posted automatically when the payroll run is posted, on the account linked to the selected payroll item (deduction: debit item / credit employee - addition: the reverse).",
   "treasury.voucher_cancelled": "Voucher cancelled",
   "treasury.voucher_payment": "Payment",
   "treasury.voucher_receipt": "Receipt",
@@ -2007,6 +2022,10 @@
   "validation.expense_account_not_postable": "The account is a group or inactive - pick a postable account",
   "validation.meter_adjustment_price": "Unit price is required and must be greater than zero when charging the difference to an employee or an account",
   "validation.shift_meter_adjustment_posted": "The shift adjustment entry is already posted - units, price and employee can no longer be edited",
+  "validation.payroll_run_required": "Select a payroll run - a payroll-method settlement posts together with the run",
+  "validation.payroll_item_required": "Select the payroll item the settlement is linked to - its nature drives the entry direction",
+  "validation.payroll_item_account_missing": "The selected payroll item has no linked chart account - link one from the payroll items screen",
+  "validation.payroll_run_posted": "The selected payroll run is already posted - pick an unposted run so the settlement entry is created when it posts",
   "validation.employee_treatment_account_missing": "The employee has no treatment account - link one from the employees screen first",
   "validation.expense_cost_center_policy": "The account cost-center policy does not match the selection",
   "validation.expense_item_not_stockable": "A stock line must be an active goods item",
@@ -2346,9 +2365,9 @@
   ,"payroll.loans.penalty_amount": "Penalty amount"
   ,"payroll.loans.penalty_effect": "Entry: Debit {0} / Credit employee penalties revenue - {1}"
   ,"payroll.loans.penalty_saved": "Penalty {0} of {1} recorded"
-  ,"payroll.loans.shortage_hint": "The shortage is debited to the treasury over/short account (linked to the treasury or the default cash_over_short) and credited to the treasury account."
+  ,"payroll.loans.shortage_hint": "The shortage is debited to the employee penalties account linked in accounting settings (with the selected employee) and credited to the treasury over/short account linked to the treasury (or the default cash_over_short)."
   ,"payroll.loans.shortage_amount": "Shortage amount"
-  ,"payroll.loans.shortage_effect": "Entry: Debit treasury over/short account / Credit treasury - posted immediately"
+  ,"payroll.loans.shortage_effect": "Entry: Debit penalties account (employee) / Credit treasury over/short account - posted immediately"
   ,"payroll.loans.shortage_saved": "Treasury shortage settlement {0} of {1} recorded"
   ,"payroll.loans.total_advances": "Total advances"
   ,"payroll.loans.total_paid": "Total settled"
@@ -2381,6 +2400,8 @@
   ,"payroll.loans.source_manual": "Manual entry"
   ,"payroll.loans.unlinked": "Not linked to an employee"
   ,"payroll.loans.kind_treatment": "Treatment account"
+  ,"payroll.loans.kind_penalty": "Penalties account"
+  ,"payroll.loans.auto_account": "Automatic from settings"
   ,"payroll.loans.kind_treatment_shared": "Shared treatment account — pick the employee"
   ,"payroll.loans.kind_advances": "Advances account"
   ,"payroll.loans.postings_hint": "Every posted entry on each employee's treatment charge account and on the global employee advances account is pulled automatically; anything not settled yet is listed here"
@@ -2390,7 +2411,10 @@
   ,"payroll.loans.method_payroll": "Within payroll"
   ,"payroll.loans.treasury": "Treasury"
   ,"payroll.loans.offset_account": "Offset account"
-  ,"payroll.loans.payroll_run": "Payroll run (optional)"
+  ,"payroll.loans.payroll_run": "Payroll run"
+  ,"payroll.loans.payroll_item": "Linked payroll item"
+  ,"payroll.items.nature_addition": "Addition"
+  ,"payroll.items.nature_deduction": "Deduction"
   ,"payroll.loans.installment": "Installment"
   ,"payroll.loans.settle_done": "Settlement posted"
   ,"payroll.loans.plan_count": "Installments count"

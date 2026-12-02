@@ -14,13 +14,15 @@ public sealed class PayrollPostingService
     private readonly IJournalEntryRepository _entries;
     private readonly IJournalPostingRepository _posting;
     private readonly IAccountingSettingsRepository _settings;
+    private readonly IEmployeeAdvanceRepository _settlements;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
 
     public PayrollPostingService(IPayrollRunRepository runs, IEmployeeRepository employees,
         IJournalRepository journals, IJournalEntryRepository entries,
         IJournalPostingRepository posting, IAccountingSettingsRepository settings,
-        PermissionService permissions, PayrollAuditWriter audit)
+        IEmployeeAdvanceRepository settlements, PermissionService permissions,
+        PayrollAuditWriter audit)
     {
         _runs = runs;
         _employees = employees;
@@ -28,6 +30,7 @@ public sealed class PayrollPostingService
         _entries = entries;
         _posting = posting;
         _settings = settings;
+        _settlements = settlements;
         _permissions = permissions;
         _audit = audit;
     }
@@ -129,6 +132,9 @@ public sealed class PayrollPostingService
 
         var current = await _runs.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
+        // ترحيل تسويات السلف/العجز المسجَّلة «ضمن المرتب» والمرتبطة بهذه الدورة:
+        // لا يُنشأ قيدها إلا الآن، على حساب بند المرتب المختار وطبيعته — 0236.
+        await _settlements.PostPendingPayrollSettlementsAsync(runId, userId, ct);
         if (!await _runs.UpdateStatusAsync(runId, current.Version, PayrollRunStatuses.Posted, ct))
             throw new InvalidOperationException("The payroll run was changed by another user.");
         if (actor is not null)

@@ -23,11 +23,14 @@ public sealed partial class EmployeeAdvanceRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
-        var debitAccount = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT treatment_account_id FROM employees WHERE id = @id AND is_active",
-            new { id = input.EmployeeId }, tx, cancellationToken: ct));
+        var debitAccount = await ReadDefaultAsync(connection, tx, PostingKeys.EmployeePenalties, ct)
+            ?? await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+                "SELECT treatment_account_id FROM employees WHERE id = @id AND is_active",
+                new { id = input.EmployeeId }, tx, cancellationToken: ct));
         if (debitAccount is null || debitAccount == Guid.Empty)
-            throw new ValidationAppException("validation.employee_treatment_account_missing");
+            throw new ValidationAppException("validation.posting_account_missing",
+                new Dictionary<string, string>
+                { ["key"] = PostingKeys.EmployeePenalties, ["module"] = "expenses" });
 
         var creditAccount = input.RevenueAccountId is { } requested && requested != Guid.Empty
             ? requested
@@ -45,7 +48,8 @@ public sealed partial class EmployeeAdvanceRepository
             $"جزاء موظف {docNo}" + (string.IsNullOrWhiteSpace(input.Notes) ? "" : $" — {input.Notes}"),
             input.Amount, userId, ct);
         await InsertLinesAsync(connection, tx, entryId, input.BranchId, input.DocDate,
-            debitAccount.Value, creditAccount, input.Amount, $"جزاء موظف {docNo}", ct);
+            debitAccount.Value, creditAccount, input.Amount, $"جزاء موظف {docNo}",
+            input.EmployeeId, ct);
 
         await connection.ExecuteAsync(new CommandDefinition(
             "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
@@ -59,12 +63,15 @@ public sealed partial class EmployeeAdvanceRepository
         };
     }
 
-    /// <summary>تسوية عجز خزينة: مدين حساب عجز الخزينة / دائن الخزينة (أو حساب المقاصة) — 0232.</summary>
+    /// <summary>
+    /// تسوية عجز خزينة: **مدين حساب جزاءات الموظفين** (إعدادات الحسابات) مع الموظف المسؤول /
+    /// **دائن حساب عجز الخزينة** المربوط بالخزينة أو الافتراضي cash_over_short — 0234.
+    /// </summary>
     public async Task<EmployeeChargeResult> CreateShortageSettlementAsync(
         TreasuryShortageInput input, Guid userId, CancellationToken ct = default)
     {
         if (input.BranchId == Guid.Empty || input.TreasuryId is not { } treasuryId
-            || treasuryId == Guid.Empty)
+            || treasuryId == Guid.Empty || input.EmployeeId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         if (input.Amount <= 0)
             throw new ValidationAppException("validation.advance_amount");
@@ -73,7 +80,7 @@ public sealed partial class EmployeeAdvanceRepository
         await using var tx = await connection.BeginTransactionAsync(ct);
 
         var methodId = await OperatingExpenseRepository.DefaultMethodIdAsync(connection, tx,
-            input.TreasuryId!.Value, ct);
+            treasuryId, ct);
         var treasury = await connection.QuerySingleOrDefaultAsync<(Guid AccountId, Guid BranchId,
             bool IsCompanyWide, Guid? ClearingAccountId, Guid? OverShortAccountId)>(
             new CommandDefinition("""
@@ -84,34 +91,39 @@ public sealed partial class EmployeeAdvanceRepository
                 FROM treasuries t
                 LEFT JOIN treasury_methods m ON m.id = @methodId AND m.treasury_id = t.id
                 WHERE t.id = @treasuryId AND t.is_active
-                """, new { treasuryId = input.TreasuryId, methodId }, tx,
-                cancellationToken: ct));
+                """, new { treasuryId, methodId }, tx, cancellationToken: ct));
         if (treasury.AccountId == Guid.Empty)
             throw new ValidationAppException("validation.treasury_not_found");
         if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId)
             throw new ValidationAppException("validation.treasury_branch_mismatch");
 
-        var creditAccount = treasury.ClearingAccountId ?? treasury.AccountId;
-        Guid debitAccount;
+        // مدين: حساب الجزاءات المربوط في إعدادات الحسابات (يُحمَّل باسم الموظف).
+        var debitAccount = await ReadDefaultAsync(connection, tx, PostingKeys.EmployeePenalties, ct)
+            ?? throw new ValidationAppException("validation.posting_account_missing",
+                new Dictionary<string, string>
+                { ["key"] = PostingKeys.EmployeePenalties, ["module"] = "expenses" });
+
+        // دائن: حساب عجز الخزينة (المربوط بالخزينة ثم المفتاح الافتراضي).
+        Guid creditAccount;
         if (input.ShortageAccountId is { } requestedShortage && requestedShortage != Guid.Empty)
-            debitAccount = requestedShortage;
+            creditAccount = requestedShortage;
         else if (treasury.OverShortAccountId is { } linked && linked != Guid.Empty)
-            debitAccount = linked;
+            creditAccount = linked;
         else
-            debitAccount = await ReadDefaultAsync(connection, tx, PostingKeys.CashOverShort, ct)
+            creditAccount = await ReadDefaultAsync(connection, tx, PostingKeys.CashOverShort, ct)
                 ?? throw new ValidationAppException("validation.posting_account_missing",
                     new Dictionary<string, string>
                     { ["key"] = PostingKeys.CashOverShort, ["module"] = "treasury" });
 
         var docNo = await NextDocNoAsync(connection, tx, "TREASURY_SHORTAGE", "TSH",
             input.BranchId, input.DocDate, ct);
-        var journalId = await RequireJournalAsync(connection, tx, "cash", ct);
-        var description = $"تسوية عجز خزينة {docNo}" +
+        var journalId = await RequireJournalAsync(connection, tx, "general", ct);
+        var description = $"عجز خزينة محمَّل على الموظف {docNo}" +
                           (string.IsNullOrWhiteSpace(input.Notes) ? "" : $" — {input.Notes}");
         var entryId = await InsertEntryAsync(connection, tx, journalId, input.BranchId,
             input.DocDate, docNo, "treasury_shortage", description, input.Amount, userId, ct);
         await InsertLinesAsync(connection, tx, entryId, input.BranchId, input.DocDate,
-            debitAccount, creditAccount, input.Amount, description, ct);
+            debitAccount, creditAccount, input.Amount, description, input.EmployeeId, ct);
 
         await connection.ExecuteAsync(new CommandDefinition(
             "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
@@ -170,17 +182,21 @@ public sealed partial class EmployeeAdvanceRepository
 
     private static async Task InsertLinesAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid entryId, Guid branchId, DateTime date, Guid debitAccount,
-        Guid creditAccount, decimal amount, string description, CancellationToken ct) =>
+        Guid creditAccount, decimal amount, string description, Guid? employeeId,
+        CancellationToken ct) =>
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO journal_entry_lines
-                (id, entry_id, line_no, account_id, description, debit, credit, branch_id, entry_date)
-            VALUES (@id1, @entryId, 1, @debit, @description, @amount, 0, @branchId, @date),
-                   (@id2, @entryId, 2, @credit, @description, 0, @amount, @branchId, @date)
+                (id, entry_id, line_no, account_id, description, debit, credit, branch_id,
+                 entry_date, employee_id)
+            VALUES (@id1, @entryId, 1, @debit, @description, @amount, 0, @branchId, @date,
+                    @employeeId),
+                   (@id2, @entryId, 2, @credit, @description, 0, @amount, @branchId, @date,
+                    NULL)
             """, new
         {
             id1 = Guid.CreateVersion7(), id2 = Guid.CreateVersion7(), entryId,
             debit = debitAccount, credit = creditAccount, description, amount, branchId,
-            date = date.Date
+            date = date.Date, employeeId
         }, tx, cancellationToken: ct));
 
 }

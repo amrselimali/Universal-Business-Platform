@@ -140,16 +140,6 @@ public partial class Loans
         if (!(await dialog.Result).Canceled) await SearchAsync();
     }
 
-    /// <summary>تسوية عجز خزينة تُحمَّل على حساب عجز الخزينة — 0232.</summary>
-    private async Task AddShortageAsync()
-    {
-        var dialog = await Dialogs.ShowAsync<TreasuryShortageDialog>(
-            T.T("payroll.loans.new_shortage"),
-            new DialogParameters { ["BranchId"] = _branchId },
-            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
-        if (!(await dialog.Result).Canceled) await SearchAsync();
-    }
-
     private async Task SettleAsync(EmployeeAdvanceRow row)
     {
         var dialog = await Dialogs.ShowAsync<AdvanceSettleDialog>(T.T("payroll.loans.settle"),

@@ -112,16 +112,72 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
         Assert.Equal(new DateTime(2026, 8, 1), plan[2].DueDate);
 
         var first = plan[0];
-        await repo.SettleAsync(new EmployeeAdvanceSettlementInput
+        // «ضمن المرتب»: التسوية تُربط ببند مرتب (طبيعته + حسابه)، **ولا يُنشأ أي قيد** قبل ترحيل المرتب — 0236.
+        var payrollRunId = Guid.CreateVersion7();
+        var payrollItemId = Guid.CreateVersion7();
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            await c.ExecuteAsync("""
+                INSERT INTO payroll_runs
+                    (id, status, salary_from, salary_to, variables_from, variables_to)
+                VALUES (@id, 'approved', '2026-06-01', '2026-06-30', '2026-06-01', '2026-06-30')
+                """, new { id = payrollRunId });
+            await c.ExecuteAsync("""
+                INSERT INTO payroll_items (id, code, name_ar, category_code, nature, account_id)
+                VALUES (@id, 'ADS-DED-2', 'خصم سلف الموظفين', 'deduction', 'deduction', @account)
+                """, new { id = payrollItemId, account = chart["2210"].Id });
+        }
+
+        var payrollSettlement = await repo.SettleAsync(new EmployeeAdvanceSettlementInput
         {
             AdvanceId = advance.Id, InstallmentId = first.Id, Amount = first.Amount,
-            Method = EmployeeAdvanceSettlementMethods.Payroll, SettleDate = new DateTime(2026, 6, 1)
+            Method = EmployeeAdvanceSettlementMethods.Payroll,
+            PayrollRunId = payrollRunId, PayrollItemId = payrollItemId,
+            SettleDate = new DateTime(2026, 6, 1)
         }, actor.UserId);
+
+        // لا قيد إطلاقًا قبل ترحيل دورة المرتبات.
+        Assert.Null(payrollSettlement.JournalEntryId);
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            Assert.Equal(0, await c.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*)::int FROM journal_entries " +
+                "WHERE source_type = 'employee_advance_settlement' AND source_id = @id",
+                new { id = payrollSettlement.Id }));
+        }
 
         var installments = await repo.ListInstallmentsAsync(advance.Id);
         Assert.Equal("paid", installments[0].Status);
         Assert.Equal("open", installments[1].Status);
         Assert.Equal(200m, installments.Sum(i => i.RemainingAmount));
+
+        // ترحيل المرتب ⇒ يُنشأ القيد ويُرحَّل تلقائيًا: خصم ⇒ مدين حساب البند / دائن حساب الموظف.
+        await repo.PostPendingPayrollSettlementsAsync(payrollRunId, actor.UserId);
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            var entryId = await c.ExecuteScalarAsync<Guid?>(
+                "SELECT journal_entry_id FROM employee_advance_settlements WHERE id = @id",
+                new { id = payrollSettlement.Id });
+            Assert.NotNull(entryId);
+            var entry = await c.QuerySingleAsync<(string Status, decimal Debit, decimal Credit)>(
+                "SELECT status AS Status, total_debit AS Debit, total_credit AS Credit " +
+                "FROM journal_entries WHERE id = @id", new { id = entryId });
+            Assert.Equal("posted", entry.Status);
+            Assert.Equal(100m, entry.Debit);
+            Assert.Equal(100m, entry.Credit);
+            var lines = (await c.QueryAsync<(Guid AccountId, decimal Debit, decimal Credit)>(
+                "SELECT account_id AS AccountId, debit AS Debit, credit AS Credit " +
+                "FROM journal_entry_lines WHERE entry_id = @id ORDER BY line_no",
+                new { id = entryId })).ToList();
+            Assert.Equal(2, lines.Count);
+            Assert.Equal(chart["2210"].Id, lines[0].AccountId);
+            Assert.Equal(100m, lines[0].Debit);
+            Assert.Equal(chart["5300"].Id, lines[1].AccountId);
+            Assert.Equal(100m, lines[1].Credit);
+        }
 
         var row = Assert.Single(await repo.ListDetailedAsync(new EmployeeAdvanceFilter
         {
@@ -238,7 +294,8 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
         Assert.Equal(EmployeeAdvancePostingKinds.TreatmentAccountShared, row.Kind);
         Assert.Equal(60m, row.Debit);
 
-        // التسوية بلا تحديد موظف لا تُخمّن الموظف، وبعد التسوية يختفي السطر.
+        // التسوية بلا تحديد موظف لا تُخمّن الموظف، ويبقى السطر ظاهرًا بعد التسوية
+        // بمتبقٍّ صفر (المسوَّى لا يختفي من الشاشة) — 0235.
         var settlement = await repo.SettleAsync(new EmployeeAdvanceSettlementInput
         {
             SourceLineId = row.LineId, Amount = 60,
@@ -246,7 +303,9 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
             SettleDate = new DateTime(2026, 4, 8)
         }, actor.UserId);
         Assert.Null(settlement.EmployeeId);
-        Assert.Empty(await repo.ListLinkedPostingsAsync(filter));
+        var settledRow = Assert.Single(await repo.ListLinkedPostingsAsync(filter));
+        Assert.Equal(60m, settledRow.SettledAmount);
+        Assert.Equal(0m, settledRow.Debit - settledRow.SettledAmount);
     }
 
 
@@ -281,12 +340,14 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
         Assert.Equal(employeeId, posting.EmployeeId);
         Assert.Equal("موظف حساب إضافي", posting.EmployeeName);
         Assert.Equal(45m, posting.Debit);
-        Assert.Single(await repo.ListLinkedAccountsAsync());
+        // الربط اليدوي يظهر بجانب الحسابات التلقائية (سلف/جزاءات/علاج) — 0234.
+        Assert.Contains(await repo.ListLinkedAccountsAsync(),
+            a => a.AccountId == chart["5430"].Id && !a.IsAutomatic);
 
         // فك الربط ⇒ تختفي الحركة من الشاشة.
         await repo.RemoveLinkedAccountAsync(linked.Id);
         Assert.Empty(await repo.ListLinkedPostingsAsync(filter));
-        Assert.Empty(await repo.ListLinkedAccountsAsync());
+        Assert.DoesNotContain(await repo.ListLinkedAccountsAsync(), a => !a.IsAutomatic);
     }
 
 
@@ -471,6 +532,10 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
         var chart = await _db.SeedAccountingAsync();
         await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.EmployeePenaltyRevenue,
             chart["4100"].Id);
+        // حساب الجزاءات المربوط بالموظفين في إعدادات الحسابات — 0234.
+        var penaltiesAccount = chart["5200"].Id;
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.EmployeePenalties,
+            penaltiesAccount);
         var branch = await _db.CreateBranchAsync("ADS-S9", "فرع الجزاءات والعجز");
         var employeeId = await CreateEmployeeAsync(actor.UserId, branch, "ADS-E9", "موظف الجزاء",
             chart["5410"].Id);
@@ -483,17 +548,40 @@ public sealed class EmployeeAdvanceSettlementTests : IClassFixture<TestDb>
             DocDate = DateTime.Today, Notes = "تأخير"
         }, actor.UserId);
         Assert.StartsWith("PEN", penalty.DocNo);
-        Assert.Equal(chart["5410"].Id, penalty.DebitAccountId);
+        // حساب الجزاءات المربوط في إعدادات الحسابات (مدين) وإيرادات الجزاءات (دائن) — 0234.
+        Assert.Equal(penaltiesAccount, penalty.DebitAccountId);
         Assert.Equal(chart["4100"].Id, penalty.CreditAccountId);
 
         var shortage = await repo.CreateShortageSettlementAsync(new TreasuryShortageInput
         {
-            BranchId = branch, TreasuryId = treasury, Amount = 30,
+            BranchId = branch, TreasuryId = treasury, EmployeeId = employeeId, Amount = 30,
             DocDate = DateTime.Today, ShortageAccountId = chart["5100"].Id, Notes = "عجز"
         }, actor.UserId);
         Assert.StartsWith("TSH", shortage.DocNo);
-        Assert.Equal(chart["5100"].Id, shortage.DebitAccountId);
-        Assert.Equal(chart["1101"].Id, shortage.CreditAccountId);
+        // مدين حساب الجزاءات المربوط بالموظفين / دائن حساب عجز الخزينة — 0234.
+        Assert.Equal(penaltiesAccount, shortage.DebitAccountId);
+        Assert.Equal(chart["5100"].Id, shortage.CreditAccountId);
+
+        // الجزاء وتسوية العجز يظهران في «التسجيلات المربوطة» على **حساب الجزاءات** باسم الموظف — 0234.
+        var filter = new EmployeeAdvanceFilter
+        { BranchId = branch, EmployeeId = employeeId };
+        var postings = await repo.ListLinkedPostingsAsync(filter);
+        Assert.Equal(2, postings.Count);
+        Assert.All(postings, p => Assert.Equal(penaltiesAccount, p.AccountId));
+        Assert.All(postings, p => Assert.Equal(employeeId, p.EmployeeId));
+        Assert.All(postings, p => Assert.Equal(EmployeeAdvancePostingKinds.PenaltyAccount, p.Kind));
+        Assert.Equal("موظف الجزاء", postings[0].EmployeeName);
+        Assert.Contains(postings, p => p.Debit == 50m);
+        Assert.Contains(postings, p => p.Debit == 30m);
+
+        // حساب الجزاءات يظهر تلقائيًا في تبويب «الحسابات المربوطة» — 0234.
+        var linkedAccounts = await repo.ListLinkedAccountsAsync();
+        Assert.Contains(linkedAccounts, a => a.AccountId == penaltiesAccount && a.IsAutomatic);
+
+        // عجز الخزينة لا يُطالب بمطابقته مع حسابات الموظفين: لا يظهر في التسجيلات المربوطة.
+        Assert.DoesNotContain(await repo.ListLinkedPostingsAsync(
+                new EmployeeAdvanceFilter { BranchId = branch }),
+            p => p.AccountId == chart["1101"].Id);
 
         await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
         await connection.OpenAsync();

@@ -308,11 +308,11 @@ public sealed partial class TreasuryRepository
         report.Meters = (await connection.QueryAsync<ShiftMeterMovementRow>(new CommandDefinition("""
             SELECT fa.id AS AssetId, fa.code AS Code, fa.name_ar AS NameAr,
                    fa.meter_unit_price AS MeterUnitPrice,
-                   -- تسوية فرق الشفت المسجَّلة على هذا الأصل (إن وُجدت) — 0231.
-                   adj.id AS AdjustmentId, adj.employee_id AS AdjustmentEmployeeId,
-                   adj_emp.name_ar AS AdjustmentEmployeeName, adj.units AS AdjustmentUnits,
-                   adj.unit_price AS AdjustmentUnitPrice, adj.total_amount AS AdjustmentTotal,
-                   adj_entry.status AS AdjustmentEntryStatus,
+                   -- تسويات فرق الشفت لهذا الجهاز (موظفون) مجمَّعة — 0233.
+                   COALESCE(adj.cnt, 0)::int AS AdjustmentCount,
+                   COALESCE(adj.units, 0) AS AdjustmentUnits,
+                   COALESCE(adj.total, 0) AS AdjustmentTotal,
+                   adj.status AS AdjustmentEntryStatus,
                    -- أول المدة = آخر **قراءة فعلية** مسجَّلة قبل فتح الشفت (أياً كانت حالة الشفت
                    -- السابق) — نفس معاملة أرصدة أول المدة للخزائن، والافتراضي صفر.
                    COALESCE((SELECT r.value FROM asset_meter_readings r
@@ -343,10 +343,16 @@ public sealed partial class TreasuryRepository
                                           ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0)
                             ELSE 0 END) AS Actual
             FROM fixed_assets fa
-            LEFT JOIN asset_meter_adjustments adj
-                   ON adj.asset_id = fa.id AND adj.shift_id = @shiftId
-            LEFT JOIN employees adj_emp ON adj_emp.id = adj.employee_id
-            LEFT JOIN journal_entries adj_entry ON adj_entry.id = adj.journal_entry_id
+            -- تسويات فرق الشفت لهذا الجهاز مجمَّعة (قد تكون لعدة موظفين) — 0233.
+            LEFT JOIN LATERAL (
+                SELECT COUNT(*)::int AS cnt, SUM(a2.units) AS units,
+                       SUM(a2.total_amount) AS total,
+                       CASE WHEN bool_or(COALESCE(e2.status, 'posted') = 'draft') THEN 'draft'
+                            ELSE 'posted' END AS status
+                FROM asset_meter_adjustments a2
+                LEFT JOIN journal_entries e2 ON e2.id = a2.journal_entry_id
+                WHERE a2.shift_id = @shiftId AND a2.asset_id = fa.id
+            ) adj ON true
             LEFT JOIN LATERAL (
                 SELECT SUM(el.meter_units) AS consumed
                 FROM booking_execution_lines el

@@ -76,6 +76,11 @@ else
                 </MudTd>
                 <MudTd>@T.T("assets.status_" + context.Status.ToLowerInvariant())</MudTd>
                 <MudTd>
+                    @if (Can(ActionCodes.Edit) && context.Status != AssetStatuses.Disposed)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                                   OnClick="@(() => EditAsync(context))">@T.T("common.edit")</MudButton>
+                    }
                     @if (context.IsMetered && Can(ActionCodes.View))
                     {
                         <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"

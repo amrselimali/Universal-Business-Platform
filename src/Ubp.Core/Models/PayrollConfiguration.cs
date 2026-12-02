@@ -1,5 +1,13 @@
 namespace Ubp.Core.Models;
 
+/// <summary>طبيعة بند المرتب — 0236.</summary>
+public static class PayrollItemNatures
+{
+    public const string Addition = "addition";
+    public const string Deduction = "deduction";
+    public static bool IsValid(string? value) => value is Addition or Deduction;
+}
+
 public sealed class PayrollItem
 {
     public Guid Id { get; set; }
@@ -7,6 +15,11 @@ public sealed class PayrollItem
     public string NameAr { get; set; } = "";
     public string? NameEn { get; set; }
     public string CategoryCode { get; set; } = "earning";
+    /// <summary>طبيعة البند: addition (إضافة) أو deduction (خصم) — 0236.</summary>
+    public string Nature { get; set; } = PayrollItemNatures.Addition;
+    /// <summary>الحساب المربوط بالبند في شجرة الحسابات — 0236.</summary>
+    public Guid? AccountId { get; set; }
+    public string? AccountName { get; set; }
     public bool IsVariable { get; set; }
     public bool AffectsNetSalary { get; set; } = true;
     public bool IsTaxable { get; set; }

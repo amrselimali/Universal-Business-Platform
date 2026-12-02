@@ -117,7 +117,8 @@ public sealed partial class AssetRepository
         AssetMeterAdjustment? existing = null;
         if (input.ShiftId is { } shiftIdValue)
         {
-            existing = await LoadShiftAdjustmentAsync(connection, tx, shiftIdValue, input.AssetId, ct);
+            existing = await LoadShiftAdjustmentAsync(connection, tx, shiftIdValue, input.AssetId,
+                ct, input.EmployeeId);
             if (existing is { EntryStatus: "posted" })
                 throw new ValidationAppException("validation.shift_meter_adjustment_posted");
             if (existing?.JournalEntryId is { } oldEntryId)
@@ -200,7 +201,7 @@ public sealed partial class AssetRepository
     /// <summary>تسوية الشفت القائمة لهذا الأصل (إن وُجدت) مع حالة قيدها — 0231.</summary>
     private static async Task<AssetMeterAdjustment?> LoadShiftAdjustmentAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, Guid shiftId, Guid assetId,
-        CancellationToken ct)
+        CancellationToken ct, Guid? employeeId = null)
     {
         var rows = await connection.QueryAsync<(Guid Id, decimal Units, string? Note,
             string? ChargeType, Guid? EmployeeId, Guid? AccountId, decimal UnitPrice,
@@ -211,8 +212,9 @@ public sealed partial class AssetRepository
                 FROM asset_meter_adjustments a
                 LEFT JOIN journal_entries e ON e.id = a.journal_entry_id
                 WHERE a.shift_id = @shiftId AND a.asset_id = @assetId
+                  AND (@employeeId::uuid IS NULL OR a.employee_id = @employeeId)
                 FOR UPDATE OF a
-                """, new { shiftId, assetId }, tx, cancellationToken: ct));
+                """, new { shiftId, assetId, employeeId }, tx, cancellationToken: ct));
         var row = rows.FirstOrDefault();
         if (row.Id == Guid.Empty) return null;
         return new AssetMeterAdjustment

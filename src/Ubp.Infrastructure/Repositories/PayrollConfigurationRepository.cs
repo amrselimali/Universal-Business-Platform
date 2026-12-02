@@ -1,5 +1,6 @@
 using Dapper;
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -11,6 +12,9 @@ public interface IPayrollConfigurationRepository
     Task<IReadOnlyList<PayrollDataSource>> ListDataSourcesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<PayrollFormula>> ListFormulasAsync(CancellationToken ct = default);
     Task<Guid> CreateItemAsync(PayrollItem item, CancellationToken ct = default);
+    /// <summary>تعديل طبيعة البند وحسابه المربوط من شجرة الحسابات — 0236.</summary>
+    Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,
+        CancellationToken ct = default);
     Task<Guid> AddItemVersionAsync(PayrollItemVersion version, CancellationToken ct = default);
 
     Task<IReadOnlyList<PayrollGroup>> ListGroupsAsync(CancellationToken ct = default);
@@ -31,13 +35,16 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollItem>(new CommandDefinition("""
-            SELECT id AS Id, code AS Code, name_ar AS NameAr, name_en AS NameEn,
-                category_code AS CategoryCode, is_variable AS IsVariable,
-                affects_net_salary AS AffectsNetSalary, is_taxable AS IsTaxable,
-                is_insurable AS IsInsurable, employer_borne AS EmployerBorne,
-                allow_negative AS AllowNegative, version AS Version
-            FROM payroll_items WHERE (@includeInactive OR is_active)
-            ORDER BY code
+            SELECT pi.id AS Id, pi.code AS Code, pi.name_ar AS NameAr, pi.name_en AS NameEn,
+                pi.category_code AS CategoryCode, pi.nature AS Nature, pi.account_id AS AccountId,
+                acc.name_ar AS AccountName, pi.is_variable AS IsVariable,
+                pi.affects_net_salary AS AffectsNetSalary, pi.is_taxable AS IsTaxable,
+                pi.is_insurable AS IsInsurable, pi.employer_borne AS EmployerBorne,
+                pi.allow_negative AS AllowNegative, pi.version AS Version
+            FROM payroll_items pi
+            LEFT JOIN accounts acc ON acc.id = pi.account_id
+            WHERE (@includeInactive OR pi.is_active)
+            ORDER BY pi.code
             """, new { includeInactive }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -84,15 +91,31 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
     {
         if (string.IsNullOrWhiteSpace(item.Code) || string.IsNullOrWhiteSpace(item.NameAr))
             throw new ArgumentException("Payroll item code and Arabic name are required.", nameof(item));
+        if (!PayrollItemNatures.IsValid(item.Nature))
+            item.Nature = PayrollItemNatures.Addition;
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_items
-                (id, code, name_ar, name_en, category_code, is_variable, affects_net_salary,
-                 is_taxable, is_insurable, employer_borne, allow_negative)
-            VALUES (@Id, @Code, @NameAr, @NameEn, @CategoryCode, @IsVariable, @AffectsNetSalary,
-                @IsTaxable, @IsInsurable, @EmployerBorne, @AllowNegative)
+                (id, code, name_ar, name_en, category_code, nature, account_id, is_variable,
+                 affects_net_salary, is_taxable, is_insurable, employer_borne, allow_negative)
+            VALUES (@Id, @Code, @NameAr, @NameEn, @CategoryCode, @Nature, @AccountId, @IsVariable,
+                @AffectsNetSalary, @IsTaxable, @IsInsurable, @EmployerBorne, @AllowNegative)
             RETURNING id
             """, item, cancellationToken: ct));
+    }
+
+    public async Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,
+        CancellationToken ct = default)
+    {
+        if (!PayrollItemNatures.IsValid(nature))
+            throw new ValidationAppException("validation.payroll_item_required");
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_items SET nature = @nature, account_id = @accountId
+            WHERE id = @itemId
+            """, new { itemId, nature, accountId }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
     }
 
     public async Task<Guid> AddItemVersionAsync(PayrollItemVersion version, CancellationToken ct = default)

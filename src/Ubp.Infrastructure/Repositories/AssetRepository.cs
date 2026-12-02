@@ -39,6 +39,12 @@ public interface IAssetRepository
     /// <summary>تسوية فرق الشفت المسجَّلة لهذا الأصل (إن وُجدت) — 0231.</summary>
     Task<AssetMeterAdjustment?> GetShiftAdjustmentAsync(Guid shiftId, Guid assetId,
         CancellationToken ct = default);
+    /// <summary>تسويات فرق الشفت لهذا الجهاز (قد تكون لعدة موظفين) — 0233.</summary>
+    Task<IReadOnlyList<AssetMeterAdjustment>> ListShiftAdjustmentsAsync(Guid shiftId, Guid assetId,
+        CancellationToken ct = default);
+    /// <summary>حفظ توزيع فرق العدّاد على عدة موظفين — 0233.</summary>
+    Task<IReadOnlyList<AssetMeterAdjustment>> SaveShiftAllocationsAsync(
+        ShiftMeterAllocationInput input, Guid userId, CancellationToken ct = default);
     Task SetMeterValueAsync(Guid assetId, decimal value, Guid userId, CancellationToken ct = default);
     /// <summary>خطط/أوامر الصيانة (8أ).</summary>
     Task<Guid> CreatePlanAsync(Guid assetId, string kind, int? intervalDays, decimal? intervalUnits,

@@ -1,6 +1,8 @@
 @inject UiCulture T
 <MudDialog>
-    <TitleContent><MudText Typo="Typo.h6">@T.T("assets.new")</MudText></TitleContent>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T(Asset is null ? "assets.new" : "common.edit")</MudText>
+    </TitleContent>
     <DialogContent>
         <MudGrid Spacing="2">
             <MudItem xs="12" md="4">
@@ -85,12 +87,30 @@
         Array.Empty<Ubp.Core.Models.AssetCategory>();
     [Parameter] public IReadOnlyList<Ubp.Core.Models.Branch> Branches { get; set; } =
         Array.Empty<Ubp.Core.Models.Branch>();
+    /// <summary>الأصل المُراد تعديله (null = إضافة جديد) — 0233.</summary>
+    [Parameter] public Ubp.Core.Models.FixedAsset? Asset { get; set; }
 
-    private readonly Ubp.Core.Models.AssetInput _input = new() { MeterType = "COPIES" };
+    private Ubp.Core.Models.AssetInput _input = new() { MeterType = "COPIES" };
     private DateTime? _serviceDate = DateTime.Today;
 
     protected override void OnInitialized()
     {
+        if (Asset is { } asset)
+        {
+            _input = new Ubp.Core.Models.AssetInput
+            {
+                Code = asset.Code, NameAr = asset.NameAr, CategoryId = asset.CategoryId,
+                BranchId = asset.BranchId, PurchaseDate = asset.PurchaseDate,
+                InServiceDate = asset.InServiceDate, Cost = asset.Cost,
+                SalvageValue = asset.SalvageValue, IsMetered = asset.IsMetered,
+                MeterType = asset.MeterType ?? "COPIES",
+                MeterResetsOnMaintenance = asset.MeterResetsOnMaintenance,
+                MeterUnitPrice = asset.MeterUnitPrice
+            };
+            _serviceDate = asset.InServiceDate;
+            return;
+        }
+
         _input.CategoryId = Categories.FirstOrDefault()?.Id ?? Guid.Empty;
         _input.InServiceDate = _serviceDate;
     }

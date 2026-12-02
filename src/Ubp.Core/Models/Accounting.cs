@@ -62,6 +62,8 @@ public static class PostingKeys
     public const string MeterAdjustmentRevenue = "meter_adjustment_revenue";
     /// <summary>حساب إيرادات جزاءات الموظفين — 0232 (يرجع إلى sales_revenue إن لم يُضبط).</summary>
     public const string EmployeePenaltyRevenue = "employee_penalty_revenue";
+    /// <summary>حساب **جزاءات الموظفين** (مدين، يُحمَّل عليه الجزاء) — 0234.</summary>
+    public const string EmployeePenalties = "employee_penalties";
     public const string VatOutput = "vat_output";
     public const string VatInput = "vat_input";
     public const string CustomerReceivable = "customer_receivable";

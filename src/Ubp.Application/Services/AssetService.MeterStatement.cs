@@ -103,6 +103,31 @@ public sealed partial class AssetService
         return await _assets.GetShiftAdjustmentAsync(shiftId, assetId, ct);
     }
 
+    /// <summary>تسويات فرق الشفت المسجَّلة لهذا الجهاز (للتعبئة/التعديل) — 0233.</summary>
+    public async Task<IReadOnlyList<AssetMeterAdjustment>> ShiftMeterAdjustmentsAsync(
+        ActorContext actor, Guid shiftId, Guid assetId, CancellationToken ct = default)
+    {
+        await RequireShiftMeterReadAsync(actor, ct);
+        return await _assets.ListShiftAdjustmentsAsync(shiftId, assetId, ct);
+    }
+
+    /// <summary>
+    /// حفظ **توزيع فرق عدّاد الشفت على عدة موظفين** (الكمية فقط، والسعر من ملف الأصل) — 0233.
+    /// </summary>
+    public async Task<IReadOnlyList<AssetMeterAdjustment>> SaveShiftAllocationsAsync(
+        ActorContext actor, ShiftMeterAllocationInput input, CancellationToken ct = default)
+    {
+        var shiftInput = new AssetMeterAdjustmentInput
+        { ShiftId = input.ShiftId, Source = MeterAdjustmentSources.Shift };
+        await RequireMeterAdjustPermissionAsync(actor, shiftInput, ct);
+        var results = await _assets.SaveShiftAllocationsAsync(input, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "asset_meter_adjustments", input.ShiftId.ToString(),
+            "UPSERT", null,
+            new { input.AssetId, Allocations = results.Count, Total = results.Sum(r => r.TotalAmount) },
+            ct);
+        return results;
+    }
+
     /// <summary>قراءة موظفي الشفت/التسوية القائمة: أصول (عرض) أو شفتات (عرض).</summary>
     private async Task RequireShiftMeterReadAsync(ActorContext actor, CancellationToken ct)
     {

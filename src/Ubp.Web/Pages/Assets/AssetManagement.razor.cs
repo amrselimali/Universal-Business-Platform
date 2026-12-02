@@ -62,6 +62,26 @@ public partial class AssetManagement
         });
     }
 
+    /// <summary>تعديل أصل قائم (بما فيه «سعر وحدة العدّاد») — 0233.</summary>
+    private async Task EditAsync(FixedAsset asset)
+    {
+        var categories = (await AssetsApi.CategoriesAsync(Actor!)).ToList();
+        var branches = await BranchService.OptionsAsync(Actor!);
+        var parameters = new DialogParameters
+        {
+            ["Categories"] = categories, ["Branches"] = branches, ["Asset"] = asset
+        };
+        var dialog = await DialogService.ShowAsync<AssetDialog>(T.T("common.edit"), parameters);
+        var result = await dialog.Result;
+        if (result is null || result.Canceled || result.Data is not AssetInput input) return;
+
+        await RunAsync(async () =>
+        {
+            await AssetsApi.UpdateAsync(Actor!, asset.Id, asset.Version, input);
+            await ReloadAsync();
+        });
+    }
+
     private async Task CreateCategoryAsync()
     {
         var dialog = await DialogService.ShowAsync<CategoryDialog>(T.T("assets.new_category"));

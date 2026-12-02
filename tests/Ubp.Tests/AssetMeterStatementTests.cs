@@ -615,4 +615,80 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
             }));
         Assert.Equal("validation.shift_meter_adjustment_posted", locked.Code);
     }
+
+    /// <summary>
+    /// تسوية فرق عدّاد الشفت لعدة موظفين (0233): الكمية فقط لكل موظف بسعر وحدة الأصل،
+    /// ومجموع الوحدات لا يتجاوز الفرق، وكل قيد مسودة على الشفت يُرحَّل باعتماد المراجعة،
+    /// وتظهر في تقرير الشفت مجمَّعة (عدد التسويات + الإجمالي).
+    /// </summary>
+    [Fact]
+    public async Task Shift_meter_difference_can_be_allocated_to_multiple_employees()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.MeterAdjustmentRevenue,
+            chart["4100"].Id);
+        var branch = await _db.CreateBranchAsync("MC-B-12", "فرع توزيع فرق العدّاد");
+        var asset = await CreateAssetAsync("MC-12", branch, 2m);
+        var first = Guid.CreateVersion7();
+        var second = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(first, new EmployeeInput
+        {
+            Code = "MC-E-12A", NameAr = "موظف توزيع أ", TreatmentAccountId = chart["5200"].Id
+        }, actor.UserId);
+        await _db.EmployeeRepo.CreateAsync(second, new EmployeeInput
+        {
+            Code = "MC-E-12B", NameAr = "موظف توزيع ب", TreatmentAccountId = chart["5200"].Id
+        }, actor.UserId);
+        var shift = await _db.TreasuryService().OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+
+        var results = await _db.Assets().SaveShiftAllocationsAsync(actor,
+            new ShiftMeterAllocationInput
+            {
+                ShiftId = shift.Id, AssetId = asset.Id, UnitPrice = 2m,
+                AdjustedAt = DateTime.Today, Difference = 10,
+                Note = $"{asset.Code} — {asset.NameAr}",
+                Allocations =
+                {
+                    new ShiftMeterAllocation { EmployeeId = first, Units = 6 },
+                    new ShiftMeterAllocation { EmployeeId = second, Units = 4 }
+                }
+            });
+        Assert.Equal(2, results.Count);
+        Assert.Equal(20m, results.Sum(r => r.TotalAmount));   // (6+4) × 2
+        Assert.All(results, r => Assert.Equal("draft", r.EntryStatus));
+
+        // تجاوز الفرق يُرفض.
+        var over = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.Assets().SaveShiftAllocationsAsync(actor, new ShiftMeterAllocationInput
+            {
+                ShiftId = shift.Id, AssetId = asset.Id, UnitPrice = 2m,
+                AdjustedAt = DateTime.Today, Difference = 10,
+                Allocations = { new ShiftMeterAllocation { EmployeeId = first, Units = 11 } }
+            }));
+        Assert.Equal("validation.meter_allocation_over_difference", over.Code);
+
+        // تكرار الموظف يُرفض.
+        var duplicate = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.Assets().SaveShiftAllocationsAsync(actor, new ShiftMeterAllocationInput
+            {
+                ShiftId = shift.Id, AssetId = asset.Id, UnitPrice = 2m,
+                AdjustedAt = DateTime.Today, Difference = 10,
+                Allocations =
+                {
+                    new ShiftMeterAllocation { EmployeeId = first, Units = 3 },
+                    new ShiftMeterAllocation { EmployeeId = first, Units = 2 }
+                }
+            }));
+        Assert.Equal("validation.meter_allocation_duplicate", duplicate.Code);
+
+        // تقرير الشفت يعرض التوزيع مجمَّعًا (عدد التسويات + إجمالي المبلغ)، وسعر الوحدة تلقائي.
+        var report = await _db.TreasuryService().GetShiftReportAsync(actor, shift.Id);
+        var row = Assert.Single(report.Meters.Where(m => m.AssetId == asset.Id));
+        Assert.Equal(2, row.AdjustmentCount);
+        Assert.Equal(20m, row.AdjustmentTotal);
+        Assert.Equal(10m, row.AdjustmentUnits);
+        Assert.Equal(2m, row.MeterUnitPrice);
+    }
 }

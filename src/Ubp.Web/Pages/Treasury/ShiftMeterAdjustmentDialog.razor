@@ -5,9 +5,12 @@
         <MudText Typo="Typo.h6">@T.T("treasury.meter_adjust_title")</MudText>
     </TitleContent>
     <DialogContent>
-        <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("treasury.meter_adjust_hint")</MudText>
+        <MudText Typo="Typo.caption" Class="ubp-muted">
+            @T.T("treasury.meter_allocation_hint")
+        </MudText>
         <MudText Typo="Typo.subtitle2" Class="mt-2">
-            @AssetLabel — @T.T("treasury.variance"): <b>@Difference.ToString("N2")</b>
+            @T.T("treasury.meter_difference"): <b>@Difference.ToString("N2")</b> —
+            @T.T("treasury.meter_remaining"): <b>@Remaining.ToString("N2")</b>
         </MudText>
 
         @if (_locked)
@@ -16,32 +19,43 @@
                 @T.T("treasury.meter_adjust_locked")
             </MudAlert>
         }
-
-        <div class="ubp-form-grid mt-2">
-            <MudSelect T="Guid?" @bind-Value="_employeeId" Label="@T.T("assets.employee")"
-                       Variant="Variant.Outlined" Class="ubp-span-2" Disabled="_locked">
-                @foreach (var employee in _employees)
-                {
-                    <MudSelectItem T="Guid?" Value="@employee.Id">
-                        @employee.Code — @employee.NameAr
-                    </MudSelectItem>
-                }
-            </MudSelect>
-            <MudNumericField T="decimal" @bind-Value="_units"
-                             Label="@T.T("assets.adjustment_units")" Variant="Variant.Outlined"
-                             Format="N2" Disabled="_locked" />
-            <MudNumericField T="decimal" @bind-Value="_unitPrice"
-                             Label="@T.T("assets.unit_price")" Variant="Variant.Outlined"
-                             Min="0" Format="N2" Disabled="_locked" />
-            <MudTextField T="string" Value="@Total.ToString("N2")" ReadOnly="true"
-                          Label="@T.T("assets.total_amount")" Variant="Variant.Outlined" />
-            <MudTextField @bind-Value="_note" Label="@T.T("assets.adjustment_note")"
-                          Variant="Variant.Outlined" MaxLength="300" Disabled="_locked" />
-        </div>
-
-        @if (Effect is { } effect)
+        @if (DefaultUnitPrice <= 0)
         {
-            <MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@effect</MudAlert>
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">
+                @T.T("treasury.meter_unit_price_missing")
+            </MudAlert>
+        }
+
+        @foreach (var row in _rows)
+        {
+            <div class="d-flex align-center gap-2 mt-2">
+                <MudSelect T="Guid?" Value="row.EmployeeId" Dense="true" Variant="Variant.Outlined"
+                           Label="@T.T("payroll.loans.employee")" Disabled="_locked"
+                           ValueChanged="@(v => row.EmployeeId = v)" Class="flex-grow-1">
+                    @foreach (var employee in _employees)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                            @employee.Code — @employee.NameAr
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudNumericField T="decimal" Value="row.Units" Dense="true" Format="N2"
+                                 Label="@T.T("assets.adjustment_units")" Disabled="_locked"
+                                 ValueChanged="@(v => row.Units = v)" Style="max-width:150px" />
+                @if (!_locked && _rows.Count > 1)
+                {
+                    <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Delete"
+                                   Color="Color.Error" OnClick="@(() => _rows.Remove(row))" />
+                }
+            </div>
+        }
+
+        @if (!_locked)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3"
+                       StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">
+                @T.T("treasury.meter_add_employee")
+            </MudButton>
         }
     </DialogContent>
     <DialogActions>
@@ -51,14 +65,15 @@
     </DialogActions>
 </MudDialog>
 
-
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public Guid ShiftId { get; set; }
     [Parameter] public Guid AssetId { get; set; }
+    /// <summary>كود واسم الجهاز — للاستخدام في بيان التسوية فقط (لا يظهر في النافذة).</summary>
     [Parameter] public string AssetLabel { get; set; } = "";
-    /// <summary>فرق العدّاد في الشفت (افتراضي عدد الوحدات المطلوب تحميله) — 0231.</summary>
+    /// <summary>فرق العدّاد (حد أعلى لمجموع الوحدات).</summary>
     [Parameter] public decimal Difference { get; set; }
+    /// <summary>سعر الوحدة الافتراضي من ملف الأصل (غير معروض).</summary>
     [Parameter] public decimal DefaultUnitPrice { get; set; }
     [Parameter] public DateTime DefaultDate { get; set; } = DateTime.Today;
 
@@ -67,79 +82,82 @@
     [Inject] private UiCulture T { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
+    private sealed class RowVm
+    {
+        public Guid? EmployeeId { get; set; }
+        public decimal Units { get; set; }
+    }
+
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
-    private Guid? _employeeId;
-    private decimal _units;
-    private decimal _unitPrice;
-    private string? _note;
+    private readonly List<RowVm> _rows = new();
     private bool _busy;
     private bool _locked;
     private bool _loaded;
 
-    private decimal Total => Math.Round(Math.Abs(_units) * _unitPrice, 2,
-        MidpointRounding.AwayFromZero);
-
-    private string EmployeeLabel => _employees.FirstOrDefault(e => e.Id == _employeeId)
-        is { } employee ? $"{employee.Code} — {employee.NameAr}" : T.T("assets.employee");
-
-    /// <summary>القيد دائمًا: مدين حساب علاج الموظف / دائن إيرادات تسويات العدادات — 0231.</summary>
-    private string? Effect => _employeeId is null || _unitPrice <= 0 || _units == 0
-        ? null
-        : T.T("assets.meter_entry_effect", EmployeeLabel,
-            T.T("assets.meter_revenue_label"), Total.ToString("N2"));
+    /// <summary>المتبقي من الفرق بعد مجموع الوحدات المُوزَّعة.</summary>
+    private decimal Remaining => Math.Round(Math.Abs(Difference) - _rows.Sum(r => Math.Abs(r.Units)),
+        2, MidpointRounding.AwayFromZero);
 
     protected override async Task OnParametersSetAsync()
     {
         if (_loaded) return;
         _loaded = true;
-        _units = Difference;
-        _unitPrice = DefaultUnitPrice;
         try
         {
             var actor = await UserContext.RequireAsync();
             _employees = await AssetsApi.ShiftDayEmployeesAsync(actor, ShiftId);
-            var existing = await AssetsApi.GetShiftAdjustmentAsync(actor, ShiftId, AssetId);
-            if (existing is not null)
+            var existing = await AssetsApi.ShiftMeterAdjustmentsAsync(actor, ShiftId, AssetId);
+            foreach (var adjustment in existing)
             {
-                _employeeId = existing.EmployeeId;
-                _units = existing.Units;
-                _unitPrice = existing.UnitPrice;
-                _note = existing.Note;
-                _locked = existing.EntryStatus == "posted";
+                _rows.Add(new RowVm { EmployeeId = adjustment.EmployeeId, Units = adjustment.Units });
+                if (adjustment.EntryStatus == "posted") _locked = true;
             }
-            else if (!string.IsNullOrWhiteSpace(AssetLabel))
-            {
-                _note = $"{AssetLabel}: {Difference:N2}";
-            }
+            if (_rows.Count == 0)
+                _rows.Add(new RowVm { Units = Math.Abs(Difference) });
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
+
+    private void AddRow() => _rows.Add(new RowVm
+    {
+        Units = Math.Max(Remaining, 0)
+    });
 
     private void Cancel() => MudDialog.Cancel();
 
     private async Task SaveAsync()
     {
-        if (_employeeId is null || _units == 0 || _unitPrice <= 0)
+        var valid = _rows.Count > 0
+                    && _rows.All(r => r.EmployeeId is not null && r.Units != 0)
+                    && _rows.Select(r => r.EmployeeId).Distinct().Count() == _rows.Count;
+        if (!valid)
         {
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        if (Remaining < -0.005m)
+        {
+            Snackbar.Add(T.T("validation.meter_allocation_over_difference"), Severity.Warning);
             return;
         }
         _busy = true;
         try
         {
             var actor = await UserContext.RequireAsync();
-            var adjustment = await AssetsApi.AddMeterAdjustmentAsync(actor,
-                new AssetMeterAdjustmentInput
+            var results = await AssetsApi.SaveShiftAllocationsAsync(actor,
+                new ShiftMeterAllocationInput
                 {
-                    AssetId = AssetId, AdjustedAt = DefaultDate, Units = _units,
-                    UnitPrice = _unitPrice, Note = _note,
-                    ChargeType = MeterAdjustmentChargeTypes.Employee,
-                    EmployeeId = _employeeId, ShiftId = ShiftId,
-                    Source = MeterAdjustmentSources.Shift
+                    ShiftId = ShiftId, AssetId = AssetId, UnitPrice = DefaultUnitPrice,
+                    AdjustedAt = DefaultDate, Difference = Difference, Note = AssetLabel,
+                    Allocations = _rows.Select(r => new ShiftMeterAllocation
+                    {
+                        EmployeeId = r.EmployeeId!.Value, Units = r.Units
+                    }).ToList()
                 });
-            MudDialog.Close(DialogResult.Ok(adjustment));
+            MudDialog.Close(DialogResult.Ok(results));
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
         finally { _busy = false; }
     }
 }
+

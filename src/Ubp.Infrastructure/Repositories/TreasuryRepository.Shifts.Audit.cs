@@ -156,9 +156,11 @@ public sealed partial class TreasuryRepository
             .ToDictionary(r => r.Key, r => r.AccountId!.Value, StringComparer.OrdinalIgnoreCase);
 
         var counts = await connection.QueryAsync<(Guid Id, Guid TreasuryId, Guid AccountId,
-            Guid? OverShortAccountId, string TreasuryType, decimal? Variance)>(
+            Guid? OverShortAccountId, bool UseAdvancesAccount, string TreasuryType,
+            decimal? Variance)>(
             new CommandDefinition("""
-                SELECT c.id, c.treasury_id, t.account_id, t.over_short_account_id, t.treasury_type,
+                SELECT c.id, c.treasury_id, t.account_id, t.over_short_account_id,
+                       t.over_short_use_advances_account, t.treasury_type,
                        c.variance
                 FROM shift_cash_counts c
                 JOIN treasuries t ON t.id = c.treasury_id
@@ -181,6 +183,13 @@ public sealed partial class TreasuryRepository
                                 ["key"] = PostingKeys.CashOverShort, ["module"] = "treasury"
                             }));
 
+                // عجز: يُحمَّل على **حساب سلف العاملين** إن كان الخيار مفعّلًا (افتراضي)،
+                // وإلا على الحساب المختار في تكويد الخزينة — 0235. والزيادة تبقى على حساب العجز.
+                var shortageAccount = overShort;
+                if (variance < 0 && row.UseAdvancesAccount
+                    && defaults.TryGetValue(PostingKeys.EmployeeAdvances, out var advancesAccount))
+                    shortageAccount = advancesAccount;
+
                 var amount = Math.Abs(variance);
                 var gl = variance > 0
                     ? new List<JournalLine>
@@ -189,7 +198,7 @@ public sealed partial class TreasuryRepository
                     }
                     : new List<JournalLine>
                     {
-                        new(overShort, amount, 0), new(row.AccountId, 0, amount)
+                        new(shortageAccount, amount, 0), new(row.AccountId, 0, amount)
                     };
 
                 await CreateVoucherEntryAsync(connection, tx, Guid.CreateVersion7(),

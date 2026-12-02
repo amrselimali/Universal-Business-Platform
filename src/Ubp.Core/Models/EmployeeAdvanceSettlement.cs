@@ -39,6 +39,10 @@ public static class EmployeeAdvancePostingKinds
     public const string TreatmentAccountShared = "treatment_account_shared";
     /// <summary>طھط³ط¬ظٹظ„ ط¹ظ„ظ‰ ط­ط³ط§ط¨ ط³ظ„ظپ ط§ظ„ظ…ظˆط¸ظپظٹظ† ط§ظ„ط¹ط§ظ… (ط¥ط¯ط§ط±ط© ط§ظ„ط­ط³ط§ط¨ط§طھ).</summary>
     public const string AdvancesAccount = "advances_account";
+    /// <summary>حساب جزاءات الموظفين المربوط في إعدادات الحسابات — 0234.</summary>
+    public const string PenaltyAccount = "penalty";
+    /// <summary>حساب عجز الخزينة الذي يُرحَّل عليه عجز الشفت — 0235.</summary>
+    public const string ShortageAccount = "shortage";
 }
 
 /// <summary>ظپظ„ط§طھط± ط´ط§ط´ط© ط³ظ„ظپ ظˆظ‚ط±ظˆط¶ ط§ظ„ظ…ظˆط¸ظپظٹظ† â€” 0226.</summary>
@@ -137,6 +141,8 @@ public sealed class EmployeeAdvancePosting
     public string Kind { get; set; } = EmployeeAdvancePostingKinds.TreatmentAccount;
     public string? SourceType { get; set; }
     public decimal SettledAmount { get; set; }
+    /// <summary>تسوية «ضمن المرتب» مرتبطة بدورة مرتبات وقيدها لم يُرحَّل بعد — 0235.</summary>
+    public bool PendingPayroll { get; set; }
 }
 
 /// <summary>ط·ظ„ط¨ طھط³ظˆظٹط© ط³ظ„ظپط© ط£ظˆ طھط³ط¬ظٹظ„ ظ…ظˆط¸ظپ (ظ†ظ‚ط¯ظ‹ط§/ط¹ظ„ظ‰ ط­ط³ط§ط¨/ط¶ظ…ظ† ط§ظ„ظ…ط±طھط¨) â€” 0226.</summary>
@@ -158,6 +164,9 @@ public sealed class EmployeeAdvanceSettlementInput
     public Guid? OffsetAccountId { get; set; }
     /// <summary>طھط´ط؛ظٹظ„ ط§ظ„ظ…ط±طھط¨ ط§ظ„ط°ظٹ طھظ… ط§ظ„ط®طµظ… ظپظٹظ‡ (ط·ط±ظٹظ‚ط© payroll).</summary>
     public Guid? PayrollRunId { get; set; }
+    /// <summary>بند المرتب المربوط بالتسوية «ضمن المرتب» (طبيعته تحدد اتجاه القيد) — 0236.</summary>
+    public Guid? PayrollItemId { get; set; }
+
     public string? Notes { get; set; }
 }
 
@@ -205,6 +214,8 @@ public sealed class EmployeeAdvanceLinkedAccount
     public string Kind { get; set; } = "advance";
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>حساب تلقائي (سلف/جزاءات/علاج من الإعدادات أو ملف الموظف) لا يُحذف من الشاشة — 0234.</summary>
+    public bool IsAutomatic { get; set; }
     /// <summary>ط¹ط¯ط¯ ط§ظ„ط­ط±ظƒط§طھ ط§ظ„ظ…ط±ط­ظ‘ظ„ط© ط؛ظٹط± ط§ظ„ظ…ط³ظˆظ‘ط§ط© ط¹ظ„ظ‰ ط§ظ„ط­ط³ط§ط¨ (ظ„ظ„ط¹ط±ط¶).</summary>
     public int OpenPostings { get; set; }
 }
