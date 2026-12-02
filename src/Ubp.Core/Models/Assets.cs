@@ -178,6 +178,16 @@ public static class MeterStatementModes
     public static bool IsValid(string? value) => value is Month or Day or SingleDay;
 }
 
+/// <summary>أنواع تحميل فرق تسوية العدّاد — 0230.</summary>
+public static class MeterAdjustmentChargeTypes
+{
+    public const string None = "NONE";
+    public const string Employee = "EMPLOYEE";
+    public const string Account = "ACCOUNT";
+
+    public static bool IsValid(string? value) => value is None or Employee or Account;
+}
+
 /// <summary>تسوية عدّاد: وحدات موجبة أو سالبة مع ملاحظة وتاريخ (يُسجَّل في سجل عدادات الجهاز).</summary>
 public sealed class AssetMeterAdjustmentInput
 {
@@ -185,6 +195,15 @@ public sealed class AssetMeterAdjustmentInput
     public DateTime AdjustedAt { get; set; } = DateTime.Today;
     public decimal Units { get; set; }
     public string? Note { get; set; }
+
+    /// <summary>تحميل الفرق: NONE / EMPLOYEE / ACCOUNT — 0230.</summary>
+    public string ChargeType { get; set; } = MeterAdjustmentChargeTypes.None;
+    public Guid? EmployeeId { get; set; }
+    public Guid? AccountId { get; set; }
+    /// <summary>سعر الوحدة (الإجمالي = |الوحدات| × السعر).</summary>
+    public decimal UnitPrice { get; set; }
+    public decimal TotalAmount => Math.Round(Math.Abs(Units) * UnitPrice, 2,
+        MidpointRounding.AwayFromZero);
 }
 
 public sealed class AssetMeterAdjustment
@@ -194,6 +213,12 @@ public sealed class AssetMeterAdjustment
     public DateTimeOffset AdjustedAt { get; set; }
     public decimal Units { get; set; }
     public string? Note { get; set; }
+    public string ChargeType { get; set; } = MeterAdjustmentChargeTypes.None;
+    public Guid? EmployeeId { get; set; }
+    public Guid? AccountId { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal TotalAmount { get; set; }
+    public Guid? JournalEntryId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 
@@ -251,6 +276,8 @@ public sealed class AssetMeterStatement
     public string AssetCode { get; set; } = "";
     public string AssetName { get; set; } = "";
     public string? BranchName { get; set; }
+    /// <summary>فرع الأصل — لتصفية الموظفين في تسوية العدّاد (0230).</summary>
+    public Guid? BranchId { get; set; }
     public string? MeterType { get; set; }
     public decimal CurrentValue { get; set; }
     public string Mode { get; set; } = MeterStatementModes.Month;

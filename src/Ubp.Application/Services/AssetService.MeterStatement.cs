@@ -30,14 +30,14 @@ public sealed partial class AssetService
         return new AssetMeterStatement
         {
             AssetId = asset.Id, AssetCode = asset.Code, AssetName = asset.NameAr,
-            BranchName = asset.BranchName, MeterType = asset.MeterType,
+            BranchName = asset.BranchName, BranchId = asset.BranchId, MeterType = asset.MeterType,
             CurrentValue = asset.CurrentMeterValue, Mode = mode, From = start, To = end,
             Rows = BuildRows(mode, start, end, readings, adjustments, drafts),
             Movements = BuildMovements(start, end, readings, adjustments, drafts)
         };
     }
 
-    /// <summary>إضافة تسوية عدّاد (وحدات +/- مع ملاحظة إلزامية) في تاريخ محدد.</summary>
+    /// <summary>إضافة تسوية عدّاد مع تحميل الفرق على موظف/حساب بسعر وحدة وقيدها — 0230.</summary>
     public async Task<AssetMeterAdjustment> AddMeterAdjustmentAsync(ActorContext actor,
         AssetMeterAdjustmentInput input, CancellationToken ct = default)
     {
@@ -56,18 +56,25 @@ public sealed partial class AssetService
         if (note.Length == 0)
             throw new ValidationAppException("validation.meter_adjustment_note");
 
-        var at = input.AdjustedAt.Date.AddHours(12);
-        var id = await _assets.AddAdjustmentAsync(input.AssetId, at, input.Units,
-            note.Length > 300 ? note[..300] : note, actor.UserId, ct);
-
-        var adjustment = new AssetMeterAdjustment
+        if (!MeterAdjustmentChargeTypes.IsValid(input.ChargeType))
+            input.ChargeType = MeterAdjustmentChargeTypes.None;
+        if (input.ChargeType == MeterAdjustmentChargeTypes.None)
         {
-            Id = id, AssetId = input.AssetId, AdjustedAt = new DateTimeOffset(at),
-            Units = input.Units, Note = note,
-            CreatedAt = DateTimeOffset.UtcNow
-        };
-        await _audit.WriteAsync(actor, "asset_meter_adjustments", id.ToString(), "INSERT", null,
-            adjustment, ct);
+            input.EmployeeId = null;
+            input.AccountId = null;
+            input.UnitPrice = 0;
+        }
+        if (input.UnitPrice < 0)
+            throw new ValidationAppException("validation.meter_adjustment_price");
+        if (input.ChargeType != MeterAdjustmentChargeTypes.None && input.UnitPrice <= 0)
+            throw new ValidationAppException("validation.meter_adjustment_price");
+
+        input.Note = note.Length > 300 ? note[..300] : note;
+        input.AdjustedAt = input.AdjustedAt.Date;
+
+        var adjustment = await _assets.AddAdjustmentAsync(input, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "asset_meter_adjustments", adjustment.Id.ToString(),
+            "INSERT", null, adjustment, ct);
         return adjustment;
     }
 }

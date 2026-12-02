@@ -74,6 +74,7 @@ public partial class MeterFollowUpDialog : ComponentBase
             T.T("assets.meter_adjustment"), new DialogParameters
             {
                 ["AssetId"] = AssetId,
+                ["BranchId"] = _statement?.BranchId,
                 ["DefaultDate"] = row.Start.Date
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
 

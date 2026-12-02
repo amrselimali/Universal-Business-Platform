@@ -1,3 +1,4 @@
+@inject LookupService Lookup
 @inherits ComponentBase
 
 <MudDialog>
@@ -9,6 +10,54 @@
                              Variant="Variant.Outlined" Format="N2" />
             <MudDatePicker @bind-Date="_date" Label="@T.T("common.date")"
                            Variant="Variant.Outlined" Required="true" />
+
+            <MudSelect T="string" @bind-Value="_chargeType" Label="@T.T("assets.charge_to")"
+                       Variant="Variant.Outlined" Class="ubp-span-2">
+                <MudSelectItem T="string" Value="@MeterAdjustmentChargeTypes.None">
+                    @T.T("assets.charge_none")
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@MeterAdjustmentChargeTypes.Employee">
+                    @T.T("assets.charge_employee")
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@MeterAdjustmentChargeTypes.Account">
+                    @T.T("assets.charge_account")
+                </MudSelectItem>
+            </MudSelect>
+
+            @if (_chargeType == MeterAdjustmentChargeTypes.Employee)
+            {
+                <MudSelect T="Guid?" @bind-Value="_employeeId" Label="@T.T("assets.employee")"
+                           Variant="Variant.Outlined" Class="ubp-span-2">
+                    @foreach (var employee in _employees)
+                    {
+                        <MudSelectItem T="Guid?" Value="@employee.Id">
+                            @employee.Code — @employee.NameAr
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            else if (_chargeType == MeterAdjustmentChargeTypes.Account)
+            {
+                <MudSelect T="Guid?" @bind-Value="_accountId" Label="@T.T("assets.charge_account")"
+                           Variant="Variant.Outlined" Class="ubp-span-2" Searchable="true">
+                    @foreach (var account in _accounts)
+                    {
+                        <MudSelectItem T="Guid?" Value="@account.Id">
+                            @AccountLabel(account)
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+            }
+
+            @if (_chargeType != MeterAdjustmentChargeTypes.None)
+            {
+                <MudNumericField T="decimal" @bind-Value="_unitPrice"
+                                 Label="@T.T("assets.unit_price")" Variant="Variant.Outlined"
+                                 Format="N2" Min="0" />
+                <MudTextField T="string" Value="@Total.ToString("N2")" ReadOnly="true"
+                              Label="@T.T("assets.total_amount")" Variant="Variant.Outlined" />
+            }
+
             <MudTextField @bind-Value="_note" Label="@T.T("assets.adjustment_note")"
                           Variant="Variant.Outlined" MaxLength="300" Required="true"
                           Class="ubp-span-2" />
@@ -24,19 +73,49 @@
 @code {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public Guid AssetId { get; set; }
+    [Parameter] public Guid? BranchId { get; set; }
     [Parameter] public DateTime DefaultDate { get; set; } = DateTime.Today;
 
     [Inject] private AssetService AssetsApi { get; set; } = default!;
+    [Inject] private MasterDataService MasterData { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
     private decimal _units;
     private DateTime? _date;
+    private string _chargeType = MeterAdjustmentChargeTypes.None;
+    private Guid? _employeeId;
+    private Guid? _accountId;
+    private decimal _unitPrice;
     private string? _note;
     private bool _busy;
+    private bool _loaded;
+
+    /// <summary>الإجمالي = |عدد الوحدات| × سعر الوحدة — 0230.</summary>
+    private decimal Total => Math.Round(Math.Abs(_units) * _unitPrice, 2,
+        MidpointRounding.AwayFromZero);
 
     protected override void OnInitialized() => _date = DefaultDate;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loaded) return;
+        _loaded = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            // موظفو فرع الأصل (لتحميل الفرق على حساب العلاج) + الحسابات القابلة للترحيل.
+            _employees = await MasterData.EmployeeBranchOptionsAsync(actor, BranchId);
+            _accounts = await Lookup.PostableAccountsAsync(actor);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private string AccountLabel(Account account) => $"{account.Code} — " +
+        (T.IsRtl ? account.NameAr : account.NameEn ?? account.NameAr);
 
     private void Cancel() => MudDialog.Cancel();
 
@@ -45,6 +124,21 @@
         if (_units == 0 || _date is null || string.IsNullOrWhiteSpace(_note))
         {
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        if (_chargeType == MeterAdjustmentChargeTypes.Employee && _employeeId is null)
+        {
+            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        if (_chargeType == MeterAdjustmentChargeTypes.Account && _accountId is null)
+        {
+            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        if (_chargeType != MeterAdjustmentChargeTypes.None && _unitPrice <= 0)
+        {
+            Snackbar.Add(T.T("validation.meter_adjustment_price"), Severity.Warning);
             return;
         }
 
@@ -56,7 +150,12 @@
                 new AssetMeterAdjustmentInput
                 {
                     AssetId = AssetId, AdjustedAt = _date.Value.Date, Units = _units,
-                    Note = _note.Trim()
+                    Note = _note.Trim(), ChargeType = _chargeType,
+                    EmployeeId = _chargeType == MeterAdjustmentChargeTypes.Employee
+                        ? _employeeId : null,
+                    AccountId = _chargeType == MeterAdjustmentChargeTypes.Account
+                        ? _accountId : null,
+                    UnitPrice = _chargeType == MeterAdjustmentChargeTypes.None ? 0 : _unitPrice
                 });
             MudDialog.Close(DialogResult.Ok(adjustment));
         }

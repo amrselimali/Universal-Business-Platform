@@ -26,14 +26,14 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
             """, new { code = "MC" + Guid.NewGuid().ToString("N")[..6], name = "تصنيف عدّاد" });
     }
 
-    private async Task<FixedAsset> CreateAssetAsync(string code)
+    private async Task<FixedAsset> CreateAssetAsync(string code, Guid? branchId = null)
     {
         var actor = await _db.AdminActorAsync();
         var category = await CreateCategoryAsync();
         return await _db.Assets().CreateAsync(actor, new AssetInput
         {
             Code = code, NameAr = "ماكينة متابعة عدّاد", CategoryId = category, Cost = 1000,
-            IsMetered = true, MeterType = MeterTypes.Copies
+            IsMetered = true, MeterType = MeterTypes.Copies, BranchId = branchId
         });
     }
 
@@ -343,5 +343,108 @@ public sealed class AssetMeterStatementTests : IClassFixture<TestDb>
 
         Assert.Equal(100m, statement.Rows[2].Opening);      // يتسلسل من اليوم السابق أيضًا
         Assert.Equal(100m, statement.Rows[2].Closing);
+    }
+
+    /// <summary>
+    /// تحميل فرق تسوية العدّاد: على حساب من الشجرة أو على موظف عبر **حساب العلاج** المربوط به،
+    /// بسعر وحدة (الإجمالي = |الوحدات| × السعر) وإنشاء قيد «meter_adjustment» مرحّلًا:
+    /// مدين حساب التحميل / دائن الإيرادات — 0230.
+    /// </summary>
+    [Fact]
+    public async Task Adjustment_can_be_charged_to_a_chart_account_or_an_employee_treatment_account()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.SalesRevenue,
+            chart["4100"].Id);
+        var branch = await _db.CreateBranchAsync("MC-B-5", "فرع تحميل فرق العدّاد");
+        var asset = await CreateAssetAsync("MC-5", branch);
+        var chargeAccount = chart["5100"].Id;
+
+        var toAccount = await _db.Assets().AddMeterAdjustmentAsync(actor,
+            new AssetMeterAdjustmentInput
+            {
+                AssetId = asset.Id, AdjustedAt = DateTime.Today, Units = 12, UnitPrice = 2.5m,
+                ChargeType = MeterAdjustmentChargeTypes.Account, AccountId = chargeAccount,
+                Note = "فرق عدّاد محمّل على حساب"
+            });
+        Assert.Equal(30m, toAccount.TotalAmount);
+        Assert.NotNull(toAccount.JournalEntryId);
+
+        // حساب العلاج لا بد أن يكون بلا طرف (كحساب سلف/عهد) — حسابات الذمم تتطلب عميلًا/موردًا.
+        var treatmentAccount = chart.Values.First(a => !a.IsGroup &&
+            a.AccountType != AccountTypes.AssetReceivable &&
+            a.AccountType != AccountTypes.LiabilityPayable).Id;
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        {
+            Code = "MC-E-5", NameAr = "موظف تحميل فرق العدّاد",
+            TreatmentAccountId = treatmentAccount
+        }, actor.UserId);
+
+        var toEmployee = await _db.Assets().AddMeterAdjustmentAsync(actor,
+            new AssetMeterAdjustmentInput
+            {
+                AssetId = asset.Id, AdjustedAt = DateTime.Today, Units = -4, UnitPrice = 5m,
+                ChargeType = MeterAdjustmentChargeTypes.Employee, EmployeeId = employeeId,
+                Note = "خصم على الموظف"
+            });
+        Assert.Equal(20m, toEmployee.TotalAmount);
+        Assert.NotNull(toEmployee.JournalEntryId);
+
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        var lines = (await connection.QueryAsync<(Guid AccountId, decimal Debit, decimal Credit)>(
+            "SELECT account_id, debit, credit FROM journal_entry_lines WHERE entry_id = @id " +
+            "ORDER BY line_no", new { id = toAccount.JournalEntryId })).ToList();
+        Assert.Equal(chargeAccount, lines[0].AccountId);
+        Assert.Equal(30m, lines[0].Debit);
+        Assert.Equal(chart["4100"].Id, lines[1].AccountId);
+        Assert.Equal(30m, lines[1].Credit);
+
+        // الوحدات سالبة ⇒ عكس القيد: مدين الإيرادات / دائن حساب العلاج المربوط بالموظف.
+        var employeeLines = (await connection.QueryAsync<(Guid AccountId, decimal Debit,
+            decimal Credit)>(
+            "SELECT account_id, debit, credit FROM journal_entry_lines WHERE entry_id = @id " +
+            "ORDER BY line_no", new { id = toEmployee.JournalEntryId })).ToList();
+        Assert.Equal(chart["4100"].Id, employeeLines[0].AccountId);
+        Assert.Equal(20m, employeeLines[0].Debit);
+        Assert.Equal(treatmentAccount, employeeLines[1].AccountId);
+        Assert.Equal(20m, employeeLines[1].Credit);
+
+        var status = await connection.ExecuteScalarAsync<string>(
+            "SELECT status FROM journal_entries WHERE id = @id", new { id = toAccount.JournalEntryId });
+        Assert.Equal("posted", status);
+    }
+
+    /// <summary>تحميل الفرق على موظف بلا حساب علاج أو بسعر صفر يُرفض برسالة واضحة — 0230.</summary>
+    [Fact]
+    public async Task Charged_adjustment_requires_treatment_account_and_unit_price()
+    {
+        var actor = await _db.AdminActorAsync();
+        await _db.SeedAccountingAsync();
+        var asset = await CreateAssetAsync("MC-6");
+
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        { Code = "MC-E-6", NameAr = "موظف بلا حساب علاج" }, actor.UserId);
+
+        var noAccount = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.Assets().AddMeterAdjustmentAsync(actor, new AssetMeterAdjustmentInput
+            {
+                AssetId = asset.Id, Units = 2, UnitPrice = 3m,
+                ChargeType = MeterAdjustmentChargeTypes.Employee, EmployeeId = employeeId,
+                Note = "بلا حساب علاج"
+            }));
+        Assert.Equal("validation.employee_treatment_account_missing", noAccount.Code);
+
+        var noPrice = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.Assets().AddMeterAdjustmentAsync(actor, new AssetMeterAdjustmentInput
+            {
+                AssetId = asset.Id, Units = 2, UnitPrice = 0m,
+                ChargeType = MeterAdjustmentChargeTypes.Employee, EmployeeId = employeeId,
+                Note = "بلا سعر وحدة"
+            }));
+        Assert.Equal("validation.meter_adjustment_price", noPrice.Code);
     }
 }
