@@ -38,7 +38,7 @@ public sealed partial class TreasuryRepository
         foreach (var row in rows)
         {
             var movement = await TreasuryMovementAsync(connection, tx, row.TreasuryId,
-                shift.BranchId, shiftId, shift.OpenedAt, null, ct, includeDraftExpenses: true);
+                shift.BranchId, shiftId, shift.OpenedAt, null, ct, countExpenseDocuments: true);
             // النقد المتوقع = أول المدة + حركة اليوم (محصَّل شامل عمولة العميل − عمولة المزود) (0079).
             var expected = Math.Round(row.OpeningCash + movement, 2,
                 MidpointRounding.AwayFromZero);
@@ -98,11 +98,14 @@ public sealed partial class TreasuryRepository
     /// وتُخصم سندات الصرف والتحويلات الخارجة وتسليمات النقدية وسلف الموظفين المسددة نقدًا،
     /// وتُضاف تسويات الحسابات الوسيطة (بطاقة/محفظة/شيك) إلى الخزينة (0219).
     /// هذه هي نفس الحركة المستخدمة في «النقد المتوقع» = أول المدة + حركة اليوم.
+    /// <paramref name="countExpenseDocuments"/> = تُخصم مصروفات التشغيل من **مستندها** أياً كانت
+    /// حالته (مسودة/مرحّل) ويُستبعد سند صرفها من مجموع السندات — فلا تتغيّر حركة الشفت عند
+    /// ترحيل المصروف المتأخر ولا يحدث خصم مزدوج (تقرير الشفت والإغلاق والعدّ) — 0227.
     /// </summary>
     internal static async Task<decimal> TreasuryMovementAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid treasuryId, Guid branchId, Guid shiftId,
         DateTimeOffset openedAt, DateTimeOffset? until, CancellationToken ct,
-        bool includeDraftExpenses = false) =>
+        bool countExpenseDocuments = false) =>
         await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT COALESCE(SUM(CASE
                        WHEN v.treasury_id = @treasuryId AND v.is_shift_settlement
@@ -156,24 +159,45 @@ public sealed partial class TreasuryRepository
                                           AND cs.created_at >= @openedAt
                                           AND (@until::timestamptz IS NULL
                                                OR cs.created_at <= @until::timestamptz)))), 0)
-                   -- مصروفات تشغيلية **مسودة** لم تُرحَّل بعد: لا سند لها فتُخصم هنا مباشرة
-                   -- حتى تظهر في «حركة اليوم» و«النقد المتوقع» (وبعد الترحيل تُحسب عبر سند الصرف).
-                   - CASE WHEN @includeDraftExpenses THEN
-                         COALESCE((SELECT SUM(o.total_amount) FROM operating_expenses o
+                   -- مصروفات تشغيلية: تُخصم من **مستندها** أياً كانت حالته (مسودة/مرحّل) عندما
+                   -- يُطلب countExpenseDocuments (تقرير/إغلاق/عدّ) — ويُستبعد سند صرفها من
+                   -- مجموع السندات أدناه فلا خصم مزدوج ولا اختفاء عند الترحيل المتأخر (0227).
+                   -- وغير المطلوب: لا تُخصم هنا (حارس الصرف يخصم المسودات بنفسه) فلا ازدواج.
+                   - CASE WHEN @countExpenseDocuments THEN
+                         COALESCE((SELECT SUM(o.total_amount)
+                                   FROM operating_expenses o
+                                   LEFT JOIN vouchers ov ON ov.id = o.voucher_id
                                    WHERE o.treasury_id = @treasuryId AND o.branch_id = @branchId
-                                     AND o.status = 'DRAFT'
-                                     AND o.created_at >= @openedAt
-                                     AND (@until::timestamptz IS NULL
-                                          OR o.created_at <= @until::timestamptz)), 0)
+                                     AND (
+                                          -- (١) أُنشئ داخل نافذة هذا الشفت ⇒ يُحسب فيه دائمًا.
+                                          (o.created_at >= @openedAt
+                                           AND (@until::timestamptz IS NULL
+                                                OR o.created_at <= @until::timestamptz))
+                                          -- (٢) سُدّد داخل نافذة هذا الشفت ولم يكن منشأه داخل شفت
+                                          -- آخر (منعًا لخصمه مرتين في شفتين) — ترحيل متأخر.
+                                          OR (ov.created_at >= @openedAt
+                                              AND (@until::timestamptz IS NULL
+                                                   OR ov.created_at <= @until::timestamptz)
+                                              AND NOT EXISTS (
+                                                  SELECT 1 FROM cashier_shifts s2
+                                                  WHERE s2.branch_id = o.branch_id
+                                                    AND s2.id <> @shiftId
+                                                    AND o.created_at >= s2.opened_at
+                                                    AND (s2.closed_at IS NULL
+                                                         OR o.created_at <= s2.closed_at)))
+                                     )), 0)
                          ELSE 0 END
             FROM vouchers v
             -- الخزينة قد تكون خزينة شركة مشتركة: تُحسب حركة فرع الشفت فقط — 0216.
             WHERE v.branch_id = @branchId AND v.status <> 'cancelled'
+              -- سند صرف المصروف التشغيلي يُستبعد عند احتساب المستند نفسه (0227).
+              AND (NOT @countExpenseDocuments
+                   OR NOT EXISTS (SELECT 1 FROM operating_expenses o WHERE o.voucher_id = v.id))
               AND v.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR v.created_at <= @until::timestamptz)
               AND (v.treasury_id = @treasuryId OR v.to_treasury_id = @treasuryId)
             """, new { treasuryId, branchId, shiftId, openedAt, until,
-                includeDraftExpenses }, tx, cancellationToken: ct));
+                countExpenseDocuments }, tx, cancellationToken: ct));
 
 
     /// <summary>عدّ النقدية لكل خزينة في الشفت.</summary>
@@ -253,7 +277,7 @@ public sealed partial class TreasuryRepository
         // القيم تُحسب ديناميكيًا عند كل حفظ: أي إيصال/عمولة/تسليم جديد ينعكس فورًا
         // على حركة اليوم والنقد المتوقع والفرق بدون انتظار إغلاق الشفت.
         var movement = await TreasuryMovementAsync(connection, tx, treasuryId, shift.BranchId,
-            shiftId, shift.OpenedAt, null, ct, includeDraftExpenses: true);
+            shiftId, shift.OpenedAt, null, ct, countExpenseDocuments: true);
         var expected = Math.Round(row.OpeningCash + movement, 2,
             MidpointRounding.AwayFromZero);
         var counted = Math.Round(countedCash, 2, MidpointRounding.AwayFromZero);

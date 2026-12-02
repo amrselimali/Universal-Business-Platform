@@ -40,6 +40,22 @@ public sealed partial class OperatingExpenseRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        await PostCoreAsync(connection, tx, id, userId, ct);
+
+        await tx.CommitAsync(ct);
+        return (await GetAsync(id, ct))!;
+    }
+
+    /// <summary>
+    /// ترحيل مصروف واحد داخل معاملة قائمة (يُستخدم أيضًا من «اعتماد مراجعة الشفت» — 0227).
+    /// عند تمرير <paramref name="deferToShiftId"/> تُربط القيود وسند الصرف بالشفت وتبقى
+    /// <b>مسودة</b> حتى يرحّلها الاعتماد نفسه، ولا يُعاد فحص رصيد الخزينة (الصرف وقع
+    /// فعلاً واحتُسب في عدّ الشفت، فإعادة الفحص قد تمنع الاعتماد).
+    /// </summary>
+    internal static async Task<Guid> PostCoreAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid id, Guid userId, CancellationToken ct,
+        Guid? deferToShiftId = null)
+    {
         var head = await connection.QuerySingleOrDefaultAsync<PostHeader>(new CommandDefinition("""
             SELECT id AS Id, branch_id AS BranchId, doc_date AS DocDate, supplier_id AS SupplierId,
                    treasury_id AS TreasuryId, treasury_method_id AS TreasuryMethodId,
@@ -67,19 +83,22 @@ public sealed partial class OperatingExpenseRepository
             cancellationToken: ct));
 
         // فحص الرصيد عند الترحيل أيضًا: قد يكون الرصيد نقص بعد حفظ المسودة.
-        await EnsureTreasuryCoversAsync(connection, tx, head.TreasuryId,
-            lines.Sum(l => l.Amount), head.Id, ct);
+        // يُتجاوز عند الترحيل الجماعي مع اعتماد الشفت لأن الصرف وقع واحتُسب في العدّ.
+        if (deferToShiftId is null)
+            await EnsureTreasuryCoversAsync(connection, tx, head.TreasuryId,
+                lines.Sum(l => l.Amount), head.Id, ct);
 
         var stockDocumentId = await PostStockLinesAsync(connection, tx, head, lines, docNo,
             userId, ct);
 
         var total = Math.Round(lines.Sum(l => l.Amount), 2, MidpointRounding.AwayFromZero);
         var entryId = await PostExpenseEntryAsync(connection, tx, head, lines, total, docNo,
-            userId, ct);
+            userId, ct, deferToShiftId);
 
         Guid? voucherId = null;
         if (head.TreasuryId is not null)
-            voucherId = await PostPaymentAsync(connection, tx, head, total, docNo, userId, ct);
+            voucherId = await PostPaymentAsync(connection, tx, head, total, docNo, userId, ct,
+                deferToShiftId);
 
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE operating_expenses
@@ -90,7 +109,32 @@ public sealed partial class OperatingExpenseRepository
             """, new { docNo, userId, entryId, stockDocumentId, voucherId, id }, tx,
             cancellationToken: ct));
 
-        await tx.CommitAsync(ct);
-        return (await GetAsync(id, ct))!;
+        return entryId;
+    }
+
+    /// <summary>
+    /// ترحيل المصروفات التشغيلية **المسودة** التي أُنشئت داخل نافذة الشفت — تُستدعى من
+    /// «اعتماد المراجعة» (0227) قبل ترحيل قيود الشفت، فتُنشأ قيود المصروف وسندات الصرف
+    /// وتبقى مسودة مربوطة بالشفت ثم يرحّلها الاعتماد نفسه. يُعاد عدد المصروفات المرحّلة.
+    /// </summary>
+    internal static async Task<int> PostDraftsForShiftAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid shiftId, Guid userId, CancellationToken ct)
+    {
+        var ids = (await connection.QueryAsync<Guid>(new CommandDefinition("""
+            SELECT o.id
+            FROM operating_expenses o
+            JOIN cashier_shifts s ON s.id = @shiftId
+            WHERE o.branch_id = s.branch_id
+              AND o.status = 'DRAFT'
+              AND o.created_at >= s.opened_at
+              AND (s.closed_at IS NULL OR o.created_at <= s.closed_at)
+            ORDER BY o.created_at, o.id
+            FOR UPDATE OF o
+            """, new { shiftId }, tx, cancellationToken: ct))).ToList();
+
+        foreach (var id in ids)
+            await PostCoreAsync(connection, tx, id, userId, ct, shiftId);
+
+        return ids.Count;
     }
 }

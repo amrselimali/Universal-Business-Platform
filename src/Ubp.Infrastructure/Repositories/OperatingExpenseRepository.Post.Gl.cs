@@ -10,7 +10,7 @@ public sealed partial class OperatingExpenseRepository
     /// <summary>قيد المصروف: مدين كل سطر على حسابه المختار، ودائن حساب المورد بالقيمة الكلية.</summary>
     private static async Task<Guid> PostExpenseEntryAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, PostHeader head, IReadOnlyList<PostLine> lines, decimal total,
-        string docNo, Guid userId, CancellationToken ct)
+        string docNo, Guid userId, CancellationToken ct, Guid? deferToShiftId = null)
     {
         var payable = await NeedAsync(connection, tx, PostingKeys.SupplierPayable, ct);
         var gl = lines
@@ -19,13 +19,14 @@ public sealed partial class OperatingExpenseRepository
         gl.Add(new EntryLine(payable, 0, total, head.SupplierId));
 
         return await PostEntryAsync(connection, tx, "purchase", head.BranchId, head.DocDate,
-            docNo, $"مصروفات تشغيلية {docNo}", gl, userId, "operating_expense", head.Id, ct);
+            docNo, $"مصروفات تشغيلية {docNo}", gl, userId, "operating_expense", head.Id, ct,
+            deferToShiftId);
     }
 
     /// <summary>سداد فوري: سند صرف مرحّل (للخزينة والشفت) + قيد مدين المورد / دائن الخزينة.</summary>
     private static async Task<Guid> PostPaymentAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, PostHeader head, decimal total, string docNo, Guid userId,
-        CancellationToken ct)
+        CancellationToken ct, Guid? deferToShiftId = null)
     {
         // الخزائن هي طرق الدفع: تُستخدم الطريقة الافتراضية للخزينة تلقائياً — 0093.
         var methodId = head.TreasuryMethodId
@@ -56,14 +57,14 @@ public sealed partial class OperatingExpenseRepository
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO vouchers
                 (id, branch_id, doc_date, status, voucher_type, party_type, party_id, party_name,
-                 treasury_id, total_amount, fee_total, notes, created_by)
+                 treasury_id, total_amount, fee_total, notes, created_by, shift_id)
             VALUES (@id, @branchId, @docDate, 'draft', 'payment', 'S', @supplierId, @partyName,
-                    @treasuryId, @total, 0, @notes, @userId)
+                    @treasuryId, @total, 0, @notes, @userId, @shiftId)
             """, new
         {
             id = voucherId, branchId = head.BranchId, docDate = head.DocDate.Date,
             supplierId = head.SupplierId, partyName, treasuryId = head.TreasuryId, total,
-            notes = $"سداد مصروف تشغيلي {docNo}", userId
+            notes = $"سداد مصروف تشغيلي {docNo}", userId, shiftId = deferToShiftId
         }, tx, cancellationToken: ct));
 
         await connection.ExecuteAsync(new CommandDefinition("""
@@ -80,7 +81,7 @@ public sealed partial class OperatingExpenseRepository
         var journalType = method.TreasuryType == TreasuryTypes.Cash ? "cash" : "bank";
         var entryId = await PostEntryAsync(connection, tx, journalType, head.BranchId,
             head.DocDate, voucherNo, $"سداد مصروف تشغيلي {docNo}", gl, userId, "voucher",
-            voucherId, ct);
+            voucherId, ct, deferToShiftId);
 
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE vouchers SET status = 'posted', doc_no = @voucherNo, posted_at = now(),

@@ -123,6 +123,12 @@ else
                                    StartIcon="@Icons.Material.Filled.FactCheck"
                                    OnClick="@(() => ReviewAsync(context))">@T.T("treasury.approve_review")</MudButton>
                     }
+                    @if (!context.IsOpen && Can(ActionCodes.Reopen))
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.LockOpen"
+                                   OnClick="@(() => ReopenAsync(context))">@T.T("action.reopen")</MudButton>
+                    }
                 </MudTd>
             </RowTemplate>
         </MudTable>
@@ -234,6 +240,21 @@ else
         {
             await RunAsync(ReloadAsync);
             ShowSuccess("common.saved");
+        }
+    }
+
+    /// <summary>
+    /// إعادة فتح شفت مغلقة بسبب موثّق: يعكس قيد الفرق ويعيد الشفت «مفتوحًا» لتعديل/ترحيل
+    /// ما فات ثم إغلاقه واعتماد مراجعته من جديد (صلاحية REOPEN على شاشة الشفتات).
+    /// </summary>
+    private async Task ReopenAsync(Shift shift)
+    {
+        var dialog = await Dialogs.ShowAsync<ReopenShiftDialog>(T.T("treasury.reopen_shift"),
+            new DialogParameters { ["Shift"] = shift });
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await RunAsync(ReloadAsync);
+            ShowSuccess("treasury.shift_reopened");
         }
     }
 

@@ -23,7 +23,7 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<Guid> PostEntryAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, string journalType, Guid branchId, DateTime docDate, string docNo,
         string description, IReadOnlyList<EntryLine> gl, Guid userId, string sourceType,
-        Guid? sourceId, CancellationToken ct)
+        Guid? sourceId, CancellationToken ct, Guid? deferToShiftId = null)
     {
         var debit = gl.Sum(x => x.Debit);
         var credit = gl.Sum(x => x.Credit);
@@ -63,6 +63,16 @@ public sealed partial class OperatingExpenseRepository
                 supplierId = line.SupplierId, costCenterId = line.CostCenterId, branchId,
                 docDate = docDate.Date
             }, tx, cancellationToken: ct));
+        }
+
+        // شفت محدد صراحةً (اعتماد المراجعة): يُربط القيد بالشفت ويبقى مسودة حتى يرحّله
+        // الاعتماد نفسه ضمن قيود الشفت — 0227.
+        if (deferToShiftId is { } forcedShift)
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "UPDATE journal_entries SET shift_id = @forcedShift WHERE id = @entryId",
+                new { forcedShift, entryId }, tx, cancellationToken: ct));
+            return entryId;
         }
 
         // أثناء شفت مفتوح: يبقى القيد مسودة مرتبطة بالشفت ويُعتمد عند اعتماد المراجعة — 0220.

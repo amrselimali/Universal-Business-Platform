@@ -1431,6 +1431,7 @@
   "treasury.no_shift": "بدون شفت (ترحيل فوري)",
   "treasury.settlement_date": "تاريخ التسوية",
   "treasury.shift_closed": "مغلقة",
+  "treasury.shift_reopened": "أُعيد فتح الشفت",
   "treasury.shift_code": "رقم الشفت",
   "treasury.shift_open": "مفتوحة",
   "common.customer": "العميل",

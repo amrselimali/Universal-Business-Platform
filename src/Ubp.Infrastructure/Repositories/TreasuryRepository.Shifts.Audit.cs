@@ -58,7 +58,8 @@ public sealed partial class TreasuryRepository
 
     /// <summary>
     /// الحركات المسودة المعلّقة على الشفت والتي ستُرحَّل عند «اعتماد المراجعة» (0220):
-    /// قيود مسودة + إيصالات/تنفيذات مسودة بلا قيد بعد — تُعرض للمحاسب قبل التأكيد.
+    /// قيود مسودة + إيصالات/تنفيذات مسودة بلا قيد بعد + مصروفات تشغيلية مسودة (0227).
+    /// تُعرض للمحاسب قبل التأكيد.
     /// </summary>
     public async Task<IReadOnlyList<ShiftDraftPosting>> ListDraftPostingsAsync(Guid shiftId,
         CancellationToken ct = default)
@@ -102,14 +103,29 @@ public sealed partial class TreasuryRepository
             LEFT JOIN bookings b ON b.id = be.booking_id
             LEFT JOIN customers c ON c.id = b.customer_id
             WHERE be.shift_id = @shiftId AND be.status = 'draft'
+            UNION ALL
+            -- مصروفات تشغيلية مسودة بلا قيد بعد: تُرحَّل تلقائيًا مع الاعتماد — 0227.
+            SELECT o.id, 'operating_expense', 'مصروف تشغيلي',
+                   COALESCE(o.doc_no, 'EXP-' || left(replace(o.id::text, '-', ''), 8)),
+                   o.doc_date, COALESCE(o.notes, 'مصروف تشغيلي مسودة يُرحَّل مع الاعتماد'),
+                   o.total_amount, s.name_ar
+            FROM operating_expenses o
+            JOIN cashier_shifts sh ON sh.id = @shiftId
+            JOIN suppliers s ON s.id = o.supplier_id
+            WHERE o.branch_id = sh.branch_id AND o.status = 'DRAFT'
+              AND o.created_at >= sh.opened_at
+              AND (sh.closed_at IS NULL OR o.created_at <= sh.closed_at)
+              AND NOT EXISTS (SELECT 1 FROM journal_entries e
+                              WHERE e.source_type = 'operating_expense' AND e.source_id = o.id)
             ORDER BY 4, 2
             """, new { shiftId }, cancellationToken: ct))).ToList();
     }
 
     /// <summary>
     /// اعتماد مراجعة الشفت بواسطة يوزر محاسب (صلاحية APPROVE على شاشة الشفتات):
-    /// يُرحّل فرق كل خزينة (زيادة/عجز) على حساب الخزينة المخصص أو الافتراضي، ويحوّل
-    /// مسودات عدّ النقدية إلى «posted»، ثم يغلق المراجعة — 0076.
+    /// يرحّل المصروفات التشغيلية المسودة داخل نافذة الشفت (قيدها + سند الصرف وقيده — 0227)،
+    /// ثم قيود الشفت المسودة، ويُرحّل فرق كل خزينة (زيادة/عجز) على حساب الخزينة المخصص أو
+    /// الافتراضي، ويحوّل مسودات عدّ النقدية إلى «posted»، ثم يغلق المراجعة — 0076.
     /// </summary>
     public async Task<Shift> ReviewShiftAsync(Guid shiftId, Guid userId, CancellationToken ct = default)
     {
@@ -125,6 +141,10 @@ public sealed partial class TreasuryRepository
         // قيود الشفت المجمّعة (فروق العدّ + عمولات التحصيل) تُؤرَّخ بـ**يوم الشفت** (بالتوقيت
         // المحلي) لا بيوم اعتماد المراجعة — فلا تظهر في كشف الأستاذ بتاريخ لاحق للشفت — 0221.
         var shiftDay = shift.OpenedAt.ToLocalTime().Date;
+
+        // المصروفات التشغيلية المسودة داخل نافذة الشفت تُرحَّل الآن (قيد المصروف + سند الصرف)
+        // وتبقى مسودة مربوطة بالشفت، فيرحّلها اعتماد المراجعة مع باقي القيود — 0227.
+        await OperatingExpenseRepository.PostDraftsForShiftAsync(connection, tx, shiftId, userId, ct);
 
         // الترحيل الفعلي لكل قيود الشفت المسودة (0220): لا يصل أي قيد للأستاذ قبل الاعتماد.
         await ShiftPostingGate.PostDeferredAsync(connection, tx, shiftId, userId, ct);

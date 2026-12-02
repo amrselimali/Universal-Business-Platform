@@ -285,7 +285,7 @@ public sealed partial class TreasuryRepository
             // النقد المتوقع = أول المدة + حركة اليوم — للشفت المفتوحة والمغلقة.
             var movement = await TreasuryMovementAsync(connection, null, count.TreasuryId,
                 shift.BranchId, shiftId, shift.OpenedAt, shift.ClosedAt, ct,
-                includeDraftExpenses: true);
+                countExpenseDocuments: true);
             count.Movement = Math.Round(movement, 2, MidpointRounding.AwayFromZero);
             count.ExpectedCash = Math.Round(count.OpeningCash + movement, 2,
                 MidpointRounding.AwayFromZero);

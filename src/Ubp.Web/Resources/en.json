@@ -1431,6 +1431,7 @@
   "treasury.no_shift": "No shift (post immediately)",
   "treasury.settlement_date": "Settlement date",
   "treasury.shift_closed": "Closed",
+  "treasury.shift_reopened": "Shift reopened",
   "treasury.shift_code": "Shift no.",
   "treasury.shift_open": "Open",
   "common.customer": "Customer",
