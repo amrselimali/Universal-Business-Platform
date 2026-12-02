@@ -180,7 +180,7 @@
         var kindKey = "posting.rec_kind_" + key;
         var kind = T.T(kindKey);
         return kind == kindKey
-            ? T.T("posting.rec_comp_other_source")
+            ? string.Format(T.T("posting.rec_comp_source_raw"), key["source_".Length..])
             : string.Format(T.T("posting.rec_comp_source_fmt"), kind);
     }
 

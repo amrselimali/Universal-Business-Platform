@@ -186,6 +186,13 @@ public sealed partial class SalesFinanceRepository
                              WHERE d.doc_type = 'sales_invoice' AND d.status = 'posted'
                                AND d.doc_date <= @to
                                AND (@branchId::uuid IS NULL OR d.branch_id = @branchId::uuid)), 0)
+                 -- الخدمات **المنفَّذة** مستند إيراد (قُيِّدت على حساب العميل عند التنفيذ)
+                 + COALESCE((SELECT SUM(l.debit - l.credit)
+                             FROM journal_entry_lines l
+                             JOIN journal_entries e ON e.id = l.entry_id
+                             WHERE e.status = 'posted' AND e.source_type = 'execution'
+                               AND l.customer_id IS NOT NULL AND l.entry_date <= @to
+                               AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)), 0)
                  - COALESCE((SELECT SUM(v.total_amount - COALESCE(a.allocated, 0))
                              FROM vouchers v
                              LEFT JOIN (SELECT source_voucher_id, SUM(amount) AS allocated

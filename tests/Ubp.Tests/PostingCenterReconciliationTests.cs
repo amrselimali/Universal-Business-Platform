@@ -1,3 +1,5 @@
+using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
 using Xunit;
 
@@ -131,5 +133,46 @@ public sealed class PostingCenterReconciliationTests : IClassFixture<TestDb>
             accountKey, f.Branch, input.PeriodFrom, input.PeriodTo));
         Assert.Empty((await _db.SalesFinance().ListDifferenceAcknowledgementsAsync(actor, f.Branch))
             .Where(a => a.ScopeKind == "account" && a.ScopeKey == accountKey));
+    }
+
+    /// <summary>
+    /// الخدمات المنفَّذة تُعتبر **مستند إيراد** في مطابقة العملاء (قُيِّد إيرادها عند التنفيذ)،
+    /// فلا تُنشئ فرقًا ولا تحتاج فاتورة بيع مكررة (تفادي مضاعفة الإيراد) — 0229.
+    /// </summary>
+    [Fact]
+    public async Task Executed_services_count_as_revenue_documents_and_create_no_difference()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("4");
+        var today = DateTime.Today;
+
+        // قيد تنفيذ خدمة: مدين دفعات العميل 300 / دائن إيراد 300 (بلا فاتورة) — يُنشأ كمسودة
+        // بمصدر execution ثم يُرحّل (قاعدة البيانات تمنع الإدراج المباشر للقيود المرحّلة).
+        var entryInput = new JournalEntryInput
+        {
+            JournalId = await _db.JournalIdByCodeAsync("GEN"), BranchId = f.Branch,
+            EntryDate = today, Description = "تنفيذ خدمة",
+            Lines =
+            {
+                new JournalEntryLineInput
+                { AccountId = f.Chart["1110"].Id, Debit = 300, CustomerId = f.CustomerId },
+                new JournalEntryLineInput { AccountId = f.Chart["4100"].Id, Credit = 300 }
+            }
+        };
+        var entryId = Guid.CreateVersion7();
+        await _db.JournalEntryRepo.CreateDraftAsync(entryId, entryInput, actor.UserId,
+            "execution", Guid.CreateVersion7());
+        await _db.JournalEntryService().PostAsync(actor, entryId);
+
+        var customers = (await _db.SalesFinance().ReconcileAsync(actor, f.Branch,
+            today.AddDays(-7), today)).Single(c => c.Key == "customers");
+        Assert.Equal(0m, customers.Difference);
+
+        var detail = await _db.SalesFinance().CheckReconciliationDetailAsync(actor, "customers",
+            f.Branch, today.AddDays(-7), today);
+        Assert.Equal(0m, detail.Difference);
+        Assert.Equal(0m, detail.Unexplained);
+        Assert.DoesNotContain(detail.Components, c => c.Key == "source_execution");
+        Assert.DoesNotContain(detail.Components, c => c.Key == "gap_execution");
     }
 }

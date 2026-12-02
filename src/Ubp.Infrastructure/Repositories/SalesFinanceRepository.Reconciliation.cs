@@ -66,8 +66,9 @@ public sealed partial class SalesFinanceRepository
                 .ToDictionary(g => g.Key, g => g.Sum(x => x.Net));
             decimal SourceNet(string source) => bySource.TryGetValue(source, out var value) ? value : 0m;
 
-            // مبالغ جانب المستندات داخل الفترة (نفس اشتقاق المطابقة).
-            var docs = await DocumentSidesAsync(connection, branchId, detail.From ?? new DateTime(1, 1, 1),
+            // مبالغ جانب المستندات: نفس نطاق المطابقة تمامًا (كل المستندات حتى «إلى» بلا حد أدنى)،
+            // وإلا خرجت مستندات ما قبل الفترة من التفكيك وظهرت كفرق «غير مفسَّر» — 0229.
+            var docs = await DocumentSidesAsync(connection, branchId, new DateTime(1, 1, 1),
                 toDate, isCustomer, ct);
 
             void AddGap(string key, decimal docsContribution, string sourceType)
@@ -81,7 +82,9 @@ public sealed partial class SalesFinanceRepository
             // فروق المستندات مقابل قيودها (تخصيصات/ترحيل ناقص) لكل مصدر.
             AddGap("gap_invoice", docs.Invoices, "invoice");
             AddGap("gap_voucher", isCustomer ? -docs.Receipts : -docs.Payments, "voucher");
-            if (!isCustomer)
+            if (isCustomer)
+                AddGap("gap_execution", docs.Executions, "execution");
+            else
             {
                 AddGap("gap_operating_expense", docs.Expenses, "operating_expense");
                 AddGap("gap_purchase_return", -docs.Returns, "purchase_return");
@@ -89,7 +92,7 @@ public sealed partial class SalesFinanceRepository
 
             // كل قيد على الطرف من مصدر لا يقابله مستند في هذه المطابقة ⇒ سطر مستقل بسبب الفرق.
             foreach (var group in glRows.Where(r => r.SourceType is not ("invoice" or "voucher"
-                         or "operating_expense" or "purchase_return"))
+                         or "execution" or "operating_expense" or "purchase_return"))
                      .GroupBy(r => r.SourceType))
             {
                 var groupAmount = Math.Round(-group.Sum(x => GlContrib(x.Net)), 2,
@@ -118,7 +121,7 @@ public sealed partial class SalesFinanceRepository
         string Description, decimal Net);
 
     private sealed record DocSides(decimal Invoices, decimal Receipts, decimal Expenses,
-        decimal Returns, decimal Payments);
+        decimal Returns, decimal Payments, decimal Executions);
 
     /// <summary>مبالغ جانب المستندات (نفس اشتقاق المطابقة) داخل الفترة للطرف.</summary>
     private static async Task<DocSides> DocumentSidesAsync(NpgsqlConnection connection,
@@ -159,8 +162,19 @@ public sealed partial class SalesFinanceRepository
               AND (@branchId::uuid IS NULL OR r.branch_id = @branchId::uuid)
             """, new { from, to, branchId }, cancellationToken: ct));
 
+        // الخدمات المنفَّذة للعميل = مستند إيراد (نفس قيود التنفيذ المُرحّلة).
+        var executions = !isCustomer ? 0m : await connection.ExecuteScalarAsync<decimal>(
+            new CommandDefinition("""
+            SELECT COALESCE(SUM(l.debit - l.credit), 0)
+            FROM journal_entry_lines l
+            JOIN journal_entries e ON e.id = l.entry_id
+            WHERE e.status = 'posted' AND e.source_type = 'execution'
+              AND l.customer_id IS NOT NULL AND l.entry_date BETWEEN @from AND @to
+              AND (@branchId::uuid IS NULL OR l.branch_id = @branchId::uuid)
+            """, new { from, to, branchId }, cancellationToken: ct));
+
         return new DocSides(invoices, isCustomer ? vouchers : 0m, expenses, returns,
-            isCustomer ? 0m : vouchers);
+            isCustomer ? 0m : vouchers, executions);
     }
 
     /// <summary>القيود اليدوية على حسابات/أطراف المطابقة حتى التاريخ (صافي مدين − دائن).</summary>
