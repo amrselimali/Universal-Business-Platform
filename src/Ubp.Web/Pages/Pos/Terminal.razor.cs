@@ -217,20 +217,37 @@ public partial class Terminal : SecurePageBase
     }
 
     /// <summary>
+    /// أحدث اسم للخزينة صاحبة الطريقة — من الاستعلام نفسه (t.name_ar AS TreasuryName)،
+    /// ولو فاضي يرجع لقائمة الخزائن المحمَّلة، وأخيراً لاسم الطريقة المخزَّن.
+    /// اسم الطريقة الافتراضية (DEFAULT) نسخة من اسم الخزينة وقت إنشائها وقد يكون قديماً
+    /// (مثل «CASH» بعد إعادة تسمية الخزينة)، فلا يُعتمد عليه في العرض.
+    /// </summary>
+    private string TreasuryCurrentName(TreasuryMethod method)
+    {
+        if (!string.IsNullOrWhiteSpace(method.TreasuryName)) return method.TreasuryName.Trim();
+        var treasury = _treasuries.FirstOrDefault(t => t.Id == method.TreasuryId);
+        if (treasury is not null && !string.IsNullOrWhiteSpace(treasury.NameAr))
+            return treasury.NameAr.Trim();
+        return (method.NameAr ?? "").Trim();
+    }
+
+    /// <summary>
     /// أزرار طرق السداد مولَّدة من الطرق المكوَّدة للفرع (_methods)؛ ولو مفيش طرق مكوَّدة،
     /// زر لكل خزينة نشطة — مفيش أسماء طرق ثابتة مكتوبة في الشاشة.
-    /// نفس اسم الطريقة ممكن يتكوَّد تحت أكتر من خزينة (طريقة DEFAULT لكل خزينة باسمها
-    /// من 0093 + طرق مكوَّدة يدوياً تحت خزائن مختلفة)، فكل اسم بيظهر بزر واحد بس —
-    /// الأول بترتيب الفرع (t.code ثم m.code) — وإلا الأزرار المكررة بنفس الاسم بتكون
-    /// مربكة (نفس الاسم لخزائن مختلفة، وسطور السداد بتطلع بنفس الاسم برضه).
+    /// زر واحد لكل خزينة، والتسمية هي أحدث اسم للخزينة نفسها (من treasuries.name_ar)،
+    /// مش اسم الطريقة المخزَّن — لأن اسم الطريقة الافتراضية (DEFAULT) نسخة من اسم
+    /// الخزينة وقت إنشائها (0093) وقد يبقى قديماً بعد إعادة تسمية الخزينة (مثل «CASH»).
+    /// الطريقة المختارة لكل خزينة هي الافتراضية (DEFAULT) إن وُجدت، وإلا أول طريقة
+    /// بالترتيب الحالي (t.code ثم m.code). خزينتان مختلفتان بنفس الاسم الحالي يظهران
+    /// بزرين منفصلين بنفس التسمية (غموض من البيانات نفسها، لا يُدمجان ولا يُخفى).
     /// القائمة الكاملة _methods بتفضل زي ما هي لسطور السداد والتسميات.
     /// </summary>
     private IReadOnlyList<PaymentButton> PaymentButtons => _methods.Count > 0
-        ? _methods.GroupBy(m => (m.NameAr ?? "").Trim(), StringComparer.Ordinal)
-            .Select(g => g.First())
-            .Select(m => new PaymentButton(m.NameAr, m.MethodType, m.TreasuryId, m.Id)).ToList()
-        : _treasuries.GroupBy(t => (t.NameAr ?? "").Trim(), StringComparer.Ordinal)
-            .Select(g => g.First())
+        ? _methods
+            .GroupBy(m => m.TreasuryId)
+            .Select(g => g.OrderByDescending(m => m.Code == "DEFAULT").First())
+            .Select(m => new PaymentButton(TreasuryCurrentName(m), m.MethodType, m.TreasuryId, m.Id)).ToList()
+        : _treasuries
             .Select(t => new PaymentButton(t.NameAr, t.TreasuryType, t.Id, null)).ToList();
 
     private static Color MethodColor(string methodType) => methodType switch
@@ -244,13 +261,21 @@ public partial class Terminal : SecurePageBase
         _ => Color.Primary
     };
 
-    /// <summary>اسم طريقة السداد اللي يبدأ بيها سطر السداد (من غير أي «إجمالي» تحتها).</summary>
+    /// <summary>اسم طريقة السداد اللي يبدأ بيها سطر السداد (من غير أي «إجمالي» تحتها).
+    /// متسق مع الزر: لو الطريقة هي الافتراضية (DEFAULT) للخزينة — واسمها نسخة قديمة من
+    /// اسم الخزينة — يظهر أحدث اسم للخزينة. الطريقة المكوَّدة يدوياً باسم مميز مختلف
+    /// عن اسم خزينتها تحتفظ باسمها، لأنه اسم اختاره المستخدم للطريقة نفسها مش نسخة
+    /// من اسم الخزينة.</summary>
     private string PaymentMethodLabel(PaymentModel payment)
     {
         if (payment.TreasuryMethodId is { } methodId)
         {
             var method = _methods.FirstOrDefault(m => m.Id == methodId);
-            if (method is not null) return method.NameAr;
+            if (method is not null)
+            {
+                if (method.Code == "DEFAULT") return TreasuryCurrentName(method);
+                return method.NameAr;
+            }
         }
         return TreasuryLabel(payment.TreasuryId);
     }
