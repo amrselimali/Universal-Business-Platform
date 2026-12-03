@@ -292,35 +292,6 @@ else
                     }
                 </div>
 
-                @if (_cart.Count > 0)
-                {
-                    <div class="pos-receipt mt-3">
-                        <div class="pos-receipt-head">
-                            <div><b>@T.T("pos.receipt")</b> — @T.T("pos.preview")</div>
-                            <div>@DateTime.Now.ToString("yyyy-MM-dd HH:mm")</div>
-                            <div>@T.T("sales.customer"): <b>@(_customerName ?? "—")</b></div>
-                        </div>
-                        <table>
-                            <tbody>
-                                @foreach (var line in _cart)
-                                {
-                                    <tr>
-                                        <td>@line.Name × @line.Quantity.ToString("N2")</td>
-                                        <td class="num">@line.Total.ToString("N2")</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                        <div class="pos-receipt-totals">
-                            <div><span>@T.T("pos.net")</span><span>@Net.ToString("N2")</span></div>
-                            <div><span>@T.T("pos.tax")</span><span>@Tax.ToString("N2")</span></div>
-                            <div><span>@T.T("pos.fees")</span><span>@Fees.ToString("N2")</span></div>
-                            <div><b>@T.T("accounting.total")</b><b>@GrandTotal.ToString("N2")</b></div>
-                            <div><span>@T.T("pos.paid")</span><span>@Paid.ToString("N2")</span></div>
-                            <div><span>@T.T("pos.remaining")</span><span>@Remaining.ToString("N2")</span></div>
-                        </div>
-                    </div>
-                }
             </MudPaper>
         </MudItem>
     </MudGrid>
