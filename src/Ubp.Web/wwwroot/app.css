@@ -396,6 +396,14 @@ a { color: inherit; text-decoration: none; }
 .mud-table.ubp-reservations tbody .mud-table-cell { white-space: nowrap; }
 .ubp-reservations .ubp-ellipsis { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 
+/* جدول الشفتات: كل شفت في سطر واحد بلا سكرول عرضي — نفس أسلوب شاشة الخدمات المحجوزة:
+   خلايا سطر واحد (nowrap) + قصّ بـ ellipsis مع القيمة الكاملة في title عند الوقوف بالماوس،
+   وحشو أقل وخط أصغر شوية عشان كل الأعمدة تدخل في العرض على الديسكتوب. */
+.mud-table.ubp-shifts { font-size: .8rem; }
+.mud-table.ubp-shifts .mud-table-cell { padding: 4px 5px; }
+.mud-table.ubp-shifts tbody .mud-table-cell { white-space: nowrap; }
+.ubp-shifts .ubp-ellipsis { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
 /* ط³ط·ط± ط§ظ„ط´ط±ط­ ط¯ط§ط®ظ„ ط¥ظٹطµط§ظ„ ط§ظ„ظ‚ط¨ط¶ (ط®ط¯ظ…ط©/طھط§ط±ظٹط® ط­ط¬ط²/ظ…ط³ط¯ط¯ ط³ط§ط¨ظ‚ظ‹ط§/ظ…طھط¨ظ‚ظٹ) â€” 0095 */
 .ubp-receipt-booking { margin: 6px 0 10px; font-size: .82rem; }
 .ubp-receipt-booking > div { display: flex; justify-content: space-between; gap: 10px; }

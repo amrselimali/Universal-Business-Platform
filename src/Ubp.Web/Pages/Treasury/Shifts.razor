@@ -48,7 +48,7 @@ else
         </div>
 
         <MudTable Items="_items" Dense="true" Hover="true" Striped="true" Elevation="0"
-                  RowsPerPage="25" Class="ubp-table">
+                  RowsPerPage="25" Class="ubp-table ubp-shifts">
             <HeaderContent>
                 <MudTh>@T.T("treasury.shift_code")</MudTh>
                 <MudTh>@T.T("common.branch")</MudTh>
@@ -61,16 +61,16 @@ else
                 }
                 @foreach (var m in _meterColumns)
                 {
-                    <MudTh Align="Right">@m.Label</MudTh>
+                    <MudTh Class="d-none d-lg-table-cell" Align="Right">@m.Label</MudTh>
                 }
                 <MudTh>@T.T("common.status")</MudTh>
                 <MudTh>@T.T("treasury.review_status")</MudTh>
                 <MudTh Align="Right">@T.T("common.actions")</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd><span class="ubp-code">@context.Code</span></MudTd>
-                <MudTd>@context.BranchName</MudTd>
-                <MudTd>@context.Username</MudTd>
+                <MudTd><span class="ubp-code ubp-ellipsis" style="max-width:120px" title="@context.Code">@context.Code</span></MudTd>
+                <MudTd><span class="ubp-ellipsis" style="max-width:90px" title="@context.BranchName">@context.BranchName</span></MudTd>
+                <MudTd><span class="ubp-ellipsis" style="max-width:80px" title="@context.Username">@context.Username</span></MudTd>
                 <MudTd>@Fmt.DateTime(context.OpenedAt)</MudTd>
                 <MudTd Align="Right">@context.ReceiptsTotal.ToString("N2")</MudTd>
                 @foreach (var t in _treasuryColumns)
@@ -81,7 +81,7 @@ else
                 }
                 @foreach (var m in _meterColumns)
                 {
-                    <MudTd Align="Right">
+                    <MudTd Class="d-none d-lg-table-cell" Align="Right">
                         @((context.MeterBalances.FirstOrDefault(x => x.AssetId == m.Id)?.Value ?? 0).ToString("N2"))
                     </MudTd>
                 }
@@ -103,32 +103,31 @@ else
                     </MudChip>
                 </MudTd>
                 <MudTd Align="Right">
-                    <MudButton Size="Size.Small" Variant="Variant.Text"
-                               StartIcon="@Icons.Material.Filled.Visibility"
-                               OnClick="@(() => ReportAsync(context))">@T.T("treasury.view_shift")</MudButton>
-                    @if (context.IsOpen && Can(ActionCodes.Close))
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined"
-                                   OnClick="@(() => CloseAsync(context))">@T.T("treasury.close_shift")</MudButton>
-                    }
-                    else if (Can(ActionCodes.Approve) && context.ReviewStatus == ShiftReviewStatuses.None)
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Filled.PostAdd"
-                                   OnClick="@(() => PostAsync(context))">@T.T("treasury.post_shift")</MudButton>
-                    }
-                    else if (Can(ActionCodes.Approve) && context.IsPendingReview)
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
-                                   StartIcon="@Icons.Material.Filled.FactCheck"
-                                   OnClick="@(() => ReviewAsync(context))">@T.T("treasury.approve_review")</MudButton>
-                    }
-                    @if (!context.IsOpen && Can(ActionCodes.Reopen))
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-                                   StartIcon="@Icons.Material.Filled.LockOpen"
-                                   OnClick="@(() => ReopenAsync(context))">@T.T("action.reopen")</MudButton>
-                    }
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true"
+                             AnchorOrigin="Origin.BottomRight">
+                        <MudMenuItem Icon="@Icons.Material.Filled.Visibility"
+                                     OnClick="@(() => ReportAsync(context))">@T.T("treasury.view_shift")</MudMenuItem>
+                        @if (context.IsOpen && Can(ActionCodes.Close))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Lock"
+                                         OnClick="@(() => CloseAsync(context))">@T.T("treasury.close_shift")</MudMenuItem>
+                        }
+                        else if (Can(ActionCodes.Approve) && context.ReviewStatus == ShiftReviewStatuses.None)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.PostAdd" IconColor="Color.Primary"
+                                         OnClick="@(() => PostAsync(context))">@T.T("treasury.post_shift")</MudMenuItem>
+                        }
+                        else if (Can(ActionCodes.Approve) && context.IsPendingReview)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.FactCheck" IconColor="Color.Success"
+                                         OnClick="@(() => ReviewAsync(context))">@T.T("treasury.approve_review")</MudMenuItem>
+                        }
+                        @if (!context.IsOpen && Can(ActionCodes.Reopen))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.LockOpen" IconColor="Color.Warning"
+                                         OnClick="@(() => ReopenAsync(context))">@T.T("action.reopen")</MudMenuItem>
+                        }
+                    </MudMenu>
                 </MudTd>
             </RowTemplate>
         </MudTable>
