@@ -231,7 +231,7 @@ public sealed partial class PosRepository : IPosRepository
 
             receipt.Vouchers.Add(new PosPaymentResult
             {
-                VoucherId = voucherId, VoucherNo = input.DraftOnly ? null : voucherNo,
+                VoucherId = voucherId, VoucherNo = voucherNo,
                 TreasuryId = group.Key, Amount = amount, Fee = group.Sum(p => p.Fee),
                 Lines = group.Count()
             });

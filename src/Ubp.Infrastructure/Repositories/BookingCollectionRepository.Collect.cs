@@ -187,7 +187,7 @@ public sealed partial class BookingCollectionRepository
                         posted_by = @userId, journal_entry_id = @entryId WHERE id = @id
                     """, new { no, userId, entryId, id }, tx, cancellationToken: ct));
             }
-            vouchers.Add((id, input.DraftOnly ? null : no, groupCollected));
+            vouchers.Add((id, no, groupCollected));
         }
 
         // توزيع المبلغ المحصل (قد يكون جزئيًا) على الحجوزات المحددة بحدود المتبقي لكل حجز.
