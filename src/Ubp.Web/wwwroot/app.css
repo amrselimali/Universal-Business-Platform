@@ -191,6 +191,40 @@ a { color: inherit; text-decoration: none; }
 .ubp-shift-report .ubp-table th:nth-child(odd) { background: #EEF2F6 !important; }
 .ubp-shift-report .ubp-table th:nth-child(even) { background: #E2E8F0 !important; }
 
+/* تقرير الشفت: ألوان مميزة — عناوين أقسام وهيدر جداول وأسطر حسب نوع الحركة.
+   كل الألوان ثابتة solid (من غير تدرجات أو ظلال) عشان تطلع زي ما هي في الطباعة/PDF. */
+.ubp-shift-report .ubp-sec-title {
+    font-weight: 700;
+    border-bottom: 2px solid currentColor;
+    padding-bottom: 2px;
+}
+.ubp-shift-report .ubp-sec-collections { color: var(--ubp-primary, #0F766E); }
+.ubp-shift-report .ubp-sec-expenses { color: #EA580C; }
+.ubp-shift-report .ubp-sec-meters { color: #7C3AED; }
+.ubp-shift-report .ubp-sec-cash { color: #15803D; }
+.ubp-shift-report .ubp-sec-notes { color: #475569; }
+.ubp-shift-report .ubp-sec-tomorrow { color: #1D4ED8; }
+/* هيدر كل جدول بلون سيكشنه الثابت + نص أبيض بولد — !important عشان يهزم قاعدة
+   التمييز المتبادل للهيدر اللي فوق. */
+.ubp-shift-report .ubp-table.ubp-shift-collections thead th { background: var(--ubp-primary, #0F766E) !important; color: #fff !important; }
+.ubp-shift-report .ubp-table.ubp-shift-expenses thead th { background: #EA580C !important; color: #fff !important; }
+.ubp-shift-report .ubp-table.ubp-shift-meters thead th { background: #7C3AED !important; color: #fff !important; }
+.ubp-shift-report .ubp-table.ubp-shift-cash thead th { background: #15803D !important; color: #fff !important; }
+.ubp-shift-report .ubp-table.ubp-shift-tomorrow thead th { background: #1D4ED8 !important; color: #fff !important; }
+/* أسطر جدول التحصيلات/الإيرادات ملوّنة حسب مصدر الحركة — ألوان فاتحة ناعمة مع نص غامق.
+   المحدد أقوى من قاعدة التمييز المتبادل للخلايا فبيهزمها من غير !important. */
+.ubp-shift-report .ubp-table.ubp-shift-collections tbody tr.ubp-row-collect td { background: #DCFCE7; }
+.ubp-shift-report .ubp-table.ubp-shift-collections tbody tr.ubp-row-revenue td { background: #DBEAFE; }
+.ubp-shift-report .ubp-table.ubp-shift-collections tbody tr.ubp-row-treatment td { background: #FEF3C7; }
+/* مفتاح ألوان أسطر التحصيلات/الإيرادات. */
+.ubp-shift-report .ubp-shift-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 6px; font-size: .8rem; color: var(--mud-palette-text-secondary); }
+.ubp-shift-report .ubp-legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 4px; vertical-align: -1px; }
+.ubp-shift-report .ubp-legend-collect { background: #16A34A; }
+.ubp-shift-report .ubp-legend-revenue { background: #2563EB; }
+.ubp-shift-report .ubp-legend-treatment { background: #D97706; }
+/* صفوف أقصر: بادنج عمودي 2px لخلايا كل جداول التقرير (الطباعة عندها 1px بـ !important فمبتتأثرش). */
+.ubp-shift-report .mud-table .mud-table-cell { padding-top: 2px; padding-bottom: 2px; }
+
 /* طھظ‚ط±ظٹط± ط§ظ„ط´ظپطھ: ظƒظ„ ط®ظ„ظٹط© ظپظٹ ط³ط·ط± ظˆط§ط­ط¯ ط¨ظ„ط§ ط§ظ„طھظپط§ظپطŒ ظˆط§ظ„ط£ط¹ظ…ط¯ط© ط¨ط¹ط±ط¶ ظ…ط­طھظˆط§ظ‡ط§ â€” 0104 */
 .ubp-shift-report .mud-table-container { overflow-x: auto; }
 .ubp-shift-report .mud-table-root {
@@ -436,7 +470,7 @@ a { color: inherit; text-decoration: none; }
     .mud-table.ubp-shift-collections { font-size: .8rem; }
     /* overflow:hidden على الخلية بيمنع أي محتوى (زي «متسبب الشكوى») يخرج برّه حدود عموده
        أو يزوّد scrollWidth الجدول — شغال مع التخطيط الثابت. */
-    .mud-table.ubp-shift-collections .mud-table-cell { padding: 4px 5px; overflow: hidden; }
+    .mud-table.ubp-shift-collections .mud-table-cell { padding: 2px 5px; overflow: hidden; }
     /* اسم العمود في منتصف الخلية وبيتكسر على سطرين عند اللزوم: القاعدة العامة
        .ubp-shift-report .mud-table-cell بتفرض white-space:nowrap بـ !important، فكانت
        بتهزم القاعدة دي (من غير !important) واسم العمود الطويل بيخرج برّه خليته وبيطلع

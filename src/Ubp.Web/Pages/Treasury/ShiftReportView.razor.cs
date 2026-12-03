@@ -183,6 +183,18 @@ public partial class ShiftReportView : IDisposable
     private string TreasuryLabel(string? code, string? name, string? type) =>
         string.IsNullOrWhiteSpace(name) ? TreasuryTypeText(type) : name!;
 
+    /// <summary>
+    /// لون سطر التحصيلات/الإيرادات حسب مصدر الحركة: تحصيل أخضر فاتح، إيراد أزرق فاتح،
+    /// علاج كهرماني فاتح. أي مصدر تاني (دفعة مقدمة، تسوية، جلسة هدية...) بلا لون.
+    /// </summary>
+    private static string CollectionRowClass(ShiftCollectionRow row, int index) => row.Source switch
+    {
+        "تحصيل/قبض" => "ubp-row-collect",
+        "فاتورة بيع" or "تنفيذ خدمة محجوزة" or "خدمات محولة" => "ubp-row-revenue",
+        "خدمة علاجية" => "ubp-row-treatment",
+        _ => string.Empty
+    };
+
     private static Color SourceColor(string? source) => source switch
     {
         "خدمة علاجية" => Color.Error,

@@ -23,7 +23,7 @@
     @if (!PrintMode)
     {
         <div class="ubp-toolbar ubp-print-hide">
-            <MudText Typo="Typo.subtitle2">
+            <MudText Typo="Typo.subtitle2" Class="ubp-sec-title ubp-sec-collections">
                 @T.T("treasury.report_collections") / @T.T("treasury.report_revenues")
             </MudText>
             <MudButton Variant="Variant.Outlined" Color="Color.Primary"
@@ -36,7 +36,14 @@
         </div>
     }
 
-    <MudTable Items="Report.Lines" Dense="true" Elevation="0" Class="ubp-table ubp-shift-collections">
+    <div class="ubp-shift-legend">
+        <span><i class="ubp-legend-dot ubp-legend-collect"></i>تحصيلات</span>
+        <span><i class="ubp-legend-dot ubp-legend-revenue"></i>إيرادات</span>
+        <span><i class="ubp-legend-dot ubp-legend-treatment"></i>علاج</span>
+    </div>
+
+    <MudTable Items="Report.Lines" Dense="true" Elevation="0" Class="ubp-table ubp-shift-collections"
+              RowClassFunc="CollectionRowClass">
         <HeaderContent>
             <MudTh Style="width:12%">العميل</MudTh>
             <MudTh Style="width:22%">الصنف / الخدمة</MudTh>
@@ -80,8 +87,8 @@
 
     <MudDivider Class="my-2" />
 
-    <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("expenses.title")</MudText>
-    <MudTable Items="Report.Expenses" Dense="true" Elevation="0" Class="ubp-table">
+    <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-expenses">@T.T("expenses.title")</MudText>
+    <MudTable Items="Report.Expenses" Dense="true" Elevation="0" Class="ubp-table ubp-shift-expenses">
         <HeaderContent>
             <MudTh>@T.T("treasury.type")</MudTh>
             <MudTh>@T.T("sales.item")</MudTh>
@@ -105,8 +112,8 @@
 
     <MudDivider Class="my-2" />
 
-    <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("treasury.meter_balance")</MudText>
-    <MudTable Items="Report.Meters" Dense="true" Elevation="0" Class="ubp-table">
+    <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-meters">@T.T("treasury.meter_balance")</MudText>
+    <MudTable Items="Report.Meters" Dense="true" Elevation="0" Class="ubp-table ubp-shift-meters">
         <HeaderContent>
             <MudTh>@T.T("assets.meter")</MudTh>
             <MudTh Align="Right">@T.T("treasury.meter_opening")</MudTh>
@@ -125,7 +132,7 @@
                 @if (Editable)
                 {
                     <MudNumericField T="decimal" Value="context.Actual" Min="0m" Format="N2"
-                                     Dense="true" ValueChanged="@(v => OnMeterChanged(context, v))" />
+                                     Dense="true" HideSpinButtons="true" ValueChanged="@(v => OnMeterChanged(context, v))" />
                 }
                 else
                 {
@@ -164,11 +171,10 @@
 
     <MudDivider Class="my-2" />
 
-    <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("treasury.cash_count")</MudText>
-    <MudTable Items="Report.CashCounts" Dense="true" Elevation="0" Class="ubp-table">
+    <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-cash">@T.T("treasury.cash_count")</MudText>
+    <MudTable Items="Report.CashCounts" Dense="true" Elevation="0" Class="ubp-table ubp-shift-cash">
         <HeaderContent>
             <MudTh>@T.T("treasury.treasury")</MudTh>
-            <MudTh>@T.T("treasury.type")</MudTh>
             <MudTh Align="Right">@T.T("treasury.opening_period")</MudTh>
             <MudTh Align="Right">@T.T("treasury.today_movement")</MudTh>
             <MudTh Align="Right">@T.T("treasury.expected_cash")</MudTh>
@@ -177,7 +183,6 @@
         </HeaderContent>
         <RowTemplate>
             <MudTd>@context.TreasuryName</MudTd>
-            <MudTd>@TreasuryTypeText(context.TreasuryType)</MudTd>
             <MudTd Align="Right">@context.OpeningCash.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.Movement.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.ExpectedCash.ToString("N2")</MudTd>
@@ -185,7 +190,7 @@
                 @if (Editable)
                 {
                     <MudNumericField T="decimal?" Value="context.CountedCash" Min="0m" Format="N2"
-                                     Dense="true" Placeholder="@context.ExpectedCash.ToString("N2")"
+                                     Dense="true" HideSpinButtons="true" Placeholder="@context.ExpectedCash.ToString("N2")"
                                      ValueChanged="@(v => OnCountedCashChanged(context, v))" />
                 }
                 else
@@ -204,7 +209,7 @@
 
     <MudDivider Class="my-2" />
 
-    <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("common.notes")</MudText>
+    <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-notes">@T.T("common.notes")</MudText>
     <MudTextField T="string" Value="@Report.Notes" ValueChanged="OnNotesChanged" Immediate="true"
                   ReadOnly="@(!Editable)" Variant="Variant.Outlined" Lines="2" Class="mb-2" />
 
@@ -222,10 +227,10 @@
     @if (Report.TomorrowAppointments.Count > 0)
     {
         <MudDivider Class="my-2" />
-        <MudText Typo="Typo.subtitle2" Class="mt-3">
+        <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-tomorrow">
             @T.T("treasury.report_tomorrow_appointments") (@Report.TomorrowAppointments.Count)
         </MudText>
-        <MudTable Items="Report.TomorrowAppointments" Dense="true" Elevation="0" Class="ubp-table">
+        <MudTable Items="Report.TomorrowAppointments" Dense="true" Elevation="0" Class="ubp-table ubp-shift-tomorrow">
             <HeaderContent>
                 <MudTh>@T.T("common.employee")</MudTh>
                 <MudTh>@T.T("sales.work_start_time")</MudTh>
