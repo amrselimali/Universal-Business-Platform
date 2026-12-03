@@ -59,10 +59,15 @@ public partial class Terminal : SecurePageBase
     private sealed class PaymentModel
     {
         public Guid TreasuryId { get; set; }
+        /// <summary>طريقة السداد المكوَّدة اللي اتضغط زرها (null = أول طريقة افتراضية للخزينة).</summary>
+        public Guid? TreasuryMethodId { get; set; }
         public decimal Total { get; set; }
         public decimal Fee { get; set; }
         public decimal Collected => Math.Max(Total - Fee, 0);
     }
+
+    /// <summary>زر طريقة سداد مولَّد من الطرق/الخزائن المكوَّدة (مش أزرار ثابتة).</summary>
+    private sealed record PaymentButton(string Name, string MethodType, Guid TreasuryId, Guid? MethodId);
 
     private Guid _branchId;
     private Guid _customerId;
@@ -72,6 +77,14 @@ public partial class Terminal : SecurePageBase
     private string ReceiptNo =>
         _receipt?.Vouchers.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v.VoucherNo))?.VoucherNo
         ?? _receipt?.BookingNo ?? "—";
+
+    /// <summary>
+    /// عنوان الفاتورة: «الفاتورة #رقم الإيصال» بعد التسجيل، و«الفاتورة» بس قبلها —
+    /// مفيش رقم فاتورة متاح قبل الحفظ.
+    /// </summary>
+    private string InvoiceTitle => _receipt is not null && ReceiptNo != "—"
+        ? $"{T.T("sales.invoice")} #{ReceiptNo}"
+        : T.T("sales.invoice");
     private string? _customerPhone;
     private string? _customerSearch;
     private Guid _warehouseId;
@@ -107,6 +120,8 @@ public partial class Terminal : SecurePageBase
     }
     private IReadOnlyList<TreasuryModel> _treasuries = Array.Empty<TreasuryModel>();
     private IReadOnlyList<TreasuryMethod> _methods = Array.Empty<TreasuryMethod>();
+    private Partner? _selectedCustomer;
+    private bool _detailsExpanded;
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
     private List<CartLine> _cart = new();
     private List<PaymentModel> _payments = new();
@@ -197,6 +212,36 @@ public partial class Terminal : SecurePageBase
         return treasury is null ? "—" : treasury.NameAr;
     }
 
+    /// <summary>
+    /// أزرار طرق السداد مولَّدة من الطرق المكوَّدة للفرع (_methods)؛ ولو مفيش طرق مكوَّدة،
+    /// زر لكل خزينة نشطة — مفيش أسماء طرق ثابتة مكتوبة في الشاشة.
+    /// </summary>
+    private IReadOnlyList<PaymentButton> PaymentButtons => _methods.Count > 0
+        ? _methods.Select(m => new PaymentButton(m.NameAr, m.MethodType, m.TreasuryId, m.Id)).ToList()
+        : _treasuries.Select(t => new PaymentButton(t.NameAr, t.TreasuryType, t.Id, null)).ToList();
+
+    private static Color MethodColor(string methodType) => methodType switch
+    {
+        PaymentMethodTypes.Cash => Color.Success,
+        PaymentMethodTypes.Card => Color.Info,
+        PaymentMethodTypes.Wallet => Color.Warning,
+        PaymentMethodTypes.Cheque => Color.Secondary,
+        PaymentMethodTypes.Transfer => Color.Primary,
+        TreasuryTypes.Bank => Color.Info,
+        _ => Color.Primary
+    };
+
+    /// <summary>اسم طريقة السداد اللي يبدأ بيها سطر السداد (من غير أي «إجمالي» تحتها).</summary>
+    private string PaymentMethodLabel(PaymentModel payment)
+    {
+        if (payment.TreasuryMethodId is { } methodId)
+        {
+            var method = _methods.FirstOrDefault(m => m.Id == methodId);
+            if (method is not null) return method.NameAr;
+        }
+        return TreasuryLabel(payment.TreasuryId);
+    }
+
     private async Task SearchAsync()
     {
         // أصناف التصنيف المحدد (أو الكل) تُحمَّل من الخادم؛ حتى 500 صنف لكل عرض.
@@ -213,6 +258,50 @@ public partial class Terminal : SecurePageBase
         if (_customerId != Guid.Empty && _customers.All(c => c.Id != _customerId))
             await OnCustomerChanged(Guid.Empty);
         StateHasChanged();
+    }
+
+    /// <summary>بحث خلية العميل المدمجة (MudAutocomplete): نفس بحث العملاء الحالي.</summary>
+    private async Task<IEnumerable<Partner>> SearchCustomersForAutocomplete(string? search, CancellationToken ct)
+    {
+        _customerSearch = search;
+        return await Lookup.PartnersAsync(Actor!, PartnerKind.Customer, search, ct, _branchId);
+    }
+
+    private static string CustomerLabel(Partner? customer)
+    {
+        if (customer is null) return "";
+        var label = $"{customer.Code} — {customer.NameAr}";
+        if (!string.IsNullOrWhiteSpace(customer.Phone)) label += $" — {customer.Phone}";
+        return label;
+    }
+
+    private async Task OnCustomerPickedAsync(Partner? customer)
+    {
+        _selectedCustomer = customer;
+        if (customer is null)
+        {
+            await OnCustomerChanged(Guid.Empty);
+            return;
+        }
+        _customerId = customer.Id;
+        _customerName = customer.NameAr;
+        _customerPhone = customer.WhatsAppPhone ?? customer.Phone ?? customer.Phone2;
+        // تحديث الخزائن (طرق الدفع) المكوَّدة في شاشة الخزائن عند اختيار العميل.
+        if (_branchId != Guid.Empty)
+        {
+            await LoadTreasuriesAsync();
+            _advanceAllowed = await Collections.CanTakeAdvanceAsync(Actor!, _branchId, _customerId);
+        }
+        else _advanceAllowed = false;
+        StateHasChanged();
+    }
+
+    /// <summary>زر «تغيير»: يرجّع خلية العميل لوضع البحث.</summary>
+    private async Task ClearCustomerAsync()
+    {
+        _selectedCustomer = null;
+        _customerSearch = "";
+        await OnCustomerChanged(Guid.Empty);
     }
 
     private async Task OnCustomerChanged(Guid customerId)
@@ -325,12 +414,30 @@ public partial class Terminal : SecurePageBase
             Snackbar.Add(T.T("pos.no_treasuries"), Severity.Warning);
             return;
         }
+        AddPaymentFor(treasury, null);
+    }
+
+    /// <summary>سطر سداد من زر طريقة السداد اللي اتضغط: نفس حساب AddPayment() بس بخزينة الطريقة.</summary>
+    private void AddPaymentForMethod(PaymentButton button)
+    {
+        var treasury = _treasuries.FirstOrDefault(t => t.Id == button.TreasuryId);
+        if (treasury is null)
+        {
+            Snackbar.Add(T.T("pos.no_treasuries"), Severity.Warning);
+            return;
+        }
+        AddPaymentFor(treasury, button.MethodId);
+    }
+
+    private void AddPaymentFor(TreasuryModel treasury, Guid? methodId)
+    {
         var remaining = Math.Max(Total - _payments.Sum(p => p.Collected), 0);
         var fee = Math.Round(remaining * treasury.CollectionFeePercent / 100m,
             2, MidpointRounding.AwayFromZero);
         _payments.Add(new PaymentModel
         {
             TreasuryId = treasury.Id,
+            TreasuryMethodId = methodId,
             Total = Math.Round(remaining + fee, 2, MidpointRounding.AwayFromZero), Fee = fee
         });
         StateHasChanged();
@@ -446,7 +553,7 @@ public partial class Terminal : SecurePageBase
                 Payments = _payments.Where(p => p.Total > 0).Select(p => new PosPaymentInput
                 {
                     TreasuryId = p.TreasuryId,
-                    TreasuryMethodId = DefaultMethodIdOf(p.TreasuryId),
+                    TreasuryMethodId = p.TreasuryMethodId ?? DefaultMethodIdOf(p.TreasuryId),
                     Amount = p.Total
                 }).ToList()
             });

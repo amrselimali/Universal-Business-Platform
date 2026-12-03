@@ -17,7 +17,7 @@ else
     <PageHeader Title="@T.T("screen.pos_terminal")" />
 
     <MudGrid Class="ubp-print-hide" Spacing="2">
-        <MudItem xs="12" md="7">
+        <MudItem xs="12" md="8">
             <MudPaper Elevation="0" Class="ubp-card">
                 <div class="ubp-toolbar">
                     <MudText Typo="Typo.subtitle1">@T.T("pos.products")</MudText>
@@ -74,53 +74,58 @@ else
             </MudPaper>
         </MudItem>
 
-        <MudItem xs="12" md="5">
-            <MudPaper Elevation="0" Class="ubp-card">
-                <MudTextField @bind-Value="_customerSearch" Label="@T.T("sales.customer_search")"
-                              Placeholder="@T.T("sales.customer_search_hint")"
-                              Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
-                              DebounceInterval="350" OnDebounceIntervalElapsed="SearchCustomersAsync"
-                              Adornment="Adornment.Start"
-                              AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-2" />
-                <MudSelect T="Guid" Value="_customerId" Label="@T.T("sales.customer")"
-                           Variant="Variant.Outlined" ValueChanged="OnCustomerChanged"
-                           Class="mb-2">
-                    @foreach (var customer in _customers)
-                    {
-                        <MudSelectItem T="Guid" Value="@customer.Id">
-                            @customer.Code — @customer.NameAr @(string.IsNullOrWhiteSpace(customer.Phone) ? "" : $" — {customer.Phone}")
-                        </MudSelectItem>
-                    }
-                </MudSelect>
+        <MudItem xs="12" md="4">
+            <MudPaper Elevation="0" Class="ubp-card pos-invoice">
+                <div class="pos-invoice-head">
+                    <MudChip T="string" Color="Color.Primary" Variant="Variant.Filled" Size="Size.Medium" Class="pos-invoice-title">@InvoiceTitle</MudChip>
+                </div>
+
+                @if (_customerId == Guid.Empty)
+                {
+                    <MudAutocomplete T="Partner" Value="_selectedCustomer" ValueChanged="OnCustomerPickedAsync"
+                                     SearchFunc="SearchCustomersForAutocomplete" ToStringFunc="CustomerLabel"
+                                     Placeholder="@T.T("pos.search_customer")" Adornment="Adornment.Start"
+                                     AdornmentIcon="@Icons.Material.Filled.Search"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" DebounceInterval="350"
+                                     MinCharacters="1" ResetValueOnEmptyText="true" CoerceValue="true" Class="mb-2" />
+                }
+                else
+                {
+                    <div class="pos-customer mb-2">
+                        <div class="pos-customer-info">
+                            <b>@_customerName</b>
+                            @if (!string.IsNullOrWhiteSpace(_customerPhone))
+                            {
+                                <span>@_customerPhone</span>
+                            }
+                        </div>
+                        <MudButton Variant="Variant.Outlined" Size="Size.Small" OnClick="ClearCustomerAsync">@T.T("common.change")</MudButton>
+                    </div>
+                }
 
                 @if (Can(ActionCodes.Collect) || Can(ActionCodes.TransferService))
                 {
-                    <div class="d-flex flex-wrap gap-2 mb-2">
+                    <div class="d-flex gap-2 mb-2">
                         @if (Can(ActionCodes.Collect))
                         {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.Payments"
-                                       OnClick="CollectBookingsAsync"
-                                       Disabled="@(_busy || _customerId == Guid.Empty)">
-                                @T.T("pos.collect_services")
-                            </MudButton>
+                            <MudTooltip Text="@T.T("pos.collect_services")">
+                                <MudIconButton Icon="@Icons.Material.Filled.Payments" Color="Color.Primary" Size="Size.Small"
+                                               OnClick="CollectBookingsAsync" Disabled="@(_busy || _customerId == Guid.Empty)" />
+                            </MudTooltip>
                         }
                         @if (_advanceAllowed && Can(ActionCodes.Collect))
                         {
-                            <MudButton Variant="Variant.Filled" Color="Color.Info" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.AccountBalanceWallet"
-                                       OnClick="OpenAdvanceAsync" Disabled="@_busy">
-                                دفعة مقدمة
-                            </MudButton>
+                            <MudTooltip Text="دفعة مقدمة">
+                                <MudIconButton Icon="@Icons.Material.Filled.AccountBalanceWallet" Color="Color.Info" Size="Size.Small"
+                                               OnClick="OpenAdvanceAsync" Disabled="@_busy" />
+                            </MudTooltip>
                         }
                         @if (Can(ActionCodes.TransferService))
                         {
-                            <MudButton Variant="Variant.Outlined" Color="Color.Secondary" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.SwapHoriz"
-                                       OnClick="OpenTransferAsync"
-                                       Disabled="@(_busy || _customerId == Guid.Empty)">
-                                @T.T("action.transfer_service")
-                            </MudButton>
+                            <MudTooltip Text="@T.T("action.transfer_service")">
+                                <MudIconButton Icon="@Icons.Material.Filled.SwapHoriz" Color="Color.Secondary" Size="Size.Small"
+                                               OnClick="OpenTransferAsync" Disabled="@(_busy || _customerId == Guid.Empty)" />
+                            </MudTooltip>
                         }
                     </div>
                     @if (_customerId == Guid.Empty)
@@ -131,171 +136,156 @@ else
                     }
                 }
 
-                <MudDatePicker @bind-Date="_expiryDate" Label="@T.T("sales.offer_expiry")"
-                               Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true"
-                               Class="mb-2" />
+                <MudButton Variant="Variant.Text" Size="Size.Small" FullWidth="true" Class="pos-details-toggle"
+                           StartIcon="@(_detailsExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                           OnClick="@(() => _detailsExpanded = !_detailsExpanded)">
+                    @T.T("sales.offer_expiry") / @T.T("sales.booking_notes")
+                </MudButton>
+                <MudCollapse Expanded="_detailsExpanded">
+                    <MudDatePicker @bind-Date="_expiryDate" Label="@T.T("sales.offer_expiry")"
+                                   Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true"
+                                   Margin="Margin.Dense" Class="mb-2" />
+                    <MudTextField @bind-Value="_bookingNotes" Label="@T.T("sales.booking_notes")"
+                                  Placeholder="@T.T("sales.booking_notes_hint")"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Lines="2" Class="mb-2" />
+                </MudCollapse>
 
-                <MudTextField @bind-Value="_bookingNotes" Label="@T.T("sales.booking_notes")"
-                              Placeholder="@T.T("sales.booking_notes_hint")"
-                              Variant="Variant.Outlined" Margin="Margin.Dense"
-                              Lines="2" Class="mb-2" />
-
-                <MudTable Items="_cart" Dense="true" Elevation="0" Class="ubp-table pos-cart">
-                    <HeaderContent>
-                        <MudTh>@T.T("sales.item")</MudTh>
-                        <MudTh Align="Right">@T.T("sales.quantity")</MudTh>
-                        <MudTh Align="Right">@T.T("sales.price")</MudTh>
-                        <MudTh Align="Right">@T.T("accounting.total")</MudTh>
-                        <MudTh></MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd>
-                            @context.Name
-                            <MudSelect T="string" Dense="true" Value="context.OperationType"
-                                       ValueChanged="@(v => SetOperation(context, v))"
-                                       Variant="Variant.Outlined" Class="mt-1">
-                                <MudSelectItem T="string" Value="@ServiceOperationTypes.Normal">عادي</MudSelectItem>
-                                <MudSelectItem T="string" Value="@ServiceOperationTypes.Treatment">علاجي</MudSelectItem>
-                            </MudSelect>
-                            @if (context.IsTreatment)
-                            {
-                                <MudSelect T="Guid?" @bind-Value="context.EmployeeId" Dense="true"
-                                           Variant="Variant.Outlined" Class="mt-1">
-                                    @foreach (var employee in _employees)
-                                    {
-                                        <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
-                                            @employee.NameAr
-                                        </MudSelectItem>
-                                    }
+                <div class="pos-lines">
+                    @if (_cart.Count == 0)
+                    {
+                        <MudText Typo="Typo.caption" Class="ubp-muted pos-empty">@T.T("pos.empty_cart")</MudText>
+                    }
+                    @foreach (var line in _cart)
+                    {
+                        <div class="pos-line">
+                            <div class="pos-line-main">
+                                <div class="pos-line-name">@line.Name</div>
+                                <MudSelect T="string" Dense="true" Value="line.OperationType"
+                                           ValueChanged="@(v => SetOperation(line, v))"
+                                           Variant="Variant.Outlined" Class="pos-op-select">
+                                    <MudSelectItem T="string" Value="@ServiceOperationTypes.Normal">عادي</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@ServiceOperationTypes.Treatment">علاجي</MudSelectItem>
                                 </MudSelect>
-                            }
-                        </MudTd>
-                        <MudTd Align="Right">
-                            <MudNumericField T="decimal" @bind-Value="context.Quantity" Min="0.01m"
-                                             Format="N2" Dense="true" Class="pos-num" />
-                        </MudTd>
-                        <MudTd Align="Right">
-                            <MudNumericField T="decimal" @bind-Value="context.UnitPrice" Min="0m"
-                                             Format="N2" Dense="true" Class="pos-num" />
-                        </MudTd>
-                        <MudTd Align="Right">
-                            <MudNumericField T="decimal" Value="context.Total" Min="0m" Format="N2"
-                                             Dense="true" Class="pos-num"
-                                             ValueChanged="@(v => SetLineTotal(context, v))" />
-                        </MudTd>
-                        <MudTd>
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
-                                           OnClick="@(() => _cart.Remove(context))" />
-                        </MudTd>
-                    </RowTemplate>
-                </MudTable>
-
-                <div class="pos-totals mt-2">
-                    <div><span>@T.T("pos.net")</span><b>@Net.ToString("N2")</b></div>
-                    <div><span>@T.T("pos.tax")</span><b>@Tax.ToString("N2")</b></div>
-                    <div><span>@T.T("pos.fees")</span><b>@Fees.ToString("N2")</b></div>
-                    <div class="pos-grand"><span>@T.T("accounting.total")</span><b>@GrandTotal.ToString("N2")</b></div>
-                    <div><span>@T.T("pos.paid")</span><b>@Paid.ToString("N2")</b></div>
-                    <div><span>@T.T("pos.remaining")</span><b>@Remaining.ToString("N2")</b></div>
-                </div>
-
-                @if (_treasuries.Count == 0)
-                {
-                    <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined"
-                              Class="mt-2">@T.T("pos.no_treasuries")</MudAlert>
-                }
-
-                <MudTable Items="_payments" Dense="true" Elevation="0" Class="ubp-table mt-2">
-                    <HeaderContent>
-                        <MudTh>@T.T("treasury.treasury")</MudTh>
-                        <MudTh Align="Right">@T.T("pos.payment_total")</MudTh>
-                        <MudTh Align="Right">@T.T("pos.collected_amount")</MudTh>
-                        <MudTh Align="Right">@T.T("pos.fee")</MudTh>
-                        <MudTh></MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd>
-                            <MudSelect T="Guid" Value="context.TreasuryId" Dense="true"
-                                       ToStringFunc="@(id => TreasuryLabel(id))"
-                                       ValueChanged="@(v => PickTreasury(context, v))">
-                                @foreach (var treasury in _treasuries)
+                                @if (line.IsTreatment)
                                 {
-                                    <MudSelectItem T="Guid" Value="@treasury.Id">
-                                        @treasury.NameAr
-                                        (@treasury.CollectionFeePercent.ToString("N2")%)
-                                    </MudSelectItem>
+                                    <MudSelect T="Guid?" @bind-Value="line.EmployeeId" Dense="true"
+                                               Variant="Variant.Outlined" Class="pos-op-select mt-1">
+                                        @foreach (var employee in _employees)
+                                        {
+                                            <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                                                @employee.NameAr
+                                            </MudSelectItem>
+                                        }
+                                    </MudSelect>
                                 }
-                            </MudSelect>
-                        </MudTd>
-                        <MudTd Align="Right">
-                            <MudNumericField T="decimal" Value="context.Total" Min="0m"
-                                             ValueChanged="@(v => SetTotal(context, v))"
-                                             Format="N2" Dense="true" Class="pos-num" />
-                        </MudTd>
-                        <MudTd Align="Right">@context.Collected.ToString("N2")</MudTd>
-                        <MudTd Align="Right">@context.Fee.ToString("N2")</MudTd>
-                        <MudTd>
+                            </div>
+                            <MudNumericField T="decimal" @bind-Value="line.Quantity" Min="0.01m"
+                                             Format="0.##" Dense="true" HideSpinButtons="true" Class="pos-qty" />
+                            <div class="pos-line-amounts">
+                                <MudNumericField T="decimal" @bind-Value="line.UnitPrice" Min="0m"
+                                                 Format="N2" Dense="true" HideSpinButtons="true" Class="pos-amount" />
+                                <MudNumericField T="decimal" Value="line.Total" Min="0m" Format="N2"
+                                                 Dense="true" HideSpinButtons="true" Class="pos-amount pos-amount-total"
+                                                 ValueChanged="@(v => SetLineTotal(line, v))" />
+                            </div>
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
-                                           OnClick="@(() => _payments.Remove(context))" />
-                        </MudTd>
-                    </RowTemplate>
-                </MudTable>
-
-                <div class="ubp-toolbar mt-2">
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined"
-                               StartIcon="@Icons.Material.Filled.Add" OnClick="AddPayment">@T.T("pos.add_payment")</MudButton>
-                    <MudText>@T.T("pos.paid"): <b>@Paid.ToString("N2")</b></MudText>
-                    @if (Can(ActionCodes.Checkout))
-                    {
-                        <MudButton Color="Color.Primary" Variant="Variant.Filled"
-                                   OnClick="CheckoutAsync" Disabled="@(_busy || _cart.Count == 0)">
-                            @T.T("pos.checkout")
-                        </MudButton>
-                    }
-                    @if (Can(ActionCodes.SendWhatsApp))
-                    {
-                        <MudButton Color="Color.Success" Variant="Variant.Outlined"
-                                   StartIcon="@Icons.Material.Filled.Send" OnClick="CheckoutAndSendAsync"
-                                   Disabled="@(_busy || _cart.Count == 0)">
-                            @T.T("pos.save_and_send_whatsapp")
-                        </MudButton>
-                    }
-                    @if (Can(ActionCodes.SaveDraft))
-                    {
-                        <MudButton Color="Color.Warning" Variant="Variant.Outlined"
-                                   StartIcon="@Icons.Material.Filled.Save" OnClick="DraftAsync"
-                                   Disabled="@(_busy || _cart.Count == 0)">
-                            @T.T("pos.save_draft_only")
-                        </MudButton>
+                                           OnClick="@(() => _cart.Remove(line))" />
+                        </div>
                     }
                 </div>
 
                 @if (_cart.Count > 0)
                 {
-                    <div class="pos-receipt mt-3">
-                        <div class="pos-receipt-head">
-                            <div><b>@T.T("pos.receipt")</b> — @T.T("pos.preview")</div>
-                            <div>@DateTime.Now.ToString("yyyy-MM-dd HH:mm")</div>
-                            <div>@T.T("sales.customer"): <b>@(_customerName ?? "—")</b></div>
-                        </div>
-                        <table>
-                            <tbody>
-                                @foreach (var line in _cart)
+                    <div class="pos-invoice-foot">
+                        <div class="pos-totals2 mt-2">
+                            <div class="pos-totals-col">
+                                @if (Net != 0)
                                 {
-                                    <tr>
-                                        <td>@line.Name × @line.Quantity.ToString("N2")</td>
-                                        <td class="num">@line.Total.ToString("N2")</td>
-                                    </tr>
+                                    <div><span>@T.T("pos.net")</span><b>@Net.ToString("N2")</b></div>
                                 }
-                            </tbody>
-                        </table>
-                        <div class="pos-receipt-totals">
-                            <div><span>@T.T("pos.net")</span><span>@Net.ToString("N2")</span></div>
-                            <div><span>@T.T("pos.tax")</span><span>@Tax.ToString("N2")</span></div>
-                            <div><span>@T.T("pos.fees")</span><span>@Fees.ToString("N2")</span></div>
-                            <div><b>@T.T("accounting.total")</b><b>@GrandTotal.ToString("N2")</b></div>
-                            <div><span>@T.T("pos.paid")</span><span>@Paid.ToString("N2")</span></div>
-                            <div><span>@T.T("pos.remaining")</span><span>@Remaining.ToString("N2")</span></div>
+                                @if (Tax != 0)
+                                {
+                                    <div><span>@T.T("pos.tax")</span><b>@Tax.ToString("N2")</b></div>
+                                }
+                                @if (Fees != 0)
+                                {
+                                    <div><span>@T.T("pos.fees")</span><b>@Fees.ToString("N2")</b></div>
+                                }
+                            </div>
+                            <div class="pos-grand-card">
+                                <div class="pos-grand"><span>@T.T("accounting.total")</span><b>@GrandTotal.ToString("N2")</b></div>
+                                @if (Paid != 0)
+                                {
+                                    <div><span>@T.T("pos.paid")</span><b class="pos-paid">@Paid.ToString("N2")</b></div>
+                                }
+                                @if (Remaining != 0)
+                                {
+                                    <div><span>@T.T("pos.remaining")</span><b class="pos-remaining">@Remaining.ToString("N2")</b></div>
+                                }
+                            </div>
+                        </div>
+
+                        @if (_treasuries.Count == 0)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined"
+                                      Class="mt-2">@T.T("pos.no_treasuries")</MudAlert>
+                        }
+                        else
+                        {
+                            <div class="pos-methods mt-2">
+                                @foreach (var method in PaymentButtons)
+                                {
+                                    <MudButton Variant="Variant.Filled" Color="@MethodColor(method.MethodType)" Size="Size.Small"
+                                               FullWidth="true" Disabled="@_busy" OnClick="@(() => AddPaymentForMethod(method))">
+                                        @method.Name <b>+</b>
+                                    </MudButton>
+                                }
+                            </div>
+                        }
+
+                        @if (_payments.Count > 0)
+                        {
+                            <div class="pos-payments mt-2">
+                                @foreach (var payment in _payments)
+                                {
+                                    <div class="pos-pay-line">
+                                        <b class="pos-pay-name">@PaymentMethodLabel(payment)</b>
+                                        <span class="pos-pay-collected">@payment.Collected.ToString("N2")</span>
+                                        <span class="pos-pay-fee">@payment.Fee.ToString("N2")</span>
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                                                       OnClick="@(() => _payments.Remove(payment))" />
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        <div class="pos-actions mt-2">
+                            @if (Can(ActionCodes.Checkout))
+                            {
+                                <MudButton Color="Color.Primary" Variant="Variant.Filled" Size="Size.Large" FullWidth="true"
+                                           OnClick="CheckoutAsync" Disabled="@(_busy || _cart.Count == 0)">
+                                    @T.T("pos.checkout")
+                                </MudButton>
+                            }
+                            <div class="d-flex gap-2 mt-2">
+                                @if (Can(ActionCodes.SendWhatsApp))
+                                {
+                                    <MudButton Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true"
+                                               StartIcon="@Icons.Material.Filled.Send" OnClick="CheckoutAndSendAsync"
+                                               Disabled="@(_busy || _cart.Count == 0)">
+                                        @T.T("pos.save_and_send_whatsapp")
+                                    </MudButton>
+                                }
+                                @if (Can(ActionCodes.SaveDraft))
+                                {
+                                    <MudButton Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true"
+                                               StartIcon="@Icons.Material.Filled.Save" OnClick="DraftAsync"
+                                               Disabled="@(_busy || _cart.Count == 0)">
+                                        @T.T("pos.save_draft_only")
+                                    </MudButton>
+                                }
+                            </div>
                         </div>
                     </div>
                 }
