@@ -36,22 +36,22 @@
         </div>
     }
 
-    <MudTable Items="Report.Lines" Dense="true" Elevation="0" Class="ubp-table">
+    <MudTable Items="Report.Lines" Dense="true" Elevation="0" Class="ubp-table ubp-shift-collections">
         <HeaderContent>
-            <MudTh>العميل</MudTh>
-            <MudTh>مصدر الحركة</MudTh>
-            <MudTh>الصنف / الخدمة</MudTh>
-            <MudTh>الخزينة / الدفع</MudTh>
-            <MudTh Align="Right">المبلغ المحصّل</MudTh>
-            <MudTh Align="Right">قيمة الإيراد</MudTh>
-            <MudTh Align="Right">سعر الوحدة</MudTh>
-            <MudTh Align="Right">الكمية</MudTh>
-            <MudTh Align="Right">@MeterUnitsLabel</MudTh>
-            <MudTh>منفذ الخدمة</MudTh>
-            <MudTh>متسبب الشكوى</MudTh>
+            <MudTh Style="width:10%">العميل</MudTh>
+            <MudTh Style="width:13%">مصدر الحركة</MudTh>
+            <MudTh Style="width:14%">الصنف / الخدمة</MudTh>
+            <MudTh Style="width:9%">الخزينة / الدفع</MudTh>
+            <MudTh Style="width:8%" Align="Right">المبلغ المحصّل</MudTh>
+            <MudTh Style="width:8%" Align="Right">قيمة الإيراد</MudTh>
+            <MudTh Style="width:8%" Align="Right" Class="ubp-hide-sm">سعر الوحدة</MudTh>
+            <MudTh Style="width:6%" Align="Right">الكمية</MudTh>
+            <MudTh Style="width:7%" Align="Right">@MeterUnitsLabel</MudTh>
+            <MudTh Style="width:9%">منفذ الخدمة</MudTh>
+            <MudTh Style="width:8%" Class="ubp-hide-sm">متسبب الشكوى</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd>@context.CustomerName</MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.CustomerName">@context.CustomerName</span></MudTd>
             <MudTd>
                 @if (!string.IsNullOrWhiteSpace(context.Source))
                 {
@@ -59,15 +59,15 @@
                              Color="@SourceColor(context.Source)">@context.Source</MudChip>
                 }
             </MudTd>
-            <MudTd>@context.ItemName</MudTd>
-            <MudTd>@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)</MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.ItemName">@context.ItemName</span></MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)">@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)</span></MudTd>
             <MudTd Align="Right">@context.Collected.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.Revenue.ToString("N2")</MudTd>
-            <MudTd Align="Right">@(context.UnitPrice == 0 ? "—" : context.UnitPrice.ToString("N2"))</MudTd>
+            <MudTd Align="Right" Class="ubp-hide-sm">@(context.UnitPrice == 0 ? "—" : context.UnitPrice.ToString("N2"))</MudTd>
             <MudTd Align="Right">@context.Quantity.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.MeterUnits.ToString("N2")</MudTd>
-            <MudTd>@context.EmployeeName</MudTd>
-            <MudTd>@context.ComplaintEmployeeName</MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.EmployeeName">@context.EmployeeName</span></MudTd>
+            <MudTd Class="ubp-hide-sm"><span class="ubp-ellipsis" style="max-width:100%" title="@context.ComplaintEmployeeName">@context.ComplaintEmployeeName</span></MudTd>
         </RowTemplate>
     </MudTable>
     <MudText Typo="Typo.body2" Class="mt-1">
