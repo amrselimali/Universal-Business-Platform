@@ -191,6 +191,22 @@ public partial class ShiftReportView : IDisposable
         _ => Color.Default
     };
 
+    /// <summary>
+    /// لون مصدر الحركة كقيمة CSS — السطر الفرعي نص صغير عادي بلون المصدر بدل الشريحة
+    /// (الشريحة كانت بتزوّد ارتفاع الصف). نفس خريطة SourceColor بس على متغيرات باليت MudBlazor.
+    /// </summary>
+    private static string SourceColorCss(string? source) => SourceColor(source) switch
+    {
+        Color.Error => "var(--mud-palette-error)",
+        Color.Secondary => "var(--mud-palette-secondary)",
+        Color.Info => "var(--mud-palette-info)",
+        Color.Warning => "var(--mud-palette-warning)",
+        Color.Success => "var(--mud-palette-success)",
+        Color.Primary => "var(--mud-palette-primary)",
+        Color.Dark => "var(--mud-palette-dark)",
+        _ => "var(--mud-palette-text-secondary)"
+    };
+
     private string StatusText(string status) => T.T(status switch
     {
         "draft" => "accounting.status_draft",

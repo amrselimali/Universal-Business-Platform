@@ -39,14 +39,13 @@
     <MudTable Items="Report.Lines" Dense="true" Elevation="0" Class="ubp-table ubp-shift-collections">
         <HeaderContent>
             <MudTh Style="width:12%">العميل</MudTh>
-            <MudTh Style="width:20%">الصنف / الخدمة</MudTh>
-            <MudTh Style="width:12%" Align="Right">المبلغ المحصّل</MudTh>
-            <MudTh Style="width:10%" Align="Right">قيمة الإيراد</MudTh>
-            <MudTh Style="width:9%" Align="Right" Class="ubp-hide-sm">سعر الوحدة</MudTh>
+            <MudTh Style="width:22%">الصنف / الخدمة</MudTh>
+            <MudTh Style="width:13%" Align="Right">المبلغ المحصّل</MudTh>
+            <MudTh Style="width:11%" Align="Right">قيمة الإيراد</MudTh>
             <MudTh Style="width:7%" Align="Right">الكمية</MudTh>
             <MudTh Style="width:8%" Align="Right">@MeterUnitsLabel</MudTh>
-            <MudTh Style="width:12%">منفذ الخدمة</MudTh>
-            <MudTh Style="width:10%" Class="ubp-hide-sm">متسبب الشكوى</MudTh>
+            <MudTh Style="width:13%">منفذ الخدمة</MudTh>
+            <MudTh Style="width:14%" Class="ubp-hide-sm">متسبب الشكوى</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.CustomerName">@context.CustomerName</span></MudTd>
@@ -54,18 +53,20 @@
                 <span class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:100%" title="@context.ItemName">@context.ItemName</span></span>
                 @if (!string.IsNullOrWhiteSpace(context.Source))
                 {
-                    <span class="ubp-cell-sub">
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                                 Color="@SourceColor(context.Source)">@context.Source</MudChip>
-                    </span>
+                    <span class="ubp-cell-sub" style="color:@SourceColorCss(context.Source)" title="@context.Source">@context.Source</span>
                 }
             </MudTd>
             <MudTd Align="Right">
                 <span class="ubp-cell-main">@context.Collected.ToString("N2")</span>
                 <span class="ubp-cell-sub" title="@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)">@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)</span>
             </MudTd>
-            <MudTd Align="Right">@context.Revenue.ToString("N2")</MudTd>
-            <MudTd Align="Right" Class="ubp-hide-sm">@(context.UnitPrice == 0 ? "—" : context.UnitPrice.ToString("N2"))</MudTd>
+            <MudTd Align="Right">
+                <span class="ubp-cell-main">@context.Revenue.ToString("N2")</span>
+                @if (context.UnitPrice != 0)
+                {
+                    <span class="ubp-cell-sub" title="@T.T("inventory.unit_price"): @context.UnitPrice.ToString("N2")">@context.UnitPrice.ToString("N2")</span>
+                }
+            </MudTd>
             <MudTd Align="Right">@context.Quantity.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.MeterUnits.ToString("N2")</MudTd>
             <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.EmployeeName">@context.EmployeeName</span></MudTd>
