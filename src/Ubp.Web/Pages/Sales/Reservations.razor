@@ -52,39 +52,31 @@ else
         </div>
 
         <MudTable T="ReservationRow" @ref="_table" ServerData="LoadAsync" Dense="true" Hover="true"
-                  Breakpoint="Breakpoint.Md" SelectedItemChanged="OnSelected">
+                  Breakpoint="Breakpoint.Md" SelectedItemChanged="OnSelected" Class="ubp-reservations">
             <HeaderContent>
                 <MudTh>@T.T("reservations.booking")</MudTh>
-                <MudTh>@T.T("settlement.booking_date")</MudTh>
-                <MudTh>@T.T("sales.booking_notes")</MudTh>
+                <MudTh Class="d-none d-lg-table-cell">@T.T("settlement.booking_date")</MudTh>
+                <MudTh Class="d-none d-lg-table-cell">@T.T("sales.booking_notes")</MudTh>
                 <MudTh>@T.T("reservations.customer")</MudTh>
                 <MudTh>@T.T("reservations.item")</MudTh>
-                <MudTh>@T.T("reservations.reserved")</MudTh>
-                <MudTh>@T.T("reservations.consumed")</MudTh>
-                <MudTh>@T.T("reservations.remaining")</MudTh>
-                <MudTh Align="Right">@T.T("reservations.unit_price")</MudTh>
+                <MudTh>@T.T("reservations.reserved") / @T.T("reservations.consumed") / @T.T("reservations.remaining")</MudTh>
+                <MudTh Class="d-none d-lg-table-cell" Align="Right">@T.T("reservations.unit_price")</MudTh>
                 <MudTh Align="Right">@T.T("reservations.booking_value")</MudTh>
                 <MudTh Align="Right">@T.T("settlement.paid_value")</MudTh>
                 <MudTh Align="Right">@T.T("settlement.due_on_customer")</MudTh>
-                <MudTh>@T.T("sales.offer_expiry")</MudTh>
+                <MudTh Class="d-none d-lg-table-cell">@T.T("sales.offer_expiry")</MudTh>
                 <MudTh></MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd>@context.BookingNo</MudTd>
-                <MudTd>@context.BookingDate.ToString("yyyy-MM-dd")</MudTd>
-                <MudTd>@(string.IsNullOrWhiteSpace(context.BookingNotes) ? "—" : context.BookingNotes)</MudTd>
-                <MudTd>@context.CustomerName</MudTd>
-                <MudTd>@context.ItemCode — @context.ItemName</MudTd>
-                <MudTd>@Fmt.Decimal(context.ReservedQty)</MudTd>
-                <MudTd>
-                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                <MudTd><span class="ubp-ellipsis" style="max-width:115px" title="@context.BookingNo">@context.BookingNo</span></MudTd>
+                <MudTd Class="d-none d-lg-table-cell">@context.BookingDate.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd Class="d-none d-lg-table-cell"><span class="ubp-ellipsis" style="max-width:80px" title="@context.BookingNotes">@(string.IsNullOrWhiteSpace(context.BookingNotes) ? "—" : context.BookingNotes)</span></MudTd>
+                <MudTd><span class="ubp-ellipsis" style="max-width:100px" title="@context.CustomerName">@context.CustomerName</span></MudTd>
+                <MudTd><span class="ubp-ellipsis" style="max-width:130px" title="@($"{context.ItemCode} — {context.ItemName}")">@context.ItemCode — @context.ItemName</span></MudTd>
+                <MudTd>@Fmt.Decimal(context.ReservedQty) / <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
                                Disabled="@(context.ConsumedQty == 0)"
-                               OnClick="@(() => ShowConsumptionAsync(context))">
-                        @Fmt.Decimal(context.ConsumedQty)
-                    </MudButton>
-                </MudTd>
-                <MudTd><strong>@Fmt.Decimal(context.RemainingQty)</strong></MudTd>
-                <MudTd Align="Right">@Fmt.Decimal(context.UnitPrice)</MudTd>
+                               OnClick="@(() => ShowConsumptionAsync(context))">@Fmt.Decimal(context.ConsumedQty)</MudButton> / <strong>@Fmt.Decimal(context.RemainingQty)</strong></MudTd>
+                <MudTd Class="d-none d-lg-table-cell" Align="Right">@Fmt.Decimal(context.UnitPrice)</MudTd>
                 <MudTd Align="Right">@Fmt.Decimal(context.BookedQty * context.UnitPrice)</MudTd>
                 <MudTd Align="Right">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
@@ -94,29 +86,32 @@ else
                     </MudButton>
                 </MudTd>
                 <MudTd Align="Right">@context.UncollectedValue.ToString("N2")</MudTd>
-                <MudTd>@(context.ExpiresAt is null ? "—" : Fmt.Date(context.ExpiresAt))</MudTd>
+                <MudTd Class="d-none d-lg-table-cell">@(context.ExpiresAt is null ? "—" : Fmt.Date(context.ExpiresAt))</MudTd>
                 <MudTd>
-                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
-                               Disabled="@(_busy || context.RemainingQty <= 0 || !Can(ActionCodes.Execute))"
-                               OnClick="@(() => ExecuteAsync(context))">@T.T("reservations.execute")</MudButton>
-                    @if (Can(ActionCodes.AdjustPrice))
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
-                                   Disabled="@_busy"
-                                   OnClick="@(() => AdjustPriceAsync(context))">@T.T("booking.price_adjust.action")</MudButton>
-                    }
-                    @if (Can(ActionCodes.ExtendReservation))
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-                                   Disabled="@(_busy)"
-                                   OnClick="@(() => ExtendAsync(context))">@T.T("reservations.extend")</MudButton>
-                    }
-                    @if (Can(ActionCodes.SettleAccount))
-                    {
-                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
-                                   Disabled="@(_busy || context.RemainingQty <= 0)"
-                                   OnClick="@(() => SettleAsync(context))">@T.T("reservations.settle")</MudButton>
-                    }
+                    <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true"
+                             AnchorOrigin="Origin.BottomRight">
+                        <MudMenuItem Icon="@Icons.Material.Filled.PlayArrow" IconColor="Color.Success"
+                                     Disabled="@(_busy || context.RemainingQty <= 0 || !Can(ActionCodes.Execute))"
+                                     OnClick="@(() => ExecuteAsync(context))">@T.T("reservations.execute")</MudMenuItem>
+                        @if (Can(ActionCodes.AdjustPrice))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.PriceChange" IconColor="Color.Info"
+                                         Disabled="@_busy"
+                                         OnClick="@(() => AdjustPriceAsync(context))">@T.T("booking.price_adjust.action")</MudMenuItem>
+                        }
+                        @if (Can(ActionCodes.ExtendReservation))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.DateRange" IconColor="Color.Warning"
+                                         Disabled="@(_busy)"
+                                         OnClick="@(() => ExtendAsync(context))">@T.T("reservations.extend")</MudMenuItem>
+                        }
+                        @if (Can(ActionCodes.SettleAccount))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.AccountBalanceWallet" IconColor="Color.Success"
+                                         Disabled="@(_busy || context.RemainingQty <= 0)"
+                                         OnClick="@(() => SettleAsync(context))">@T.T("reservations.settle")</MudMenuItem>
+                        }
+                    </MudMenu>
                 </MudTd>
             </RowTemplate>
             <PagerContent>

@@ -388,6 +388,14 @@ a { color: inherit; text-decoration: none; }
 .pos-receipt-actions { max-width: 320px; }
 .pos-receipt-actions .mud-button { flex: 1 1 0; min-width: 0; }
 
+/* جدول الخدمات المحجوزة: كل حجز في سطر واحد بلا سكرول عرضي — التكيف بالضغط مش بالإخفاء:
+   خلايا سطر واحد (nowrap) + قصّ بـ ellipsis مع الاسم الكامل في title عند الوقوف بالماوس،
+   وحشو أقل وخط أصغر شوية عشان كل الأعمدة تدخل في العرض على الديسكتوب. */
+.mud-table.ubp-reservations { font-size: .8rem; }
+.mud-table.ubp-reservations .mud-table-cell { padding: 4px 5px; }
+.mud-table.ubp-reservations tbody .mud-table-cell { white-space: nowrap; }
+.ubp-reservations .ubp-ellipsis { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+
 /* ط³ط·ط± ط§ظ„ط´ط±ط­ ط¯ط§ط®ظ„ ط¥ظٹطµط§ظ„ ط§ظ„ظ‚ط¨ط¶ (ط®ط¯ظ…ط©/طھط§ط±ظٹط® ط­ط¬ط²/ظ…ط³ط¯ط¯ ط³ط§ط¨ظ‚ظ‹ط§/ظ…طھط¨ظ‚ظٹ) â€” 0095 */
 .ubp-receipt-booking { margin: 6px 0 10px; font-size: .82rem; }
 .ubp-receipt-booking > div { display: flex; justify-content: space-between; gap: 10px; }
