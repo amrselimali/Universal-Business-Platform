@@ -1,2 +1,33 @@
-branch: main  sha: b6dd5c0  run: 50
-build: success  test: cancelled
+branch: main  sha: 5854eb9  run: 51
+build: success  test: failure
+
+tests: total=826 passed=821 failed=5
+
+FAILED Ubp.Tests.TranslationParityTests.Arabic_and_English_resources_have_the_same_keys
+  مفاتيح ناقصة في ar.json: posting.rec_kind_posted_in_period_outside_shift, posting.rec_why_posted_in_period_outside_shift
+  at at Ubp.Tests.TranslationParityTests.Arabic_and_English_resources_have_the_same_keys() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/TranslationParityTests.cs:line 36
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.ArchitectureTests.Startup_registrations_are_the_only_place_that_wires_repositories
+  Ubp.Infrastructure is only allowed in Startup/known adapters: src/Ubp.Web/_Imports.razor
+  at at Ubp.Tests.ArchitectureTests.Startup_registrations_are_the_only_place_that_wires_repositories() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 59
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.TranslationParityTests.No_translation_value_is_empty
+  Assert.Equal() Failure: Values differ
+  Expected: 2524
+  Actual:   2526
+  at at Ubp.Tests.TranslationParityTests.No_translation_value_is_empty() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/TranslationParityTests.cs:line 45
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes
+  Assert.DoesNotContain() Failure: Item found in set
+  Set:   ["SEC_SSL", "FK_WITHOUT_INDEX", "WORKFLOW_OPEN", "ACC_CHECK_FAILED", "LINE_LIMIT_SKIPPED", ···]
+  Found: "FK_WITHOUT_INDEX"
+  at at Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 56
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap
+  Files over 300 lines: src/Ubp.Web/Startup/ServiceRegistration.cs (301), src/Ubp.Infrastructure/Repositories/ReviewAdjustmentRepository.cs (506), src/Ubp.Infrastructure/Repositories/AssetRepository.MeterStatement.cs (339), src/Ubp.Infrastructure/Repositories/ShiftEditRepository.ExpenseDocs.cs (315), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Report.cs (547), src/Ubp.Infrastructure/Repositories/PayrollStatutoryRepository.cs (719), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.cs (339), src/Ubp.Infrastructure/Repositories/PayrollRunRepository.cs (379), src/Ubp.Infrastructure/Repositories/ServiceTransferRepository.cs (421), src/Ubp.Infrastructure/Repositories/PayrollFoundationRepository.cs (377), src/Ubp.Infrastructure/Repositories/TreasuryRepository.cs (312), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Close.cs (302), src/Ubp.Infrastructure/Repositories/PosRepository.Receipts.cs (302), src/Ubp.Infrastructure/Repositories/SalesFinanceRepository.Reconciliation.cs (395), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Audit.cs (399), src/Ubp.Infrastructure/Repositories/SalesFinanceRepository.cs (301), src/Ubp.Infrastructure/Repositories/PartnerRepository.OpeningBalanceEdits.cs (378), src/Ubp.Infrastructure/Repositories/ShiftEditRepository.Delete.cs (665), src/Ubp.Infrastructure/Repositories/PosRepository.cs (332), src/Ubp.Infrastructure/Repositories/EmployeeAdvanceRepository.Settlements.cs (777), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Post.cs (366), src/Ubp.Core/Models/Treasury.cs (322), src/Ubp.Core/Models/Shifts.cs (452), src/Ubp.Core/Models/Phase4Master.cs (306), src/Ubp.Core/Models/Assets.cs (336), src/Ubp.Web/Pages/Treasury/ShiftEditDialog.razor (360), src/Ubp.Web/Pages/Pos/Terminal.razor (311), src/Ubp.Web/Pages/Pos/Terminal.razor.cs (598), src/Ubp.Web/Pages/Payroll/Runs.razor (413), src/Ubp.Web/Pages/Payroll/Employees.razor (358), src/Ubp.Web/Pages/Accounting/PostingCenter.razor (365), tests/Ubp.Tests/BookingTests.cs (323), tests/Ubp.Tests/OperatingExpenseTests.cs (612), tests/Ubp.Tests/AssetMeterStatementTests.cs (694), tests/Ubp.Tests/CustomerOpeningBalanceEditTests.cs (822), tests/Ubp.Tests/ShiftDeferredPostingTests.cs (352), tests/Ubp.Tests/EmployeeAdvanceSettlementTests.cs (597), tests/Ubp.Tests/ShiftEditDeleteTests.cs (366), tests/Ubp.Tests/ExecutionEditTests.cs (466), tests/Ubp.Tests/BookingCollectionTests.cs (358), tests/Ubp.Tests/PosTests.cs (333), tests/Ubp.Tests/BookingExecutionEmployeeTests.cs (338), tests/Ubp.Tests/ReceiptAndSettlementDeleteTests.cs (319)
+  at at Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 82
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
