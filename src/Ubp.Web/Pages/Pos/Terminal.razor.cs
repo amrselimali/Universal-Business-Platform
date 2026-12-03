@@ -73,10 +73,10 @@ public partial class Terminal : SecurePageBase
     private Guid _customerId;
     private string? _customerName;
     private bool _advanceAllowed;
-    /// <summary>رقم الإيصال المطبوع: رقم سند القبض الناتج (أو رقم الحجز كبديل).</summary>
+    /// <summary>رقم الإيصال المطبوع: رقم سند القبض الناتج (أو رقم الحجز كبديل) — من الإيصال المحفوظ المعروض تحت الفاتورة.</summary>
     private string ReceiptNo =>
-        _receipt?.Vouchers.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v.VoucherNo))?.VoucherNo
-        ?? _receipt?.BookingNo ?? "—";
+        _lastReceipt?.Vouchers.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v.VoucherNo))?.VoucherNo
+        ?? _lastReceipt?.BookingNo ?? "—";
 
     /// <summary>
     /// عنوان الفاتورة: «الفاتورة #رقم الإيصال» بعد التسجيل، و«الفاتورة» بس قبلها —
@@ -128,6 +128,10 @@ public partial class Terminal : SecurePageBase
     private List<CartLine> _lastLines = new();
     private decimal _lastNet;
     private PosReceipt? _receipt;
+    /// <summary>الإيصال المحفوظ المعروض تحت الفاتورة للطباعة والواتساب — يبقى بعد إعادة ضبط الشاشة.</summary>
+    private PosReceipt? _lastReceipt;
+    /// <summary>تليفون عميل الإيصال المحفوظ — لرابط الواتساب بعد مسح العميل من الشاشة.</summary>
+    private string? _lastCustomerPhone;
     private bool _busy;
 
     private decimal Net => _cart.Sum(l => l.Net);
@@ -145,12 +149,12 @@ public partial class Terminal : SecurePageBase
     {
         get
         {
-            if (_receipt is null) return null;
-            var phone = PhoneNumberFormatter.ToWhatsApp(_customerPhone);
+            if (_lastReceipt is null) return null;
+            var phone = PhoneNumberFormatter.ToWhatsApp(_lastCustomerPhone);
             if (phone is null) return null;
 
-            var text = $"إيصال بيع {_receipt.BookingNo} — الإجمالي {_receipt.Total:N2} — " +
-                       $"الضريبة {_receipt.TaxTotal:N2} — المدفوع {_receipt.Paid:N2}";
+            var text = $"إيصال بيع {_lastReceipt.BookingNo} — الإجمالي {_lastReceipt.Total:N2} — " +
+                       $"الضريبة {_lastReceipt.TaxTotal:N2} — المدفوع {_lastReceipt.Paid:N2}";
             return $"https://wa.me/{phone}?text={Uri.EscapeDataString(text)}";
         }
     }
@@ -566,6 +570,21 @@ public partial class Terminal : SecurePageBase
                 Snackbar.Add(T.T(sent > 0 ? "pos.whatsapp_queued" : "pos.whatsapp_unavailable"),
                     sent > 0 ? Severity.Success : Severity.Warning);
             }
+
+            // لقطة الإيصال المحفوظ قبل إعادة ضبط الشاشة — عشان يفضل ظاهر تحت الفاتورة للطباعة والواتساب.
+            _lastReceipt = _receipt;
+            _lastCustomerPhone = _customerPhone;
+
+            // إعادة الشاشة للوضع الافتراضي: عميل فاضي، تاريخ انتهاء افتراضي، تفاصيل مقفولة.
+            _receipt = null;
+            _customerId = Guid.Empty;
+            _customerName = null;
+            _customerPhone = null;
+            _selectedCustomer = null;
+            _customerSearch = "";
+            _advanceAllowed = false;
+            _expiryDate = Fmt.Today.AddMonths(6);
+            _detailsExpanded = false;
 
             _cart.Clear();
             _payments.Clear();
