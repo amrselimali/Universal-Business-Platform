@@ -340,3 +340,38 @@ a { color: inherit; text-decoration: none; }
         padding: 1px 2px !important; white-space: normal !important; word-break: break-word;
     }
 }
+
+/* POS terminal: compact order panel (appearance only) */
+.pos-customer-chip {
+    display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    border: 1px solid var(--ubp-line, #E2E8F0); border-radius: 10px; background: #fff;
+}
+.pos-customer-info {
+    flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; font-size: .85rem;
+}
+.pos-details {
+    border: 1px solid var(--ubp-line, #E2E8F0); border-radius: 10px;
+    background: #F8FAFC; padding: 6px 10px;
+}
+.pos-details > summary { cursor: pointer; font-size: .8rem; color: #475569; }
+.pos-details[open] > summary { margin-bottom: 10px; }
+.pos-cart-list { border-top: 1px solid var(--ubp-line, #E2E8F0); }
+.pos-line { padding: 8px 0; border-bottom: 1px solid var(--ubp-line, #E2E8F0); }
+.pos-line-top { display: flex; align-items: center; gap: 6px; }
+.pos-line-name {
+    flex: 1; min-width: 0; font-weight: 700; font-size: .85rem;
+    line-height: 1.25; word-break: break-word;
+}
+.pos-op { flex: 0 0 88px; max-width: 96px; font-size: .8rem; }
+.pos-emp { flex: 0 0 104px; max-width: 116px; font-size: .8rem; }
+.pos-line-nums {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px;
+}
+.pos-line-nums .pos-num, .pos-pay .pos-num { max-width: none; min-width: 0; }
+.pos-pay {
+    display: grid; grid-template-columns: auto minmax(0, 120px) minmax(0, 1fr);
+    gap: 6px; align-items: center; padding: 6px 0;
+    border-bottom: 1px solid var(--ubp-line, #E2E8F0);
+}
+.pos-pay-note { grid-column: 2 / -1; font-size: .75rem; color: #64748B; }
