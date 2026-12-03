@@ -25,6 +25,8 @@ public sealed partial class TreasuryRepository
         public bool IsCompanyWide { get; set; }
         public Guid AccountId { get; set; }
         public string TreasuryType { get; set; } = TreasuryTypes.Cash;
+        /// <summary>مرتبطة بالفرع الممرَّر (0238) — false عند عدم تمرير فرع.</summary>
+        public bool IsLinked { get; set; }
     }
 
     private sealed class VoucherLineRow
@@ -72,12 +74,16 @@ public sealed partial class TreasuryRepository
         """;
 
     private static async Task<TreasuryRow?> GetTreasuryRowAsync(NpgsqlConnection connection,
-        NpgsqlTransaction tx, Guid treasuryId, CancellationToken ct) =>
+        NpgsqlTransaction tx, Guid treasuryId, CancellationToken ct,
+        Guid? branchId = null) =>
         await connection.QuerySingleOrDefaultAsync<TreasuryRow>(new CommandDefinition("""
             SELECT id AS Id, branch_id AS BranchId, is_company_wide AS IsCompanyWide,
-                   account_id AS AccountId, treasury_type AS TreasuryType
+                   account_id AS AccountId, treasury_type AS TreasuryType,
+                   EXISTS (SELECT 1 FROM treasury_branches tb
+                           WHERE tb.treasury_id = treasuries.id
+                             AND tb.branch_id = @branchId) AS IsLinked
             FROM treasuries WHERE id = @treasuryId AND is_active
-            """, new { treasuryId }, tx, cancellationToken: ct));
+            """, new { treasuryId, branchId }, tx, cancellationToken: ct));
 
     private static async Task AttachLinesAsync(NpgsqlConnection connection,
         IReadOnlyList<Voucher> vouchers, CancellationToken ct)

@@ -28,13 +28,14 @@ public sealed partial class TreasuryRepository
                    0::numeric AS UnpostedBalance
             FROM treasuries t
             -- أول المدة = آخر مدة مكتوبة (النقد المعدود) في الشفت السابقة لنفس الخزينة
+            -- وفي نفس الفرع (المالك أو المرتبط أو الشركة كلها) — 0238.
             LEFT JOIN LATERAL (
                 SELECT c2.counted_cash AS closing
                 FROM shift_cash_counts c2
                 JOIN cashier_shifts s2 ON s2.id = c2.shift_id
                 WHERE c2.treasury_id = t.id AND s2.status = 'closed'
                   AND c2.counted_cash IS NOT NULL
-                  AND (NOT t.is_company_wide OR s2.branch_id = @branchId)
+                  AND s2.branch_id = @branchId
                 ORDER BY s2.closed_at DESC NULLS LAST
                 LIMIT 1
             ) prev ON true
@@ -44,12 +45,19 @@ public sealed partial class TreasuryRepository
                                  FROM journal_entry_lines l
                                  JOIN journal_entries e ON e.id = l.entry_id
                                                         AND e.branch_id = CASE
-                                                            WHEN t.is_company_wide THEN @branchId
+                                                            WHEN t.is_company_wide
+                                                                 OR EXISTS (SELECT 1
+                                                                            FROM treasury_branches tb
+                                                                            WHERE tb.treasury_id = t.id
+                                                                              AND tb.branch_id = @branchId)
+                                                            THEN @branchId
                                                             ELSE t.branch_id END
                                  WHERE e.status = 'posted' AND l.account_id = t.account_id), 0)
                        AS balance
             ) gl ON true
-            WHERE (t.is_company_wide OR t.branch_id = @branchId)
+            WHERE (t.is_company_wide OR t.branch_id = @branchId
+                   OR EXISTS (SELECT 1 FROM treasury_branches tb
+                              WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId))
               AND t.is_active AND t.follow_in_shift
             ORDER BY t.code
             """, new { branchId }, tx, cancellationToken: ct))).ToList();
@@ -74,7 +82,10 @@ public sealed partial class TreasuryRepository
             FROM journal_entry_lines l
             JOIN journal_entries e ON e.id = l.entry_id
             JOIN treasuries t ON t.account_id = l.account_id
-                              AND (t.is_company_wide OR t.branch_id = e.branch_id)
+                              AND (t.is_company_wide OR t.branch_id = e.branch_id
+                                   OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                              WHERE tb.treasury_id = t.id
+                                                AND tb.branch_id = e.branch_id))
             WHERE e.status = 'posted' AND e.branch_id = @branchId
             """, new { branchId }, tx, cancellationToken: ct));
 

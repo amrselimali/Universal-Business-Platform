@@ -21,13 +21,19 @@ public sealed partial class OperatingExpenseRepository
                           FROM journal_entry_lines l
                           JOIN journal_entries e ON e.id = l.entry_id
                           WHERE e.status = 'posted' AND l.account_id = t.account_id
-                            AND (t.is_company_wide OR e.branch_id = t.branch_id)), 0)
+                            AND (t.is_company_wide OR e.branch_id = t.branch_id
+                                 OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                            WHERE tb.treasury_id = t.id
+                                              AND tb.branch_id = e.branch_id))), 0)
                 -- (٢) صافي حركات اليوم/الشفت المعلّقة كمسودة (شفت مفتوح أو بانتظار اعتماد المراجعة)
                 + COALESCE((SELECT SUM(l.debit - l.credit)
                             FROM journal_entry_lines l
                             JOIN journal_entries e ON e.id = l.entry_id
                             WHERE e.status = 'draft' AND l.account_id = t.account_id
-                              AND (t.is_company_wide OR e.branch_id = t.branch_id)
+                              AND (t.is_company_wide OR e.branch_id = t.branch_id
+                                   OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                              WHERE tb.treasury_id = t.id
+                                                AND tb.branch_id = e.branch_id))
                               AND (e.shift_id IS NOT NULL OR e.entry_date >= CURRENT_DATE)
                               AND (@excludeId::uuid IS NULL
                                    OR e.source_type <> 'operating_expense'
@@ -76,7 +82,10 @@ public sealed partial class OperatingExpenseRepository
                             0) AS OpeningBalance
             FROM cashier_shifts s
             JOIN treasuries t ON t.id = @treasuryId
-                             AND (t.is_company_wide OR t.branch_id = s.branch_id)
+                             AND (t.is_company_wide OR t.branch_id = s.branch_id
+                                  OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                             WHERE tb.treasury_id = t.id
+                                               AND tb.branch_id = s.branch_id))
             LEFT JOIN shift_cash_counts c ON c.shift_id = s.id AND c.treasury_id = t.id
             WHERE s.status = 'open'
             """, new { treasuryId }, tx, cancellationToken: ct))).ToList();

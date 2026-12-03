@@ -62,12 +62,13 @@ public sealed partial class TreasuryRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
-        var treasury = await GetTreasuryRowAsync(connection, tx, treasuryId, ct)
+        var treasury = await GetTreasuryRowAsync(connection, tx, treasuryId, ct, branchId)
             ?? throw new ValidationAppException("validation.treasury_not_found");
 
-        // الخزينة العامة تُحاسَب على فرع الشفت المختار، والخاصة تُحاسَب على فرعها.
-        var targetBranch = treasury.IsCompanyWide ? branchId ?? treasury.BranchId
-                                                  : treasury.BranchId;
+        // الخزينة العامة أو المرتبطة بالفرع تُحاسَب على فرع الشفت المختار، والخاصة تُحاسَب على فرعها.
+        var targetBranch = treasury.IsCompanyWide || treasury.IsLinked
+            ? branchId ?? treasury.BranchId
+            : treasury.BranchId;
 
         var account = await connection.QuerySingleOrDefaultAsync<(Guid Id, string Code)>(
             new CommandDefinition(

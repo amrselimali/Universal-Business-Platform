@@ -92,6 +92,10 @@ public sealed class Treasury
     public Guid? ProviderFeeAccountId { get; set; }
     /// <summary>الخزينة يتم متابعتها في الشفت (رصيدها = أول مدة عند فتح الشفت) — 0093.</summary>
     public bool FollowInShift { get; set; } = true;
+    /// <summary>فروع إضافية مرتبطة بالخزينة بجانب الفرع المالك — 0238.
+    /// Guid[] (وليس IReadOnlyList) لأن Dapper/Npgsql يحوّل عمود uuid[] إلى Guid[]
+    /// مباشرة، بينما يفشل في تحويله إلى IReadOnlyList عند القراءة.</summary>
+    public Guid[] LinkedBranchIds { get; set; } = Array.Empty<Guid>();
     public string? AccountCode { get; set; }
     public string? AccountName { get; set; }
     public decimal OpeningBalance { get; set; }
@@ -131,6 +135,8 @@ public sealed class TreasuryInput
     public Guid? ProviderFeeAccountId { get; set; }
     /// <summary>متابعة الخزينة في الشفت (0093).</summary>
     public bool FollowInShift { get; set; } = true;
+    /// <summary>فروع إضافية مرتبطة بالخزينة بجانب الفرع المالك — 0238.</summary>
+    public IReadOnlyList<Guid> LinkedBranchIds { get; set; } = Array.Empty<Guid>();
     public decimal OpeningBalance { get; set; }
 }
 

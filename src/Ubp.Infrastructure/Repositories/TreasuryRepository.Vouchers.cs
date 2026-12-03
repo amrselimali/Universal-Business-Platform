@@ -33,14 +33,16 @@ public sealed partial class TreasuryRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
-        var treasury = await GetTreasuryRowAsync(connection, tx, input.TreasuryId, ct)
+        var treasury = await GetTreasuryRowAsync(connection, tx, input.TreasuryId, ct,
+                input.BranchId)
             ?? throw new ValidationAppException("validation.treasury_not_found");
-        if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId)
+        if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId && !treasury.IsLinked)
             throw new ValidationAppException("validation.treasury_branch_mismatch");
 
         if (isTransfer)
         {
-            var target = await GetTreasuryRowAsync(connection, tx, input.ToTreasuryId!.Value, ct)
+            var target = await GetTreasuryRowAsync(connection, tx, input.ToTreasuryId!.Value, ct,
+                    input.BranchId)
                 ?? throw new ValidationAppException("validation.treasury_not_found");
             if (target.Id == treasury.Id)
                 throw new ValidationAppException("validation.transfer_same_treasury");

@@ -76,12 +76,19 @@ public sealed partial class TreasuryRepository
                 WHERE e.status = 'posted' AND l.account_id = t.account_id
                   AND (@to::date IS NULL OR l.entry_date <= @to::date)
                   AND l.branch_id = CASE WHEN t.is_company_wide
+                                          OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                                     WHERE tb.treasury_id = t.id
+                                                       AND tb.branch_id = COALESCE(lc.branch_id,
+                                                           @branchId::uuid))
                                           THEN COALESCE(lc.branch_id, t.branch_id)
                                           ELSE t.branch_id END
             ) gl ON true
             WHERE t.is_active
               AND (@branchId::uuid IS NULL OR t.is_company_wide
-                   OR t.branch_id = @branchId::uuid)
+                   OR t.branch_id = @branchId::uuid
+                   OR EXISTS (SELECT 1 FROM treasury_branches tb
+                              WHERE tb.treasury_id = t.id
+                                AND tb.branch_id = @branchId::uuid))
               AND (t.follow_in_shift OR lc.shift_id IS NOT NULL)
             ORDER BY t.code
             """, new { branchId, from = from?.Date, to = to?.Date }, cancellationToken: ct))).ToList();

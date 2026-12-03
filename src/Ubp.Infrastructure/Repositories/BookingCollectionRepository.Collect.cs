@@ -64,7 +64,9 @@ public sealed partial class BookingCollectionRepository
                     ORDER BY (mm.code = 'DEFAULT') DESC, mm.code
                     LIMIT 1
                 ) m ON true
-                WHERE t.id = @treasuryId AND (t.is_company_wide OR t.branch_id = @branchId)
+                WHERE t.id = @treasuryId AND (t.is_company_wide OR t.branch_id = @branchId
+                      OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                 WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId))
                   AND t.is_active
                 """, new
                 {

@@ -66,6 +66,8 @@ public sealed partial class PosRepository : IPosRepository
         public Guid TreasuryMethodId { get; set; }
         public Guid BranchId { get; set; }
         public bool IsCompanyWide { get; set; }
+        /// <summary>الخزينة مرتبطة بفرع الدفع (0238).</summary>
+        public bool Linked { get; set; }
         public string TreasuryType { get; set; } = TreasuryTypes.Cash;
         public Guid AccountId { get; set; }
         public Guid? ClearingAccountId { get; set; }
@@ -279,6 +281,9 @@ public sealed partial class PosRepository : IPosRepository
                 new CommandDefinition("""
                 SELECT t.id AS TreasuryId, m.id AS TreasuryMethodId, t.branch_id AS BranchId,
                        t.is_company_wide AS IsCompanyWide,
+                       EXISTS (SELECT 1 FROM treasury_branches tb
+                               WHERE tb.treasury_id = t.id
+                                 AND tb.branch_id = @branchId) AS Linked,
                        t.treasury_type AS TreasuryType, t.account_id AS AccountId,
                        m.clearing_account_id AS ClearingAccountId,
                        t.collection_fee_account_id AS FeeAccountId,
@@ -297,12 +302,12 @@ public sealed partial class PosRepository : IPosRepository
                     LIMIT 1
                 ) m ON true
                 WHERE t.id = @treasuryId AND t.is_active
-                """, new { methodId, treasuryId = payment.TreasuryId },
+                """, new { methodId, treasuryId = payment.TreasuryId, branchId = input.BranchId },
                 tx, cancellationToken: ct));
             if (account is null || account.AccountId == Guid.Empty ||
                 account.TreasuryMethodId == Guid.Empty)
                 throw new ValidationAppException("validation.treasury_method_not_found");
-            if (!account.IsCompanyWide && account.BranchId != input.BranchId)
+            if (!account.IsCompanyWide && account.BranchId != input.BranchId && !account.Linked)
                 throw new ValidationAppException("validation.treasury_branch_mismatch");
             if (account.RequiresReference && string.IsNullOrWhiteSpace(payment.Reference))
                 throw new ValidationAppException("validation.reference_required");

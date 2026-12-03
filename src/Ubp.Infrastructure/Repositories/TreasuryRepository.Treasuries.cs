@@ -35,6 +35,7 @@ public sealed partial class TreasuryRepository
                 input.ProviderFeeAmount, input.ProviderFeeAccountId, input.FollowInShift,
                 userId }, tx, cancellationToken: ct));
 
+        await SyncTreasuryBranchesAsync(connection, tx, id, input.LinkedBranchIds, ct);
         await SyncDefaultMethodAsync(connection, tx, id, userId, ct);
         await tx.CommitAsync(ct);
         return id;
@@ -75,6 +76,7 @@ public sealed partial class TreasuryRepository
             return false;
         }
 
+        await SyncTreasuryBranchesAsync(connection, tx, id, input.LinkedBranchIds, ct);
         await SyncDefaultMethodAsync(connection, tx, id, userId, ct);
         await tx.CommitAsync(ct);
         return true;
@@ -159,6 +161,25 @@ public sealed partial class TreasuryRepository
             """, new { treasuryId, percent, amount, accountId }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
         return true;
+    }
+
+    /// <summary>
+    /// مزامنة الفروع الإضافية المرتبطة بالخزينة (0238): تُستبدل القائمة كاملة داخل نفس
+    /// معاملة الإنشاء/التعديل — الشركة كلها بلا صفوف ربط، والفرع المالك ليس من الفروع الإضافية.
+    /// </summary>
+    private static async Task SyncTreasuryBranchesAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid treasuryId, IReadOnlyList<Guid> branchIds,
+        CancellationToken ct)
+    {
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM treasury_branches WHERE treasury_id = @treasuryId",
+            new { treasuryId }, tx, cancellationToken: ct));
+        foreach (var branchId in branchIds.Distinct())
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "INSERT INTO treasury_branches (treasury_id, branch_id) VALUES (@treasuryId, @branchId)",
+                new { treasuryId, branchId }, tx, cancellationToken: ct));
+        }
     }
 
     /// <summary>

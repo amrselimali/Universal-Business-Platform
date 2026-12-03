@@ -82,19 +82,22 @@ public sealed partial class EmployeeAdvanceRepository
         var methodId = await OperatingExpenseRepository.DefaultMethodIdAsync(connection, tx,
             treasuryId, ct);
         var treasury = await connection.QuerySingleOrDefaultAsync<(Guid AccountId, Guid BranchId,
-            bool IsCompanyWide, Guid? ClearingAccountId, Guid? OverShortAccountId)>(
+            bool IsCompanyWide, Guid? ClearingAccountId, Guid? OverShortAccountId, bool Linked)>(
             new CommandDefinition("""
                 SELECT t.account_id AS AccountId, t.branch_id AS BranchId,
                        t.is_company_wide AS IsCompanyWide,
                        m.clearing_account_id AS ClearingAccountId,
-                       t.over_short_account_id AS OverShortAccountId
+                       t.over_short_account_id AS OverShortAccountId,
+                       EXISTS (SELECT 1 FROM treasury_branches tb
+                               WHERE tb.treasury_id = t.id
+                                 AND tb.branch_id = @branchId) AS Linked
                 FROM treasuries t
                 LEFT JOIN treasury_methods m ON m.id = @methodId AND m.treasury_id = t.id
                 WHERE t.id = @treasuryId AND t.is_active
-                """, new { treasuryId, methodId }, tx, cancellationToken: ct));
+                """, new { treasuryId, methodId, branchId = input.BranchId }, tx, cancellationToken: ct));
         if (treasury.AccountId == Guid.Empty)
             throw new ValidationAppException("validation.treasury_not_found");
-        if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId)
+        if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId && !treasury.Linked)
             throw new ValidationAppException("validation.treasury_branch_mismatch");
 
         // مدين: حساب الجزاءات المربوط في إعدادات الحسابات (يُحمَّل باسم الموظف).

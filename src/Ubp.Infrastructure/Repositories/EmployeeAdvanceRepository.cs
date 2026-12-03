@@ -98,18 +98,21 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
                     input.TreasuryId!.Value, ct);
 
             var treasury = await connection.QuerySingleOrDefaultAsync<(Guid AccountId, Guid BranchId,
-                bool IsCompanyWide, Guid? ClearingAccountId)>(new CommandDefinition("""
+                bool IsCompanyWide, Guid? ClearingAccountId, bool Linked)>(new CommandDefinition("""
                 SELECT t.account_id AS AccountId, t.branch_id AS BranchId,
                        t.is_company_wide AS IsCompanyWide,
-                       m.clearing_account_id AS ClearingAccountId
+                       m.clearing_account_id AS ClearingAccountId,
+                       EXISTS (SELECT 1 FROM treasury_branches tb
+                               WHERE tb.treasury_id = t.id
+                                 AND tb.branch_id = @branchId) AS Linked
                 FROM treasuries t
                 LEFT JOIN treasury_methods m ON m.id = @methodId AND m.treasury_id = t.id
                 WHERE t.id = @treasuryId AND t.is_active
-                """, new { treasuryId = input.TreasuryId, methodId }, tx,
+                """, new { treasuryId = input.TreasuryId, methodId, branchId = input.BranchId }, tx,
                 cancellationToken: ct));
             if (treasury.AccountId == Guid.Empty)
                 throw new ValidationAppException("validation.treasury_not_found");
-            if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId)
+            if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId && !treasury.Linked)
                 throw new ValidationAppException("validation.treasury_branch_mismatch");
 
             creditAccount = treasury.ClearingAccountId ?? treasury.AccountId;

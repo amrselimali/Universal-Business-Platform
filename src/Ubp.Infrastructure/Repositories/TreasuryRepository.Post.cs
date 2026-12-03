@@ -134,10 +134,10 @@ public sealed partial class TreasuryRepository
         if (lines.Count == 0)
             throw new ValidationAppException("validation.document_has_no_lines");
 
-        var source = await GetTreasuryRowAsync(connection, tx, head.TreasuryId, ct)
+        var source = await GetTreasuryRowAsync(connection, tx, head.TreasuryId, ct, head.BranchId)
             ?? throw new ValidationAppException("validation.treasury_not_found");
         var target = head.ToTreasuryId is null ? null
-            : await GetTreasuryRowAsync(connection, tx, head.ToTreasuryId.Value, ct)
+            : await GetTreasuryRowAsync(connection, tx, head.ToTreasuryId.Value, ct, head.BranchId)
               ?? throw new ValidationAppException("validation.treasury_not_found");
 
         await connection.ExecuteAsync(new CommandDefinition(
@@ -157,9 +157,9 @@ public sealed partial class TreasuryRepository
                 new Dictionary<string, string> { ["key"] = key, ["module"] = "treasury" });
         }
 
-        // الخزينة العامة تُحاسَب على فرع السند؛ الخاصة تُحاسَب على فرعها.
+        // الخزينة العامة أو المرتبطة بفرع السند تُحاسَب على فرع السند؛ الخاصة تُحاسَب على فرعها.
         var targetBranch = target is null ? (Guid?)null
-            : target.IsCompanyWide ? head.BranchId : target.BranchId;
+            : target.IsCompanyWide || target.IsLinked ? head.BranchId : target.BranchId;
         var interBranch = targetBranch is { } tb && tb != head.BranchId;
         var gl = BuildVoucherGl(head, lines, source, target, interBranch, Need);
 

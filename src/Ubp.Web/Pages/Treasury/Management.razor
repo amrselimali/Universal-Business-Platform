@@ -64,15 +64,7 @@ else
                 <MudTd>@context.AccountCode — @context.AccountName</MudTd>
                 <MudTd Align="Right">@context.OpeningBalance.ToString("N2")</MudTd>
                 <MudTd>
-                    @if (context.IsActive && Can(ActionCodes.ManageMethods))
-                    {
-                        <MudSwitch T="bool" Value="context.FollowInShift" Color="Color.Success"
-                                   ValueChanged="@(v => ToggleFollowAsync(context, v))" />
-                    }
-                    else
-                    {
-                        <MudText>@(context.FollowInShift ? "✓" : "—")</MudText>
-                    }
+                    <MudText>@(context.FollowInShift ? "✓" : "—")</MudText>
                 </MudTd>
                 <MudTd Align="Right">
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true"
@@ -82,10 +74,6 @@ else
                             <MudMenuItem OnClick="@(() => EditAsync(context))"
                                          Icon="@Icons.Material.Filled.Edit">
                                 @T.T("common.edit")
-                            </MudMenuItem>
-                            <MudMenuItem OnClick="@(() => SettingsAsync(context))"
-                                         Icon="@Icons.Material.Filled.Settings">
-                                @T.T("treasury.settings_menu")
                             </MudMenuItem>
                         }
                         @if (context.IsActive && Can(ActionCodes.Delete))
@@ -170,18 +158,6 @@ else
         }
     }
 
-    private async Task SettingsAsync(Treasury treasury)
-    {
-        var dialog = await Dialogs.ShowAsync<TreasurySettingsDialog>(
-            T.T("treasury.settings_menu"),
-            new DialogParameters { ["Treasury"] = treasury });
-        if ((await dialog.Result) is { Canceled: false })
-        {
-            await RunAsync(ReloadAsync);
-            ShowSuccess("common.saved");
-        }
-    }
-
     private async Task ArchiveAsync(Treasury treasury)
     {
         var confirmed = await Dialogs.ShowMessageBoxAsync(T.T("treasury.archive_confirm"),
@@ -200,13 +176,6 @@ else
     private Task RestoreAsync(Treasury treasury) => RunAsync(async () =>
     {
         await Treasury.RestoreTreasuryAsync(Actor!, treasury.Id);
-        await ReloadAsync();
-        ShowSuccess("common.saved");
-    });
-
-    private Task ToggleFollowAsync(Treasury treasury, bool followInShift) => RunAsync(async () =>
-    {
-        await Treasury.SetTreasuryFollowInShiftAsync(Actor!, treasury.Id, followInShift);
         await ReloadAsync();
         ShowSuccess("common.saved");
     });

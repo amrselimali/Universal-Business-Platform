@@ -83,7 +83,8 @@ public sealed class BookingCollectionService
         var treasury = (await _treasury.ListTreasuriesAsync(input.BranchId, ct))
             .FirstOrDefault(t => t.Id == input.TreasuryId)
             ?? throw new ValidationAppException("validation.treasury_not_found");
-        if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId)
+        if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId
+            && !treasury.LinkedBranchIds.Contains(input.BranchId))
             throw new ValidationAppException("validation.treasury_branch_mismatch");
 
         var methods = await _treasury.ListMethodsAsync(input.TreasuryId, ct);

@@ -7,12 +7,17 @@
     <DialogContent>
         <MudForm @ref="_form">
             <div class="ubp-form-grid">
-                <MudSwitch T="bool" @bind-Value="_input.IsCompanyWide"
-                           Label="@T.T("treasury.company_wide")" Color="Color.Primary"
-                           Disabled="@(!_canCompanyWide)" />
-                <MudSelect T="Guid" @bind-Value="_input.BranchId"
+                <MudSelect T="string" Value="_scope" Label="@T.T("treasury.branch_scope")"
+                           Variant="Variant.Outlined" ValueChanged="OnScopeChanged"
+                           Disabled="@(IsEdit && _input.IsCompanyWide && !_canCompanyWide)">
+                    <MudSelectItem T="string" Value="@ScopeSingle">@T.T("treasury.scope_single")</MudSelectItem>
+                    <MudSelectItem T="string" Value="@ScopeMultiple">@T.T("treasury.scope_multiple")</MudSelectItem>
+                    <MudSelectItem T="string" Value="@ScopeCompany" Disabled="@(!_canCompanyWide)">@T.T("treasury.company_wide")</MudSelectItem>
+                </MudSelect>
+                <MudSelect T="Guid" Value="_input.BranchId"
                            Label="@T.T("treasury.owner_branch")"
-                           Variant="Variant.Outlined" Required="true" Disabled="IsEdit">
+                           Variant="Variant.Outlined" Required="true" Disabled="IsEdit"
+                           ValueChanged="OnBranchChanged">
                     @foreach (var branch in Branches)
                     {
                         <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
@@ -21,6 +26,23 @@
                 <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
                     @T.T("treasury.company_wide_hint")
                 </MudText>
+                @if (_scope == ScopeMultiple)
+                {
+                    <MudSelect T="Guid" SelectedValues="_linkedBranchIds" MultiSelection="true"
+                               Label="@T.T("treasury.linked_branches")" Variant="Variant.Outlined"
+                               SelectAll="true" SelectAllText="@T.T("common.select_all")"
+                               ToStringFunc="@BranchLabel"
+                               SelectedValuesChanged="OnLinkedBranchesChanged"
+                               Class="ubp-span-2">
+                        @foreach (var branch in Branches.Where(b => b.Id != _input.BranchId))
+                        {
+                            <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
+                        @T.T("treasury.linked_branches_hint")
+                    </MudText>
+                }
                 <MudTextField @bind-Value="_input.Code" Label="@T.T("common.code")" Required="true"
                               Variant="Variant.Outlined" MaxLength="30" />
                 <MudTextField @bind-Value="_input.NameAr" Label="@T.T("common.name_ar")"
@@ -77,6 +99,25 @@
                         </MudSelectItem>
                     }
                 </MudSelect>
+                @* عمولة مزود الخدمة: نُقلت من نافذة الإعدادات (كانت المصدر الوحيد) إلى هنا — 0238 *@
+                <MudText Typo="Typo.subtitle2" Class="ubp-span-2">@T.T("treasury.provider_fee_section")</MudText>
+                <MudNumericField @bind-Value="_input.ProviderFeePercent"
+                                 Label="@T.T("treasury.provider_fee_percent")"
+                                 Variant="Variant.Outlined" Min="0" Max="100" Format="N2" />
+                <MudNumericField @bind-Value="_input.ProviderFeeAmount"
+                                 Label="@T.T("treasury.provider_fee_amount")"
+                                 Variant="Variant.Outlined" Min="0" Format="N2" />
+                <MudSelect T="Guid?" @bind-Value="_input.ProviderFeeAccountId" Clearable="true"
+                           Label="@T.T("treasury.provider_fee_account")"
+                           Variant="Variant.Outlined"
+                           HelperText="@T.T("treasury.provider_fee_hint")">
+                    @foreach (var account in _accounts)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+                            @account.Code — @account.DisplayName(_english)
+                        </MudSelectItem>
+                    }
+                </MudSelect>
                 <MudSwitch T="bool" @bind-Value="_input.FollowInShift" Color="Color.Success"
                            Label="@T.T("treasury.follow_in_shift")" />
             </div>
@@ -107,6 +148,13 @@
     private bool _english;
     private bool _canCompanyWide;
 
+    // نطاق الفروع (0238): فرع واحد / فروع متعددة / الشركة كلها.
+    private const string ScopeSingle = "single";
+    private const string ScopeMultiple = "multiple";
+    private const string ScopeCompany = "company";
+    private string _scope = ScopeSingle;
+    private HashSet<Guid> _linkedBranchIds = new();
+
     private bool IsEdit => Model is not null;
 
     protected override async Task OnInitializedAsync()
@@ -131,14 +179,40 @@
                 ProviderFeePercent = Model.ProviderFeePercent,
                 ProviderFeeAmount = Model.ProviderFeeAmount,
                 ProviderFeeAccountId = Model.ProviderFeeAccountId,
-                FollowInShift = Model.FollowInShift
+                FollowInShift = Model.FollowInShift,
+                LinkedBranchIds = Model.LinkedBranchIds
             };
         }
+
+        // النطاق من البيانات الحالية: الشركة كلها، أو فروع متعددة إن وُجدت روابط، أو فرع واحد.
+        _scope = _input.IsCompanyWide ? ScopeCompany
+            : _input.LinkedBranchIds.Count > 0 ? ScopeMultiple : ScopeSingle;
+        _linkedBranchIds = _input.LinkedBranchIds.ToHashSet();
 
         var actor = await UserContext.GetAsync();
         _canCompanyWide = actor?.IsAdmin ?? false;
         if (actor is not null) _accounts = await Treasury.PostableAccountsAsync(actor);
     }
+
+    private void OnBranchChanged(Guid branchId)
+    {
+        _input.BranchId = branchId;
+        _linkedBranchIds.Remove(branchId);
+    }
+
+    private void OnScopeChanged(string scope)
+    {
+        _scope = scope;
+        if (scope != ScopeMultiple) _linkedBranchIds.Clear();
+    }
+
+    private void OnLinkedBranchesChanged(IEnumerable<Guid> values)
+    {
+        _linkedBranchIds = values.ToHashSet();
+    }
+
+    private string BranchLabel(Guid id) =>
+        Branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
 
     private void Cancel() => MudDialog.Cancel();
 
@@ -146,6 +220,12 @@
     {
         await _form.Validate();
         if (!_form.IsValid) return;
+
+        // النطاق → حقول الإدخال: الشركة كلها بلا روابط، والفروع الإضافية بلا الفرع المالك.
+        _input.IsCompanyWide = _scope == ScopeCompany;
+        _input.LinkedBranchIds = _scope == ScopeMultiple
+            ? _linkedBranchIds.Where(b => b != _input.BranchId).ToList()
+            : new List<Guid>();
 
         _busy = true;
         try

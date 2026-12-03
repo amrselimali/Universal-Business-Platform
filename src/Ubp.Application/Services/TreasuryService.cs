@@ -76,6 +76,22 @@ public sealed partial class TreasuryService
             throw new ValidationAppException("validation.treasury_type");
         if (input.OpeningBalance < 0)
             throw new ValidationAppException("validation.opening_balance");
+        if (input.CollectionFeePercent is < 0 or > 100 || input.ProviderFeePercent is < 0 or > 100
+            || input.ProviderFeeAmount < 0)
+            throw new ValidationAppException("validation.payment_fee");
+        // 0238 — الفروع الإضافية: الشركة كلها بلا روابط، والفرع المالك ليس منها،
+        // ويجب أن تكون كلها ضمن نطاق المستخدم.
+        input.LinkedBranchIds = input.IsCompanyWide
+            ? Array.Empty<Guid>()
+            : input.LinkedBranchIds.Where(b => b != Guid.Empty && b != input.BranchId)
+                .Distinct().ToList();
+        BranchScope.EnsureAll(actor, input.LinkedBranchIds);
+        if (input.ProviderFeeAccountId is { } feeAccountId)
+        {
+            var postable = await _accounts.ListPostableAsync(ct);
+            if (postable.All(a => a.Id != feeAccountId))
+                throw new ValidationAppException("validation.account_not_postable");
+        }
 
         var id = Guid.CreateVersion7();
         try
