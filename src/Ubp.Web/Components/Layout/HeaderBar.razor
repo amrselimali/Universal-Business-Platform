@@ -3,7 +3,8 @@
 @implements IDisposable
 
 <MudAppBar Elevation="0" Class="ubp-appbar" Dense="false">
-    <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit"
+    <MudIconButton Icon="@(DrawerOpen ? Icons.Material.Filled.MenuOpen : Icons.Material.Filled.Menu)"
+                   Color="Color.Inherit"
                    Class="ubp-menu-btn" OnClick="DrawerToggle" />
 
     <div class="ubp-appbar-brand">
@@ -106,6 +107,7 @@
     [Parameter] public string? LogoUrl { get; set; }
     [Parameter] public IReadOnlyList<Branch> Branches { get; set; } = Array.Empty<Branch>();
     [Parameter] public EventCallback DrawerToggle { get; set; }
+    [Parameter] public bool DrawerOpen { get; set; } = true;
 
     private Guid? CurrentBranchId => Actor.CurrentBranchId;
     private string CurrentPath => "/" + Navigation.ToBaseRelativePath(Navigation.Uri).TrimStart('/');

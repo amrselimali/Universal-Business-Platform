@@ -18,14 +18,14 @@
         @if (_actor is not null)
         {
             <HeaderBar Actor="@_actor" CompanyName="@_companyName" LogoUrl="@_logoUrl"
-                       Branches="@_branches" DrawerToggle="ToggleDrawer" />
+                       Branches="@_branches" DrawerToggle="ToggleDrawer" DrawerOpen="_drawerOpen" />
         }
         <MudDrawer @bind-Open="_drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="1"
-                   Variant="DrawerVariant.Responsive" Breakpoint="Breakpoint.Md" Class="ubp-drawer">
+                   Variant="DrawerVariant.Mini" Breakpoint="Breakpoint.Md" MiniWidth="64px" Class="ubp-drawer">
             <MudDrawerHeader Class="ubp-drawer-header">
                 <div class="ubp-brand">
                     <div class="ubp-brand-mark">U</div>
-                    <div>
+                    <div class="ubp-brand-text">
                         <div class="ubp-brand-title">Universal</div>
                         <div class="ubp-brand-sub">@T.T("app.business_platform")</div>
                     </div>

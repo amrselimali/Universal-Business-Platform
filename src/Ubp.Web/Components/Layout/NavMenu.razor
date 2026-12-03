@@ -1,7 +1,7 @@
 @inject UiCulture T
 @inject NavigationManager Navigation
 
-<nav class="ubp-nav">
+<MudNavMenu Class="ubp-nav">
     @foreach (var group in Groups)
     {
         if (group.Screens.Count == 0) continue;
@@ -9,16 +9,19 @@
             <div class="ubp-nav-group-title">@T.T(group.TitleKey)</div>
             @foreach (var screen in group.Screens)
             {
-                <MudNavLink Href="@screen.Route"
-                            Icon="@AppIcons.Resolve(screen.Icon)"
-                            Match="@(screen.Route == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)"
-                            Class="ubp-nav-link">
-                    @T.T(screen.TitleKey)
-                </MudNavLink>
+                <MudTooltip Text="@T.T(screen.TitleKey)" Placement="Placement.End"
+                            Arrow="true" Delay="300" RootStyle="display:block">
+                    <MudNavLink Href="@screen.Route"
+                                Icon="@AppIcons.Resolve(screen.Icon)"
+                                Match="@(screen.Route == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)"
+                                Class="ubp-nav-link">
+                        @T.T(screen.TitleKey)
+                    </MudNavLink>
+                </MudTooltip>
             }
         </div>
     }
-</nav>
+</MudNavMenu>
 
 @code {
     [Parameter] public IReadOnlyList<string> VisibleScreens { get; set; } = Array.Empty<string>();
