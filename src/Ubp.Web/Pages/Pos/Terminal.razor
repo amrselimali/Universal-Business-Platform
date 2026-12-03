@@ -202,12 +202,27 @@ else
                 </div>
 
                 <div class="pos-totals mt-2">
-                    <div><span>@T.T("pos.net")</span><b>@Net.ToString("N2")</b></div>
-                    <div><span>@T.T("pos.tax")</span><b>@Tax.ToString("N2")</b></div>
-                    <div><span>@T.T("pos.fees")</span><b>@Fees.ToString("N2")</b></div>
+                    @if (Math.Round(Net, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.net")</span><b>@Net.ToString("N2")</b></div>
+                    }
+                    @if (Math.Round(Tax, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.tax")</span><b>@Tax.ToString("N2")</b></div>
+                    }
+                    @if (Math.Round(Fees, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.fees")</span><b>@Fees.ToString("N2")</b></div>
+                    }
                     <div class="pos-grand"><span>@T.T("accounting.total")</span><b>@GrandTotal.ToString("N2")</b></div>
-                    <div><span>@T.T("pos.paid")</span><b>@Paid.ToString("N2")</b></div>
-                    <div><span>@T.T("pos.remaining")</span><b>@Remaining.ToString("N2")</b></div>
+                    @if (Math.Round(Paid, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.paid")</span><b>@Paid.ToString("N2")</b></div>
+                    }
+                    @if (Math.Round(Remaining, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.remaining")</span><b>@Remaining.ToString("N2")</b></div>
+                    }
                 </div>
 
                 @if (_treasuries.Count == 0)
@@ -216,19 +231,19 @@ else
                               Class="mt-2">@T.T("pos.no_treasuries")</MudAlert>
                 }
 
-                <MudTable Items="_payments" Dense="true" Elevation="0" Class="ubp-table mt-2">
-                    <HeaderContent>
-                        <MudTh>@T.T("treasury.treasury")</MudTh>
-                        <MudTh Align="Right">@T.T("pos.payment_total")</MudTh>
-                        <MudTh Align="Right">@T.T("pos.collected_amount")</MudTh>
-                        <MudTh Align="Right">@T.T("pos.fee")</MudTh>
-                        <MudTh></MudTh>
-                    </HeaderContent>
-                    <RowTemplate>
-                        <MudTd>
-                            <MudSelect T="Guid" Value="context.TreasuryId" Dense="true"
+                <div class="pos-pay-list mt-2">
+                    @foreach (var pay in _payments)
+                    {
+                        <div class="pos-pay">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                                           OnClick="@(() => _payments.Remove(pay))" />
+                            <MudNumericField T="decimal" Value="pay.Total" Min="0m"
+                                             ValueChanged="@(v => SetTotal(pay, v))"
+                                             Format="N2" Dense="true" Label="@T.T("pos.payment_total")" Class="pos-num" />
+                            <MudSelect T="Guid" Value="pay.TreasuryId" Dense="true"
+                                       Label="@T.T("treasury.treasury")" Class="pos-pay-method"
                                        ToStringFunc="@(id => TreasuryLabel(id))"
-                                       ValueChanged="@(v => PickTreasury(context, v))">
+                                       ValueChanged="@(v => PickTreasury(pay, v))">
                                 @foreach (var treasury in _treasuries)
                                 {
                                     <MudSelectItem T="Guid" Value="@treasury.Id">
@@ -237,20 +252,16 @@ else
                                     </MudSelectItem>
                                 }
                             </MudSelect>
-                        </MudTd>
-                        <MudTd Align="Right">
-                            <MudNumericField T="decimal" Value="context.Total" Min="0m"
-                                             ValueChanged="@(v => SetTotal(context, v))"
-                                             Format="N2" Dense="true" Class="pos-num" />
-                        </MudTd>
-                        <MudTd Align="Right">@context.Collected.ToString("N2")</MudTd>
-                        <MudTd Align="Right">@context.Fee.ToString("N2")</MudTd>
-                        <MudTd>
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
-                                           OnClick="@(() => _payments.Remove(context))" />
-                        </MudTd>
-                    </RowTemplate>
-                </MudTable>
+                            <div class="pos-pay-note">
+                                @T.T("pos.collected_amount"): <b>@pay.Collected.ToString("N2")</b>
+                                @if (Math.Round(pay.Fee, 2) != 0m)
+                                {
+                                    <span> · @T.T("pos.fee"): <b>@pay.Fee.ToString("N2")</b></span>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
 
                 <div class="ubp-toolbar mt-2">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined"
