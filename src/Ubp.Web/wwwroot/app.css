@@ -481,3 +481,24 @@ a { color: inherit; text-decoration: none; }
         padding: 1px 2px !important; white-space: normal !important; word-break: break-word;
     }
 }
+
+/* ميزان المراجعة: عمود الأستاذ في المنتصف على الشاشة */
+.ubp-trial-balance .ubp-ledger-col { text-align: center; }
+/* سطر الفترة — مخفي على الشاشة، يظهر في الطباعة بس */
+.ubp-print-only { display: none; }
+
+/* ميزان المراجعة: الطباعة تجيب الجدول كامل — تخطيط ثابت بعرض الصفحة،
+   والأيقونة ملهاش معنى في الورق فخليتها فاضية والعمود يفضل موجود */
+@media print {
+    .ubp-trial-balance .ubp-print-only {
+        display: block; font-size: 9px; color: #475569; margin-bottom: 6px;
+    }
+    .ubp-trial-balance .mud-table-root {
+        table-layout: fixed !important; width: 100% !important;
+    }
+    .ubp-trial-balance th:nth-child(1), .ubp-trial-balance td:nth-child(1) { width: 7%; }
+    .ubp-trial-balance th:nth-child(2), .ubp-trial-balance td:nth-child(2) { width: 5%; }
+    .ubp-trial-balance th:nth-child(3), .ubp-trial-balance td:nth-child(3) { width: 20%; }
+    .ubp-trial-balance th:nth-child(n+4), .ubp-trial-balance td:nth-child(n+4) { width: 11.33%; }
+    .ubp-trial-balance .ubp-ledger-col .mud-icon-button { display: none !important; }
+}

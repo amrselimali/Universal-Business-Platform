@@ -23,8 +23,8 @@ else
         </Actions>
     </PageHeader>
 
-    <MudPaper Elevation="0" Class="ubp-card">
-        <div class="ubp-toolbar">
+    <MudPaper Elevation="0" Class="ubp-card ubp-print-report ubp-trial-balance">
+        <div class="ubp-toolbar ubp-print-hide">
             <MudDatePicker @bind-Date="_from" Label="@T.T("common.from")" Variant="Variant.Outlined"
                            Margin="Margin.Dense" DateFormat="yyyy-MM-dd" Editable="true" />
             <MudDatePicker @bind-Date="_to" Label="@T.T("common.to")" Variant="Variant.Outlined"
@@ -49,10 +49,13 @@ else
                 </MudAlert>
             }
 
+            <div class="ubp-print-only">@T.T("common.from"): @_from?.ToString("yyyy-MM-dd") — @T.T("common.to"): @_to?.ToString("yyyy-MM-dd")</div>
+
             <MudTable Items="_report.Rows" Dense="true" Hover="true" Striped="true" Elevation="0"
                       Class="ubp-table">
                 <HeaderContent>
                     <MudTh>@T.T("common.code")</MudTh>
+                    <MudTh Class="ubp-ledger-col"><MudIcon Icon="@Icons.Material.Filled.MenuBook" Size="Size.Small" /></MudTh>
                     <MudTh>@T.T("accounting.account")</MudTh>
                     <MudTh Align="Right">@T.T("accounting.opening_debit")</MudTh>
                     <MudTh Align="Right">@T.T("accounting.opening_credit")</MudTh>
@@ -63,6 +66,13 @@ else
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd><span class="ubp-code">@context.Code</span></MudTd>
+                    <MudTd Class="ubp-ledger-col">
+                        <MudTooltip Text="@T.T("screen.ledger")">
+                            <MudIconButton Icon="@Icons.Material.Filled.MenuBook" Size="Size.Small"
+                                           Color="Color.Primary"
+                                           OnClick="@(() => OpenLedger(context))" />
+                        </MudTooltip>
+                    </MudTd>
                     <MudTd>
                         @context.DisplayName(IsEnglish)
                         @if (!context.IsActive)
@@ -70,11 +80,6 @@ else
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Text"
                                      Color="Color.Warning">@T.T("accounting.account_inactive")</MudChip>
                         }
-                        <MudTooltip Text="@T.T("screen.ledger")">
-                            <MudIconButton Icon="@Icons.Material.Filled.MenuBook" Size="Size.Small"
-                                           Color="Color.Primary" Class="ms-2"
-                                           OnClick="@(() => OpenLedger(context))" />
-                        </MudTooltip>
                     </MudTd>
                     <MudTd Align="Right">@context.OpeningDebit.ToString("N2")</MudTd>
                     <MudTd Align="Right">@context.OpeningCredit.ToString("N2")</MudTd>
@@ -84,6 +89,7 @@ else
                     <MudTd Align="Right">@context.ClosingCredit.ToString("N2")</MudTd>
                 </RowTemplate>
                 <FooterContent>
+                    <MudTd></MudTd>
                     <MudTd></MudTd>
                     <MudTd><b>@T.T("accounting.total")</b></MudTd>
                     <MudTd Align="Right"><b>@_report.TotalOpeningDebit.ToString("N2")</b></MudTd>
