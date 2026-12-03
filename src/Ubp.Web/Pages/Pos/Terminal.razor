@@ -161,24 +161,26 @@ else
                         <div class="pos-line">
                             <div class="pos-line-main">
                                 <div class="pos-line-name">@line.Name</div>
-                                <MudSelect T="string" Dense="true" Value="line.OperationType"
-                                           ValueChanged="@(v => SetOperation(line, v))"
-                                           Variant="Variant.Outlined" Class="pos-op-select">
-                                    <MudSelectItem T="string" Value="@ServiceOperationTypes.Normal">عادي</MudSelectItem>
-                                    <MudSelectItem T="string" Value="@ServiceOperationTypes.Treatment">علاجي</MudSelectItem>
-                                </MudSelect>
-                                @if (line.IsTreatment)
-                                {
-                                    <MudSelect T="Guid?" @bind-Value="line.EmployeeId" Dense="true"
-                                               Variant="Variant.Outlined" Class="pos-op-select mt-1">
-                                        @foreach (var employee in _employees)
-                                        {
-                                            <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
-                                                @employee.NameAr
-                                            </MudSelectItem>
-                                        }
+                                <div class="pos-op-row">
+                                    <MudSelect T="string" Dense="true" Value="line.OperationType"
+                                               ValueChanged="@(v => SetOperation(line, v))"
+                                               Variant="Variant.Outlined" Class="pos-op-select">
+                                        <MudSelectItem T="string" Value="@ServiceOperationTypes.Normal">عادي</MudSelectItem>
+                                        <MudSelectItem T="string" Value="@ServiceOperationTypes.Treatment">علاجي</MudSelectItem>
                                     </MudSelect>
-                                }
+                                    @if (line.IsTreatment)
+                                    {
+                                        <MudSelect T="Guid?" @bind-Value="line.EmployeeId" Dense="true"
+                                                   Variant="Variant.Outlined" Class="pos-op-select">
+                                            @foreach (var employee in _employees)
+                                            {
+                                                <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                                                    @employee.NameAr
+                                                </MudSelectItem>
+                                            }
+                                        </MudSelect>
+                                    }
+                                </div>
                             </div>
                             <MudNumericField T="decimal" @bind-Value="line.Quantity" Min="0.01m"
                                              Format="0.##" Dense="true" HideSpinButtons="true" Class="pos-qty" />
