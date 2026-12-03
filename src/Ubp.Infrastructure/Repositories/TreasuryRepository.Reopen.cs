@@ -56,11 +56,15 @@ public sealed partial class TreasuryRepository
             throw new ValidationAppException("validation.shift_already_open");
         }
 
+        // إعادة فتح الشفت: المتوقع يعود لأول المدة — وصفر للخزينة غير المتابَعة
+        // (نفس قاعدة تقرير الشفت والإغلاق)؛ القيمة المخزّنة opening_cash لا تُمسّ.
         await connection.ExecuteAsync(new CommandDefinition("""
-            UPDATE shift_cash_counts
-            SET status = 'open', counted_cash = NULL, variance = NULL, expected_cash = opening_cash,
+            UPDATE shift_cash_counts c
+            SET status = 'open', counted_cash = NULL, variance = NULL,
+                expected_cash = CASE WHEN t.follow_in_shift THEN c.opening_cash ELSE 0 END,
                 posted_at = NULL, posted_by = NULL, journal_entry_id = NULL
-            WHERE shift_id = @shiftId
+            FROM treasuries t
+            WHERE c.shift_id = @shiftId AND t.id = c.treasury_id
             """, new { shiftId }, tx, cancellationToken: ct));
 
         await connection.ExecuteAsync(new CommandDefinition(

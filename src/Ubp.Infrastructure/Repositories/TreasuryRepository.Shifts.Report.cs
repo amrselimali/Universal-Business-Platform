@@ -205,7 +205,7 @@ public sealed partial class TreasuryRepository
             ORDER BY CustomerName
             """, args, cancellationToken: ct))).ToList();
 
-        // ضمان ظهور كل خزائن الفرع المتابَعة حتى للشفتات المفتوحة قبل الترحيل 0076.
+        // ضمان ظهور كل خزائن الفرع النشطة (متابَعة أو لا) حتى للشفتات المفتوحة قبل الترحيل 0076.
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO shift_cash_counts (id, shift_id, treasury_id, opening_cash, expected_cash, status)
             SELECT gen_random_uuid(), @shiftId, t.id,
@@ -294,6 +294,11 @@ public sealed partial class TreasuryRepository
         decimal expectedTotal = 0;
         foreach (var count in report.CashCounts)
         {
+            // الخزينة المربوطة بالفرع لكن غير المتابَعة في الشفت: أول مدتها صفر في
+            // عدّ النقدية — الحركة كما هي والمتوقع = 0 + الحركة. القيمة المخزّنة
+            // opening_cash في الصف لا تُمسّ (سجل تاريخي + تُستخدم في مطابقة الأستاذ
+            // وحارس رصيد المصروفات)؛ التصفير هنا في العرض/الحساب فقط.
+            if (!count.FollowInShift) count.OpeningCash = 0m;
             // «حركة اليوم» هي نفس صافي الحركة المستخدم في «النقد المتوقع» (بعد كل تعديلات
             // الشفت الإيصالات/المصروفات/السلف/التسليمات)، فيتحقق دائمًا:
             // النقد المتوقع = أول المدة + حركة اليوم — للشفت المفتوحة والمغلقة.

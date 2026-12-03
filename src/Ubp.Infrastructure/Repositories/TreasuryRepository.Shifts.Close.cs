@@ -41,7 +41,10 @@ public sealed partial class TreasuryRepository
             var movement = await TreasuryMovementAsync(connection, tx, row.TreasuryId,
                 shift.BranchId, shiftId, shift.OpenedAt, null, ct, countExpenseDocuments: true);
             // النقد المتوقع = أول المدة + حركة اليوم (محصَّل شامل عمولة العميل − عمولة المزود) (0079).
-            var expected = Math.Round(row.OpeningCash + movement, 2,
+            // الخزينة المربوطة بالفرع لكن غير المتابَعة في الشفت: أول مدتها صفر — نفس
+            // قاعدة تقرير الشفت — فيساوي المتوقع حركة اليوم؛ الحركة نفسها بلا تعديل.
+            var opening = row.FollowInShift ? row.OpeningCash : 0m;
+            var expected = Math.Round(opening + movement, 2,
                 MidpointRounding.AwayFromZero);
             // الإغلاق الآلي (counts = null) يحافظ على العدّ المُدخَل والشفت مفتوح
             // (row.CountedCash)؛ المتوقع فقط للخزينة اللي محدش عدّها — حتى لا يمسح
@@ -212,7 +215,8 @@ public sealed partial class TreasuryRepository
         (await connection.QueryAsync<ShiftCashCount>(new CommandDefinition("""
             SELECT c.id AS Id, c.shift_id AS ShiftId, c.treasury_id AS TreasuryId,
                    t.code AS TreasuryCode, t.name_ar AS TreasuryName,
-                   t.treasury_type AS TreasuryType, c.opening_cash AS OpeningCash,
+                   t.treasury_type AS TreasuryType, t.follow_in_shift AS FollowInShift,
+                   c.opening_cash AS OpeningCash,
                    c.expected_cash AS ExpectedCash, c.counted_cash AS CountedCash,
                    c.variance AS Variance, c.status AS Status
             FROM shift_cash_counts c
@@ -271,11 +275,13 @@ public sealed partial class TreasuryRepository
             """, new { shiftId }, tx, cancellationToken: ct));
         if (shift.OpenedAt == default) { await tx.RollbackAsync(ct); return false; }
 
-        var row = await connection.QuerySingleOrDefaultAsync<(Guid Id, decimal OpeningCash)>(
+        var row = await connection.QuerySingleOrDefaultAsync<(Guid Id, decimal OpeningCash, bool FollowInShift)>(
             new CommandDefinition("""
-            SELECT id AS Id, opening_cash AS OpeningCash FROM shift_cash_counts
-            WHERE shift_id = @shiftId AND treasury_id = @treasuryId
-            FOR UPDATE
+            SELECT c.id AS Id, c.opening_cash AS OpeningCash, t.follow_in_shift AS FollowInShift
+            FROM shift_cash_counts c
+            JOIN treasuries t ON t.id = c.treasury_id
+            WHERE c.shift_id = @shiftId AND c.treasury_id = @treasuryId
+            FOR UPDATE OF c
             """, new { shiftId, treasuryId }, tx, cancellationToken: ct));
         if (row.Id == Guid.Empty) { await tx.RollbackAsync(ct); return false; }
 
@@ -283,7 +289,9 @@ public sealed partial class TreasuryRepository
         // على حركة اليوم والنقد المتوقع والفرق بدون انتظار إغلاق الشفت.
         var movement = await TreasuryMovementAsync(connection, tx, treasuryId, shift.BranchId,
             shiftId, shift.OpenedAt, null, ct, countExpenseDocuments: true);
-        var expected = Math.Round(row.OpeningCash + movement, 2,
+        // الخزينة غير المتابَعة: أول مدتها صفر — نفس قاعدة تقرير الشفت والإغلاق.
+        var opening = row.FollowInShift ? row.OpeningCash : 0m;
+        var expected = Math.Round(opening + movement, 2,
             MidpointRounding.AwayFromZero);
         var counted = Math.Round(countedCash, 2, MidpointRounding.AwayFromZero);
         var variance = Math.Round(counted - expected, 2, MidpointRounding.AwayFromZero);

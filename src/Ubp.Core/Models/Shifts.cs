@@ -178,6 +178,11 @@ public sealed class ShiftCashCount
     public string TreasuryCode { get; set; } = "";
     public string TreasuryName { get; set; } = "";
     public string TreasuryType { get; set; } = TreasuryTypes.Cash;
+    /// <summary>
+    /// الخزينة متابَعة في الشفت — أول المدة في عدّ النقدية صفر إن لم تكن متابَعة
+    /// (الحركة والمتوقع = 0 + الحركة كما هما)؛ القيمة المخزّنة opening_cash لا تُمسّ.
+    /// </summary>
+    public bool FollowInShift { get; set; } = true;
     public decimal OpeningCash { get; set; }
     /// <summary>
     /// حركة اليوم المعروضة في عدّ النقدية = صافي الحركة النقدية الفعلي للخزينة
