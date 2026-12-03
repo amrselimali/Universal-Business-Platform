@@ -343,6 +343,11 @@ public partial class Terminal : SecurePageBase
         _cart.Clear();
         _customerId = Guid.Empty;
         _customerName = null;
+        // خلية العميل ترجع للوضع الافتراضي الفارغ: مسح العميل المختار نفسه
+        // (المربوط بالـ MudAutocomplete) مش الـ id بس — وإلا يفضل الاسم القديم معروضًا.
+        _selectedCustomer = null;
+        _customerSearch = "";
+        _customerPhone = null;
         _advanceAllowed = false;
         await LoadBranchAsync();
         await SearchCustomersAsync();
