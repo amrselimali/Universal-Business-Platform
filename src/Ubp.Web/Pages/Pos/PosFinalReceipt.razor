@@ -39,12 +39,27 @@
                     </tbody>
                 </table>
                 <div class="pos-receipt-totals">
-                    <div><span>@T.T("pos.due_value")</span><span>@Net.ToString("N2")</span></div>
-                    <div><span>@T.T("pos.tax")</span><span>@Receipt.TaxTotal.ToString("N2")</span></div>
-                    <div><span>@T.T("pos.collection_fee")</span><span>@Receipt.FeeTotal.ToString("N2")</span></div>
+                    @if (Math.Round(Net, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.due_value")</span><span>@Net.ToString("N2")</span></div>
+                    }
+                    @if (Math.Round(Receipt.TaxTotal, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.tax")</span><span>@Receipt.TaxTotal.ToString("N2")</span></div>
+                    }
+                    @if (Math.Round(Receipt.FeeTotal, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.collection_fee")</span><span>@Receipt.FeeTotal.ToString("N2")</span></div>
+                    }
                     <div><b>@T.T("pos.grand_due")</b><b>@((Receipt.Total + Receipt.FeeTotal).ToString("N2"))</b></div>
-                    <div><span>@T.T("pos.paid_amount")</span><span>@Receipt.Paid.ToString("N2")</span></div>
-                    <div><span>@T.T("pos.remaining")</span><span>@Math.Max(Receipt.Total + Receipt.FeeTotal - Receipt.Paid, 0).ToString("N2")</span></div>
+                    @if (Math.Round(Receipt.Paid, 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.paid_amount")</span><span>@Receipt.Paid.ToString("N2")</span></div>
+                    }
+                    @if (Math.Round(Math.Max(Receipt.Total + Receipt.FeeTotal - Receipt.Paid, 0), 2) != 0m)
+                    {
+                        <div><span>@T.T("pos.remaining")</span><span>@Math.Max(Receipt.Total + Receipt.FeeTotal - Receipt.Paid, 0).ToString("N2")</span></div>
+                    }
                 </div>
                 @if (ShowExpiryDate && Receipt.ExpiresAt is { } expiryDate)
                 {
