@@ -407,6 +407,10 @@ a { color: inherit; text-decoration: none; }
 .mud-table.ubp-shifts .mud-table-cell { padding: 4px 5px; }
 .mud-table.ubp-shifts tbody .mud-table-cell { white-space: nowrap; }
 .ubp-shifts .ubp-ellipsis { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+/* سطور فرعية بخط أصغر جوّا نفس الخلية (وقت الفتح تحت رقم الشفت، واسم المستخدم تحت اسم الفرع،
+   و«إغلاق آلي» تحت الحالة) عشان ارتفاع الصف ميتأثرش تقريباً — نفس أسلوب شاشة الخدمات المحجوزة. */
+.ubp-shifts .ubp-cell-main { display: block; line-height: 1.2; }
+.ubp-shifts .ubp-cell-sub { display: block; font-size: .7rem; line-height: 1.15; color: var(--mud-palette-text-secondary); }
 
 /* جدول التحصيلات/الإيرادات في تقرير الشفت: كل سطر في سطر واحد بلا سكرول عرضي —
    نفس أسلوب شاشة الخدمات المحجوزة: التكيف بالضغط (تخطيط ثابت بعرض الحاوية + قصّ بـ ellipsis

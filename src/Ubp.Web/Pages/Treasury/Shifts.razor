@@ -52,8 +52,6 @@ else
             <HeaderContent>
                 <MudTh>@T.T("treasury.shift_code")</MudTh>
                 <MudTh>@T.T("common.branch")</MudTh>
-                <MudTh>@T.T("treasury.user")</MudTh>
-                <MudTh>@T.T("treasury.opened_at")</MudTh>
                 <MudTh Align="Right">@T.T("treasury.receipts_total")</MudTh>
                 @foreach (var t in _treasuryColumns)
                 {
@@ -68,10 +66,14 @@ else
                 <MudTh Align="Right">@T.T("common.actions")</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd><span class="ubp-code ubp-ellipsis" style="max-width:120px" title="@context.Code">@context.Code</span></MudTd>
-                <MudTd><span class="ubp-ellipsis" style="max-width:90px" title="@context.BranchName">@context.BranchName</span></MudTd>
-                <MudTd><span class="ubp-ellipsis" style="max-width:80px" title="@context.Username">@context.Username</span></MudTd>
-                <MudTd>@Fmt.DateTime(context.OpenedAt)</MudTd>
+                <MudTd>
+                    <div class="ubp-cell-main"><span class="ubp-code ubp-ellipsis" style="max-width:120px" title="@context.Code">@context.Code</span></div>
+                    <div class="ubp-cell-sub">@Fmt.DateTime(context.OpenedAt)</div>
+                </MudTd>
+                <MudTd>
+                    <div class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:90px" title="@context.BranchName">@context.BranchName</span></div>
+                    <div class="ubp-cell-sub"><span class="ubp-ellipsis" style="max-width:90px" title="@context.Username">@context.Username</span></div>
+                </MudTd>
                 <MudTd Align="Right">@context.ReceiptsTotal.ToString("N2")</MudTd>
                 @foreach (var t in _treasuryColumns)
                 {
@@ -92,8 +94,7 @@ else
                     </MudChip>
                     @if (context.AutoClosed)
                     {
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Text"
-                                 Color="Color.Info">@T.T("treasury.auto_closed")</MudChip>
+                        <div class="ubp-cell-sub">@T.T("treasury.auto_closed")</div>
                     }
                 </MudTd>
                 <MudTd>
