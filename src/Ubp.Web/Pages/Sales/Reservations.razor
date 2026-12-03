@@ -55,11 +55,11 @@ else
                   Breakpoint="Breakpoint.Md" SelectedItemChanged="OnSelected" Class="ubp-reservations">
             <HeaderContent>
                 <MudTh>@T.T("reservations.booking")</MudTh>
-                <MudTh Class="d-none d-lg-table-cell">@T.T("settlement.booking_date")</MudTh>
-                <MudTh Class="d-none d-lg-table-cell">@T.T("sales.booking_notes")</MudTh>
                 <MudTh>@T.T("reservations.customer")</MudTh>
                 <MudTh>@T.T("reservations.item")</MudTh>
-                <MudTh>@T.T("reservations.reserved") / @T.T("reservations.consumed") / @T.T("reservations.remaining")</MudTh>
+                <MudTh>@T.T("reservations.reserved")</MudTh>
+                <MudTh>@T.T("reservations.consumed")</MudTh>
+                <MudTh>@T.T("reservations.remaining")</MudTh>
                 <MudTh Class="d-none d-lg-table-cell" Align="Right">@T.T("reservations.unit_price")</MudTh>
                 <MudTh Align="Right">@T.T("reservations.booking_value")</MudTh>
                 <MudTh Align="Right">@T.T("settlement.paid_value")</MudTh>
@@ -68,14 +68,23 @@ else
                 <MudTh></MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd><span class="ubp-ellipsis" style="max-width:115px" title="@context.BookingNo">@context.BookingNo</span></MudTd>
-                <MudTd Class="d-none d-lg-table-cell">@context.BookingDate.ToString("yyyy-MM-dd")</MudTd>
-                <MudTd Class="d-none d-lg-table-cell"><span class="ubp-ellipsis" style="max-width:80px" title="@context.BookingNotes">@(string.IsNullOrWhiteSpace(context.BookingNotes) ? "—" : context.BookingNotes)</span></MudTd>
+                <MudTd>
+                    <div class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:115px" title="@context.BookingNo">@context.BookingNo</span></div>
+                    <div class="ubp-cell-sub">@context.BookingDate.ToString("yyyy-MM-dd")</div>
+                </MudTd>
                 <MudTd><span class="ubp-ellipsis" style="max-width:100px" title="@context.CustomerName">@context.CustomerName</span></MudTd>
-                <MudTd><span class="ubp-ellipsis" style="max-width:130px" title="@($"{context.ItemCode} — {context.ItemName}")">@context.ItemCode — @context.ItemName</span></MudTd>
-                <MudTd>@Fmt.Decimal(context.ReservedQty) / <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                <MudTd>
+                    <div class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:130px" title="@($"{context.ItemCode} — {context.ItemName}")">@context.ItemCode — @context.ItemName</span></div>
+                    @if (!string.IsNullOrWhiteSpace(context.BookingNotes))
+                    {
+                        <div class="ubp-cell-sub"><span class="ubp-ellipsis" style="max-width:130px" title="@context.BookingNotes">@context.BookingNotes</span></div>
+                    }
+                </MudTd>
+                <MudTd>@Fmt.Decimal(context.ReservedQty)</MudTd>
+                <MudTd><MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
                                Disabled="@(context.ConsumedQty == 0)"
-                               OnClick="@(() => ShowConsumptionAsync(context))">@Fmt.Decimal(context.ConsumedQty)</MudButton> / <strong>@Fmt.Decimal(context.RemainingQty)</strong></MudTd>
+                               OnClick="@(() => ShowConsumptionAsync(context))">@Fmt.Decimal(context.ConsumedQty)</MudButton></MudTd>
+                <MudTd><strong>@Fmt.Decimal(context.RemainingQty)</strong></MudTd>
                 <MudTd Class="d-none d-lg-table-cell" Align="Right">@Fmt.Decimal(context.UnitPrice)</MudTd>
                 <MudTd Align="Right">@Fmt.Decimal(context.BookedQty * context.UnitPrice)</MudTd>
                 <MudTd Align="Right">
