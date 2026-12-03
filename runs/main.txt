@@ -1,2 +1,2 @@
-branch: main  sha: eb02c95  run: 66
-build: success  test: cancelled
+branch: main  sha: aa424eb  run: 67
+build: skipped  test: skipped
