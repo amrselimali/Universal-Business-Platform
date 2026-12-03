@@ -10,7 +10,8 @@ public sealed partial class TreasuryRepository
     /// <summary>
     /// إغلاق شفت الفرع (0076): المتوقع لكل خزينة = لقطة افتتاحها + حركتها خلال الشفت،
     /// والنقد الفعلي يُدخل يدوياً لكل خزينة ويُحفظ **مسودة** (draft) مع الفرق — بلا أي
-    /// ترحيل للحسابات؛ الترحيل يتم باعتماد المحاسب. counts = null يعني إغلاقاً آلياً.
+    /// ترحيل للحسابات؛ الترحيل يتم باعتماد المحاسب. counts = null يعني إغلاقاً آلياً
+    /// يُحافَظ فيه على العدّ المُدخَل أثناء الشفت، والمتوقع فقط لمن لم تُعَدّ.
     /// </summary>
     public async Task<Shift> CloseShiftAsync(Guid shiftId,
         IReadOnlyList<ShiftCashCountInput>? counts, ShiftSettlementInput? settlement,
@@ -42,7 +43,11 @@ public sealed partial class TreasuryRepository
             // النقد المتوقع = أول المدة + حركة اليوم (محصَّل شامل عمولة العميل − عمولة المزود) (0079).
             var expected = Math.Round(row.OpeningCash + movement, 2,
                 MidpointRounding.AwayFromZero);
+            // الإغلاق الآلي (counts = null) يحافظ على العدّ المُدخَل والشفت مفتوح
+            // (row.CountedCash)؛ المتوقع فقط للخزينة اللي محدش عدّها — حتى لا يمسح
+            // الإغلاق الآلي فروقاً سُجّلت فعلاً ويصفّرها.
             var counted = counts?.FirstOrDefault(c => c.TreasuryId == row.TreasuryId)?.CountedCash
+                          ?? row.CountedCash
                           ?? expected;
             counted = Math.Round(counted, 2, MidpointRounding.AwayFromZero);
             var variance = Math.Round(counted - expected, 2, MidpointRounding.AwayFromZero);
