@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 using MudBlazor;
 using Ubp.Application.Services;
 using Ubp.Core.Models;
@@ -33,6 +34,20 @@ public partial class CollectBookingsDialog
     private bool _canDraft;
     private bool _canWhatsApp;
     private bool _canComplete;
+
+    /// <summary>لقطة الإيصال المحفوظ اللي بيعرضها وضع «تسجيل» — قبل أي مسح/إعادة تحميل.</summary>
+    private sealed record SavedReceiptLine(string? BookingNo, string? Services, decimal TotalAmount);
+    private sealed record SavedPaymentLine(string TreasuryName, decimal Total);
+
+    private BookingCollectionResult? _saved;
+    private List<SavedReceiptLine> _savedLines = new();
+    private List<SavedPaymentLine> _savedPayments = new();
+    private decimal _savedDue;
+    private decimal _savedTax;
+    private decimal _savedPaidBefore;
+    private decimal _savedFee;
+    private decimal _savedGrand;
+    private decimal _savedRemaining;
 
     /// <summary>مجموع «المسدد سابقًا» للحجوزات المعلَّمة — 0095.</summary>
     private decimal SelectedPaidBefore => Math.Round(_rows.Where(r => r.Selected)
@@ -133,10 +148,25 @@ public partial class CollectBookingsDialog
             : TreasuryFeeRules.CollectionFee(grossTotal, treasury.CollectionFeePercent);
     }
 
+    /// <summary>لون زر الخزينة حسب نوعها — نفس فكرة ألوان طرق السداد في الفاتورة.</summary>
+    private static Color TreasuryColor(string treasuryType) => treasuryType switch
+    {
+        TreasuryTypes.Cash => Color.Success,
+        TreasuryTypes.Bank => Color.Info,
+        TreasuryTypes.Wallet => Color.Warning,
+        _ => Color.Primary
+    };
+
     private void AddPayment()
     {
         var treasury = Treasuries.FirstOrDefault();
         if (treasury is null) return;
+        AddPaymentFor(treasury);
+    }
+
+    /// <summary>سطر سداد من زر الخزينة اللي اتضغط: نفس حساب AddPayment() بالظبط بس بخزينة الزر.</summary>
+    private void AddPaymentFor(TreasuryModel treasury)
+    {
         var remaining = Math.Max(SelectedTotal - _payments.Sum(p => p.Collected), 0);
         // العمولة تُحسب على الصافي ثم تُضاف لإجمالي المدفوع، فيعود الخادم بنفس الصافي تمامًا.
         var fee = Math.Round(remaining * treasury.CollectionFeePercent / 100m, 2,
@@ -164,14 +194,6 @@ public partial class CollectBookingsDialog
         if (allowedNet <= 0) return 0m;
         return Math.Round(allowedNet * (100m + percent) / 100m, 2,
             MidpointRounding.AwayFromZero);
-    }
-
-    private void PickTreasury(PayLine line, Guid treasuryId)
-    {
-        line.TreasuryId = treasuryId;
-        line.Total = Math.Min(Math.Max(line.Total, 0), MaxGrossFor(line));
-        line.Fee = FeeFor(treasuryId, line.Total);
-        StateHasChanged();
     }
 
     private void SetTotal(PayLine line, decimal total)
@@ -219,9 +241,51 @@ public partial class CollectBookingsDialog
                          (result.VoucherNo is null ? "" : $" — {result.VoucherNo}"),
                 Severity.Success);
             if (closeAfter) MudDialog.Close(DialogResult.Ok(result));
-            else await ReloadRowsAsync(actor);
+            else
+            {
+                // «تسجيل»: بدل إعادة تحميل الصفوف، لقطة للبيانات المحفوظة والنافذة
+                // بتتحول لحالة «إيصال محفوظ» للطباعة أو إرسال واتساب.
+                _savedLines = _rows.Where(r => r.Selected)
+                    .Select(r => new SavedReceiptLine(r.BookingNo, r.Services,
+                        r.TotalAmount)).ToList();
+                _savedPayments = _payments.Where(p => p.Total > 0)
+                    .Select(p => new SavedPaymentLine(TreasuryName(p.TreasuryId),
+                        p.Total)).ToList();
+                _savedDue = SelectedBookingTotal;
+                _savedTax = 0m;
+                _savedPaidBefore = SelectedPaidBefore;
+                _savedFee = FeeTotal;
+                _savedGrand = Math.Round(_savedDue - _savedPaidBefore + _savedFee, 2,
+                    MidpointRounding.AwayFromZero);
+                _savedRemaining = Math.Max(Math.Round(_savedGrand - PaidTotal, 2,
+                    MidpointRounding.AwayFromZero), 0);
+                _saved = result;
+                StateHasChanged();
+            }
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
         finally { _busy = false; }
     }
+
+    /// <summary>طباعة الإيصال المحفوظ — نفس ubpPrint بتاع شاشة الفاتورة ونافذة العرض.</summary>
+    private async Task PrintSavedAsync() => await JS.InvokeVoidAsync("ubpPrint");
+
+    /// <summary>إرسال الإيصال المحفوظ واتساب — نفس Pos.SendReceiptWhatsAppAsync بتاع الفاتورة.</summary>
+    private async Task SendSavedWhatsAppAsync()
+    {
+        if (_saved is null) return;
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var sent = await Pos.SendReceiptWhatsAppAsync(actor, _saved.VoucherId);
+            Snackbar.Add(T.T(sent ? "pos.whatsapp_queued" : "pos.whatsapp_unavailable"),
+                sent ? Severity.Success : Severity.Warning);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    /// <summary>إغلاق النافذة من حالة الإيصال المحفوظ بنتيجة الحفظ — فتتحدث شاشة الفاتورة.</summary>
+    private void CloseSaved() => MudDialog.Close(DialogResult.Ok(_saved));
 }
