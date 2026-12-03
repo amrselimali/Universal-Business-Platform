@@ -90,20 +90,20 @@
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-expenses">@T.T("expenses.title")</MudText>
     <MudTable Items="Report.Expenses" Dense="true" Elevation="0" Class="ubp-table ubp-shift-expenses">
         <HeaderContent>
-            <MudTh>@T.T("treasury.type")</MudTh>
-            <MudTh>@T.T("sales.item")</MudTh>
-            <MudTh Align="Right">@T.T("common.quantity")</MudTh>
-            <MudTh Align="Right">@T.T("inventory.unit_price")</MudTh>
-            <MudTh Align="Right">@T.T("accounting.total")</MudTh>
-            <MudTh>@T.T("common.notes")</MudTh>
+            <MudTh Style="width:14%">@T.T("treasury.type")</MudTh>
+            <MudTh Style="width:24%">@T.T("sales.item")</MudTh>
+            <MudTh Style="width:10%" Align="Right">@T.T("common.quantity")</MudTh>
+            <MudTh Style="width:14%" Align="Right">@T.T("inventory.unit_price")</MudTh>
+            <MudTh Style="width:14%" Align="Right">@T.T("accounting.total")</MudTh>
+            <MudTh Style="width:24%">@T.T("common.notes")</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd>@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)</MudTd>
-            <MudTd>@context.ItemName</MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)">@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)</span></MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.ItemName">@context.ItemName</span></MudTd>
             <MudTd Align="Right">@(context.ItemName is null ? "—" : context.Quantity.ToString("N2"))</MudTd>
             <MudTd Align="Right">@(context.ItemName is null ? "—" : context.UnitPrice.ToString("N2"))</MudTd>
             <MudTd Align="Right">@context.Amount.ToString("N2")</MudTd>
-            <MudTd>@context.Description</MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.Description">@context.Description</span></MudTd>
         </RowTemplate>
     </MudTable>
     <MudText Typo="Typo.body2" Class="mt-1">
@@ -115,16 +115,16 @@
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-meters">@T.T("treasury.meter_balance")</MudText>
     <MudTable Items="Report.Meters" Dense="true" Elevation="0" Class="ubp-table ubp-shift-meters">
         <HeaderContent>
-            <MudTh>@T.T("assets.meter")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.meter_opening")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.meter_consumed")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.meter_closing")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.meter_actual")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.variance")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.meter_adjust")</MudTh>
+            <MudTh Style="width:24%">@T.T("assets.meter")</MudTh>
+            <MudTh Style="width:12%" Align="Right">@T.T("treasury.meter_opening")</MudTh>
+            <MudTh Style="width:12%" Align="Right">@T.T("treasury.meter_consumed")</MudTh>
+            <MudTh Style="width:12%" Align="Right">@T.T("treasury.meter_closing")</MudTh>
+            <MudTh Style="width:14%" Align="Right">@T.T("treasury.meter_actual")</MudTh>
+            <MudTh Style="width:12%" Align="Right">@T.T("treasury.variance")</MudTh>
+            <MudTh Style="width:14%" Align="Right">@T.T("treasury.meter_adjust")</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd>@context.Code — @context.NameAr</MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.Code — @context.NameAr">@context.Code — @context.NameAr</span></MudTd>
             <MudTd Align="Right">@context.Opening.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.Consumed.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.Closing.ToString("N2")</MudTd>
@@ -174,15 +174,15 @@
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-cash">@T.T("treasury.cash_count")</MudText>
     <MudTable Items="Report.CashCounts" Dense="true" Elevation="0" Class="ubp-table ubp-shift-cash">
         <HeaderContent>
-            <MudTh>@T.T("treasury.treasury")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.opening_period")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.today_movement")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.expected_cash")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.counted_cash")</MudTh>
-            <MudTh Align="Right">@T.T("treasury.variance")</MudTh>
+            <MudTh Style="width:22%">@T.T("treasury.treasury")</MudTh>
+            <MudTh Style="width:15%" Align="Right">@T.T("treasury.opening_period")</MudTh>
+            <MudTh Style="width:15%" Align="Right">@T.T("treasury.today_movement")</MudTh>
+            <MudTh Style="width:16%" Align="Right">@T.T("treasury.expected_cash")</MudTh>
+            <MudTh Style="width:16%" Align="Right">@T.T("treasury.counted_cash")</MudTh>
+            <MudTh Style="width:16%" Align="Right">@T.T("treasury.variance")</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd>@context.TreasuryName</MudTd>
+            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.TreasuryName">@context.TreasuryName</span></MudTd>
             <MudTd Align="Right">@context.OpeningCash.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.Movement.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.ExpectedCash.ToString("N2")</MudTd>
@@ -232,13 +232,13 @@
         </MudText>
         <MudTable Items="Report.TomorrowAppointments" Dense="true" Elevation="0" Class="ubp-table ubp-shift-tomorrow">
             <HeaderContent>
-                <MudTh>@T.T("common.employee")</MudTh>
-                <MudTh>@T.T("sales.work_start_time")</MudTh>
-                <MudTh>@T.T("sales.work_end_time")</MudTh>
-                <MudTh>@T.T("common.status")</MudTh>
+                <MudTh Style="width:28%">@T.T("common.employee")</MudTh>
+                <MudTh Style="width:26%">@T.T("sales.work_start_time")</MudTh>
+                <MudTh Style="width:26%">@T.T("sales.work_end_time")</MudTh>
+                <MudTh Style="width:20%">@T.T("common.status")</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd>@context.EmployeeName</MudTd>
+                <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.EmployeeName">@context.EmployeeName</span></MudTd>
                 <MudTd>@Fmt.DateTime(context.StartsAt)</MudTd>
                 <MudTd>@Fmt.DateTime(context.EndsAt)</MudTd>
                 <MudTd>@StatusText(context.Status)</MudTd>

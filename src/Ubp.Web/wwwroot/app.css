@@ -248,23 +248,56 @@ a { color: inherit; text-decoration: none; }
     .ubp-page { max-width: none !important; width: 100% !important; padding: 8px 10px 12px !important; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     /* ط§ظ„طµظپط­ط© ط¨ط§ظ„ط·ظˆظ„ (Portrait) ظ…ط¹ طھطµط؛ظٹط± ط§ظ„ط®ط·ظˆط· ظ„طھظ†ط§ط³ط¨ ط¹ط±ط¶ ط§ظ„طµظپط­ط© â€” 0094 */
-    .ubp-shift-report { font-size: 8.5px; }
+    /* هوامش داخلية للتقرير في الطباعة (فوق 6mm ويمين/شمال 5mm وتحت 8mm) — بتضمن
+       هوامش محترمة من الأربع جهات حتى لو المستخدم اختار "None" في حوار الطباعة
+       (الاختيار ده بيلغي هوامش @page، لكن الـ padding ده جوه الحاوية نفسها فبيفضل).
+       box-decoration-break: clone عشان الهوامش تتكرر على كل صفحة لو التقرير اتقسم. */
+    .ubp-shift-report { font-size: 8.5px; padding: 6mm 5mm 8mm !important; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
     .ubp-shift-report .ubp-shift-report-title { font-size: 12px; }
     .ubp-shift-report .ubp-shift-report-meta { font-size: 8px; gap: 0 10px; }
     .ubp-shift-report .ubp-table {
         width: 100% !important; max-width: none !important; min-width: 0 !important;
-        table-layout: auto; font-size: 7px;
+        table-layout: fixed; font-size: 7px;
     }
+    /* التخطيط الثابت على الـ table نفسه (العروض النسبية من الـ th في الـ razor،
+       مجموعها 100%) — قواعد auto القديمة كانت بتخلي الجدول يتمدد على قد المحتوى
+       ويعدّي حواف الورقة ويتقص. المحددات بتغطي بنية MudBlazor (Class على الـ div
+       الجذري أو على الـ table نفسه). */
     .ubp-shift-report .ubp-table table,
-    .ubp-shift-report .mud-table-root {
-        width: auto !important; min-width: 100% !important; table-layout: auto !important;
+    .ubp-shift-report table.ubp-table,
+    .ubp-shift-report .mud-table-root,
+    .ubp-shift-report table.mud-table-root {
+        width: 100% !important; min-width: 0 !important; table-layout: fixed !important;
+        border-collapse: collapse !important;
     }
     .ubp-shift-report .ubp-table th,
     .ubp-shift-report .ubp-table td,
     .ubp-shift-report .mud-table-cell {
         padding: 1px 2px !important; line-height: 1.25;
-        white-space: nowrap !important; overflow-wrap: normal !important; word-break: normal !important;
+        white-space: normal !important; overflow-wrap: normal !important; word-break: normal !important;
     }
+    .ubp-shift-report thead .mud-table-cell { text-align: center !important; }
+    .ubp-shift-report .ubp-cell-sub { white-space: normal !important; }
+    /* خلايا الأرقام والتواريخ مبتتكسرش أبداً في الطباعة. */
+    .ubp-shift-report .ubp-shift-collections td:nth-child(3),
+    .ubp-shift-report .ubp-shift-collections td:nth-child(4),
+    .ubp-shift-report .ubp-shift-collections td:nth-child(5),
+    .ubp-shift-report .ubp-shift-collections td:nth-child(6),
+    .ubp-shift-report .ubp-shift-expenses td:nth-child(3),
+    .ubp-shift-report .ubp-shift-expenses td:nth-child(4),
+    .ubp-shift-report .ubp-shift-expenses td:nth-child(5),
+    .ubp-shift-report .ubp-shift-meters td:nth-child(2),
+    .ubp-shift-report .ubp-shift-meters td:nth-child(3),
+    .ubp-shift-report .ubp-shift-meters td:nth-child(4),
+    .ubp-shift-report .ubp-shift-meters td:nth-child(5),
+    .ubp-shift-report .ubp-shift-meters td:nth-child(6),
+    .ubp-shift-report .ubp-shift-cash td:nth-child(2),
+    .ubp-shift-report .ubp-shift-cash td:nth-child(3),
+    .ubp-shift-report .ubp-shift-cash td:nth-child(4),
+    .ubp-shift-report .ubp-shift-cash td:nth-child(5),
+    .ubp-shift-report .ubp-shift-cash td:nth-child(6),
+    .ubp-shift-report .ubp-shift-tomorrow td:nth-child(2),
+    .ubp-shift-report .ubp-shift-tomorrow td:nth-child(3) { white-space: nowrap !important; }
     .ubp-shift-report .mud-chip { font-size: 7px; height: 15px; }
     .ubp-shift-report .mud-table-container, .ubp-shift-report .mud-expansion-panel-content {
         overflow: visible !important; height: auto !important; max-height: none !important;
@@ -466,26 +499,41 @@ a { color: inherit; text-decoration: none; }
    ارتفاع الصف ميتأثرش). القواعد دي للشاشة بس (@media screen) عشان الطباعة/الـ PDF
    تفضل بقواعدها الحالية (تخطيط تلقائي + نص كامل + خط 7px) من غير ما يختفي أي عمود. */
 @media screen {
-    .ubp-shift-report .mud-table.ubp-shift-collections .mud-table-root {
+    /* تقرير الشفت على الشاشة بعرض مدمج زي الطباعة (حد أقصى 1080px في المنتصف) بدل
+       التمدد على عرض الشاشة كله — الأعمدة كانت بتتفرد والخلايا باينة فاضية. */
+    .ubp-shift-report { max-width: 1080px; margin-inline: auto; }
+    /* تخطيط ثابت بعرض الحاوية لكل جداول التقرير (العروض النسبية من الـ th في الـ razor،
+       مجموعها 100%) — الأعمدة مدمجة ومش بتتمدد على قد المحتوى. المحددات بتغطي بنية
+       MudBlazor (Class على الـ div الجذري، والـ table نفسه .mud-table-root جوّا
+       .mud-table-container). ملحوظة تشخيصية: قاعدة التحصيلات القديمة
+       `.mud-table.ubp-shift-collections .mud-table-root` كانت بتطابق الـ table فعلاً
+       (المحدد سليم)، لكن الجدول كان بعرض الحاوية كاملة من غير حد أقصى — الديالوج
+       ExtraLarge / الصفحة بعرض الشاشة — فالأعمدة النسبية نفسها كانت واسعة؛ الحد
+       الأقصى 1080px اللي فوق هو اللي بيضبط العرض، والتخطيط الثابت هنا ممدود
+       لباقي الجداول اللي مكنش عليها أي تخطيط ثابت أصلاً. */
+    .ubp-shift-report .ubp-table table,
+    .ubp-shift-report table.ubp-table,
+    .ubp-shift-report .mud-table-root,
+    .ubp-shift-report table.mud-table-root {
         width: 100% !important; min-width: 0 !important; table-layout: fixed !important;
     }
-    /* لا سكرول عرضي أبداً في هذا الجدول: الحاوية بتقصّ أي زيادة أفقية،
+    /* لا سكرول عرضي أبداً في جداول التقرير: الحاوية بتقصّ أي زيادة أفقية،
        والمحتوى كله مقصوص بـ ellipsis مع القيمة الكاملة في title — فمفيش حاجة بتضيع. */
-    .ubp-shift-collections .mud-table-container { overflow-x: clip !important; }
+    .ubp-shift-report .mud-table-container { overflow-x: clip !important; }
     .mud-table.ubp-shift-collections { font-size: .8rem; }
     /* overflow:hidden على الخلية بيمنع أي محتوى (زي «متسبب الشكوى») يخرج برّه حدود عموده
        أو يزوّد scrollWidth الجدول — شغال مع التخطيط الثابت. */
     .mud-table.ubp-shift-collections .mud-table-cell { padding: 2px 5px; overflow: hidden; }
-    /* اسم العمود في منتصف الخلية وبيتكسر على سطرين عند اللزوم: القاعدة العامة
-       .ubp-shift-report .mud-table-cell بتفرض white-space:nowrap بـ !important، فكانت
-       بتهزم القاعدة دي (من غير !important) واسم العمود الطويل بيخرج برّه خليته وبيطلع
-       السكرول العرضي — عشان كده هنا !important. */
-    .ubp-shift-collections thead .mud-table-cell {
+    /* اسم العمود في منتصف الخلية وبيتكسر على سطرين عند اللزوم في كل جداول التقرير:
+       القاعدة العامة .ubp-shift-report .mud-table-cell بتفرض white-space:nowrap
+       بـ !important، فكانت بتهزم القاعدة دي (من غير !important) واسم العمود الطويل
+       بيخرج برّه خليته وبيطلع السكرول العرضي — عشان كده هنا !important. */
+    .ubp-shift-report thead .mud-table-cell {
         white-space: normal !important; text-align: center !important; line-height: 1.2;
     }
-    .ubp-shift-collections .ubp-ellipsis {
+    .ubp-shift-report .ubp-ellipsis {
         display: inline-block; overflow: hidden; text-overflow: ellipsis;
-        white-space: nowrap; vertical-align: bottom;
+        white-space: nowrap; vertical-align: bottom; max-width: 100%;
     }
     .ubp-shift-collections .ubp-cell-main { display: block; line-height: 1.2; }
     .ubp-shift-collections .ubp-cell-sub {
