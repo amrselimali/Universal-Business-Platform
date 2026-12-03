@@ -89,14 +89,18 @@ public partial class ShiftReportView : IDisposable
         Debounce($"meter:{assetId}", () => Treasury.SetMeterReadingAsync(_actor!, assetId, value));
     }
 
-    /// <summary>النقد المعدود يُحفظ فور الكتابة حتى لا يضيع عند إعادة الفتح أو الطباعة — 0095.</summary>
-    private void OnCountedCashChanged(ShiftCashCount row, decimal value)
+    /// <summary>النقد المعدود يُحفظ فور الكتابة حتى لا يضيع عند إعادة الفتح أو الطباعة — 0095.
+    /// الحقل nullable: فاضي لما مفيش عدّ مدخَل (والمتوقع ظاهر كتلميح باهت)؛ كتابة 0 أو مسح
+    /// الخلية (null) بيتسجّلوا 0 صراحةً، والقيمة اللي لم تُلمس تفضل null عشان الإغلاق
+    /// (يدوي وآلي) يحوّلها للمتوقع.</summary>
+    private void OnCountedCashChanged(ShiftCashCount row, decimal? value)
     {
-        row.CountedCash = value;
+        var counted = value ?? 0m;
+        row.CountedCash = counted;
         if (!Editable) return;
         var treasuryId = row.TreasuryId;
         Debounce($"cash:{treasuryId}", () => Treasury.SaveCountedCashAsync(
-            _actor!, Report.Shift.Id, treasuryId, value));
+            _actor!, Report.Shift.Id, treasuryId, counted));
     }
 
     private ActorContext? _actor;

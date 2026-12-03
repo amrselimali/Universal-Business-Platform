@@ -184,8 +184,8 @@
             <MudTd Align="Right">
                 @if (Editable)
                 {
-                    <MudNumericField T="decimal" Value="context.CountedCash ?? 0m" Min="0m" Format="N2"
-                                     Dense="true"
+                    <MudNumericField T="decimal?" Value="context.CountedCash" Min="0m" Format="N2"
+                                     Dense="true" Placeholder="@context.ExpectedCash.ToString("N2")"
                                      ValueChanged="@(v => OnCountedCashChanged(context, v))" />
                 }
                 else
