@@ -517,9 +517,14 @@ a { color: inherit; text-decoration: none; }
     .ubp-shift-report table.mud-table-root {
         width: 100% !important; min-width: 0 !important; table-layout: fixed !important;
     }
-    /* لا سكرول عرضي أبداً في جداول التقرير: الحاوية بتقصّ أي زيادة أفقية،
-       والمحتوى كله مقصوص بـ ellipsis مع القيمة الكاملة في title — فمفيش حاجة بتضيع. */
-    .ubp-shift-report .mud-table-container { overflow-x: clip !important; }
+    /* لا سكرول أبداً في جداول التقرير — لا عرضي ولا عمودي: الحاوية بتقصّ أي زيادة
+       أفقية (ellipsis مع القيمة الكاملة في title — فمفيش حاجة بتضيع)، وعمودياً كمان
+       clip مش auto: الـ clip الأفقي لوحده كان بيخلّي overflow-y يفضل auto من
+       MudBlazor (.mud-table-container { overflow-y: auto })، فالحاوية كانت حاوية
+       سكرول عمودي وأي زيادة رأسية بسيطة (تقريب sub-pixel، زووم، مقاس شاشة، خط Cairo)
+       كانت بتطلّع سكرول عمودي في العدادات والنقدية والمواعيد رغم ظهور كل الصفوف —
+       clip على المحورين بيلغي حاوية السكرول خالص فمستحيل يظهر سكرول عمودي. */
+    .ubp-shift-report .mud-table-container { overflow-x: clip !important; overflow-y: clip !important; }
     .mud-table.ubp-shift-collections { font-size: .8rem; }
     /* overflow:hidden على الخلية بيمنع أي محتوى (زي «متسبب الشكوى») يخرج برّه حدود عموده
        أو يزوّد scrollWidth الجدول — شغال مع التخطيط الثابت. */
