@@ -303,7 +303,7 @@ else
         <MudItem xs="12" md="8" />
         <MudItem xs="12" md="4">
             <PosFinalReceipt Receipt="_lastReceipt" Lines="_lastLines.Select(l => new PosReceiptLine(l.Name, l.Qty2, l.Total)).ToList()" CustomerName="_customerName"
-                             ReceiptNo="@ReceiptNo" BookingNo="_lastReceipt?.BookingNo" Net="_lastNet" WhatsAppUrl="WhatsAppUrl"
+                             ReceiptNo="@ReceiptNo" BookingNo="@(_lastReceipt?.BookingNo)" Net="_lastNet" WhatsAppUrl="WhatsAppUrl"
                              ShowExpiryDate="@(_lastReceipt?.HasReservedLines == true)"
                              OnPrint="PrintAsync" />
         </MudItem>
