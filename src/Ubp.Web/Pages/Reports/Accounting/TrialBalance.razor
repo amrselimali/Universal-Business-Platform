@@ -3,6 +3,17 @@
 @inherits SecurePageBase
 <PageTitle>@T.T("screen.trial_balance")</PageTitle>
 
+<style>
+    /* حجم خط موحد في ميزان المراجعة: كود الحساب وصف الإجمالي بنفس حجم باقي السطور
+       (الكود كان .78rem أصغر من خلايا الجدول، وصف الإجمالي بيتأكد بنفس الحجم). */
+    .ubp-trial-balance .ubp-code { font-size: inherit !important; }
+    .ubp-trial-balance tfoot .mud-table-cell { font-size: inherit !important; }
+    @@media print {
+        .ubp-trial-balance th, .ubp-trial-balance td { font-size: 10px !important; }
+        .ubp-trial-balance .ubp-code { font-size: 10px !important; }
+    }
+</style>
+
 @if (Denied)
 {
     <ForbiddenView />
