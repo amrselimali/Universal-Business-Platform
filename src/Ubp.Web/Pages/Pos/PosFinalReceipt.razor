@@ -9,6 +9,10 @@
             <div id="pos-print-area" class="pos-receipt ubp-print-receipt">
                 <div class="pos-receipt-head">
                     <div><b>@T.T("pos.receipt_no"): @ReceiptNo</b></div>
+                    @if (!string.IsNullOrWhiteSpace(BookingNo))
+                    {
+                        <div class="pos-receipt-booking-no">@T.T("sales.booking_no"): @BookingNo</div>
+                    }
                     <div>@T.T("sales.customer"): <b>@(Receipt?.CustomerName ?? CustomerName ?? "—")</b></div>
                 </div>
                 <table>
