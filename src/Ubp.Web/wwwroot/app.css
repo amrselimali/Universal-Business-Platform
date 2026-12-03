@@ -414,7 +414,8 @@ a { color: inherit; text-decoration: none; }
 
 /* جدول التحصيلات/الإيرادات في تقرير الشفت: كل سطر في سطر واحد بلا سكرول عرضي —
    نفس أسلوب شاشة الخدمات المحجوزة: التكيف بالضغط (تخطيط ثابت بعرض الحاوية + قصّ بـ ellipsis
-   مع القيمة الكاملة في title عند الوقوف بالماوس)، وكل الأعمدة الـ 11 ظاهرة على الديسكتوب.
+   مع القيمة الكاملة في title عند الوقوف بالماوس)، وكل الأعمدة الـ 9 ظاهرة على الديسكتوب
+   (اسم الخزينة تحت المبلغ المحصّل، ومصدر الحركة تحت الصنف/الخدمة — سطور فرعية بخط أصغر).
    القواعد دي للشاشة بس (@media screen) عشان الطباعة/الـ PDF تفضل بقواعدها الحالية
    (تخطيط تلقائي + نص كامل + خط 7px) من غير ما يختفي أي عمود في الطباعة. */
 @media screen {
@@ -423,9 +424,16 @@ a { color: inherit; text-decoration: none; }
     }
     .mud-table.ubp-shift-collections { font-size: .8rem; }
     .mud-table.ubp-shift-collections .mud-table-cell { padding: 4px 5px; }
+    .ubp-shift-collections thead .mud-table-cell { white-space: normal; line-height: 1.2; }
     .ubp-shift-collections .ubp-ellipsis {
         display: inline-block; overflow: hidden; text-overflow: ellipsis;
         white-space: nowrap; vertical-align: bottom;
+    }
+    .ubp-shift-collections .ubp-cell-main { display: block; line-height: 1.2; }
+    .ubp-shift-collections .ubp-cell-sub {
+        display: block; font-size: .7rem; line-height: 1.15;
+        color: var(--mud-palette-text-secondary);
+        overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
     .ubp-shift-collections .mud-chip { max-width: 100%; }
     .ubp-shift-collections .mud-chip .mud-chip-content {
