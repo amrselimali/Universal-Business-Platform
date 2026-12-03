@@ -204,13 +204,13 @@ a { color: inherit; text-decoration: none; }
 .ubp-shift-report .ubp-sec-cash { color: #15803D; }
 .ubp-shift-report .ubp-sec-notes { color: #475569; }
 .ubp-shift-report .ubp-sec-tomorrow { color: #1D4ED8; }
-/* هيدر كل جدول بلون سيكشنه الثابت + نص أبيض بولد — !important عشان يهزم قاعدة
-   التمييز المتبادل للهيدر اللي فوق. */
-.ubp-shift-report .ubp-table.ubp-shift-collections thead th { background: var(--ubp-primary, #0F766E) !important; color: #fff !important; }
-.ubp-shift-report .ubp-table.ubp-shift-expenses thead th { background: #EA580C !important; color: #fff !important; }
-.ubp-shift-report .ubp-table.ubp-shift-meters thead th { background: #7C3AED !important; color: #fff !important; }
-.ubp-shift-report .ubp-table.ubp-shift-cash thead th { background: #15803D !important; color: #fff !important; }
-.ubp-shift-report .ubp-table.ubp-shift-tomorrow thead th { background: #1D4ED8 !important; color: #fff !important; }
+/* هيدر كل جدول بلون سيكشنه الفاتح + نص غامق — أخف على العين من اللون الثابت
+   الغامق بنص أبيض. !important عشان يهزم قاعدة التمييز المتبادل للهيدر اللي فوق. */
+.ubp-shift-report .ubp-table.ubp-shift-collections thead th { background: color-mix(in srgb, var(--ubp-primary, #0F766E) 13%, white) !important; color: var(--ubp-primary, #0F766E) !important; }
+.ubp-shift-report .ubp-table.ubp-shift-expenses thead th { background: #FFEDD5 !important; color: #9A3412 !important; }
+.ubp-shift-report .ubp-table.ubp-shift-meters thead th { background: #EDE9FE !important; color: #5B21B6 !important; }
+.ubp-shift-report .ubp-table.ubp-shift-cash thead th { background: #DCFCE7 !important; color: #166534 !important; }
+.ubp-shift-report .ubp-table.ubp-shift-tomorrow thead th { background: #DBEAFE !important; color: #1E40AF !important; }
 /* أسطر جدول التحصيلات/الإيرادات ملوّنة حسب مصدر الحركة — ألوان فاتحة ناعمة مع نص غامق.
    المحدد أقوى من قاعدة التمييز المتبادل للخلايا فبيهزمها من غير !important. */
 .ubp-shift-report .ubp-table.ubp-shift-collections tbody tr.ubp-row-collect td { background: #DCFCE7; }
@@ -241,6 +241,11 @@ a { color: inherit; text-decoration: none; }
 @media print {
     .ubp-print-hide { display: none !important; }
     .ubp-print-page { padding: 0; background: #fff; }
+    /* الطباعة بعرض الصفحة الكامل: الدرج مخفي في الطباعة لكن الـ margin اللي بيحجزه
+       (272px عرض الدرج المفتوح، MudBlazor layout class) بيفضل على المحتوى الرئيسي —
+       لازم يتصفّر، وإلا كل التقارير بتتطبع ضيقة في ~60% من الصفحة (ميزان المراجعة 2026-12-03). */
+    .mud-main-content { margin: 0 !important; padding-top: 0 !important; transition: none !important; }
+    .ubp-page { max-width: none !important; width: 100% !important; padding: 8px 10px 12px !important; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     /* ط§ظ„طµظپط­ط© ط¨ط§ظ„ط·ظˆظ„ (Portrait) ظ…ط¹ طھطµط؛ظٹط± ط§ظ„ط®ط·ظˆط· ظ„طھظ†ط§ط³ط¨ ط¹ط±ط¶ ط§ظ„طµظپط­ط© â€” 0094 */
     .ubp-shift-report { font-size: 8.5px; }
@@ -536,18 +541,37 @@ a { color: inherit; text-decoration: none; }
 /* سطر الفترة — مخفي على الشاشة، يظهر في الطباعة بس */
 .ubp-print-only { display: none; }
 
-/* ميزان المراجعة: الطباعة تجيب الجدول كامل — تخطيط ثابت بعرض الصفحة،
+/* ميزان المراجعة: الطباعة بعرض الصفحة الكامل وخط مقروء متناسق (10px) —
+   الجدول الحقيقي <table> هو اللي بياخد العرض والتخطيط الثابت (قواعد app.css القديمة
+   كانت بتحطهم على الـ div الجذري فالجدول كان بينكمش)، والأرقام nowrap من غير كسر،
    والأيقونة ملهاش معنى في الورق فخليتها فاضية والعمود يفضل موجود */
 @media print {
     .ubp-trial-balance .ubp-print-only {
         display: block; font-size: 9px; color: #475569; margin-bottom: 6px;
     }
-    .ubp-trial-balance .mud-table-root {
-        table-layout: fixed !important; width: 100% !important;
+    .ubp-trial-balance { width: 100% !important; max-width: none !important; }
+    .ubp-trial-balance .mud-table-root { width: 100% !important; max-width: none !important; }
+    .ubp-trial-balance .mud-table-container { overflow: visible !important; }
+    .ubp-trial-balance.ubp-print-report .ubp-table,
+    .ubp-trial-balance table.mud-table {
+        width: 100% !important;
+        table-layout: fixed !important;
+        border-collapse: collapse !important;
+        font-size: 10px !important;
     }
-    .ubp-trial-balance th:nth-child(1), .ubp-trial-balance td:nth-child(1) { width: 7%; }
-    .ubp-trial-balance th:nth-child(2), .ubp-trial-balance td:nth-child(2) { width: 5%; }
-    .ubp-trial-balance th:nth-child(3), .ubp-trial-balance td:nth-child(3) { width: 20%; }
-    .ubp-trial-balance th:nth-child(n+4), .ubp-trial-balance td:nth-child(n+4) { width: 11.33%; }
+    .ubp-trial-balance th:nth-child(1), .ubp-trial-balance td:nth-child(1) { width: 7% !important; }
+    .ubp-trial-balance th:nth-child(2), .ubp-trial-balance td:nth-child(2) { width: 5% !important; }
+    .ubp-trial-balance th:nth-child(3), .ubp-trial-balance td:nth-child(3) { width: 20% !important; }
+    .ubp-trial-balance th:nth-child(n+4), .ubp-trial-balance td:nth-child(n+4) { width: 11.33% !important; }
+    .ubp-trial-balance.ubp-print-report th, .ubp-trial-balance.ubp-print-report td {
+        padding: 4px 6px !important;
+        word-break: normal !important;
+        overflow-wrap: normal !important;
+    }
+    .ubp-trial-balance td:nth-child(1), .ubp-trial-balance td:nth-child(n+4) {
+        white-space: nowrap !important;
+    }
+    .ubp-trial-balance td:nth-child(3) { white-space: normal !important; }
+    .ubp-trial-balance .ubp-code { font-size: 10px !important; padding: 0 2px !important; }
     .ubp-trial-balance .ubp-ledger-col .mud-icon-button { display: none !important; }
 }

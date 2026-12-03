@@ -3,39 +3,6 @@
 @inherits SecurePageBase
 <PageTitle>@T.T("screen.trial_balance")</PageTitle>
 
-@* Trial Balance print fix: the table must fill the A4 printable width with unbroken
-   numbers. The app.css print rules set width/table-layout only on the MudTable ROOT DIV
-   (.ubp-table / .mud-table-root) and word-break: break-word on all cells, so the real
-   <table> rendered with table-layout:auto + width:auto (shrink-to-fit, ~half the page)
-   and numbers/headers broke mid-token. These rules target the real table element and
-   beat app.css with !important. Screen is untouched. Kept here (not app.css) on purpose. *@
-<style>
-    @@media print {
-        .ubp-trial-balance { width: 100% !important; max-width: none !important; }
-        .ubp-trial-balance .mud-table-root { width: 100% !important; max-width: none !important; }
-        .ubp-trial-balance .mud-table-container { overflow: visible !important; }
-        .ubp-trial-balance table.mud-table {
-            width: 100% !important;
-            table-layout: fixed !important;
-            border-collapse: collapse !important;
-        }
-        .ubp-trial-balance th:nth-child(1), .ubp-trial-balance td:nth-child(1) { width: 7% !important; }
-        .ubp-trial-balance th:nth-child(2), .ubp-trial-balance td:nth-child(2) { width: 5% !important; }
-        .ubp-trial-balance th:nth-child(3), .ubp-trial-balance td:nth-child(3) { width: 20% !important; }
-        .ubp-trial-balance th:nth-child(n+4), .ubp-trial-balance td:nth-child(n+4) { width: 11.33% !important; }
-        .ubp-trial-balance th, .ubp-trial-balance td {
-            word-break: normal !important;
-            overflow-wrap: normal !important;
-        }
-        .ubp-trial-balance td:nth-child(1), .ubp-trial-balance td:nth-child(n+4) {
-            white-space: nowrap !important;
-        }
-        .ubp-trial-balance td:nth-child(3) { white-space: normal !important; }
-        .ubp-trial-balance .ubp-code { font-size: 8px !important; padding: 0 2px !important; }
-        .ubp-trial-balance .ubp-ledger-col .mud-icon-button { display: none !important; }
-    }
-</style>
-
 @if (Denied)
 {
     <ForbiddenView />
@@ -83,6 +50,7 @@ else
             }
 
             <div class="ubp-print-only">@T.T("common.from"): @_from?.ToString("yyyy-MM-dd") — @T.T("common.to"): @_to?.ToString("yyyy-MM-dd")</div>
+            <div class="ubp-print-only">@T.T("common.branch"): @BranchNamesForPrint</div>
 
             <MudTable Items="_report.Rows" Dense="true" Hover="true" Striped="true" Elevation="0"
                       Class="ubp-table">

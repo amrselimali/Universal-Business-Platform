@@ -22,6 +22,21 @@ public partial class TrialBalance
     private string DraftMessage => string.Format(T.T("accounting.draft_pending"),
         _report?.DraftEntries ?? 0, (_report?.DraftDebit ?? 0).ToString("N2"));
 
+    /// <summary>أسماء الفروع المختارة للطباعة — أو «الكل» لما مفيش فلتر محدد (نفس عرض الفلتر: NameAr).</summary>
+    private string BranchNamesForPrint
+    {
+        get
+        {
+            if (_branchIds.Count == 0) return T.T("common.all");
+            var names = _branches
+                .Where(b => _branchIds.Contains(b.Id))
+                .Select(b => b.NameAr)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .ToArray();
+            return names.Length == 0 ? T.T("common.all") : string.Join("، ", names);
+        }
+    }
+
     protected override string ScreenCode => ScreenCodes.TrialBalanceReport;
 
     protected override async Task OnLoadAsync()
