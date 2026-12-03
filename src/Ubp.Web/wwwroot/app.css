@@ -412,6 +412,13 @@ a { color: inherit; text-decoration: none; }
 .ubp-shifts .ubp-cell-main { display: block; line-height: 1.2; }
 .ubp-shifts .ubp-cell-sub { display: block; font-size: .7rem; line-height: 1.15; color: var(--mud-palette-text-secondary); }
 
+/* سطر التواصل تحت اسم العميلة في شاشتي الحجوزات («حجز موعد») ومتابعة العملاء:
+   رقم التليفون ورقم الواتساب في سطر فرعي واحد بخط أصغر (0.7rem) بلون ثانوي،
+   سطر واحد بس (nowrap + ellipsis مع القيمة الكاملة في title) عشان ارتفاع الصف ميتأثرش. */
+.ubp-bookings .ubp-ellipsis, .ubp-followups .ubp-ellipsis { display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.ubp-bookings .ubp-cell-main, .ubp-followups .ubp-cell-main { display: block; line-height: 1.2; }
+.ubp-bookings .ubp-cell-sub, .ubp-followups .ubp-cell-sub { display: block; font-size: .7rem; line-height: 1.15; color: var(--mud-palette-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* جدول التحصيلات/الإيرادات في تقرير الشفت: كل سطر في سطر واحد بلا سكرول عرضي —
    نفس أسلوب شاشة الخدمات المحجوزة: التكيف بالضغط (تخطيط ثابت بعرض الحاوية + قصّ بـ ellipsis
    مع القيمة الكاملة في title عند الوقوف بالماوس)، وكل الأعمدة الـ 8 ظاهرة على الديسكتوب

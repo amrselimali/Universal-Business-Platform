@@ -30,6 +30,7 @@ public sealed class FollowUpRepository : IFollowUpRepository
 
     private const string Select = """
         SELECT f.id AS Id, f.customer_id AS CustomerId, c.name_ar AS CustomerName,
+               c.phone AS CustomerPhone, c.whatsapp_phone AS CustomerWhatsAppPhone,
                f.booking_id AS BookingId, b.doc_no AS BookingNo,
                f.appointment_id AS AppointmentId, f.assigned_user_id AS AssignedUserId,
                u.name AS AssignedUserName, f.due_at AS DueAt, f.channel AS Channel,

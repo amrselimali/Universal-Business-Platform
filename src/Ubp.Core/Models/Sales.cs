@@ -47,6 +47,8 @@ public sealed class Booking
     public string Status { get; set; } = BookingStatuses.Draft;
     public Guid CustomerId { get; set; }
     public string? CustomerName { get; set; }
+    public string? CustomerPhone { get; set; }
+    public string? CustomerWhatsAppPhone { get; set; }
 
     /// <summary>أسماء الخدمات/الأصناف المحجوزة مجمّعة لعرضها في عمود «الخدمة المحجوزة».</summary>
     public string? ItemsSummary { get; set; }

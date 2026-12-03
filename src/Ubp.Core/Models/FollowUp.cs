@@ -22,6 +22,8 @@ public sealed class FollowUp
     public Guid Id { get; set; }
     public Guid CustomerId { get; set; }
     public string? CustomerName { get; set; }
+    public string? CustomerPhone { get; set; }
+    public string? CustomerWhatsAppPhone { get; set; }
     public Guid? BookingId { get; set; }
     public string? BookingNo { get; set; }
     public Guid? AppointmentId { get; set; }

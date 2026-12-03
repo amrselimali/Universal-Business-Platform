@@ -58,7 +58,7 @@ else
         </div>
 
         <MudTable @ref="_table" ServerData="LoadServerData" Dense="true" Hover="true" Striped="true"
-                  Elevation="0" RowsPerPage="25" Class="ubp-table">
+                  Elevation="0" RowsPerPage="25" Class="ubp-table ubp-bookings">
             <HeaderContent>
                 <MudTh>@T.T("sales.customer")</MudTh>
                 <MudTh>@T.T("sales.booking_no")</MudTh>
@@ -72,7 +72,13 @@ else
                 <MudTh Align="Right">@T.T("common.actions")</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd>@context.CustomerName</MudTd>
+                <MudTd>
+                    <span class="ubp-cell-main ubp-ellipsis" style="max-width:200px" title="@context.CustomerName">@context.CustomerName</span>
+                    @if (ContactLine(context.CustomerPhone, context.CustomerWhatsAppPhone) is { } contact)
+                    {
+                        <span class="ubp-cell-sub" style="max-width:220px" title="@contact"><span dir="ltr">@contact</span></span>
+                    }
+                </MudTd>
                 <MudTd><span class="ubp-code">@(context.DocNo ?? "—")</span></MudTd>
                 <MudTd>@context.BookingDate.ToString("yyyy-MM-dd")</MudTd>
                 <MudTd>
@@ -221,6 +227,18 @@ else
         BookingStatuses.Cancelled => "cancelled",
         _ => "draft"
     };
+
+    /// <summary>سطر التواصل تحت اسم العميلة: التليفون، و«واتساب:» لو مختلف عنه؛
+    /// رقم واحد بس لو متساويين أو واحد بس موجود؛ null لو مفيش أرقام خالص.</summary>
+    private static string? ContactLine(string? phone, string? whatsApp)
+    {
+        phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
+        whatsApp = string.IsNullOrWhiteSpace(whatsApp) ? null : whatsApp.Trim();
+        if (phone is null && whatsApp is null) return null;
+        if (phone is not null && (whatsApp is null || whatsApp == phone)) return phone;
+        if (phone is null) return $"واتساب: {whatsApp}";
+        return $"{phone} • واتساب: {whatsApp}";
+    }
 
     private async Task AddAsync()
     {

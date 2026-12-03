@@ -80,7 +80,7 @@ else
         </div>
 
         <MudTable Items="_items" Dense="true" Hover="true" Striped="true" Elevation="0"
-                  RowsPerPage="25" Class="ubp-table">
+                  RowsPerPage="25" Class="ubp-table ubp-followups">
             <HeaderContent>
                 <MudTh>@T.T("sales.customer")</MudTh>
                 <MudTh>@T.T("sales.booking_no")</MudTh>
@@ -91,7 +91,13 @@ else
                 <MudTh Align="Right">@T.T("common.actions")</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd>@context.CustomerName</MudTd>
+                <MudTd>
+                    <span class="ubp-cell-main ubp-ellipsis" style="max-width:200px" title="@context.CustomerName">@context.CustomerName</span>
+                    @if (ContactLine(context.CustomerPhone, context.CustomerWhatsAppPhone) is { } contact)
+                    {
+                        <span class="ubp-cell-sub" style="max-width:220px" title="@contact"><span dir="ltr">@contact</span></span>
+                    }
+                </MudTd>
                 <MudTd>@(context.BookingNo ?? "—")</MudTd>
                 <MudTd>@T.T("sales.channel_" + context.Channel)</MudTd>
                 <MudTd>@Fmt.DateTime(context.DueAt)</MudTd>

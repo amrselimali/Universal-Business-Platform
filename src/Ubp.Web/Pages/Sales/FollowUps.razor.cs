@@ -56,6 +56,18 @@ public partial class FollowUps
     private string BranchLabel(Guid id) =>
         _branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
 
+    /// <summary>سطر التواصل تحت اسم العميلة: التليفون، و«واتساب:» لو مختلف عنه؛
+    /// رقم واحد بس لو متساويين أو واحد بس موجود؛ null لو مفيش أرقام خالص.</summary>
+    private static string? ContactLine(string? phone, string? whatsApp)
+    {
+        phone = string.IsNullOrWhiteSpace(phone) ? null : phone.Trim();
+        whatsApp = string.IsNullOrWhiteSpace(whatsApp) ? null : whatsApp.Trim();
+        if (phone is null && whatsApp is null) return null;
+        if (phone is not null && (whatsApp is null || whatsApp == phone)) return phone;
+        if (phone is null) return $"واتساب: {whatsApp}";
+        return $"{phone} • واتساب: {whatsApp}";
+    }
+
     private async Task OnBranchesChanged(IEnumerable<Guid> values)
     {
         _branchIds = values.ToHashSet();
