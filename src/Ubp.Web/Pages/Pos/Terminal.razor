@@ -17,7 +17,7 @@ else
     <PageHeader Title="@T.T("screen.pos_terminal")" />
 
     <MudGrid Class="ubp-print-hide" Spacing="2">
-        <MudItem xs="12" md="7">
+        <MudItem xs="12" md="7" lg="8">
             <MudPaper Elevation="0" Class="ubp-card">
                 <div class="ubp-toolbar">
                     <MudText Typo="Typo.subtitle1">@T.T("pos.products")</MudText>
@@ -74,24 +74,42 @@ else
             </MudPaper>
         </MudItem>
 
-        <MudItem xs="12" md="5">
+        <MudItem xs="12" md="5" lg="4">
             <MudPaper Elevation="0" Class="ubp-card">
-                <MudTextField @bind-Value="_customerSearch" Label="@T.T("sales.customer_search")"
-                              Placeholder="@T.T("sales.customer_search_hint")"
-                              Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
-                              DebounceInterval="350" OnDebounceIntervalElapsed="SearchCustomersAsync"
-                              Adornment="Adornment.Start"
-                              AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-2" />
-                <MudSelect T="Guid" Value="_customerId" Label="@T.T("sales.customer")"
-                           Variant="Variant.Outlined" ValueChanged="OnCustomerChanged"
-                           Class="mb-2">
-                    @foreach (var customer in _customers)
-                    {
-                        <MudSelectItem T="Guid" Value="@customer.Id">
-                            @customer.Code — @customer.NameAr @(string.IsNullOrWhiteSpace(customer.Phone) ? "" : $" — {customer.Phone}")
-                        </MudSelectItem>
-                    }
-                </MudSelect>
+                @if (_customerId != Guid.Empty)
+                {
+                    var selectedCustomer = _customers.FirstOrDefault(c => c.Id == _customerId);
+                    <div class="pos-customer-chip mb-2">
+                        <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" />
+                        <span class="pos-customer-info">
+                            <b>@(_customerName ?? selectedCustomer?.NameAr)</b>
+                            <span class="ubp-muted">@(string.IsNullOrWhiteSpace(_customerPhone) ? "" : " · " + _customerPhone)@(selectedCustomer is null ? "" : " · كود " + selectedCustomer.Code)</span>
+                        </span>
+                        <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small"
+                                   OnClick="@(() => OnCustomerChanged(Guid.Empty))"
+                                   Disabled="@_busy">تغيير</MudButton>
+                    </div>
+                }
+                else
+                {
+                    <MudTextField @bind-Value="_customerSearch" Label="@T.T("sales.customer_search")"
+                                  Placeholder="@T.T("sales.customer_search_hint")"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+                                  DebounceInterval="350" OnDebounceIntervalElapsed="SearchCustomersAsync"
+                                  Adornment="Adornment.Start"
+                                  AdornmentIcon="@Icons.Material.Filled.Search" Class="mb-2" />
+                    <MudSelect T="Guid" Value="_customerId" Label="@T.T("sales.customer")"
+                               Variant="Variant.Outlined" ValueChanged="OnCustomerChanged"
+                               ToStringFunc="@(id => id == Guid.Empty ? "" : (_customers.FirstOrDefault(c => c.Id == id)?.NameAr ?? ""))"
+                               Class="mb-2">
+                        @foreach (var customer in _customers)
+                        {
+                            <MudSelectItem T="Guid" Value="@customer.Id">
+                                @customer.Code — @customer.NameAr @(string.IsNullOrWhiteSpace(customer.Phone) ? "" : $" — {customer.Phone}")
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                }
 
                 @if (Can(ActionCodes.Collect) || Can(ActionCodes.TransferService))
                 {
@@ -131,14 +149,17 @@ else
                     }
                 }
 
-                <MudDatePicker @bind-Date="_expiryDate" Label="@T.T("sales.offer_expiry")"
-                               Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true"
-                               Class="mb-2" />
+                <details class="pos-details mb-2">
+                    <summary>تفاصيل الحجز: ينتهي @(_expiryDate?.ToString("yyyy-MM-dd") ?? "—") · @T.T("sales.booking_notes")</summary>
+                    <MudDatePicker @bind-Date="_expiryDate" Label="@T.T("sales.offer_expiry")"
+                                   Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true"
+                                   Class="mb-2" />
 
-                <MudTextField @bind-Value="_bookingNotes" Label="@T.T("sales.booking_notes")"
-                              Placeholder="@T.T("sales.booking_notes_hint")"
-                              Variant="Variant.Outlined" Margin="Margin.Dense"
-                              Lines="2" Class="mb-2" />
+                    <MudTextField @bind-Value="_bookingNotes" Label="@T.T("sales.booking_notes")"
+                                  Placeholder="@T.T("sales.booking_notes_hint")"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense"
+                                  Lines="2" Class="mb-2" />
+                </details>
 
                 <MudTable Items="_cart" Dense="true" Elevation="0" Class="ubp-table pos-cart">
                     <HeaderContent>
