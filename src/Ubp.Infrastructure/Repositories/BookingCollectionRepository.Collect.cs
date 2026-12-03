@@ -246,7 +246,7 @@ public sealed partial class BookingCollectionRepository
         await tx.CommitAsync(ct);
         return new BookingCollectionResult
         {
-            VoucherId = vouchers[0].Id, VoucherNo = input.DraftOnly ? null : vouchers[0].No,
+            VoucherId = vouchers[0].Id, VoucherNo = vouchers[0].No,
             Total = collectedTotal, Fee = feeTotal, Bookings = lines.Count
         };
     }

@@ -108,7 +108,7 @@
                     <MudTd Align="Right">
                         <MudNumericField T="decimal" @bind-Value="context.Amount"
                                          Min="0m" Max="@context.RemainingAmount" Format="N2"
-                                         Dense="true" Disabled="@(!context.Selected)" />
+                                         Dense="true" HideSpinButtons="true" Disabled="@(!context.Selected)" />
                     </MudTd>
                 </RowTemplate>
             </MudTable>
@@ -145,9 +145,6 @@
                     }
                 </div>
             }
-            <MudText Typo="Typo.caption" Class="ubp-muted d-block mt-2">
-                @T.T("pos.payment_includes_fee")
-            </MudText>
             @if (CollectedExceedsSelected)
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined"
@@ -155,12 +152,6 @@
             }
 
 
-        }
-        @if (_saved is null)
-        {
-            <MudText Typo="Typo.caption" Class="ubp-muted d-block mt-2">
-                @T.T("pos.collect_buttons_hint")
-            </MudText>
         }
     </DialogContent>
     <DialogActions>
