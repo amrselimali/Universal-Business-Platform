@@ -7,6 +7,25 @@ namespace Ubp.Infrastructure.Repositories;
 
 public sealed partial class ItemRepository
 {
+    /// <summary>
+    /// الكود التالي للصنف: أكبر كود رقمي + 1 (بدءًا من 1)، ويتجاهل الأكواد
+    /// بلا أرقام — الكود فريد على مستوى الشركة كلها (ux_items_code)، فلا نطاق فرع هنا.
+    /// </summary>
+    public async Task<string> NextCodeAsync(CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await NextCodeCoreAsync(connection, null, ct);
+    }
+
+    private static async Task<string> NextCodeCoreAsync(NpgsqlConnection connection,
+        NpgsqlTransaction? tx, CancellationToken ct)
+    {
+        return await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
+            SELECT (COALESCE(MAX(NULLIF(regexp_replace(code, '[^0-9]', '', 'g'), '')::bigint), 0) + 1)::text
+            FROM items
+            """, transaction: tx, cancellationToken: ct)) ?? "1";
+    }
+
     public async Task<Item> CreateAsync(ItemInput input, CancellationToken ct = default)
     {
         const string sql = """
@@ -22,6 +41,15 @@ public sealed partial class ItemRepository
             """;
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
+        if (string.IsNullOrWhiteSpace(input.Code))
+        {
+            // كود فاضي: يُولَّد داخل معاملة الإدخال نفسها تحت قفل استشاري حتى لا
+            // يتكرر مع إنشاء متزامن — والـ unique constraint حماية أخيرة.
+            await connection.ExecuteAsync(new CommandDefinition(
+                "SELECT pg_advisory_xact_lock(hashtext('ubp_items_code'))",
+                transaction: tx, cancellationToken: ct));
+            input.Code = await NextCodeCoreAsync(connection, tx, ct);
+        }
         var id = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(sql, new
         {
             input.BranchId, input.Code, input.NameAr, input.NameEn, input.CategoryId,

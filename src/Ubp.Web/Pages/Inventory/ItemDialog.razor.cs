@@ -44,6 +44,10 @@ public partial class ItemDialog
         if (Model is null)
         {
             if (_units.Count > 0) _input.BaseUnitId = _units[0].Id;
+            // الكود المقترح التالي (آخر كود + 1) — يفضل قابلًا للتعديل، ولو تُرك
+            // فاضيًا يولّده السيرفر عند الحفظ؛ أي فشل هنا لا يمنع فتح النافذة.
+            try { _input.Code = await Items.NextCodeAsync(actor); }
+            catch (Exception) { /* يُترك فاضيًا والسيرفر يولّده عند الحفظ */ }
             return;
         }
 

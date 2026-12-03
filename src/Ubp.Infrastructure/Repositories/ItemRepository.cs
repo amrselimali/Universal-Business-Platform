@@ -17,6 +17,8 @@ public interface IItemRepository
         Guid? branchId = null, CancellationToken ct = default);
     Task<Item?> GetAsync(Guid id, CancellationToken ct = default);
     Task<ItemDetail?> GetDetailAsync(Guid id, CancellationToken ct = default);
+    /// <summary>الكود التالي المقترح: أكبر كود رقمي + 1 (بدءًا من 1) — 0094.</summary>
+    Task<string> NextCodeAsync(CancellationToken ct = default);
     Task<Item> CreateAsync(ItemInput input, CancellationToken ct = default);
     Task<Item?> UpdateAsync(Guid id, int version, ItemInput input, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);

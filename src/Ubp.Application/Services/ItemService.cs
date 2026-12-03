@@ -49,18 +49,45 @@ public sealed class ItemService
         return detail;
     }
 
+    /// <summary>
+    /// الكود التالي المقترح لصنف جديد: أكبر كود رقمي + 1 (بدءًا من 1) — يُعرض
+    /// في نافذة الإضافة، والحفظ يولّده على الخادم أيضًا لو تُرك فاضيًا.
+    /// </summary>
+    public async Task<string> NextCodeAsync(ActorContext actor, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.Items, ActionCodes.View, ct: ct);
+        return await _items.NextCodeAsync(ct);
+    }
+
     public async Task<Item> CreateAsync(ActorContext actor, ItemInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.Items, ActionCodes.Add, ct: ct);
         NormalizeScope(actor, input);
+        // كود فاضي عند الإنشاء: يُولَّد قبل التحقق (والتحقق يرفض الكود الفاضي)،
+        // والمستودع يولّده أيضًا داخل معاملة الإدخال لو وصل فاضيًا.
+        var autoCode = string.IsNullOrWhiteSpace(input.Code);
+        if (autoCode) input.Code = await _items.NextCodeAsync(ct);
         await NormalizeAndValidateAsync(input, null, ct);
-        try
+        var attempts = 0;
+        while (true)
         {
-            var created = await _items.CreateAsync(input, ct);
-            await _audit.WriteAsync(actor, "items", created.Id.ToString(), "INSERT", null, created, ct);
-            return created;
+            try
+            {
+                var created = await _items.CreateAsync(input, ct);
+                await _audit.WriteAsync(actor, "items", created.Id.ToString(), "INSERT", null, created, ct);
+                return created;
+            }
+            catch (PostgresException ex) when (autoCode && attempts == 0
+                && ex.SqlState == PostgresErrorCodes.UniqueViolation
+                && string.Equals(ex.ConstraintName, "ux_items_code", StringComparison.Ordinal))
+            {
+                // تعارض نادر مع إنشاء متزامن ولّد نفس الرقم: ولّد الرقم التالي
+                // من جديد وحاول مرة واحدة؛ لو تكرر، يُترجم لخطأ واضح.
+                attempts++;
+                input.Code = await _items.NextCodeAsync(ct);
+            }
+            catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
         }
-        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
     }
 
     public async Task<Item> UpdateAsync(ActorContext actor, Guid id, int version, ItemInput input,
