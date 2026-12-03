@@ -251,6 +251,10 @@ else
                                 {
                                     <div class="pos-pay-line">
                                         <b class="pos-pay-name">@PaymentMethodLabel(payment)</b>
+                                        <MudNumericField T="decimal" Value="payment.Total" Min="0m"
+                                                         ValueChanged="@(v => SetTotal(payment, v))"
+                                                         Format="N2" Dense="true" HideSpinButtons="true"
+                                                         Class="pos-pay-amount" />
                                         <span class="pos-pay-collected">@payment.Collected.ToString("N2")</span>
                                         <span class="pos-pay-fee">@payment.Fee.ToString("N2")</span>
                                         <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
