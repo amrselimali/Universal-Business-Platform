@@ -245,6 +245,13 @@ a { color: inherit; text-decoration: none; }
        (272px عرض الدرج المفتوح، MudBlazor layout class) بيفضل على المحتوى الرئيسي —
        لازم يتصفّر، وإلا كل التقارير بتتطبع ضيقة في ~60% من الصفحة (ميزان المراجعة 2026-12-03). */
     .mud-main-content { margin: 0 !important; padding-top: 0 !important; transition: none !important; }
+    /* نهاية الطباعة/التصدير عند آخر سطر في التقرير: خلفية الصفحة الرمادية (#F3F6F8 من
+       html/body و.ubp-main بطول 100vh) كانت بتتطبع — مع print-color-adjust:exact —
+       فبيظهر جزء رمادي كبير تحت المحتوى بعد انتهاء التقرير. في الطباعة كل خلفيات
+       الصفحة بيضاء، و.ubp-main مبيتمددش لطول الشاشة؛ ألوان التقرير نفسه (عناوين
+       الأقسام وتلوين السطور) بتفضل زي ما هي. */
+    html, body, .mud-main-content, .ubp-main, .ubp-page { background: #fff !important; }
+    .ubp-main { min-height: 0 !important; }
     .ubp-page { max-width: none !important; width: 100% !important; padding: 8px 10px 12px !important; }
     * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
     /* ط§ظ„طµظپط­ط© ط¨ط§ظ„ط·ظˆظ„ (Portrait) ظ…ط¹ طھطµط؛ظٹط± ط§ظ„ط®ط·ظˆط· ظ„طھظ†ط§ط³ط¨ ط¹ط±ط¶ ط§ظ„طµظپط­ط© â€” 0094 */
@@ -259,10 +266,13 @@ a { color: inherit; text-decoration: none; }
         width: 100% !important; max-width: none !important; min-width: 0 !important;
         table-layout: fixed; font-size: 7px;
     }
-    /* التخطيط الثابت على الـ table نفسه (العروض النسبية من الـ th في الـ razor،
-       مجموعها 100%) — قواعد auto القديمة كانت بتخلي الجدول يتمدد على قد المحتوى
-       ويعدّي حواف الورقة ويتقص. المحددات بتغطي بنية MudBlazor (Class على الـ div
-       الجذري أو على الـ table نفسه). */
+    /* التخطيط الثابت على الـ table نفسه — عروض الأعمدة في الطباعة هي نفس نسب الشاشة
+       بالظبط: الـ JS (ubpFitShiftReportTables) بيكتبها كنسب مئوية على عناصر <col>
+       من المحتوى/الهيدر + توزيع متساوٍ للفراغ الزيادة، وفي الـ fixed layout عروض
+       الـ <col> هي الحاكمة على العروض النسبية المكتوبة على الـ th (دي بديل بس لو
+       الـ JS مشتغلش قبل الطباعة). قواعد auto القديمة كانت بتخلي الجدول يتمدد على
+       قد المحتوى ويعدّي حواف الورقة ويتقص. المحددات بتغطي بنية MudBlazor (Class
+       على الـ div الجذري أو على الـ table نفسه). */
     .ubp-shift-report .ubp-table table,
     .ubp-shift-report table.ubp-table,
     .ubp-shift-report .mud-table-root,
@@ -277,7 +287,40 @@ a { color: inherit; text-decoration: none; }
         white-space: normal !important; overflow-wrap: normal !important; word-break: normal !important;
     }
     .ubp-shift-report thead .mud-table-cell { text-align: center !important; }
+    /* لما الـ JS يظبط الأعمدة (ubp-cols-fitted): العروض النسبية المكتوبة inline على
+       الـ th بتتلغي في الطباعة — كروم بيخلطها مع عروض الـ <col> في الـ fixed layout
+       فأبعاد الطباعة مبتطابقش الشاشة. ومن غير العلَم (الـ JS مشتغلش) الـ th بتفضل
+       هي البديل فالطباعة بتاخد النسب القديمة. */
+    .ubp-shift-report table.ubp-cols-fitted thead .mud-table-cell { width: auto !important; }
     .ubp-shift-report .ubp-cell-sub { white-space: normal !important; }
+    /* السطر الفرعي تحت الرئيسي في الطباعة زي الشاشة بالظبط: قاعدة الـ display:block
+       للـ main/sub كانت في @media screen بس، ففي الطباعة الـ span كان inline وبيظهر
+       جنب الرئيسي على نفس السطر (المبلغ والخزينة وسعر الوحدة والأرقام بتتلزق:
+       «1,070.001,070.00» و«باكدج بلاستك×2 خدمة محجوزة»). الـ sub بيلف جوّا سطره
+       (white-space:normal اللي فوق) عشان النص الكامل يظهر، بس تحت الرئيسي مش جنبه. */
+    .ubp-shift-report .ubp-shift-collections .ubp-cell-main,
+    .ubp-shift-report .ubp-shift-collections .ubp-cell-sub { display: block; }
+    .ubp-shift-report .ubp-shift-collections .ubp-cell-sub { font-size: .85em; line-height: 1.15; }
+    .ubp-shift-report tbody .mud-table-cell { vertical-align: top; }
+    /* أسماء العملاء (والأسماء عموماً) سطر واحد دائماً في الطباعة زي الشاشة: قاعدة
+       الطباعة بتخلي الخلايا white-space:normal فالاسم كان بيلف على سطرين. عرض العمود
+       الديناميكي (من الـ JS — نفس نسب الشاشة) بيستوعب الاسم كامل، والـ ellipsis ملاذ
+       أخير بس للاسم الطويل جداً اللي مينفعش يتسع. */
+    .ubp-shift-report .ubp-shift-collections tbody td:nth-child(1),
+    .ubp-shift-report .ubp-shift-collections tbody td:nth-child(7),
+    .ubp-shift-report .ubp-shift-meters tbody td:nth-child(1),
+    .ubp-shift-report .ubp-shift-cash tbody td:nth-child(1),
+    .ubp-shift-report .ubp-shift-tomorrow tbody td:nth-child(1),
+    .ubp-shift-report .ubp-shift-expenses tbody td:nth-child(1) { white-space: nowrap !important; }
+    .ubp-shift-report .ubp-shift-collections tbody td:nth-child(1) .ubp-ellipsis,
+    .ubp-shift-report .ubp-shift-collections tbody td:nth-child(7) .ubp-ellipsis,
+    .ubp-shift-report .ubp-shift-meters tbody td:nth-child(1) .ubp-ellipsis,
+    .ubp-shift-report .ubp-shift-cash tbody td:nth-child(1) .ubp-ellipsis,
+    .ubp-shift-report .ubp-shift-tomorrow tbody td:nth-child(1) .ubp-ellipsis,
+    .ubp-shift-report .ubp-shift-expenses tbody td:nth-child(1) .ubp-ellipsis {
+        display: block; white-space: nowrap !important;
+        overflow: hidden; text-overflow: ellipsis;
+    }
     /* خلايا الأرقام والتواريخ مبتتكسرش أبداً في الطباعة. */
     .ubp-shift-report .ubp-shift-collections td:nth-child(3),
     .ubp-shift-report .ubp-shift-collections td:nth-child(4),
@@ -492,30 +535,33 @@ a { color: inherit; text-decoration: none; }
 .ubp-bookings .ubp-cell-sub, .ubp-followups .ubp-cell-sub { display: block; font-size: .7rem; line-height: 1.15; color: var(--mud-palette-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* جدول التحصيلات/الإيرادات في تقرير الشفت: كل سطر في سطر واحد بلا سكرول عرضي —
-   نفس أسلوب شاشة الخدمات المحجوزة: التكيف بالضغط (تخطيط ثابت بعرض الحاوية + قصّ بـ ellipsis
-   مع القيمة الكاملة في title عند الوقوف بالماوس)، وكل الأعمدة الـ 8 ظاهرة على الديسكتوب
-   (اسم الخزينة تحت المبلغ المحصّل، ومصدر الحركة تحت الصنف/الخدمة، وسعر الوحدة تحت قيمة
-   الإيراد — سطور فرعية بخط أصغر 0.7rem، ومصدر الحركة نص عادي بلونه بدل الشريحة عشان
-   ارتفاع الصف ميتأثرش). القواعد دي للشاشة بس (@media screen) عشان الطباعة/الـ PDF
-   تفضل بقواعدها الحالية (تخطيط تلقائي + نص كامل + خط 7px) من غير ما يختفي أي عمود. */
+   عرض ديناميكي حسب المحتوى (تخطيط auto: العمود بيكبر على قد أطول محتوى أو الهيدر،
+   والـ ellipsis مع القيمة الكاملة في title ملاذ أخير بس لما المحتوى يعدّي عرض
+   الحاوية)، وكل الأعمدة الـ 8 ظاهرة على الديسكتوب (اسم الخزينة تحت المبلغ المحصّل،
+   ومصدر الحركة تحت الصنف/الخدمة، وسعر الوحدة تحت قيمة الإيراد — سطور فرعية بخط
+   أصغر 0.7rem بتظهر بس لما يكون ليها محتوى، ومصدر الحركة نص عادي بلونه بدل الشريحة
+   عشان ارتفاع الصف ميتأثرش). القواعد دي للشاشة بس (@media screen) عشان الطباعة/الـ PDF
+   تفضل بقواعدها الحالية (تخطيط ثابت + نص كامل + خط 7px) من غير ما يختفي أي عمود. */
 @media screen {
     /* تقرير الشفت على الشاشة بعرض مدمج زي الطباعة (حد أقصى 1080px في المنتصف) بدل
        التمدد على عرض الشاشة كله — الأعمدة كانت بتتفرد والخلايا باينة فاضية. */
     .ubp-shift-report { max-width: 1080px; margin-inline: auto; }
-    /* تخطيط ثابت بعرض الحاوية لكل جداول التقرير (العروض النسبية من الـ th في الـ razor،
-       مجموعها 100%) — الأعمدة مدمجة ومش بتتمدد على قد المحتوى. المحددات بتغطي بنية
+    /* تخطيط ديناميكي حسب المحتوى لكل جداول التقرير: الـ auto هنا هو الحالة قبل ما
+       الـ JS يشتغل (ubpFitShiftReportTables في js/shift.js بيحوّل الجدول لـ fixed
+       وبيكتب عروض الـ <col> كنسب مئوية من المحتوى/الهيدر + توزيع متساوٍ للفراغ الزيادة،
+       فالـ fixed النهائي بييجي من الـ JS مش من الـ CSS). العمود بيكبر على قد المحتوى
+       (اسم العميل الطويل بيظهر كامل)، ولو مفيش محتوى العرض بيمشي على الهيدر فعنوان
+       العمود يظهر كامل دائماً ومفيش عمود يضيق عن عنوانه. العروض النسبية من الـ th
+       في الـ razor بتفضل بديل للطباعة لو الـ JS مشتغلش؛ على الشاشة قاعدة thead اللي
+       تحت بتلغيها بـ width:auto !important. والـ ellipsis مع القيمة الكاملة في title
+       بتفضل كملاذ أخير بس لما المحتوى الكلي يعدّي عرض الحاوية. المحددات بتغطي بنية
        MudBlazor (Class على الـ div الجذري، والـ table نفسه .mud-table-root جوّا
-       .mud-table-container). ملحوظة تشخيصية: قاعدة التحصيلات القديمة
-       `.mud-table.ubp-shift-collections .mud-table-root` كانت بتطابق الـ table فعلاً
-       (المحدد سليم)، لكن الجدول كان بعرض الحاوية كاملة من غير حد أقصى — الديالوج
-       ExtraLarge / الصفحة بعرض الشاشة — فالأعمدة النسبية نفسها كانت واسعة؛ الحد
-       الأقصى 1080px اللي فوق هو اللي بيضبط العرض، والتخطيط الثابت هنا ممدود
-       لباقي الجداول اللي مكنش عليها أي تخطيط ثابت أصلاً. */
+       .mud-table-container). */
     .ubp-shift-report .ubp-table table,
     .ubp-shift-report table.ubp-table,
     .ubp-shift-report .mud-table-root,
     .ubp-shift-report table.mud-table-root {
-        width: 100% !important; min-width: 0 !important; table-layout: fixed !important;
+        width: 100% !important; min-width: 0 !important; table-layout: auto !important;
     }
     /* لا سكرول أبداً في جداول التقرير — لا عرضي ولا عمودي: الحاوية بتقصّ أي زيادة
        أفقية (ellipsis مع القيمة الكاملة في title — فمفيش حاجة بتضيع)، وعمودياً كمان
@@ -527,15 +573,22 @@ a { color: inherit; text-decoration: none; }
     .ubp-shift-report .mud-table-container { overflow-x: clip !important; overflow-y: clip !important; }
     .mud-table.ubp-shift-collections { font-size: .8rem; }
     /* overflow:hidden على الخلية بيمنع أي محتوى (زي «متسبب الشكوى») يخرج برّه حدود عموده
-       أو يزوّد scrollWidth الجدول — شغال مع التخطيط الثابت. */
-    .mud-table.ubp-shift-collections .mud-table-cell { padding: 2px 5px; overflow: hidden; }
-    /* اسم العمود في منتصف الخلية وبيتكسر على سطرين عند اللزوم في كل جداول التقرير:
-       القاعدة العامة .ubp-shift-report .mud-table-cell بتفرض white-space:nowrap
-       بـ !important، فكانت بتهزم القاعدة دي (من غير !important) واسم العمود الطويل
-       بيخرج برّه خليته وبيطلع السكرول العرضي — عشان كده هنا !important. */
+       أو يزوّد scrollWidth الجدول. الحشو الأفقي 8px (16px فراغ بين نصين متجاورين)
+       عشان النصوص متلزقش في بعض لما الأعمدة تضيق على قد المحتوى/الهيدر. */
+    .mud-table.ubp-shift-collections .mud-table-cell { padding: 2px 8px; overflow: hidden; }
+    /* اسم العمود في منتصف الخلية وبيلف على سطرين عند اللزوم في كل جداول التقرير —
+       الهيدر بيظهر كامل دائماً (اللف مش قصّ)، والـ JS بيضمن للعمود حد أدنى = أطول
+       كلمة في الهيدر فمفيش كلمة بتتقطع. width:auto بتلغي العرض النسبي المكتوب
+       inline على الـ th (ده للطباعة بس لو الـ JS مشتغلش). القاعدة العامة
+       .ubp-shift-report .mud-table-cell بتفرض white-space:nowrap بـ !important،
+       فالقاعدة دي محتاجة !important برضه. */
     .ubp-shift-report thead .mud-table-cell {
         white-space: normal !important; text-align: center !important; line-height: 1.2;
+        width: auto !important;
     }
+    /* محاذاة رأسية لأعلى لخلايا الجسم: القيم الرئيسية في الصف بتتحاذى على سطر واحد
+       حتى لو بعض الخلايا ليها سطر فرعي وبعضها لأ — من غيرها الصفوف بتبان «مرحّلة». */
+    .ubp-shift-report tbody .mud-table-cell { vertical-align: top; }
     .ubp-shift-report .ubp-ellipsis {
         display: inline-block; overflow: hidden; text-overflow: ellipsis;
         white-space: nowrap; vertical-align: bottom; max-width: 100%;

@@ -47,6 +47,18 @@ public partial class ShiftReportView : IDisposable
         _meterUnitsLabel = settings.MeterUnitLabel;
     }
 
+    /// <summary>
+    /// ضبط ديناميكي لعروض أعمدة الجداول (ubpFitShiftReportTables في js/shift.js): بعد كل رسم
+    /// — العمود بياخد عرضه من المحتوى/الهيدر والفراغ الزيادة بيتوزع بالتساوي، ونفس النسب
+    /// بتتطبع في الطباعة/الـ PDF. الـ try/catch عشان الـ prerender على السيرفر مفيهوش JS.
+    /// </summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try { await JS.InvokeVoidAsync("ubpFitShiftReportTables"); }
+        catch (InvalidOperationException) { /* prerender: مفيش JS */ }
+        catch (JSDisconnectedException) { /* السيرفر اتقفل */ }
+    }
+
     public void Dispose()
     {
         foreach (var entry in _debounce.Values) entry.Cts.Cancel();

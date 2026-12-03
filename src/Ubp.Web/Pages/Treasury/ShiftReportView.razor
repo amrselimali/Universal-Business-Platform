@@ -44,6 +44,12 @@
 
     <MudTable Items="Report.Lines" Dense="true" Elevation="0" Class="ubp-table ubp-shift-collections"
               RowClassFunc="CollectionRowClass">
+        @* أعمدة بلا عروض: الـ JS (ubpFitShiftReportTables) بيضبط عرض كل <col> كنسبة مئوية
+           من المحتوى/الهيدر + توزيع متساوٍ للفراغ الزيادة — نفس النسب على الشاشة والطباعة.
+           الـ th لسه عليها العروض النسبية كبديل للطباعة لو الـ JS مشتغلش. *@
+        <ColGroup>
+            <col /><col /><col /><col /><col /><col /><col /><col />
+        </ColGroup>
         <HeaderContent>
             <MudTh Style="width:12%">العميل</MudTh>
             <MudTh Style="width:22%">الصنف / الخدمة</MudTh>
@@ -65,7 +71,11 @@
             </MudTd>
             <MudTd Align="Right">
                 <span class="ubp-cell-main">@context.Collected.ToString("N2")</span>
-                <span class="ubp-cell-sub" title="@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)">@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)</span>
+                @{ var treasuryLabel = TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType); }
+                @if (!string.IsNullOrWhiteSpace(treasuryLabel) && treasuryLabel.Trim() != "—")
+                {
+                    <span class="ubp-cell-sub" title="@treasuryLabel">@treasuryLabel</span>
+                }
             </MudTd>
             <MudTd Align="Right">
                 <span class="ubp-cell-main">@context.Revenue.ToString("N2")</span>
@@ -89,6 +99,9 @@
 
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-expenses">@T.T("expenses.title")</MudText>
     <MudTable Items="Report.Expenses" Dense="true" Elevation="0" Class="ubp-table ubp-shift-expenses">
+        <ColGroup>
+            <col /><col /><col /><col /><col /><col />
+        </ColGroup>
         <HeaderContent>
             <MudTh Style="width:14%">@T.T("treasury.type")</MudTh>
             <MudTh Style="width:24%">@T.T("sales.item")</MudTh>
@@ -114,6 +127,9 @@
 
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-meters">@T.T("treasury.meter_balance")</MudText>
     <MudTable Items="Report.Meters" Dense="true" Elevation="0" Class="ubp-table ubp-shift-meters">
+        <ColGroup>
+            <col /><col /><col /><col /><col /><col /><col />
+        </ColGroup>
         <HeaderContent>
             <MudTh Style="width:24%">@T.T("assets.meter")</MudTh>
             <MudTh Style="width:12%" Align="Right">@T.T("treasury.meter_opening")</MudTh>
@@ -173,6 +189,9 @@
 
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-cash">@T.T("treasury.cash_count")</MudText>
     <MudTable Items="Report.CashCounts" Dense="true" Elevation="0" Class="ubp-table ubp-shift-cash">
+        <ColGroup>
+            <col /><col /><col /><col /><col /><col />
+        </ColGroup>
         <HeaderContent>
             <MudTh Style="width:22%">@T.T("treasury.treasury")</MudTh>
             <MudTh Style="width:15%" Align="Right">@T.T("treasury.opening_period")</MudTh>
@@ -231,6 +250,9 @@
             @T.T("treasury.report_tomorrow_appointments") (@Report.TomorrowAppointments.Count)
         </MudText>
         <MudTable Items="Report.TomorrowAppointments" Dense="true" Elevation="0" Class="ubp-table ubp-shift-tomorrow">
+            <ColGroup>
+                <col /><col /><col /><col />
+            </ColGroup>
             <HeaderContent>
                 <MudTh Style="width:28%">@T.T("common.employee")</MudTh>
                 <MudTh Style="width:26%">@T.T("sales.work_start_time")</MudTh>

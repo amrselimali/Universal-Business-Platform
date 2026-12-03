@@ -219,10 +219,19 @@ public partial class Terminal : SecurePageBase
     /// <summary>
     /// أزرار طرق السداد مولَّدة من الطرق المكوَّدة للفرع (_methods)؛ ولو مفيش طرق مكوَّدة،
     /// زر لكل خزينة نشطة — مفيش أسماء طرق ثابتة مكتوبة في الشاشة.
+    /// نفس اسم الطريقة ممكن يتكوَّد تحت أكتر من خزينة (طريقة DEFAULT لكل خزينة باسمها
+    /// من 0093 + طرق مكوَّدة يدوياً تحت خزائن مختلفة)، فكل اسم بيظهر بزر واحد بس —
+    /// الأول بترتيب الفرع (t.code ثم m.code) — وإلا الأزرار المكررة بنفس الاسم بتكون
+    /// مربكة (نفس الاسم لخزائن مختلفة، وسطور السداد بتطلع بنفس الاسم برضه).
+    /// القائمة الكاملة _methods بتفضل زي ما هي لسطور السداد والتسميات.
     /// </summary>
     private IReadOnlyList<PaymentButton> PaymentButtons => _methods.Count > 0
-        ? _methods.Select(m => new PaymentButton(m.NameAr, m.MethodType, m.TreasuryId, m.Id)).ToList()
-        : _treasuries.Select(t => new PaymentButton(t.NameAr, t.TreasuryType, t.Id, null)).ToList();
+        ? _methods.GroupBy(m => (m.NameAr ?? "").Trim(), StringComparer.Ordinal)
+            .Select(g => g.First())
+            .Select(m => new PaymentButton(m.NameAr, m.MethodType, m.TreasuryId, m.Id)).ToList()
+        : _treasuries.GroupBy(t => (t.NameAr ?? "").Trim(), StringComparer.Ordinal)
+            .Select(g => g.First())
+            .Select(t => new PaymentButton(t.NameAr, t.TreasuryType, t.Id, null)).ToList();
 
     private static Color MethodColor(string methodType) => methodType switch
     {
