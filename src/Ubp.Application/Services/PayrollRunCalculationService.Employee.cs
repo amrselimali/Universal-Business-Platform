@@ -55,7 +55,10 @@ public sealed partial class PayrollRunCalculationService
         var variablesTo = PayrollWindow.ClampTo(run.VariablesFrom, run.VariablesTo, run.CutoffAt);
         var attendance = await _operations.ListAttendanceAsync(run.VariablesFrom, variablesTo, employee.Id, ct);
         var adjustments = await _operations.ListAdjustmentsAsync(run.VariablesFrom, variablesTo, employee.Id, ct);
-        var loans = await _operations.ListLoansAsync(employee.Id, ct);
+        var dueAdvanceInstallments = await _operations.ListDueAdvanceInstallmentsAsync(
+            employee.Id, run.VariablesFrom, variablesTo, run.Id, ct);
+        var duePenalties = await _operations.ListDuePenaltiesAsync(
+            employee.Id, run.VariablesFrom, variablesTo, run.Id, ct);
 
         var scopeType = taxSettings is not null && PayrollTaxScopes.IsValid(taxSettings.ScopeType)
             ? taxSettings.ScopeType.ToUpperInvariant()
@@ -98,7 +101,8 @@ public sealed partial class PayrollRunCalculationService
             NonWorkingWives = profile?.NonWorkingWives ?? 0, Dependents = profile?.Dependents ?? 0,
             HealthInsuranceApplicable = healthApplicable,
             Items = items, Versions = versions, Formulas = formulas,
-            Inputs = BuildInputs(contract.GrossSalary, items, attendance, adjustments, loans),
+            Inputs = BuildInputs(contract.GrossSalary, items, attendance, adjustments,
+                dueAdvanceInstallments, duePenalties),
             TaxPolicy = taxPolicy, TaxExemptions = exemptions,
             TaxableIncomeYtd = openingTotals.Taxable,
             TaxWithheldYtd = openingTotals.Withheld,
@@ -108,6 +112,22 @@ public sealed partial class PayrollRunCalculationService
         });
 
         await PersistResultAsync(run, employee, breakdown, calculationVersion, ct);
+        // استهلاك الأقساط والجزاءات المخصومة فعلاً في هذه الدورة (upsert بلا حذف) — الإصلاح 1.
+        var loanItem = items.FirstOrDefault(x =>
+            string.Equals(x.Code, "LOAN_DEDUCTION", StringComparison.OrdinalIgnoreCase));
+        var penaltyItem = items.FirstOrDefault(x =>
+            string.Equals(x.Code, "PENALTY_DEDUCTION", StringComparison.OrdinalIgnoreCase));
+        await _advances.ConsumePayrollDeductionsAsync(new PayrollEngineConsumptionInput(
+            run.Id, employee.Id, run.SalaryTo,
+            loanItem?.Id, loanItem?.AccountId, penaltyItem?.Id, penaltyItem?.AccountId,
+            dueAdvanceInstallments, duePenalties,
+            breakdown.Lines
+                .Where(x => string.Equals(x.Code, "LOAN_DEDUCTION", StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.Amount),
+            breakdown.Lines
+                .Where(x => string.Equals(x.Code, "PENALTY_DEDUCTION", StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.Amount)),
+            actor?.UserId, ct);
         await PersistStatutoryAsync(run, employee, companyId, period, scopeType, taxBranchId,
             insurancePolicy, healthRule, healthApplicable, breakdown, previousBalance, ct);
         await _allocations.SaveForEmployeeAsync(run.Id, companyId, employee.Id, employee.BranchId,

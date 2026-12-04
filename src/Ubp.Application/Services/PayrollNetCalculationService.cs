@@ -87,7 +87,11 @@ public sealed partial class PayrollNetCalculationService
         var to = from.AddMonths(1).AddDays(-1);
         var attendance = await _operations.ListAttendanceAsync(from, to, employee.Id, ct);
         var adjustments = await _operations.ListAdjustmentsAsync(from, to, employee.Id, ct);
-        var loans = await _operations.ListLoansAsync(employee.Id, ct);
+        // المحاكاة تعرض القسط والجزاء دون استهلاك — الإصلاح 1 (بلا payrollRunId
+        // فلا تُضاف استهلاكات دورة سابقة إلى قائمة المستحق).
+        var dueAdvanceInstallments = await _operations.ListDueAdvanceInstallmentsAsync(
+            employee.Id, from, to, null, ct);
+        var duePenalties = await _operations.ListDuePenaltiesAsync(employee.Id, from, to, null, ct);
 
         var taxPolicy = await _statutory.GetTaxPolicyAsync(asOf, ct);
         var exemptions = await _statutory.ListTaxExemptionsAsync(asOf, ct);
@@ -105,7 +109,8 @@ public sealed partial class PayrollNetCalculationService
             scopeType, taxBranchId, ct);
 
         var grossBase = request.ContractGrossOverride ?? contract.GrossSalary;
-        var inputs = BuildInputs(grossBase, items, attendance, adjustments, loans);
+        var inputs = BuildInputs(grossBase, items, attendance, adjustments,
+            dueAdvanceInstallments, duePenalties);
         if (request.DeductionOverride is { } extraDeduction && extraDeduction > 0)
             inputs["DEDUCTIONS"] = inputs.GetValueOrDefault("DEDUCTIONS") + extraDeduction;
         if (request.ItemOverrides is not null)

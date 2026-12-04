@@ -35,7 +35,7 @@ public sealed class EmployeeAdvanceInput
     public bool PostImmediately { get; set; }
 }
 
-/// <summary>جزاء على موظف: يُحمَّل على **حساب علاجه** ويُقابل بحساب إيرادات الجزاءات — 0232.</summary>
+/// <summary>جزاء على موظف: يُحمَّل على **حساب جزاءات الموظفين الافتراضي** ويُقابل بحساب إيرادات الجزاءات — 0232، والمدين الافتراضي فقط منذ 0240 (البند 12.1).</summary>
 public sealed class EmployeePenaltyInput
 {
     public Guid BranchId { get; set; }
@@ -45,6 +45,35 @@ public sealed class EmployeePenaltyInput
     public string? Notes { get; set; }
     /// <summary>حساب الإيرادات المقابل (دائن)؛ الافتراضي مفتاح employee_penalty_revenue ثم sales_revenue.</summary>
     public Guid? RevenueAccountId { get; set; }
+    /// <summary>نوع الجزاء: complaint / shortage / treatment / manual — افتراضي manual.</summary>
+    public string Kind { get; set; } = EmployeePenaltyKinds.Manual;
+}
+
+/// <summary>أنواع الجزاء — 0240.</summary>
+public static class EmployeePenaltyKinds
+{
+    public const string Complaint = "complaint";
+    public const string Shortage = "shortage";
+    public const string Treatment = "treatment";
+    public const string Manual = "manual";
+
+    public static bool IsValid(string? value) =>
+        value is Complaint or Shortage or Treatment or Manual;
+    public static string Normalize(string? value) =>
+        IsValid(value) ? value! : Manual;
+}
+
+/// <summary>مصدر عجز الخزينة في حوار تسوية العجز — 0240 (البند 12.3).</summary>
+public static class TreasuryShortageSources
+{
+    /// <summary>عجز شفت معتمَد: تعيين فقط لصف جزاء على قيد الاعتماد، بلا قيد جديد.</summary>
+    public const string Shift = "shift";
+    /// <summary>عجز يدوي: قيد جديد + صف جزاء.</summary>
+    public const string Manual = "manual";
+
+    public static bool IsValid(string? value) => value is Shift or Manual;
+    public static string Normalize(string? value) =>
+        IsValid(value) ? value! : Manual;
 }
 
 /// <summary>
@@ -62,6 +91,10 @@ public sealed class TreasuryShortageInput
     public string? Notes { get; set; }
     /// <summary>حساب عجز الخزينة (دائن)؛ الافتراضي المربوط بالخزينة ثم مفتاح cash_over_short.</summary>
     public Guid? ShortageAccountId { get; set; }
+    /// <summary>مصدر العجز: shift (عجز شفت معتمَد — تعيين فقط) أو manual (عجز يدوي — قيد جديد)؛ افتراضي manual — 0240.</summary>
+    public string Source { get; set; } = TreasuryShortageSources.Manual;
+    /// <summary>صف عدّ النقدية للشفت عند مصدر shift.</summary>
+    public Guid? ShiftCashCountId { get; set; }
 }
 
 /// <summary>نتيجة إنشاء حركة مالية من شاشة السلف (جزاء/عجز) — 0232.</summary>
@@ -97,6 +130,60 @@ public sealed class EmployeeAdvance
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? PostedAt { get; set; }
+}
+
+/// <summary>جزاء مسجَّل على موظف — مصدر ثانٍ للخصم من المرتب بجانب السلف (البند 5 — 0240).</summary>
+public sealed class EmployeePenalty
+{
+    public Guid Id { get; set; }
+    public Guid BranchId { get; set; }
+    public string? BranchName { get; set; }
+    public string? DocNo { get; set; }
+    public DateTime DocDate { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string? EmployeeName { get; set; }
+    /// <summary>complaint / shortage / treatment / manual.</summary>
+    public string Kind { get; set; } = EmployeePenaltyKinds.Manual;
+    /// <summary>employee_penalty / treasury_shortage / execution / manual.</summary>
+    public string? SourceType { get; set; }
+    /// <summary>سطر القيد المدين — مفتاح الربط مع التسويات.</summary>
+    public Guid? SourceLineId { get; set; }
+    public Guid? JournalEntryId { get; set; }
+    /// <summary>الحساب المحمَّل: للصفوف الجديدة = الافتراضي employee_penalties دائماً.</summary>
+    public Guid DebitAccountId { get; set; }
+    public string? DebitAccountName { get; set; }
+    public Guid? CreditAccountId { get; set; }
+    public string? CreditAccountName { get; set; }
+    public decimal Amount { get; set; }
+    public string? Notes { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>قسط من خطة تقسيط جزاء — على نمط EmployeeAdvanceInstallment (البند 10 — 0240).</summary>
+public sealed class EmployeePenaltyInstallment
+{
+    public Guid Id { get; set; }
+    public Guid PenaltyId { get; set; }
+    public int No { get; set; }
+    public DateTime DueDate { get; set; }
+    public decimal Amount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal RemainingAmount => Amount - PaidAmount;
+    /// <summary>open | partial | paid.</summary>
+    public string Status { get; set; } = EmployeeAdvanceSettleStatuses.Open;
+    /// <summary>تاريخ إحلال الخطة بخطة أحدث (بلا حذف)؛ القراءة تشترط NULL.</summary>
+    public DateTimeOffset? SupersededAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>عجز شفت مفتوح بلا صف جزاء ولا تسوية — لمنتقي مصدر العجز في حوار تسوية العجز (البند 12.3).</summary>
+public sealed class OpenShiftShortageRow
+{
+    public Guid ShiftCashCountId { get; set; }
+    public string ShiftNo { get; set; } = "";
+    public DateTime ShiftDate { get; set; }
+    public decimal Amount { get; set; }
 }
 
 /// <summary>تعديل يقوم به يوزر المراجعة على سطر مستند قبل/عند الترحيل — 0084.</summary>

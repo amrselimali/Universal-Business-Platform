@@ -64,18 +64,19 @@
                         </MudSelectItem>
                     }
                 </MudSelect>
-                @* عجز الشفت: افتراضيًا على حساب سلف العاملين، أو حساب مختار من الشجرة — 0235 *@
-                <MudSwitch T="bool" @bind-Value="_input.OverShortUseAdvancesAccount"
-                           Color="Color.Primary" Class="ubp-span-2"
-                           Label="@T.T("treasury.shortage_use_advances")" />
-                <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
-                    @T.T("treasury.shortage_use_advances_hint")
-                </MudText>
-                @if (!_input.OverShortUseAdvancesAccount)
+                @* عجز الشفت: على حساب الجزاء (يدخل دورة الجزاءات) أو حساب آخر من الشجرة — 0243 *@
+                <MudSelect T="string" @bind-Value="_input.ShortageChargeMode"
+                           Label="@T.T("treasury.shortage_charge_mode")"
+                           Variant="Variant.Outlined"
+                           HelperText="@T.T("treasury.shortage_charge_mode_hint")">
+                    <MudSelectItem T="string" Value="@TreasuryShortageChargeModes.Penalty">@T.T("treasury.shortage_mode_penalty")</MudSelectItem>
+                    <MudSelectItem T="string" Value="@TreasuryShortageChargeModes.Account">@T.T("treasury.shortage_mode_account")</MudSelectItem>
+                </MudSelect>
+                @if (_input.ShortageChargeMode == TreasuryShortageChargeModes.Account)
                 {
-                    <MudSelect T="Guid?" @bind-Value="_input.OverShortAccountId" Clearable="true"
-                               Label="@T.T("treasury.shortage_account")"
-                               Variant="Variant.Outlined" Class="ubp-span-2">
+                    <MudSelect T="Guid?" @bind-Value="_input.ShortageOtherAccountId" Clearable="true"
+                               Label="@T.T("treasury.shortage_other_account")"
+                               Variant="Variant.Outlined" Required="true">
                         @foreach (var account in _accounts)
                         {
                             <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
@@ -174,6 +175,8 @@
                 AccountId = Model.AccountId, OpeningBalance = Model.OpeningBalance,
                 OverShortAccountId = Model.OverShortAccountId,
                 OverShortUseAdvancesAccount = Model.OverShortUseAdvancesAccount,
+                ShortageChargeMode = Model.ShortageChargeMode,
+                ShortageOtherAccountId = Model.ShortageOtherAccountId,
                 CollectionFeePercent = Model.CollectionFeePercent,
                 CollectionFeeAccountId = Model.CollectionFeeAccountId,
                 ProviderFeePercent = Model.ProviderFeePercent,

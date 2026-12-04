@@ -26,6 +26,8 @@ public sealed partial class PayrollRunCalculationService
     private readonly PayrollEmployeeCalculator _calculator;
     private readonly PayrollAllocationService _allocations;
     private readonly PayrollAuditWriter _audit;
+    // استهلاك أقساط السلف والجزاءات المخصومة في الدورة — الإصلاح 1.
+    private readonly IEmployeeAdvanceRepository _advances;
 
     public PayrollRunCalculationService(IPayrollRunRepository runs,
         IPayrollFoundationRepository foundation,
@@ -36,7 +38,8 @@ public sealed partial class PayrollRunCalculationService
         IEmployeeRepository employees,
         PayrollEmployeeCalculator calculator,
         PayrollAllocationService allocations,
-        PayrollAuditWriter audit)
+        PayrollAuditWriter audit,
+        IEmployeeAdvanceRepository advances)
     {
         _runs = runs;
         _foundation = foundation;
@@ -48,6 +51,7 @@ public sealed partial class PayrollRunCalculationService
         _calculator = calculator;
         _allocations = allocations;
         _audit = audit;
+        _advances = advances;
     }
 
     public async Task<PayrollRunCalculationSummary> CalculateRunAsync(Guid runId,

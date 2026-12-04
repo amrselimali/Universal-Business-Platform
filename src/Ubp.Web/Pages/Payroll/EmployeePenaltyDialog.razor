@@ -33,6 +33,13 @@
             <MudNumericField T="decimal" @bind-Value="_amount"
                              Label="@T.T("payroll.loans.penalty_amount")"
                              Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true" />
+            <MudSelect T="string" @bind-Value="_kind" Label="@T.T("payroll.loans.penalty_kind")"
+                       Variant="Variant.Outlined" Required="true">
+                <MudSelectItem T="string" Value="@("complaint")">@T.T("payroll.loans.penalty_kind_complaint")</MudSelectItem>
+                <MudSelectItem T="string" Value="@("shortage")">@T.T("payroll.loans.penalty_kind_shortage")</MudSelectItem>
+                <MudSelectItem T="string" Value="@("treatment")">@T.T("payroll.loans.penalty_kind_treatment")</MudSelectItem>
+                <MudSelectItem T="string" Value="@("manual")">@T.T("payroll.loans.penalty_kind_manual")</MudSelectItem>
+            </MudSelect>
             <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
                           Variant="Variant.Outlined" MaxLength="500" />
         </div>
@@ -57,6 +64,7 @@
     private Guid? _branchId;
     private Guid _employeeId;
     private decimal _amount;
+    private string _kind = "manual";
     private string? _notes;
     private bool _busy;
 
@@ -110,7 +118,7 @@
             var result = await Advances.CreatePenaltyAsync(actor, new EmployeePenaltyInput
             {
                 BranchId = _branchId.Value, EmployeeId = _employeeId, Amount = _amount,
-                DocDate = DateTime.Today, Notes = _notes
+                Kind = _kind, DocDate = DateTime.Today, Notes = _notes
             });
             Snackbar.Add(T.T("payroll.loans.penalty_saved", result.DocNo,
                 result.Amount.ToString("N2")), Severity.Success);

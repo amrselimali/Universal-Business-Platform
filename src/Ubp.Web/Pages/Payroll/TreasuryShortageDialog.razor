@@ -1,0 +1,225 @@
+@inject EmployeeAdvanceService Advances
+@inject LookupService Lookup
+@inject MasterDataService MasterData
+@inject BranchService Branching
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("payroll.loans.new_shortage")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("payroll.loans.shortage_hint")</MudText>
+        <div class="ubp-form-grid mt-2">
+            <MudSelect T="Guid?" Value="_branchId" Label="@T.T("common.branch")" Required="true"
+                       Variant="Variant.Outlined" ValueChanged="OnBranchChanged">
+                @foreach (var branch in _branches)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="Guid" Value="_treasuryId" Label="@T.T("payroll.loans.treasury")"
+                       Required="true" Variant="Variant.Outlined"
+                       ValueChanged="OnTreasuryChanged">
+                @foreach (var treasury in _treasuries)
+                {
+                    <MudSelectItem T="Guid" Value="@treasury.Id">@treasury.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="Guid" Value="_employeeId" Label="@T.T("payroll.loans.employee")"
+                       Required="true" Variant="Variant.Outlined"
+                       ValueChanged="@(v => _employeeId = v)">
+                @foreach (var employee in _employees)
+                {
+                    <MudSelectItem T="Guid" Value="@employee.Id">
+                        @employee.Code — @employee.NameAr
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="string" Value="_source" Label="@T.T("payroll.loans.shortage_source")"
+                       Variant="Variant.Outlined" ValueChanged="OnSourceChanged">
+                <MudSelectItem T="string" Value="@("shift")">
+                    @T.T("payroll.loans.shortage_source_shift")
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@("manual")">
+                    @T.T("payroll.loans.shortage_source_manual")
+                </MudSelectItem>
+            </MudSelect>
+            @if (_source == "shift")
+            {
+                <MudSelect T="Guid?" Value="_selectedShortageId"
+                           Label="@T.T("payroll.loans.shortage_shift")"
+                           Required="true" Variant="Variant.Outlined"
+                           ValueChanged="OnShortageChanged">
+                    @foreach (var shortage in _shortages)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)shortage.ShiftCashCountId)">
+                            @shortage.ShiftNo — @($"{shortage.ShiftDate:yyyy-MM-dd}") — @shortage.Amount.ToString("N2")
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                @if (_shortages.Count == 0)
+                {
+                    <MudText Typo="Typo.caption" Class="ubp-muted">
+                        @T.T("payroll.loans.shortage_no_open")
+                    </MudText>
+                }
+            }
+            <MudNumericField T="decimal" @bind-Value="_amount"
+                             Label="@T.T("payroll.loans.shortage_amount")"
+                             Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true"
+                             ReadOnly="@(_source == "shift")" />
+            @if (_source == "manual")
+            {
+                <MudSelect T="Guid?" @bind-Value="_shortageAccountId" Clearable="true"
+                           Label="@T.T("treasury.shortage_account")"
+                           Variant="Variant.Outlined" Searchable="true">
+                    @foreach (var account in _accounts)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+                            @account.Code — @(T.IsRtl ? account.NameAr : account.NameEn ?? account.NameAr)
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
+                          Variant="Variant.Outlined" MaxLength="500" />
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="_busy">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid? BranchId { get; set; }
+
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+    private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+    // عجوزات الشفت المفتوحة للخزينة — تُسقَط من صفوف الخدمة إلى قيم اسمية
+    // (العقد: ShiftCashCountId / ShiftNo / ShiftDate / Amount) — 0240.
+    private IReadOnlyList<(Guid ShiftCashCountId, string ShiftNo, DateTime ShiftDate, decimal Amount)> _shortages
+        = Array.Empty<(Guid, string, DateTime, decimal)>();
+    private Guid? _branchId;
+    private Guid _treasuryId;
+    private Guid _employeeId;
+    private string _source = "shift";
+    private Guid? _selectedShortageId;
+    private decimal _amount;
+    private Guid? _shortageAccountId;
+    private string? _notes;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _branches = await Branching.OptionsAsync(actor);
+            _branchId = BranchId ?? _branches.FirstOrDefault()?.Id;
+            _accounts = await Lookup.PostableAccountsAsync(actor);
+            await ReloadBranchDataAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task ReloadBranchDataAsync()
+    {
+        var actor = await UserContext.RequireAsync();
+        _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId);
+        _treasuries = await Lookup.TreasuriesAsync(actor, _branchId);
+        _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
+        _employeeId = _employees.FirstOrDefault()?.Id ?? Guid.Empty;
+        await ReloadShortagesAsync();
+    }
+
+    private async Task ReloadShortagesAsync()
+    {
+        _shortages = Array.Empty<(Guid, string, DateTime, decimal)>();
+        _selectedShortageId = null;
+        if (_source != "shift" || _branchId is null || _treasuryId == Guid.Empty) return;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var rows = await Advances.ListOpenShiftShortagesAsync(actor, _branchId.Value,
+                _treasuryId, CancellationToken.None);
+            _shortages = rows.Select(r => (r.ShiftCashCountId, r.ShiftNo, r.ShiftDate, r.Amount))
+                .ToList();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task OnBranchChanged(Guid? branchId)
+    {
+        _branchId = branchId;
+        try { await ReloadBranchDataAsync(); }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task OnTreasuryChanged(Guid treasuryId)
+    {
+        _treasuryId = treasuryId;
+        try { await ReloadShortagesAsync(); }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task OnSourceChanged(string source)
+    {
+        _source = source;
+        _selectedShortageId = null;
+        if (_source == "shift")
+        {
+            try { await ReloadShortagesAsync(); }
+            catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        }
+        else
+        {
+            _amount = 0;
+        }
+    }
+
+    private void OnShortageChanged(Guid? shortageId)
+    {
+        _selectedShortageId = shortageId;
+        _amount = _shortages.FirstOrDefault(s => s.ShiftCashCountId == shortageId).Amount;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        var ready = _branchId is not null && _employeeId != Guid.Empty
+            && _treasuryId != Guid.Empty && _amount > 0
+            && (_source != "shift" || _selectedShortageId is not null);
+        if (!ready)
+        {
+            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var result = await Advances.CreateShortageSettlementAsync(actor, new TreasuryShortageInput
+            {
+                BranchId = _branchId.Value, TreasuryId = _treasuryId, EmployeeId = _employeeId,
+                Amount = _amount, DocDate = DateTime.Today, Notes = _notes,
+                ShortageAccountId = _source == "manual" ? _shortageAccountId : null,
+                Source = _source,
+                ShiftCashCountId = _source == "shift" ? _selectedShortageId : null
+            });
+            Snackbar.Add(T.T("payroll.loans.shortage_saved", result.DocNo,
+                result.Amount.ToString("N2")), Severity.Success);
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

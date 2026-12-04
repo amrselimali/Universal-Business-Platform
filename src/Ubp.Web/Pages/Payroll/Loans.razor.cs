@@ -124,7 +124,9 @@ public partial class Loans
             {
                 ["BranchId"] = _branchId,
                 // من شاشة السلف: القيد يُرحَّل فورًا بلا تأجيل على الشفت — 0232.
-                ["PostImmediately"] = true
+                ["PostImmediately"] = true,
+                // من شاشة السلف: الحفظ بصلاحية شاشة السلف نفسها — 0240.
+                ["FromLoans"] = true
             },
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (!(await dialog.Result).Canceled) await SearchAsync();
@@ -135,6 +137,15 @@ public partial class Loans
     {
         var dialog = await Dialogs.ShowAsync<EmployeePenaltyDialog>(
             T.T("payroll.loans.new_penalty"),
+            new DialogParameters { ["BranchId"] = _branchId },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (!(await dialog.Result).Canceled) await SearchAsync();
+    }
+
+    private async Task AddShortageAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<TreasuryShortageDialog>(
+            T.T("payroll.loans.new_shortage"),
             new DialogParameters { ["BranchId"] = _branchId },
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (!(await dialog.Result).Canceled) await SearchAsync();
@@ -165,6 +176,14 @@ public partial class Loans
     {
         var dialog = await Dialogs.ShowAsync<AdvancePlanDialog>(T.T("payroll.loans.plan"),
             new DialogParameters { ["Advance"] = row },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (!(await dialog.Result).Canceled) await SearchAsync();
+    }
+
+    private async Task PenaltyPlanAsync(EmployeeAdvancePosting posting)
+    {
+        var dialog = await Dialogs.ShowAsync<PenaltyPlanDialog>(T.T("payroll.loans.penalty_plan"),
+            new DialogParameters { ["Posting"] = posting },
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if (!(await dialog.Result).Canceled) await SearchAsync();
     }

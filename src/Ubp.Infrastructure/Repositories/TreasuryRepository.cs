@@ -235,6 +235,8 @@ public sealed partial class TreasuryRepository : ITreasuryRepository
                    t.provider_fee_amount AS ProviderFeeAmount,
                    t.provider_fee_account_id AS ProviderFeeAccountId,
                    t.follow_in_shift AS FollowInShift,
+                   t.shortage_charge_mode AS ShortageChargeMode,
+                   t.shortage_other_account_id AS ShortageOtherAccountId,
                    t.is_active AS IsActive,
                    COALESCE((SELECT array_agg(tb.branch_id) FROM treasury_branches tb
                              WHERE tb.treasury_id = t.id), ARRAY[]::uuid[]) AS LinkedBranchIds
@@ -270,6 +272,8 @@ public sealed partial class TreasuryRepository : ITreasuryRepository
                    t.provider_fee_amount AS ProviderFeeAmount,
                    t.provider_fee_account_id AS ProviderFeeAccountId,
                    t.follow_in_shift AS FollowInShift,
+                   t.shortage_charge_mode AS ShortageChargeMode,
+                   t.shortage_other_account_id AS ShortageOtherAccountId,
                    t.is_active AS IsActive,
                    COALESCE((SELECT array_agg(tb.branch_id) FROM treasury_branches tb
                              WHERE tb.treasury_id = t.id), ARRAY[]::uuid[]) AS LinkedBranchIds

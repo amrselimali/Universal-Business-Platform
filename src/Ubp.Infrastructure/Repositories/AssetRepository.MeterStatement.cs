@@ -73,9 +73,9 @@ public sealed partial class AssetRepository
     }
 
     /// <summary>
-    /// إضافة تسوية عدّاد (وحدات +/- وملاحظة)، مع **تحميل الفرق** على موظف (حساب علاجه) أو حساب
-    /// من الشجرة بسعر وحدة، وإنشاء قيد «meter_adjustment» (مدين حساب التحميل / دائن الإيرادات،
-    /// أو العكس عند الوحدات السالبة) — 0230.
+    /// إضافة تسوية عدّاد (وحدات +/- وملاحظة)، مع **تحميل الفرق** على موظف (الافتراضي
+    /// `employee_penalties` — 12.2) أو حساب من الشجرة بسعر وحدة، وإنشاء قيد «meter_adjustment»
+    /// (مدين حساب التحميل / دائن الإيرادات، أو العكس عند الوحدات السالبة) — 0230.
     /// </summary>
     public async Task<AssetMeterAdjustment> AddAdjustmentAsync(AssetMeterAdjustmentInput input,
         Guid userId, CancellationToken ct = default)
@@ -93,11 +93,19 @@ public sealed partial class AssetRepository
         {
             if (input.EmployeeId is not { } employeeId)
                 throw new ValidationAppException("validation.required_fields");
-            chargeAccount = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-                "SELECT treatment_account_id FROM employees WHERE id = @id AND is_active",
+            // 12.2: التحميل على موظف يرحَّل على الافتراضي employee_penalties لا على حساب علاجه.
+            var employeeActive = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM employees WHERE id = @id AND is_active)",
                 new { id = employeeId }, tx, cancellationToken: ct));
-            if (chargeAccount is null || chargeAccount == Guid.Empty)
-                throw new ValidationAppException("validation.employee_treatment_account_missing");
+            if (!employeeActive)
+                throw new ValidationAppException("validation.required_fields");
+            chargeAccount = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+                SELECT account_id FROM posting_defaults
+                WHERE setting_key = @key AND account_id IS NOT NULL
+                """, new { key = PostingKeys.EmployeePenalties }, tx, cancellationToken: ct))
+                ?? throw new ValidationAppException("validation.posting_account_missing",
+                    new Dictionary<string, string>
+                    { ["key"] = PostingKeys.EmployeePenalties, ["module"] = "assets" });
         }
         else if (input.ChargeType == MeterAdjustmentChargeTypes.Account)
         {
@@ -163,7 +171,7 @@ public sealed partial class AssetRepository
             {
                 id, assetId = input.AssetId, adjustedAt, units = input.Units, note = input.Note,
                 userId, chargeType = input.ChargeType, employeeId = input.EmployeeId,
-                // يُخزَّن **حساب التحميل الفعلي** دائمًا (حساب العلاج عند التحميل على موظف) — 0230.
+                // يُخزَّن **حساب التحميل الفعلي** دائمًا (الافتراضي employee_penalties عند التحميل على موظف) — 0230.
                 accountId = accountIdValue, unitPrice = input.UnitPrice, total, entryId,
                 shiftId = input.ShiftId, source = input.Source
             }, tx, cancellationToken: ct));
@@ -317,8 +325,8 @@ public sealed partial class AssetRepository
             sourceId = adjustmentId, total, userId
         }, tx, cancellationToken: ct));
 
-        // اتجاه القيد ثابت مهما كانت إشارة التسوية (0231): مدين **حساب التحميل** (حساب علاج
-        // الموظف أو الحساب المختار) / دائن **إيرادات تسويات العدادات** — بالمبلغ المطلق.
+        // اتجاه القيد ثابت مهما كانت إشارة التسوية (0231): مدين **حساب التحميل** (الافتراضي
+        // employee_penalties عند التحميل على موظف، أو الحساب المختار) / دائن **إيرادات تسويات العدادات** — بالمبلغ المطلق.
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO journal_entry_lines (id, entry_id, line_no, account_id, description,
                 debit, credit, supplier_id, cost_center_id, branch_id, entry_date)

@@ -7,6 +7,15 @@ public static class TreasuryTypes
     public const string Wallet = "wallet";
 }
 
+/// <summary>أين يُحمَّل عجز الشفت عند اعتماد المراجعة — 0243.</summary>
+public static class TreasuryShortageChargeModes
+{
+    /// <summary>على حساب جزاءات الموظفين الافتراضي — يدخل دورة الجزاءات.</summary>
+    public const string Penalty = "penalty";
+    /// <summary>على حساب آخر من شجرة الحسابات — قيد محاسبي فقط، بلا دورة جزاءات.</summary>
+    public const string Account = "account";
+}
+
 public static class PaymentMethodTypes
 {
     public const string Cash = "cash";
@@ -80,6 +89,13 @@ public sealed class Treasury
     /// وإن كان false يُحمَّل على <see cref="OverShortAccountId"/> — 0235.
     /// </summary>
     public bool OverShortUseAdvancesAccount { get; set; } = true;
+    /// <summary>
+    /// أين يُحمَّل عجز الشفت عند اعتماد المراجعة: "penalty" على حساب جزاءات
+    /// الموظفين الافتراضي (يدخل دورة الجزاءات)، أو "account" على حساب آخر — 0243.
+    /// </summary>
+    public string ShortageChargeMode { get; set; } = TreasuryShortageChargeModes.Penalty;
+    /// <summary>الحساب الآخر الذي يُحمَّل عليه العجز عند اختيار وضع "account" — 0243.</summary>
+    public Guid? ShortageOtherAccountId { get; set; }
     /// <summary>نسبة عمولة التحصيل المحمَّلة على العميل (0081/0093).</summary>
     public decimal CollectionFeePercent { get; set; }
     /// <summary>حساب ترحيل عمولة التحصيل المحمَّلة على العميل (0081/0093).</summary>
@@ -123,6 +139,13 @@ public sealed class TreasuryInput
     public Guid? OverShortAccountId { get; set; }
     /// <summary>تحميل عجز الشفت على حساب سلف العاملين (افتراضي) بدل الحساب المختار — 0235.</summary>
     public bool OverShortUseAdvancesAccount { get; set; } = true;
+    /// <summary>
+    /// أين يُحمَّل عجز الشفت عند اعتماد المراجعة: "penalty" على حساب جزاءات
+    /// الموظفين الافتراضي (يدخل دورة الجزاءات)، أو "account" على حساب آخر — 0243.
+    /// </summary>
+    public string ShortageChargeMode { get; set; } = TreasuryShortageChargeModes.Penalty;
+    /// <summary>الحساب الآخر الذي يُحمَّل عليه العجز عند اختيار وضع "account" — 0243.</summary>
+    public Guid? ShortageOtherAccountId { get; set; }
     /// <summary>نسبة عمولة التحصيل المحمَّلة على العميل (0081/0093).</summary>
     public decimal CollectionFeePercent { get; set; }
     /// <summary>حساب ترحيل عمولة التحصيل المحمَّلة على العميل (0081/0093).</summary>

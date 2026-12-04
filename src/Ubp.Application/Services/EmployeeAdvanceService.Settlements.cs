@@ -83,6 +83,18 @@ public sealed partial class EmployeeAdvanceService
         return plan;
     }
 
+    /// <summary>إنشاء خطة تقسيط لجزاء (أقساط شهرية/دورية) — الإصلاح 1.</summary>
+    public async Task<IReadOnlyList<EmployeePenaltyInstallment>> CreatePenaltyPlanAsync(
+        ActorContext actor, PenaltyPlanInput input, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
+        var plan = await _repo.CreatePenaltyPlanAsync(input, actor.UserId, ct);
+        var penaltyId = plan.FirstOrDefault()?.PenaltyId ?? input.PenaltyId;
+        await _audit.WriteAsync(actor, "employee_penalty_installments", penaltyId.ToString(),
+            "INSERT", null, new { PenaltyId = penaltyId, input.Count, input.EveryMonths, Total = plan.Sum(p => p.Amount) }, ct);
+        return plan;
+    }
+
     /// <summary>الحسابات المربوطة بالشاشة (سلف/علاج) — 0227.</summary>
     public async Task<IReadOnlyList<EmployeeAdvanceLinkedAccount>> LinkedAccountsAsync(
         ActorContext actor, CancellationToken ct = default)

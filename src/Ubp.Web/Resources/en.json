@@ -1615,6 +1615,11 @@
   "treasury.shortage_use_advances": "Charge the treasury shortage to the employee advances account (enabled by default)",
   "treasury.shortage_use_advances_hint": "When enabled: the shift shortage is debited to the employee advances account from accounting settings. When disabled: pick a chart account to be charged directly on shift review approval.",
   "treasury.shortage_account": "Treasury shortage account (charged)",
+  "treasury.shortage_charge_mode": "Shortage charged to",
+  "treasury.shortage_charge_mode_hint": "'Penalties account': the shift shortage is debited to the default employee penalties account and enters the penalties cycle. 'Another account': it is debited to the chosen account as a GL-only entry.",
+  "treasury.shortage_mode_penalty": "Penalties account",
+  "treasury.shortage_mode_account": "Another account",
+  "treasury.shortage_other_account": "Other account (charged with the shortage)",
   "payroll.loans.kind_shortage": "Treasury shortage",
   "payroll.loans.pending_payroll": "Pending payroll posting",
   "payroll.loans.settled": "Settled",
@@ -1984,6 +1989,7 @@
   "validation.treasury_method_not_found": "Payment method not found for this treasury",
   "validation.treasury_not_found": "Treasury not found or inactive",
   "validation.treasury_required": "No active treasury for this branch",
+  "validation.treasury_shortage_account_mode": "A shortage on a treasury set to 'other account' does not enter the penalties cycle",
   "validation.invoice_not_found": "The original invoice was not found, is cancelled, or does not belong to this supplier/branch.",
   "validation.invoice_line_not_found": "The original invoice line was not found.",
   "validation.return_quantity_exceeds": "The return quantity exceeds the available returnable quantity.",
@@ -2373,10 +2379,21 @@
   ,"payroll.loans.penalty_amount": "Penalty amount"
   ,"payroll.loans.penalty_effect": "Entry: Debit {0} / Credit employee penalties revenue - {1}"
   ,"payroll.loans.penalty_saved": "Penalty {0} of {1} recorded"
+  ,"payroll.loans.penalty_kind": "Penalty type"
+  ,"payroll.loans.penalty_kind_complaint": "Complaint"
+  ,"payroll.loans.penalty_kind_shortage": "Shortage"
+  ,"payroll.loans.penalty_kind_treatment": "Treatment"
+  ,"payroll.loans.penalty_kind_manual": "Manual"
   ,"payroll.loans.shortage_hint": "The shortage is debited to the employee penalties account linked in accounting settings (with the selected employee) and credited to the treasury over/short account linked to the treasury (or the default cash_over_short)."
   ,"payroll.loans.shortage_amount": "Shortage amount"
   ,"payroll.loans.shortage_effect": "Entry: Debit penalties account (employee) / Credit treasury over/short account - posted immediately"
   ,"payroll.loans.shortage_saved": "Treasury shortage settlement {0} of {1} recorded"
+  ,"payroll.loans.shortage_source": "Shortage source"
+  ,"payroll.loans.shortage_source_shift": "Shift shortage"
+  ,"payroll.loans.shortage_source_manual": "Manual shortage"
+  ,"payroll.loans.shortage_shift": "Shift shortage"
+  ,"payroll.loans.shortage_no_open": "No open shortages for this treasury"
+  ,"payroll.loans.penalty_plan": "Penalty plan"
   ,"payroll.loans.total_advances": "Total advances"
   ,"payroll.loans.total_paid": "Total settled"
   ,"payroll.loans.total_remaining": "Total remaining"
@@ -2513,6 +2530,10 @@
   "validation.payroll_copy_same_employee": "An employee's settings cannot be copied onto the same employee.",
   "validation.payroll_copy_nothing_to_copy": "Nothing to copy — review the copy options or the source profile.",
   "validation.payroll_template_unknown": "Unknown activity template.",
+  "validation.penalty_already_settled": "Penalty already settled",
+  "validation.penalty_not_found": "Penalty not found",
+  "validation.penalty_over_settle": "Amount exceeds the penalty remaining balance",
+  "validation.penalty_plan_locked": "Installment plan cannot be rebuilt after settlement started",
   "validation.payroll_template_effective_date_required": "Set the effective date for template items.",
   "validation.leave_type_required": "Leave type is required.",
   "validation.leave_year_invalid": "Leave year is invalid.",

@@ -55,15 +55,21 @@ public sealed class PayrollSettlementService
         }, ct);
 
         var breakdown = simulation.Breakdown;
-        var loans = await _operations.ListLoansAsync(employeeId, ct);
-        var loansOutstanding = loans.Where(x => x.Status is "approved" or "active")
-            .Sum(x => x.OutstandingBalance);
+        // الرصيد القائم = متبقي السلف الحية + متبقي الجزاءات (المقسّط بمتبقّيه الكامل) — الإصلاح 1.
+        var outstandingAdvances = await _operations.ListOutstandingAdvancesAsync(employeeId, ct);
+        var outstandingPenalties = await _operations.ListOutstandingPenaltiesAsync(employeeId, ct);
+        var loansOutstanding = outstandingAdvances.Sum(x => x.RemainingAmount)
+            + outstandingPenalties.Sum(x => x.RemainingAmount);
 
         var daysInMonth = DateTime.DaysInMonth(terminationDate.Year, terminationDate.Month);
         var dailyRate = daysInMonth == 0 ? 0m : breakdown.NetAmount / daysInMonth;
         var leavePayment = decimal.Round(dailyRate * Math.Max(0, leaveDays), 2);
         var entitlements = breakdown.NetAmount + leavePayment + Math.Max(0, gratuity);
-        var deductions = loansOutstanding + breakdown.TaxCurrent + breakdown.EmployeeInsurance;
+        // الصافي المحاكى مخصوم منه الضريبة والتأمينات أصلاً — لا تُخصما مرة ثانية.
+        var deductions = loansOutstanding;
+        // سقف الصافي عند الصفر؛ الفائض مطالبة/ذمة على الموظف (سطر جديد)، لا صافي سالب.
+        var netSettlement = Math.Max(0, entitlements - deductions);
+        var claim = Math.Max(0, deductions - entitlements);
 
         var lines = breakdown.Lines
             .Where(x => x.Kind is not PayrollLineKinds.Informational)
@@ -83,11 +89,22 @@ public sealed class PayrollSettlementService
                 },
                 new PayrollCalculationLine
                 {
-                    Code = "LOAN_OUTSTANDING", NameAr = "رصيد السلف المتبقي",
+                    Code = "LOAN_OUTSTANDING", NameAr = "رصيد السلف والجزاءات المتبقي",
                     Kind = PayrollLineKinds.Deduction, Amount = loansOutstanding,
-                    Explanation = "employee_loans"
+                    Explanation = "employee_advances+employee_penalties"
                 }
-            }).ToArray();
+            })
+            .Concat(claim > 0
+                ? new[]
+                {
+                    new PayrollCalculationLine
+                    {
+                        Code = "SETTLEMENT_CLAIM", NameAr = "مطالبة على الموظف",
+                        Kind = PayrollLineKinds.Deduction, Amount = claim,
+                        Explanation = "settlement-claim: uncovered shortfall over entitlements, not an additional deduction"
+                    }
+                }
+                : Array.Empty<PayrollCalculationLine>()).ToArray();
 
         return new PayrollSettlementComputation
         {
@@ -102,7 +119,7 @@ public sealed class PayrollSettlementService
             LoansOutstanding = loansOutstanding,
             TotalEntitlements = decimal.Round(entitlements, 2),
             TotalDeductions = decimal.Round(deductions, 2),
-            NetSettlement = decimal.Round(entitlements - deductions, 2),
+            NetSettlement = decimal.Round(netSettlement, 2),
             Lines = lines
         };
     }
@@ -141,6 +158,12 @@ public sealed class PayrollSettlementService
             ApprovedBy = approve ? actor.UserId : null,
             Lines = lines
         }, status, ct);
+
+        // بعد حفظ تسوية معتمدة: تُصفَّر/تُغلق السلف والجزاءات القائمة بتسويات (بلا حذف)
+        // فلا تُخصم مرة أخرى عند إعادة الحساب — الإصلاح 1.
+        if (approve)
+            await _operations.CloseOutstandingForFinalSettlementAsync(computation.EmployeeId,
+                DateOnly.FromDateTime(DateTime.UtcNow), actor.UserId, ct);
 
         await _audit.WriteAsync(actor, "payroll_final_settlements", id.ToString(),
             approve ? "APPROVE" : "CALCULATE", null,

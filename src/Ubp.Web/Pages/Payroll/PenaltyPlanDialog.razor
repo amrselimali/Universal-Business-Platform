@@ -1,0 +1,84 @@
+@inject EmployeeAdvanceService AdvancesService
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("payroll.loans.penalty_plan")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+            @Posting.EntryNo — @Posting.EmployeeName —
+            @T.T("payroll.loans.remaining"): @Remaining.ToString("N2")
+        </MudAlert>
+        <div class="ubp-form-grid">
+            <MudNumericField @bind-Value="_count" Label="@T.T("payroll.loans.plan_count")"
+                             Min="1" Max="120" Variant="Variant.Outlined" Required="true" />
+            <MudNumericField @bind-Value="_everyMonths" Label="@T.T("payroll.loans.plan_every")"
+                             Min="1" Max="12" Variant="Variant.Outlined" Required="true" />
+            <MudDatePicker @bind-Date="_firstDue" Label="@T.T("payroll.loans.plan_first_due")"
+                           Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
+            <MudNumericField @bind-Value="_total" Label="@T.T("payroll.loans.plan_total")"
+                             Min="0.01m" Format="N2" Variant="Variant.Outlined" />
+        </div>
+        <MudText Typo="Typo.caption" Class="mt-2">
+            @T.T("payroll.loans.plan_hint"): @PerInstallment.ToString("N2")
+        </MudText>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="_busy">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public EmployeeAdvancePosting Posting { get; set; } = default!;
+
+    private int _count = 3;
+    private int _everyMonths = 1;
+    private DateTime? _firstDue = DateTime.Today.AddMonths(1);
+    private decimal _total;
+    private bool _busy;
+
+    /// <summary>المتبقي على صف الجزاء = مدين − دائن − المسوَّى — نفس معادلة الشاشة.</summary>
+    private decimal Remaining => Posting.Debit - Posting.Credit - Posting.SettledAmount;
+
+    private decimal PerInstallment =>
+        _count > 0 ? decimal.Round(_total / _count, 2, MidpointRounding.AwayFromZero) : 0;
+
+    protected override void OnInitialized() => _total = Remaining;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (_count < 1 || _total <= 0 || _total > Remaining + 0.005m)
+        {
+            Snackbar.Add(T.T("validation.advance_over_settle"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            // يُحلّ صف الجزاء عبر LineId (= source_line_id)؛ والخدمة تستنتج
+            // معرّف الجزاء من سطر القيد — 0240.
+            var plan = await AdvancesService.CreatePenaltyPlanAsync(actor, new PenaltyPlanInput
+            {
+                PenaltyId = Guid.Empty,
+                SourceLineId = Posting.LineId,
+                Count = _count,
+                EveryMonths = _everyMonths,
+                FirstDueDate = _firstDue ?? DateTime.Today,
+                TotalAmount = _total
+            });
+            Snackbar.Add(T.T("payroll.loans.plan_done"), Severity.Success);
+            MudDialog.Close(DialogResult.Ok(plan));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

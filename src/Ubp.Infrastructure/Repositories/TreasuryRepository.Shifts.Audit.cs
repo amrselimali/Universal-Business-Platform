@@ -124,8 +124,9 @@ public sealed partial class TreasuryRepository
     /// <summary>
     /// اعتماد مراجعة الشفت بواسطة يوزر محاسب (صلاحية APPROVE على شاشة الشفتات):
     /// يرحّل المصروفات التشغيلية المسودة داخل نافذة الشفت (قيدها + سند الصرف وقيده — 0227)،
-    /// ثم قيود الشفت المسودة، ويُرحّل فرق كل خزينة (زيادة/عجز) على حساب الخزينة المخصص أو
-    /// الافتراضي، ويحوّل مسودات عدّ النقدية إلى «posted»، ثم يغلق المراجعة — 0076.
+    /// ثم قيود الشفت المسودة، ويُرحّل فرق كل خزينة: الزيادة على حساب العجز، والعجز حسب
+    /// أوبشن الخزينة (الافتراضي employee_penalties أو حساب آخر — 12.3)، ويحوّل مسودات
+    /// عدّ النقدية إلى «posted»، ثم يغلق المراجعة — 0076.
     /// </summary>
     public async Task<Shift> ReviewShiftAsync(Guid shiftId, Guid userId, CancellationToken ct = default)
     {
@@ -156,11 +157,11 @@ public sealed partial class TreasuryRepository
             .ToDictionary(r => r.Key, r => r.AccountId!.Value, StringComparer.OrdinalIgnoreCase);
 
         var counts = await connection.QueryAsync<(Guid Id, Guid TreasuryId, Guid AccountId,
-            Guid? OverShortAccountId, bool UseAdvancesAccount, string TreasuryType,
-            decimal? Variance)>(
+            Guid? OverShortAccountId, string? ShortageChargeMode, Guid? ShortageOtherAccountId,
+            string TreasuryType, decimal? Variance)>(
             new CommandDefinition("""
                 SELECT c.id, c.treasury_id, t.account_id, t.over_short_account_id,
-                       t.over_short_use_advances_account, t.treasury_type,
+                       t.shortage_charge_mode, t.shortage_other_account_id, t.treasury_type,
                        c.variance
                 FROM shift_cash_counts c
                 JOIN treasuries t ON t.id = c.treasury_id
@@ -183,12 +184,27 @@ public sealed partial class TreasuryRepository
                                 ["key"] = PostingKeys.CashOverShort, ["module"] = "treasury"
                             }));
 
-                // عجز: يُحمَّل على **حساب سلف العاملين** إن كان الخيار مفعّلًا (افتراضي)،
-                // وإلا على الحساب المختار في تكويد الخزينة — 0235. والزيادة تبقى على حساب العجز.
+                // عجز (12.3): حسب أوبشن الخزينة — وضع penalty: المدين الافتراضي
+                // employee_penalties (بلا موظف وبلا صف جزاء عند الاعتماد)؛ ووضع account: المدين
+                // الحساب الآخر المختار (قيد فقط). والزيادة تبقى على حساب العجز كما هي.
                 var shortageAccount = overShort;
-                if (variance < 0 && row.UseAdvancesAccount
-                    && defaults.TryGetValue(PostingKeys.EmployeeAdvances, out var advancesAccount))
-                    shortageAccount = advancesAccount;
+                if (variance < 0)
+                {
+                    if (string.Equals(row.ShortageChargeMode, "account",
+                            StringComparison.OrdinalIgnoreCase))
+                        shortageAccount = row.ShortageOtherAccountId
+                            ?? throw new ValidationAppException("validation.required_fields");
+                    else
+                        shortageAccount = defaults.TryGetValue(PostingKeys.EmployeePenalties,
+                                out var penaltiesAccount)
+                            ? penaltiesAccount
+                            : throw new ValidationAppException("validation.posting_account_missing",
+                                new Dictionary<string, string>
+                                {
+                                    ["key"] = PostingKeys.EmployeePenalties,
+                                    ["module"] = "treasury"
+                                });
+                }
 
                 var amount = Math.Abs(variance);
                 var gl = variance > 0

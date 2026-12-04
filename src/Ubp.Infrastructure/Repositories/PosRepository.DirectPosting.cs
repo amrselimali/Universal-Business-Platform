@@ -138,8 +138,27 @@ public sealed partial class PosRepository
                 await NeedAsync(connection, tx, PostingKeys.VatOutput, ct), 0, line.TaxAmount));
 
         var description = await BuildPosDescriptionAsync(connection, tx, docNo, input, line, ct);
-        return await PostEntryAsync(connection, tx, "sales", input.BranchId, input.DocDate.Date,
+        var entryId = await PostEntryAsync(connection, tx, "sales", input.BranchId, input.DocDate.Date,
             docNo, description, entries, userId, "execution", executionId, ct);
+
+        // جزاء علاج (البند 7 + 12.1): صف kind='treatment' في نفس معاملة القيد — الموظف من بند
+        // التنفيذ فقط (EmployeeId = assigned_employee_id أو موظف البند)، والمبلغ = قيمة العلاج،
+        // وسطر المصدر = سطر القيد المدين (يُقرأ من القيد بعد الإدخال — PostEntryAsync لا تُرجع
+        // معرّفات السطور). بلا موظف مستنتج فلا صف جزاء.
+        if (line.OperationType == ServiceOperationTypes.Treatment
+            && line.EmployeeId is { } penaltyEmployeeId
+            && line.TreatmentAccountId is { } treatmentAccountId && net > 0)
+        {
+            var debitLineId = await EmployeeAdvanceRepository.FindDebitLineIdAsync(
+                connection, tx, entryId, treatmentAccountId, ct);
+            if (debitLineId is { } sourceLineId)
+                await EmployeeAdvanceRepository.InsertPenaltyRowAsync(connection, tx,
+                    input.BranchId, docNo, input.DocDate.Date, penaltyEmployeeId,
+                    EmployeePenaltyKinds.Treatment, "execution", sourceLineId, entryId,
+                    treatmentAccountId, receivable, net, null, userId, ct);
+        }
+
+        return entryId;
     }
 
     /// <summary>وصف تفصيلي لقيد التنفيذ المباشر (توضيح الأستاذ/كشف الحساب) — يذكر المسجّل فقط.</summary>

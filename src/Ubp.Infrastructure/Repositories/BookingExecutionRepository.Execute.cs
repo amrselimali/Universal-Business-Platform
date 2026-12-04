@@ -63,9 +63,7 @@ public sealed partial class BookingExecutionRepository
                    l.operation_type AS OperationType,
                    COALESCE(b.assigned_employee_id, l.employee_id) AS EmployeeId,
                    COALESCE(resp.branch_id, le.branch_id) AS EmployeeBranchId,
-                   COALESCE(resp.treatment_account_id, le.treatment_account_id,
-                            (SELECT pd.account_id FROM posting_defaults pd
-                             WHERE pd.setting_key = 'employee_advances')) AS TreatmentAccountId
+                   NULL::uuid AS TreatmentAccountId
             FROM booking_lines l
             JOIN bookings b ON b.id = l.booking_id
             JOIN items i ON i.id = l.item_id
@@ -75,6 +73,13 @@ public sealed partial class BookingExecutionRepository
             FOR UPDATE OF l, b
             """, new { lineId = input.BookingLineId }, tx, cancellationToken: ct))
             ?? throw new NotFoundAppException();
+
+        // 12.1 (مشروط): حساب العلاج = الافتراضي employee_penalties — يُحلّ فقط للجلسة
+        // العلاجية (يفشل بـ validation.posting_account_missing مسمّاة بالمفتاح إن لم يُضبط)،
+        // حتى لا تتوقف الجلسات العادية إن لم يُضبط الافتراضي بعد.
+        if (line.OperationType == ServiceOperationTypes.Treatment)
+            line.TreatmentAccountId = await NeedAccountAsync(connection, tx,
+                PostingKeys.EmployeePenalties, ct);
 
         var direct = ItemExecutionModes.IsDirect(line.ExecutionMode);
         // 0214: الموظف المسؤول أو المنفّذ المختار يجب أن ينتمي لفرع التنفيذ (موظف الشركة بلا فرع مقبول).

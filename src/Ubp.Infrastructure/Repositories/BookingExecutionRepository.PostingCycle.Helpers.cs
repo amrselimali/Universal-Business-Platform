@@ -146,6 +146,24 @@ public sealed partial class BookingExecutionRepository
         await connection.ExecuteAsync(new CommandDefinition(
             "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
             cancellationToken: ct));
+
+        // جزاء علاج (البند 7 + 12.1): صف kind='treatment' في نفس معاملة القيد — الموظف من بند
+        // التنفيذ فقط (EffectiveEmployeeId)، والمبلغ = قيمة العلاج، وسطر المصدر = سطر القيد
+        // المدين. بلا موظف واحد مستنتج فلا صف جزاء (القيد يبقى للتسوية اليدوية)؛ والعكسي
+        // (reverse) بلا صف — لا سطر مدين للعلاج فيه.
+        if (!reverse && treatment && net > 0
+            && line.EffectiveEmployeeId is { } penaltyEmployeeId
+            && line.TreatmentAccountId is { } treatmentAccountId)
+        {
+            var debitLineId = await EmployeeAdvanceRepository.FindDebitLineIdAsync(
+                connection, tx, entryId, treatmentAccountId, ct);
+            if (debitLineId is { } sourceLineId)
+                await EmployeeAdvanceRepository.InsertPenaltyRowAsync(connection, tx,
+                    head.BranchId, docNo, DateTime.UtcNow.Date, penaltyEmployeeId,
+                    EmployeePenaltyKinds.Treatment, "execution", sourceLineId, entryId,
+                    treatmentAccountId, receivable, net, null, userId, ct);
+        }
+
         return entryId;
     }
 

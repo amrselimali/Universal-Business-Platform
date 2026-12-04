@@ -47,20 +47,26 @@ public sealed partial class PosRepository
                    l.total_amount AS TotalAmount, l.operation_type AS OperationType,
                    l.unit_price AS UnitPrice, i.name_ar AS ItemName,
                    COALESCE(b.assigned_employee_id, l.employee_id) AS EmployeeId,
-                   COALESCE(resp.treatment_account_id, le.treatment_account_id,
-                            (SELECT pd.account_id FROM posting_defaults pd
-                             WHERE pd.setting_key = 'employee_advances')) AS TreatmentAccountId
+                   NULL::uuid AS TreatmentAccountId
             FROM booking_lines l
             JOIN items i ON i.id = l.item_id
             JOIN bookings b ON b.id = l.booking_id
-            LEFT JOIN employees resp ON resp.id = b.assigned_employee_id
-            LEFT JOIN employees le ON le.id = l.employee_id
             WHERE l.booking_id = @bookingId
             ORDER BY l.line_no
             """, new { bookingId }, tx, cancellationToken: ct)))
             .Where(l => ItemExecutionModes.IsDirect(l.ExecutionMode))
             .ToList();
         if (lines.Count == 0) return;
+
+        // 12.1 (مشروط): الافتراضي employee_penalties يُحلّ فقط إن وُجدت جلسة علاجية
+        // بين السطور المباشرة (يفشل بـ validation.posting_account_missing مسمّاة بالمفتاح
+        // إن لم يُضبط)، حتى لا تتوقف عمليات البيع العادية إن لم يُضبط الافتراضي بعد.
+        if (lines.Any(l => l.OperationType == ServiceOperationTypes.Treatment))
+        {
+            var penaltiesAccount = await NeedAsync(connection, tx, PostingKeys.EmployeePenalties, ct);
+            foreach (var l in lines.Where(l => l.OperationType == ServiceOperationTypes.Treatment))
+                l.TreatmentAccountId = penaltiesAccount;
+        }
 
         foreach (var line in lines)
             await ExecuteDirectLineAsync(connection, tx, input, bookingId, line, userId,

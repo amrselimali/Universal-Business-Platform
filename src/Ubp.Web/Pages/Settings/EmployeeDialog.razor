@@ -50,15 +50,6 @@
                 </MudSelect>
                 <MudDatePicker @bind-Date="_hireDate" Label="@T.T("settings.hire_date")"
                                Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
-                <MudSelect T="Guid?" @bind-Value="_input.TreatmentAccountId"
-                           Label="حساب تحميل الجلسة العلاجية" Variant="Variant.Outlined" Clearable="true">
-                    @foreach (var account in _accounts)
-                    {
-                        <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
-                            @account.Code — @account.NameAr
-                        </MudSelectItem>
-                    }
-                </MudSelect>
                 <div style="grid-column: 1 / -1;">
                     <MudSwitch @bind-Value="_input.IsBookingReceiver" Color="Color.Primary"
                                Label="@T.T("settings.role_receiver")" />

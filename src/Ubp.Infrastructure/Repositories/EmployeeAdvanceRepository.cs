@@ -16,6 +16,9 @@ public interface IEmployeeAdvanceRepository
     /// <summary>تسوية عجز خزينة تُحمَّل على حساب عجز الخزينة — 0232.</summary>
     Task<EmployeeChargeResult> CreateShortageSettlementAsync(TreasuryShortageInput input,
         Guid userId, CancellationToken ct = default);
+    /// <summary>عجوزات شفت مفتوحة لخزينة بلا صف جزاء ولا تسوية — لمنتقي مصدر العجز (البند 12.3 — 0240).</summary>
+    Task<IReadOnlyList<OpenShiftShortageRow>> ListOpenShiftShortagesAsync(Guid branchId,
+        Guid treasuryId, CancellationToken ct = default);
     Task<EmployeeAdvance?> GetAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<EmployeeAdvance>> ListAsync(Guid branchId, DateTime? from, DateTime? to,
         int limit = 200, CancellationToken ct = default);
@@ -46,6 +49,14 @@ public interface IEmployeeAdvanceRepository
     /// <summary>إنشاء خطة تقسيط للسلفة — 0226.</summary>
     Task<IReadOnlyList<EmployeeAdvanceInstallment>> CreatePlanAsync(EmployeeAdvancePlanInput input,
         Guid userId, CancellationToken ct = default);
+
+    /// <summary>إنشاء خطة تقسيط لجزاء (موازٍ لخطة السلفة) — الإصلاح 1.</summary>
+    Task<IReadOnlyList<EmployeePenaltyInstallment>> CreatePenaltyPlanAsync(PenaltyPlanInput input,
+        Guid userId, CancellationToken ct = default);
+
+    /// <summary>استهلاك أقساط السلف والجزاءات المخصومة في دورة مرتبات (upsert بلا حذف) — الإصلاح 1.</summary>
+    Task<int> ConsumePayrollDeductionsAsync(PayrollEngineConsumptionInput input, Guid? userId,
+        CancellationToken ct = default);
 
     /// <summary>الحسابات المربوطة بالشاشة (سلف/علاج) مع موظف كل حساب — 0227.</summary>
     Task<IReadOnlyList<EmployeeAdvanceLinkedAccount>> ListLinkedAccountsAsync(

@@ -58,7 +58,8 @@ public sealed partial class PayrollNetCalculationService
 
     private static Dictionary<string, decimal> BuildInputs(decimal gross, IReadOnlyList<PayrollItem> items,
         IReadOnlyList<PayrollAttendanceDaily> attendance, IReadOnlyList<PayrollAdjustment> adjustments,
-        IReadOnlyList<EmployeeLoan> loans)
+        IReadOnlyList<DueAdvanceInstallmentRow> dueAdvanceInstallments,
+        IReadOnlyList<DuePenaltyRow> duePenalties)
     {
         var inputs = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
         {
@@ -70,11 +71,10 @@ public sealed partial class PayrollNetCalculationService
             ["ABSENCE_HOURS"] = attendance.Sum(x => x.AbsenceHours),
             ["ADJUSTMENTS"] = adjustments.Where(x => x.Amount > 0).Sum(x => x.Amount),
             ["DEDUCTIONS"] = adjustments.Where(x => x.Amount < 0).Sum(x => -x.Amount),
-            ["LOAN_DEDUCTION"] = loans
-                .Where(x => x.Status is "approved" or "active")
-                .Sum(x => x.Installments == 0
-                    ? 0m
-                    : Math.Min(x.OutstandingBalance, x.Principal / x.Installments))
+            // قسط السلفة = مجموع أقساط السلف الحية المستحقة في شهر الدورة — الإصلاح 1.
+            ["LOAN_DEDUCTION"] = dueAdvanceInstallments.Sum(x => x.DueAmount),
+            // الجزاء المستحق = المتبقي كاملاً بلا خطة، أو أقساط الفترة بخطة — الإصلاح 1.
+            ["PENALTY_DEDUCTION"] = duePenalties.Sum(x => x.DueAmount)
         };
         foreach (var adjustment in adjustments.Where(x => x.PayrollItemId is not null))
         {

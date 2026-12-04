@@ -25,6 +25,9 @@ else
                 <MudButton Variant="Variant.Outlined" Color="Color.Error"
                            StartIcon="@Icons.Material.Filled.Gavel" OnClick="AddPenaltyAsync"
                            Disabled="_busy">@T.T("payroll.loans.new_penalty")</MudButton>
+                <MudButton Variant="Variant.Outlined"
+                           StartIcon="@Icons.Material.Filled.MoneyOff" OnClick="AddShortageAsync"
+                           Disabled="_busy">@T.T("payroll.loans.new_shortage")</MudButton>
             }
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
                        OnClick="SearchAsync" Disabled="_busy">@T.T("common.search")</MudButton>
@@ -189,6 +192,11 @@ else
                         {
                             <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text"
                                        OnClick="@(() => SettlePostingAsync(context))">@T.T("payroll.loans.settle")</MudButton>
+                            @if (context.Kind == EmployeeAdvancePostingKinds.PenaltyAccount)
+                            {
+                                <MudButton Size="Size.Small" Color="Color.Secondary" Variant="Variant.Text"
+                                           OnClick="@(() => PenaltyPlanAsync(context))">@T.T("payroll.loans.penalty_plan")</MudButton>
+                            }
                         }
                     </MudTd>
                 </RowTemplate>

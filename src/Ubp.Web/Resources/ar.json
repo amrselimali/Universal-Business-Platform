@@ -1613,6 +1613,11 @@
   "treasury.shortage_use_advances": "تحميل عجز الخزينة على حساب سلف العاملين (مفعّل افتراضيًا)",
   "treasury.shortage_use_advances_hint": "عند التفعيل: يُرحَّل عجز الشفت مدينًا على حساب سلف العاملين من إعدادات الحسابات. عند إلغاء التفعيل: اختر حسابًا من شجرة الحسابات يُحمَّل عليه العجز مباشرة عند اعتماد الشفت.",
   "treasury.shortage_account": "حساب عجز الخزينة (يُحمَّل عليه العجز)",
+  "treasury.shortage_charge_mode": "العجز يُحمَّل على",
+  "treasury.shortage_charge_mode_hint": "«حساب الجزاء»: يُرحَّل عجز الشفت مدينًا على حساب جزاءات الموظفين الافتراضي ويدخل دورة الجزاءات. «حساب آخر»: يُرحَّل مدينًا على الحساب المختار كقيد محاسبي فقط.",
+  "treasury.shortage_mode_penalty": "حساب الجزاء",
+  "treasury.shortage_mode_account": "حساب آخر",
+  "treasury.shortage_other_account": "الحساب الآخر (يُحمَّل عليه العجز)",
   "payroll.loans.kind_shortage": "عجز خزينة",
   "payroll.loans.pending_payroll": "بانتظار ترحيل المرتب",
   "payroll.loans.settled": "مسوَّى",
@@ -1982,6 +1987,7 @@
   "validation.treasury_method_not_found": "طريقة الدفع غير موجودة لهذه الخزينة",
   "validation.treasury_not_found": "الخزينة غير موجودة أو غير نشطة",
   "validation.treasury_required": "لا توجد خزينة مفعّلة لهذا الفرع",
+  "validation.treasury_shortage_account_mode": "العجز على خزينة بوضع «حساب آخر» لا يدخل دورة الجزاءات",
   "validation.invoice_not_found": "الفاتورة الأصلية غير موجودة أو ملغاة أو لا تخص هذا المورد/الفرع.",
   "validation.invoice_line_not_found": "بند الفاتورة الأصلية غير موجود.",
   "validation.return_quantity_exceeds": "كمية المرتجع أكبر من الكمية المتاحة للإرجاع.",
@@ -2371,10 +2377,21 @@
   ,"payroll.loans.penalty_amount": "قيمة الجزاء"
   ,"payroll.loans.penalty_effect": "القيد: مدين {0} / دائن إيرادات جزاءات الموظفين — {1}"
   ,"payroll.loans.penalty_saved": "تم تسجيل الجزاء {0} بقيمة {1}"
+  ,"payroll.loans.penalty_kind": "نوع الجزاء"
+  ,"payroll.loans.penalty_kind_complaint": "شكوى"
+  ,"payroll.loans.penalty_kind_shortage": "عجز"
+  ,"payroll.loans.penalty_kind_treatment": "علاج"
+  ,"payroll.loans.penalty_kind_manual": "يدوي"
   ,"payroll.loans.shortage_hint": "تسوية العجز تُحمَّل مدينًا على **حساب جزاءات الموظفين** المربوط في إعدادات الحسابات باسم الموظف المختار، ودائنًا على حساب عجز الخزينة المربوط بالخزينة (أو الافتراضي cash_over_short)."
   ,"payroll.loans.shortage_amount": "قيمة العجز"
   ,"payroll.loans.shortage_effect": "القيد: مدين حساب الجزاءات (الموظف) / دائن حساب عجز الخزينة — يُرحَّل فورًا"
   ,"payroll.loans.shortage_saved": "تم تسجيل تسوية عجز الخزينة {0} بقيمة {1}"
+  ,"payroll.loans.shortage_source": "مصدر العجز"
+  ,"payroll.loans.shortage_source_shift": "عجز شفت"
+  ,"payroll.loans.shortage_source_manual": "عجز يدوي"
+  ,"payroll.loans.shortage_shift": "عجز الشفت"
+  ,"payroll.loans.shortage_no_open": "لا توجد عجوزات مفتوحة لهذه الخزينة"
+  ,"payroll.loans.penalty_plan": "خطة تقسيط"
   ,"payroll.loans.total_advances": "إجمالي السلف"
   ,"payroll.loans.total_paid": "إجمالي المسدد"
   ,"payroll.loans.total_remaining": "إجمالي المتبقي"
@@ -2511,6 +2528,10 @@
   "validation.payroll_copy_same_employee": "لا يمكن نسخ إعدادات موظف إلى نفسه.",
   "validation.payroll_copy_nothing_to_copy": "لا يوجد ما يمكن نسخه — راجع خيارات النسخ أو ملف الموظف المصدر.",
   "validation.payroll_template_unknown": "قالب النشاط غير معروف.",
+  "validation.penalty_already_settled": "الجزاء مسوّى بالفعل",
+  "validation.penalty_not_found": "الجزاء غير موجود",
+  "validation.penalty_over_settle": "المبلغ أكبر من متبقي الجزاء",
+  "validation.penalty_plan_locked": "لا يمكن إعادة التقسيط بعد بدء السداد",
   "validation.payroll_template_effective_date_required": "حدد تاريخ سريان بنود القالب.",
   "validation.leave_type_required": "نوع الإجازة مطلوب.",
   "validation.leave_year_invalid": "سنة الإجازة غير صحيحة.",

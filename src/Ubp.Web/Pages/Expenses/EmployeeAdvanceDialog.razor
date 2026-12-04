@@ -85,6 +85,14 @@
     /// </summary>
     [Parameter] public bool PostImmediately { get; set; }
 
+    /// <summary>
+    /// فُتح الحوار من شاشة **سلف وجزاءات الموظفين** — الحفظ يستدعي
+    /// <c>CreateFromLoansAsync</c> (صلاحية PayrollLoans/CREATE) بدل
+    /// <c>CreateAsync</c> (صلاحية OperatingExpenses/CREATE) — 0240.
+    /// شاشة المصروفات التشغيلية تتركها false فيبقى سلوكها كما هو.
+    /// </summary>
+    [Parameter] public bool FromLoans { get; set; }
+
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
     private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
@@ -147,7 +155,7 @@
         try
         {
             var actor = await UserContext.RequireAsync();
-            var advance = await Advances.CreateAsync(actor, new EmployeeAdvanceInput
+            var input = new EmployeeAdvanceInput
             {
                 BranchId = _branchId.Value, EmployeeId = _employeeId,
                 // ظ…طµط¯ط± ط§ظ„طµط±ظپ: ط®ط²ظٹظ†ط© ط§ظ„ظپط±ط¹طŒ ط£ظˆ ط­ط³ط§ط¨ ظ…ظ† ط´ط¬ط±ط© ط§ظ„ط­ط³ط§ط¨ط§طھ â€” 0232.
@@ -156,7 +164,10 @@
                 ChargeAccountId = null, Amount = _amount,
                 DocDate = DateTime.Today, Notes = _notes,
                 PostImmediately = PostImmediately
-            });
+            };
+            var advance = FromLoans
+                ? await Advances.CreateFromLoansAsync(actor, input)
+                : await Advances.CreateAsync(actor, input);
             Snackbar.Add(T.T("payroll.loans.advance_saved", advance.DocNo ?? "",
                 advance.Amount.ToString("N2"), advance.EmployeeName ?? ""), Severity.Success);
             MudDialog.Close(DialogResult.Ok(advance));

@@ -143,12 +143,16 @@ public sealed partial class EmployeeAdvanceRepository
                     UNION ALL
                     -- حسابات **عجز الخزينة** التي يُرحَّل عليها العجز عند اعتماد الشفت (للخزائن
                     -- التي أُلغي فيها خيار حساب سلف العاملين) — تُعرض لتُسوَّى لاحقًا — 0235.
+                    -- خزائن وضع account مستثناة (سطورها على الحساب الآخر لا تدخل التبويب أبداً)؛
+                    -- وخزائن وضع penalty تبقى (سطورها التاريخية على حساب العجز القديم ما زالت
+                    -- تُسوَّى يدوياً) — إصلاح التحقق، سيناريو 25.
                     SELECT COALESCE(t.over_short_account_id, pd2.account_id), 0, NULL::uuid,
                            'shortage'
                     FROM treasuries t
                     LEFT JOIN posting_defaults pd2
                            ON pd2.setting_key = 'cash_over_short'
                     WHERE NOT t.over_short_use_advances_account
+                      AND t.shortage_charge_mode <> 'account'
                       AND COALESCE(t.over_short_account_id, pd2.account_id) IS NOT NULL
                     GROUP BY COALESCE(t.over_short_account_id, pd2.account_id)
                     UNION ALL
@@ -213,6 +217,12 @@ public sealed partial class EmployeeAdvanceRepository
                     FROM asset_meter_adjustments am
                     WHERE je.source_type = 'meter_adjustment' AND am.id = je.source_id
                       AND am.employee_id IS NOT NULL
+                    UNION ALL
+                    -- صف جزاء مسجَّل على السطر نفسه (عجز شفت مُسند لموظف مثلاً): الموظف
+                    -- المسؤول معروف في صف الجزاء، فيظهر السطر باسمه وبنوع «جزاء» — 0240.
+                    SELECT p.employee_id
+                    FROM employee_penalties p
+                    WHERE p.source_line_id = l.id
                 ) src0
                 JOIN employees e2 ON e2.id = src0.employee_id
                 LIMIT 1
@@ -419,6 +429,15 @@ public sealed partial class EmployeeAdvanceRepository
                                   ELSE 'partial' END
                 WHERE id = @installmentId
                 """, new { installmentId, amount = input.Amount }, tx, cancellationToken: ct));
+            if (updated == 0)
+                // قسط جزاء (البند 8): يُحدَّث جدول أقساط الجزاءات بنفس النمط.
+                updated = await connection.ExecuteAsync(new CommandDefinition("""
+                    UPDATE employee_penalty_installments
+                    SET paid_amount = paid_amount + @amount,
+                        status = CASE WHEN paid_amount + @amount >= amount - 0.005 THEN 'paid'
+                                      ELSE 'partial' END
+                    WHERE id = @installmentId
+                    """, new { installmentId, amount = input.Amount }, tx, cancellationToken: ct));
             if (updated == 0)
                 throw new ValidationAppException("validation.installment_not_found");
         }
@@ -627,7 +646,7 @@ public sealed partial class EmployeeAdvanceRepository
         // لا يُعاد بناء خطة بدأ سدادها (حفاظًا على تاريخ التحصيل).
         var started = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
             SELECT COUNT(*)::int FROM employee_advance_installments
-            WHERE advance_id = @advanceId AND paid_amount > 0
+            WHERE advance_id = @advanceId AND superseded_at IS NULL AND paid_amount > 0
             """, new { advanceId = input.AdvanceId }, tx, cancellationToken: ct));
         if (started > 0)
             throw new ValidationAppException("validation.advance_plan_locked");
@@ -638,9 +657,11 @@ public sealed partial class EmployeeAdvanceRepository
         if (total > remaining + 0.005m)
             throw new ValidationAppException("validation.advance_over_settle");
 
-        await connection.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM employee_advance_installments WHERE advance_id = @advanceId",
-            new { advanceId = input.AdvanceId }, tx, cancellationToken: ct));
+        // إحلال لا حذف: الأقساط القديمة تبقى للسجل بعلامة superseded_at — الإصلاح 1.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE employee_advance_installments SET superseded_at = now()
+            WHERE advance_id = @advanceId AND superseded_at IS NULL
+            """, new { advanceId = input.AdvanceId }, tx, cancellationToken: ct));
 
         var per = decimal.Round(total / input.Count, 2, MidpointRounding.AwayFromZero);
         var plan = new List<EmployeeAdvanceInstallment>(input.Count);
@@ -666,6 +687,236 @@ public sealed partial class EmployeeAdvanceRepository
 
         await tx.CommitAsync(ct);
         return plan;
+    }
+
+    /// <summary>
+    /// إنشاء خطة تقسيط لجزاء — موازٍ لـ CreatePlanAsync حرفياً (الإصلاح 1، البند 10):
+    /// تحقق، المتبقي من الجزاء، قفل الخطة، إحلال لا حذف، أقساط متساوية.
+    /// </summary>
+    public async Task<IReadOnlyList<EmployeePenaltyInstallment>> CreatePenaltyPlanAsync(
+        PenaltyPlanInput input, Guid userId, CancellationToken ct = default)
+    {
+        if (input.Count is < 1 or > 120)
+            throw new ValidationAppException("validation.required_fields");
+        if (input.EveryMonths is < 1 or > 12)
+            throw new ValidationAppException("validation.required_fields");
+
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+
+        // PenaltyId فارغ يُحلّ من SourceLineId (صف الجزاء يُحلّ عبر سطر قيده).
+        Guid penaltyId;
+        if (input.PenaltyId != Guid.Empty)
+        {
+            penaltyId = input.PenaltyId;
+        }
+        else if (input.SourceLineId is { } lineId && lineId != Guid.Empty)
+        {
+            penaltyId = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
+                SELECT id FROM employee_penalties WHERE source_line_id = @lineId
+                """, new { lineId }, tx, cancellationToken: ct));
+        }
+        else
+        {
+            throw new ValidationAppException("validation.required_fields");
+        }
+
+        var penalty = await connection.QuerySingleOrDefaultAsync<(Guid EmployeeId, decimal Amount,
+            decimal Settled)>(new CommandDefinition("""
+            SELECT p.employee_id AS EmployeeId, p.amount AS Amount,
+                   COALESCE((SELECT SUM(s.amount) FROM employee_advance_settlements s
+                             WHERE s.source_line_id = p.source_line_id), 0) AS Settled
+            FROM employee_penalties p
+            WHERE p.id = @penaltyId
+            """, new { penaltyId }, tx, cancellationToken: ct));
+        if (penalty.EmployeeId == Guid.Empty)
+            throw new ValidationAppException("validation.penalty_not_found");
+
+        var remaining = penalty.Amount - penalty.Settled;
+        if (remaining <= 0)
+            throw new ValidationAppException("validation.penalty_already_settled");
+
+        // لا يُعاد بناء خطة بدأ سدادها (حفاظًا على تاريخ التحصيل).
+        var started = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*)::int FROM employee_penalty_installments
+            WHERE penalty_id = @penaltyId AND superseded_at IS NULL AND paid_amount > 0
+            """, new { penaltyId }, tx, cancellationToken: ct));
+        if (started > 0)
+            throw new ValidationAppException("validation.penalty_plan_locked");
+
+        var total = input.TotalAmount is { } requested && requested > 0
+            ? decimal.Round(requested, 4)
+            : remaining;
+        if (total > remaining + 0.005m)
+            throw new ValidationAppException("validation.penalty_over_settle");
+
+        // إحلال لا حذف: الأقساط القديمة تبقى للسجل بعلامة superseded_at.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE employee_penalty_installments SET superseded_at = now()
+            WHERE penalty_id = @penaltyId AND superseded_at IS NULL
+            """, new { penaltyId }, tx, cancellationToken: ct));
+
+        var per = decimal.Round(total / input.Count, 2, MidpointRounding.AwayFromZero);
+        var plan = new List<EmployeePenaltyInstallment>(input.Count);
+        for (var index = 1; index <= input.Count; index++)
+        {
+            var amount = index == input.Count ? total - per * (input.Count - 1) : per;
+            if (amount <= 0) continue;
+            plan.Add(new EmployeePenaltyInstallment
+            {
+                Id = Guid.CreateVersion7(),
+                PenaltyId = penaltyId,
+                No = index,
+                DueDate = input.FirstDueDate.Date.AddMonths((index - 1) * input.EveryMonths),
+                Amount = amount
+            });
+        }
+
+        foreach (var installment in plan)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO employee_penalty_installments (id, penalty_id, no, due_date, amount)
+                VALUES (@Id, @PenaltyId, @No, @DueDate, @Amount)
+                """, installment, tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+        return plan;
+    }
+
+    /// <summary>
+    /// استهلاك المحرك (الإصلاح 1، البندان 2 و8): لكل قسط سلفة وجزاء مخصوم فعلاً في الدورة،
+    /// صف تسوية origin='engine' بصيغة upsert على المفتاح الطبيعي (دورة، قسط) أو
+    /// (دورة، سطر) للجزاء بلا خطة — الصف الموجود يُحدَّث في مكانه (نفس id) مع تعديل
+    /// paid_amount بالفرق فقط، والجديد يُدرج، ولا يُحذف صف. القيد يُرحَّل مع ترحيل
+    /// الدورة عبر PostPendingPayrollSettlementsAsync (journal_entry_id = NULL هنا).
+    /// الاستهلاك مغطّى بالمبلغ المخصوم فعلاً في نتيجة الدورة (فلا استهلاك بلا خصم).
+    /// </summary>
+    public async Task<int> ConsumePayrollDeductionsAsync(PayrollEngineConsumptionInput input,
+        Guid? userId, CancellationToken ct = default)
+    {
+        var loanBudget = input.LoanItemAccountId is null ? 0m : input.LoanDeducted;
+        var penaltyBudget = input.PenaltyItemAccountId is null ? 0m : input.PenaltyDeducted;
+        if ((input.AdvanceInstallments.Count == 0 || loanBudget <= 0)
+            && (input.Penalties.Count == 0 || penaltyBudget <= 0))
+            return 0;
+
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        var touched = 0;
+
+        foreach (var installment in input.AdvanceInstallments)
+        {
+            var take = Math.Min(installment.DueAmount, loanBudget);
+            if (take <= 0) continue;
+            loanBudget -= take;
+            touched += await UpsertEngineConsumptionAsync(connection, tx, input, userId,
+                advanceId: installment.AdvanceId, sourceLineId: null,
+                installmentId: installment.InstallmentId, amount: take,
+                branchId: installment.BranchId, creditAccountId: installment.ChargeAccountId,
+                payrollItemId: input.LoanItemId, offsetAccountId: input.LoanItemAccountId!.Value,
+                ct);
+        }
+
+        foreach (var penalty in input.Penalties)
+        {
+            var take = Math.Min(penalty.DueAmount, penaltyBudget);
+            if (take <= 0) continue;
+            penaltyBudget -= take;
+            touched += await UpsertEngineConsumptionAsync(connection, tx, input, userId,
+                advanceId: null, sourceLineId: penalty.SourceLineId,
+                installmentId: penalty.InstallmentId, amount: take,
+                branchId: penalty.BranchId, creditAccountId: penalty.DebitAccountId,
+                payrollItemId: input.PenaltyItemId, offsetAccountId: input.PenaltyItemAccountId!.Value,
+                ct);
+        }
+
+        await tx.CommitAsync(ct);
+        return touched;
+    }
+
+    /// <summary>
+    /// upsert صف استهلاك واحد + تعديل paid_amount لقسطه بالفرق فقط. يُرجع 1 إن كُتب صف.
+    /// </summary>
+    private static async Task<int> UpsertEngineConsumptionAsync(Npgsql.NpgsqlConnection connection,
+        Npgsql.NpgsqlTransaction tx, PayrollEngineConsumptionInput input, Guid? userId,
+        Guid? advanceId, Guid? sourceLineId, Guid? installmentId, decimal amount,
+        Guid branchId, Guid creditAccountId, Guid? payrollItemId, Guid offsetAccountId,
+        CancellationToken ct)
+    {
+        var existing = installmentId is { } instId
+            ? await connection.QuerySingleOrDefaultAsync<(Guid Id, decimal Amount)>(
+                new CommandDefinition("""
+                    SELECT id AS Id, amount AS Amount FROM employee_advance_settlements
+                    WHERE payroll_run_id = @runId AND origin = 'engine'
+                      AND installment_id = @instId
+                    """, new { runId = input.PayrollRunId, instId }, tx, cancellationToken: ct))
+            : await connection.QuerySingleOrDefaultAsync<(Guid Id, decimal Amount)>(
+                new CommandDefinition("""
+                    SELECT id AS Id, amount AS Amount FROM employee_advance_settlements
+                    WHERE payroll_run_id = @runId AND origin = 'engine'
+                      AND installment_id IS NULL AND source_line_id = @sourceLineId
+                    """, new { runId = input.PayrollRunId, sourceLineId }, tx,
+                    cancellationToken: ct));
+
+        if (existing.Id != Guid.Empty)
+        {
+            var delta = amount - existing.Amount;
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE employee_advance_settlements SET amount = @amount
+                WHERE id = @id
+                """, new { amount, id = existing.Id }, tx, cancellationToken: ct));
+            await ApplyInstallmentPaymentAsync(connection, tx, installmentId, delta, ct);
+            return 1;
+        }
+
+        var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
+            SELECT next_document_number('EMP_ADV_SETTLE'::varchar, @branchId::uuid,
+                                        @date::date, 'ADS'::varchar, 6::smallint)
+            """, new { branchId, date = input.SettleDate }, tx, cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO employee_advance_settlements
+                (id, doc_no, branch_id, employee_id, advance_id, source_line_id,
+                 installment_id, settle_date, amount, method, treasury_id,
+                 offset_account_id, credit_account_id, payroll_run_id, payroll_item_id,
+                 journal_entry_id, notes, created_by, origin)
+            VALUES (@id, @docNo, @branchId, @employeeId, @advanceId, @sourceLineId,
+                    @installmentId, @date, @amount, 'payroll', NULL, @offset, @credit,
+                    @runId, @payrollItemId, NULL, @notes, @userId, 'engine')
+            """, new
+        {
+            id = Guid.CreateVersion7(), docNo, branchId, employeeId = input.EmployeeId,
+            advanceId, sourceLineId, installmentId, date = input.SettleDate, amount,
+            offset = offsetAccountId, credit = creditAccountId, runId = input.PayrollRunId,
+            payrollItemId, notes = "خصم تلقائي من دورة المرتب", userId
+        }, tx, cancellationToken: ct));
+        await ApplyInstallmentPaymentAsync(connection, tx, installmentId, amount, ct);
+        return 1;
+    }
+
+    /// <summary>
+    /// تعديل paid_amount لقسط (سلفة أو جزاء) بالمبلغ — يفرّق بين الجدولين بمعرّف القسط.
+    /// بلا قسط (جزاء بلا خطة) لا شيء يُحدَّث.
+    /// </summary>
+    private static async Task ApplyInstallmentPaymentAsync(Npgsql.NpgsqlConnection connection,
+        Npgsql.NpgsqlTransaction tx, Guid? installmentId, decimal delta, CancellationToken ct)
+    {
+        if (installmentId is null || delta == 0) return;
+        var updated = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE employee_advance_installments
+            SET paid_amount = paid_amount + @delta,
+                status = CASE WHEN paid_amount + @delta >= amount - 0.005 THEN 'paid'
+                              ELSE 'partial' END
+            WHERE id = @installmentId
+            """, new { installmentId, delta }, tx, cancellationToken: ct));
+        if (updated == 1) return;
+        updated = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE employee_penalty_installments
+            SET paid_amount = paid_amount + @delta,
+                status = CASE WHEN paid_amount + @delta >= amount - 0.005 THEN 'paid'
+                              ELSE 'partial' END
+            WHERE id = @installmentId
+            """, new { installmentId, delta }, tx, cancellationToken: ct));
+        if (updated == 0)
+            throw new ValidationAppException("validation.installment_not_found");
     }
 
     public async Task<IReadOnlyList<EmployeeAdvanceLinkedAccount>> ListLinkedAccountsAsync(
@@ -778,3 +1029,31 @@ public sealed partial class EmployeeAdvanceRepository
             ? status
             : EmployeeAdvanceSettleStatuses.All;
 }
+
+/// <summary>طلب إنشاء خطة تقسيط لجزاء — يطابق EmployeeAdvancePlanInput حرفياً + SourceLineId — 0240.</summary>
+public sealed class PenaltyPlanInput
+{
+    public Guid PenaltyId { get; set; }
+    /// <summary>سطر قيد الجزاء — يُحلّ منه PenaltyId إن كان فارغاً.</summary>
+    public Guid? SourceLineId { get; set; }
+    public int Count { get; set; } = 1;
+    public DateTime FirstDueDate { get; set; } = DateTime.Today;
+    /// <summary>كل كم شهر قسط (1 = شهري).</summary>
+    public int EveryMonths { get; set; } = 1;
+    /// <summary>إجمالي المقسَّم (افتراضياً المتبقي من الجزاء).</summary>
+    public decimal? TotalAmount { get; set; }
+}
+
+/// <summary>مدخلات استهلاك المحرك لدورة واحدة: الأقساط/الجزاءات المستحقة + المخصوم فعلاً — الإصلاح 1.</summary>
+public sealed record PayrollEngineConsumptionInput(
+    Guid PayrollRunId,
+    Guid EmployeeId,
+    DateOnly SettleDate,
+    Guid? LoanItemId,
+    Guid? LoanItemAccountId,
+    Guid? PenaltyItemId,
+    Guid? PenaltyItemAccountId,
+    IReadOnlyList<DueAdvanceInstallmentRow> AdvanceInstallments,
+    IReadOnlyList<DuePenaltyRow> Penalties,
+    decimal LoanDeducted,
+    decimal PenaltyDeducted);

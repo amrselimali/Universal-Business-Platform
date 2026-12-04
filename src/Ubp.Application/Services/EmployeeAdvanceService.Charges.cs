@@ -10,7 +10,7 @@ namespace Ubp.Application.Services;
 /// </summary>
 public sealed partial class EmployeeAdvanceService
 {
-    /// <summary>جزاء موظف: مدين حساب العلاج المربوط به / دائن إيرادات الجزاءات.</summary>
+    /// <summary>جزاء موظف: مدين الافتراضي employee_penalties / دائن إيرادات الجزاءات — مع صف جزاء في نفس المعاملة (البند 7).</summary>
     public async Task<EmployeeChargeResult> CreatePenaltyAsync(ActorContext actor,
         EmployeePenaltyInput input, CancellationToken ct = default)
     {
@@ -23,7 +23,16 @@ public sealed partial class EmployeeAdvanceService
         return result;
     }
 
-    /// <summary>تسوية عجز خزينة: مدين حساب عجز الخزينة / دائن الخزينة.</summary>
+    /// <summary>عجوزات شفت مفتوحة لخزينة — لمنتقي مصدر العجز في حوار تسوية العجز (البند 12.3).</summary>
+    public async Task<IReadOnlyList<OpenShiftShortageRow>> ListOpenShiftShortagesAsync(
+        ActorContext actor, Guid branchId, Guid treasuryId, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.View, ct: ct);
+        EnsureScope(actor, branchId);
+        return await _repo.ListOpenShiftShortagesAsync(branchId, treasuryId, ct);
+    }
+
+    /// <summary>تسوية عجز خزينة: مدين الافتراضي employee_penalties / دائن حساب عجز الخزينة — أو إسناد عجز شفت معتمَد لموظف بلا قيد جديد (البند 12.3).</summary>
     public async Task<EmployeeChargeResult> CreateShortageSettlementAsync(ActorContext actor,
         TreasuryShortageInput input, CancellationToken ct = default)
     {

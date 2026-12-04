@@ -142,14 +142,22 @@ public sealed partial class AssetRepository
         var note = string.IsNullOrWhiteSpace(input.Note)
             ? $"تسوية فرق عدّاد {asset.Code}"
             : input.Note.Trim();
+        // 12.2: التحميل على موظف يرحَّل على الافتراضي employee_penalties لا على حساب علاجه.
+        var penaltiesAccount = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT account_id FROM posting_defaults
+            WHERE setting_key = @key AND account_id IS NOT NULL
+            """, new { key = PostingKeys.EmployeePenalties }, tx, cancellationToken: ct))
+            ?? throw new ValidationAppException("validation.posting_account_missing",
+                new Dictionary<string, string>
+                { ["key"] = PostingKeys.EmployeePenalties, ["module"] = "assets" });
         var results = new List<AssetMeterAdjustment>();
         foreach (var allocation in input.Allocations)
         {
-            var treatment = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-                "SELECT treatment_account_id FROM employees WHERE id = @id AND is_active",
+            var employeeActive = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                "SELECT EXISTS (SELECT 1 FROM employees WHERE id = @id AND is_active)",
                 new { id = allocation.EmployeeId }, tx, cancellationToken: ct));
-            if (treatment is null || treatment == Guid.Empty)
-                throw new ValidationAppException("validation.employee_treatment_account_missing");
+            if (!employeeActive)
+                throw new ValidationAppException("validation.required_fields");
 
             var current = existing.FirstOrDefault(row => row.EmployeeId == allocation.EmployeeId);
             if (current.Status == "posted")
@@ -167,7 +175,7 @@ public sealed partial class AssetRepository
             };
             var total = entryInput.TotalAmount;
             var entryId = await PostMeterAdjustmentEntryAsync(connection, tx, shiftBranch.Value,
-                asset.Code, entryInput, adjustmentId, treatment.Value, total, userId, ct);
+                asset.Code, entryInput, adjustmentId, penaltiesAccount, total, userId, ct);
             var deferred = await DeferOrPostAsync(connection, tx, shiftBranch.Value,
                 input.ShiftId, entryId, userId, ct);
             var status = deferred ? "draft" : "posted";
@@ -187,7 +195,7 @@ public sealed partial class AssetRepository
                 {
                     id = adjustmentId, assetId = input.AssetId, adjustedAt,
                     units = allocation.Units, note, userId,
-                    employeeId = allocation.EmployeeId, accountId = treatment.Value,
+                    employeeId = allocation.EmployeeId, accountId = penaltiesAccount,
                     unitPrice = input.UnitPrice, total, entryId, shiftId = input.ShiftId
                 }, tx, cancellationToken: ct));
             }
@@ -203,7 +211,7 @@ public sealed partial class AssetRepository
                     """, new
                 {
                     id = adjustmentId, adjustedAt, units = allocation.Units, note,
-                    employeeId = allocation.EmployeeId, accountId = treatment.Value,
+                    employeeId = allocation.EmployeeId, accountId = penaltiesAccount,
                     unitPrice = input.UnitPrice, total, entryId
                 }, tx, cancellationToken: ct));
             }
@@ -213,7 +221,7 @@ public sealed partial class AssetRepository
                 Id = adjustmentId, AssetId = input.AssetId,
                 AdjustedAt = new DateTimeOffset(adjustedAt), Units = allocation.Units,
                 Note = note, ChargeType = MeterAdjustmentChargeTypes.Employee,
-                EmployeeId = allocation.EmployeeId, AccountId = treatment.Value,
+                EmployeeId = allocation.EmployeeId, AccountId = penaltiesAccount,
                 UnitPrice = input.UnitPrice, TotalAmount = total, JournalEntryId = entryId,
                 EntryStatus = status, ShiftId = input.ShiftId,
                 Source = MeterAdjustmentSources.Shift, CreatedAt = DateTimeOffset.UtcNow

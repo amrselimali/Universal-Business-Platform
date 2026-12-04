@@ -83,20 +83,27 @@ public sealed partial class BookingExecutionRepository
                    i.execution_mode AS ExecutionMode, i.category_id AS CategoryId,
                    b.customer_id AS CustomerId,
                    bl.operation_type AS OperationType,
-                   COALESCE(resp.treatment_account_id, le.treatment_account_id,
-                            (SELECT pd.account_id FROM posting_defaults pd
-                             WHERE pd.setting_key = 'employee_advances')) AS TreatmentAccountId,
+                   NULL::uuid AS TreatmentAccountId,
                    COALESCE(b.assigned_employee_id, bl.employee_id) AS EffectiveEmployeeId
             FROM booking_execution_lines el
             JOIN booking_executions e ON e.id = el.execution_id
             JOIN booking_lines bl ON bl.id = el.booking_line_id
             JOIN bookings b ON b.id = bl.booking_id
             JOIN items i ON i.id = el.item_id
-            LEFT JOIN employees resp ON resp.id = b.assigned_employee_id
-            LEFT JOIN employees le ON le.id = bl.employee_id
             WHERE el.execution_id = @executionId
             ORDER BY el.created_at, el.id
             """, new { executionId }, tx, cancellationToken: ct))).ToList();
+
+        // 12.1 (مشروط): الافتراضي employee_penalties يُحلّ فقط إن وُجدت جلسة علاجية
+        // بين السطور (يفشل بـ validation.posting_account_missing مسمّاة بالمفتاح إن لم يُضبط)،
+        // حتى لا يتوقف ترحيل المسودات غير العلاجية إن لم يُضبط الافتراضي بعد.
+        if (lines.Any(l => l.OperationType == ServiceOperationTypes.Treatment))
+        {
+            var penaltiesAccount = await NeedAccountAsync(connection, tx,
+                PostingKeys.EmployeePenalties, ct);
+            foreach (var l in lines.Where(l => l.OperationType == ServiceOperationTypes.Treatment))
+                l.TreatmentAccountId = penaltiesAccount;
+        }
 
         Guid? firstStockDocumentId = null;
         Guid? journalEntryId = null;

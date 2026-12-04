@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
@@ -124,7 +125,7 @@ public sealed class PayrollPostingService
                 Reference = $"PAYROLL-{runId:N}",
                 Description = $"Payroll {run.SalaryFrom:yyyy-MM-dd} - {run.SalaryTo:yyyy-MM-dd} / {result.EmployeeId}",
                 Lines = lines
-            }, userId, EntrySources.Payroll, result.EmployeeId, ct);
+            }, userId, EntrySources.Payroll, PostingSourceId(runId, result.EmployeeId), ct);
             await _posting.PostAsync(entryId, userId, ct);
             await _runs.SaveJournalLinkAsync(runId, result.EmployeeId, entryId, "accrual", ct);
             count++;
@@ -142,6 +143,17 @@ public sealed class PayrollPostingService
                 new { status = PayrollRunStatuses.Approved },
                 new { status = PayrollRunStatuses.Posted, entries = count }, ct);
         return count;
+    }
+
+    /// <summary>معرّف مصدر قيد الدورة: حتمي وفريد لكل (دورة، موظف) — MD5 من بايتات
+    /// معرّفي الدورة والموظف. الفهرس الفريد (source_type, source_id) يمنع ترحيل
+    /// دورتين لنفس الموظف بنفس source_id، فلا يصح تمرير EmployeeId وحده هنا.</summary>
+    private static Guid PostingSourceId(Guid runId, Guid employeeId)
+    {
+        var bytes = new byte[32];
+        runId.ToByteArray().CopyTo(bytes, 0);
+        employeeId.ToByteArray().CopyTo(bytes, 16);
+        return new Guid(MD5.HashData(bytes));
     }
 
     private static Guid Need(IReadOnlyDictionary<string, Guid> defaults, string key) =>
