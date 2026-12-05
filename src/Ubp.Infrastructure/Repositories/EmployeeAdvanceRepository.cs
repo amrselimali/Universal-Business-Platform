@@ -32,6 +32,15 @@ public interface IEmployeeAdvanceRepository
     /// </summary>
     Task<EmployeeAdvance> ApproveAndDisburseAsync(Guid advanceId, Guid userId,
         CancellationToken ct = default);
+    /// <summary>
+    /// إنشاء سلفة وصرفها فوراً في معاملة واحدة — مسار الوضع الفوري ('immediate'):
+    /// نفس خطوات <c>CreateDraftAsync</c> ثم <c>ApproveAndDisburseAsync</c> لكن
+    /// ذرياً؛ فعند فشل الصرف لأي سبب (رصيد خزينة غير كافٍ، حد، أهلية) تتراجع
+    /// العملية كاملة — لا صف سلفة ولا قيد ولا خطة أقساط. تراجع معاملتي
+    /// (rollback) وليس حذفاً — لا يُستخدم DELETE.
+    /// </summary>
+    Task<EmployeeAdvance> CreateAndDisburseAsync(EmployeeAdvanceInput input, Guid userId,
+        CancellationToken ct = default);
     /// <summary>رفض طلب سلفة بسبب إلزامي — الحالة 'rejected' (البند 8).</summary>
     Task<EmployeeAdvance> RejectAsync(Guid advanceId, string reason, Guid userId,
         CancellationToken ct = default);

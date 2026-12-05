@@ -152,6 +152,108 @@ public sealed partial class EmployeeAdvanceRepository
         return (await GetAsync(advanceId, ct))!;
     }
 
+    /// <summary>
+    /// إنشاء سلفة وصرفها فوراً في معاملة واحدة — مسار الوضع الفوري ('immediate'):
+    /// نفس خطوات <c>CreateDraftAsync</c> ثم <c>ApproveAndDisburseAsync</c>
+    /// (تحقق الحسابات والأهلية والحد، فحص رصيد الخزينة، إنشاء القيد وترحيله،
+    /// تحديث الصف إلى 'posted'، الخطة التلقائية) لكن داخل اتصال/معاملة
+    /// واحدة؛ فعند فشل الصرف لأي سبب تتراجع العملية كاملة — لا صف سلفة
+    /// ولا قيد ولا خطة أقساط، ويظهر للمستخدم رسالة الخطأ فقط ليعيد المحاولة
+    /// بعد إصلاح السبب. هذا تراجع معاملتي (rollback) وليس حذفاً — لا يُستخدم
+    /// DELETE. وعدّاد أرقام المستندات نفسه معاملتي (جدول لا sequence) فلا
+    /// يُستهلك رقم عند التراجع. وضع المسودة بلا تغيير: <c>CreateDraftAsync</c>
+    /// وحده كما هو.
+    /// </summary>
+    public async Task<EmployeeAdvance> CreateAndDisburseAsync(EmployeeAdvanceInput input,
+        Guid userId, CancellationToken ct = default)
+    {
+        if (input.BranchId == Guid.Empty || input.EmployeeId == Guid.Empty)
+            throw new ValidationAppException("validation.required_fields");
+        var hasTreasury = input.TreasuryId is { } requestedTreasury
+                          && requestedTreasury != Guid.Empty;
+        var hasCreditAccount = input.CreditAccountId is { } requestedCredit
+                               && requestedCredit != Guid.Empty;
+        if (!hasTreasury && !hasCreditAccount)
+            throw new ValidationAppException("validation.required_fields");
+        if (input.Amount <= 0)
+            throw new ValidationAppException("validation.advance_amount");
+        if (input.RequestedInstallments is < 1 or > 120)
+            throw new ValidationAppException("validation.required_fields");
+
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+
+        // كل الفحوصات قبل أي إدراج — نفس فحوصات الإنشاء ولحظة الصرف.
+        var (creditAccount, chargeAccount, methodId) = await ResolveDisbursementAccountsAsync(
+            connection, tx, input.BranchId, input.TreasuryId, input.TreasuryMethodId,
+            input.CreditAccountId, input.ChargeAccountId, ct);
+        await AssertEmployeeEligibleAsync(connection, tx, input.EmployeeId, input.DocDate, ct);
+        await AssertAdvanceLimitAsync(connection, tx, input.EmployeeId, input.DocDate,
+            input.Amount, ct);
+        // رصيد الخزينة المتاح — نفس فحص لحظة الصرف؛ مصدر الصرف من حساب
+        // الشجرة بلا خزينة فلا فحص رصيد.
+        if (hasTreasury)
+            await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
+                input.TreasuryId!.Value, input.Amount, null, ct);
+
+        var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
+            SELECT next_document_number('EMPLOYEE_ADVANCE'::varchar, @branchId::uuid,
+                                        @date::date, 'ADV'::varchar, 6::smallint)
+            """, new { branchId = input.BranchId, date = input.DocDate.Date }, tx,
+            cancellationToken: ct));
+
+        var id = Guid.CreateVersion7();
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO employee_advances
+                (id, branch_id, doc_no, doc_date, employee_id, treasury_id, treasury_method_id,
+                 credit_account_id, charge_account_id, amount, status, journal_entry_id,
+                 notes, created_by, requested_installments, post_immediately)
+            VALUES (@id, @branchId, @docNo, @date, @employeeId, @treasuryId, @methodId,
+                    @creditAccountId, @charge, @amount, 'draft', NULL, @notes, @userId,
+                    @requestedInstallments, @postImmediately)
+            """, new
+        {
+            id, branchId = input.BranchId, docNo, date = input.DocDate.Date,
+            employeeId = input.EmployeeId,
+            treasuryId = hasTreasury ? input.TreasuryId : (Guid?)null,
+            methodId,
+            creditAccountId = hasTreasury ? (Guid?)null : input.CreditAccountId,
+            charge = chargeAccount, amount = input.Amount, notes = input.Notes, userId,
+            requestedInstallments = input.RequestedInstallments,
+            postImmediately = input.PostImmediately
+        }, tx, cancellationToken: ct));
+
+        // إنشاء القيد وترحيله — نفس كود ApproveAndDisburseAsync (بوابة الشفت كما هي).
+        var entryId = await CreateDisbursementEntryAsync(connection, tx, input.BranchId,
+            id, docNo ?? "", input.DocDate, input.Amount, chargeAccount,
+            creditAccount, input.PostImmediately, userId, ct);
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE employee_advances
+            SET status = 'posted', journal_entry_id = @entryId,
+                treasury_method_id = @methodId,
+                approved_by = @userId, approved_at = now(),
+                posted_at = now(), posted_by = @userId
+            WHERE id = @id
+            """, new { entryId, methodId, userId, id }, tx, cancellationToken: ct));
+
+        // الخطة التلقائية (البند 9) — نفس كود ApproveAndDisburseAsync.
+        var settings = await GetLoanSettingsCoreAsync(connection, tx, ct);
+        var count = Math.Clamp(
+            input.RequestedInstallments ?? settings.DefaultInstallments, 1, 120);
+        await CreatePlanCoreAsync(connection, tx, new EmployeeAdvancePlanInput
+        {
+            AdvanceId = id,
+            Count = count,
+            EveryMonths = settings.DefaultEveryMonths,
+            FirstDueDate = input.DocDate.AddMonths(settings.FirstDueInMonths),
+            TotalAmount = input.Amount
+        }, userId, ct);
+
+        await tx.CommitAsync(ct);
+        return (await GetAsync(id, ct))!;
+    }
+
     public async Task<EmployeeAdvance> RejectAsync(Guid advanceId, string reason, Guid userId,
         CancellationToken ct = default)
     {
