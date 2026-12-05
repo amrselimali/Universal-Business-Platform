@@ -2639,7 +2639,10 @@
   "validation.payroll_run_branch_required": "A branch is required for the payroll run — select a branch before creating it.",
   "validation.payroll_run_branch_invalid": "The selected branch does not exist.",
   "validation.payroll_run_group_invalid": "The selected group does not exist.",
-  "validation.payroll_expected_payment_before_salary_to": "The expected payment date cannot be before the salary end date."
+  "validation.payroll_expected_payment_before_salary_to": "The expected payment date cannot be before the salary end date.",
+  "validation.payroll_period_overlap": "Another payroll run already covers an overlapping period for the same branch/group ({from} — {to}). Cancel the existing run first or change the salary period.",
+  "validation.payroll_period_overlap_posted": "A posted payroll run already covers an overlapping period for the same branch/group ({run}). The same month cannot be posted twice.",
+  "validation.payroll_run_multi_currency": "The payroll run contains more than one currency ({currencies}). The specification allows one currency per run — split employees into separate runs per currency."
 ,
   "validation.override_reason_required": "Override reason is required.",
   "validation.reopen_reason_required": "Reopen reason is required.",

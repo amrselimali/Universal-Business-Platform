@@ -68,7 +68,9 @@ public sealed class PayrollMenuLinkTests
             .Select(s => s.Code).ToArray();
         Assert.Equal(new[]
         {
-            ScreenCodes.PayrollItems, ScreenCodes.PayrollGroups, ScreenCodes.PayrollFormulaRules,
+            ScreenCodes.PayrollItems, ScreenCodes.PayrollGroups,
+            ScreenCodes.PayrollAttendanceDevices,
+            ScreenCodes.PayrollFormulaRules,
             ScreenCodes.PayrollDataSourceMapping, ScreenCodes.PayrollDistributionRules,
             ScreenCodes.PayrollTaxConfiguration, ScreenCodes.PayrollInsuranceConfiguration,
             ScreenCodes.PayrollHealthInsurance
@@ -88,14 +90,18 @@ public sealed class PayrollMenuLinkTests
         var settingsWith = Group(withAccounting, AppRegistry.GroupPayrollSettings);
         var settingsWithout = Group(withoutAccounting, AppRegistry.GroupPayrollSettings);
 
-        // بلا صلاحية محاسبة: القسم كما هو (8 شاشات) وبلا رابط.
-        Assert.Equal(8, settingsWithout.Count);
+        // العدد مشتق من سجل الشاشات فلا يكسر الاختبار عند إضافة شاشة إعدادات جديدة.
+        var settingsCount = AppRegistry.Screens
+            .Count(s => s.GroupKey == AppRegistry.GroupPayrollSettings);
+
+        // بلا صلاحية محاسبة: القسم كما هو وبلا رابط.
+        Assert.Equal(settingsCount, settingsWithout.Count);
         Assert.DoesNotContain(settingsWithout, e => e.TitleKey == "screen.payroll_posting_accounts");
 
         // بصلاحية محاسبة: الرابط يظهر آخر القسم ويشير لمسار إعدادات المحاسبة فعلاً.
-        Assert.Equal(9, settingsWith.Count);
-        Assert.Equal(settingsWithout, settingsWith.Take(8).ToList());
-        var link = settingsWith[8];
+        Assert.Equal(settingsCount + 1, settingsWith.Count);
+        Assert.Equal(settingsWithout, settingsWith.Take(settingsCount).ToList());
+        var link = settingsWith[settingsCount];
         Assert.Equal("screen.payroll_posting_accounts", link.TitleKey);
         Assert.Equal("/accounting/settings", link.Route);
 

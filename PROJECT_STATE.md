@@ -1,5 +1,28 @@
 # PROJECT STATE — Universal Business Platform v2
 
+## 2026-12-05 — المرتبات: إغلاق ثقب تكرار الفترة وسقف الصرف + نظافة المخطط
+
+- **حارس دورة واحدة للفترة** (`0260`): فحص عند الإنشاء (`PayrollRunService.CreateAsync`)
+  + فهرسان فريدان جزئيان على `payroll_runs` للدورات المرحّلة، وفهرس مساعد
+  `ix_payroll_runs_branch_period`. الملغاة تُحرّر الفترة، ودورات التسوية مستثناة.
+  الرسالة: `validation.payroll_period_overlap` / `validation.payroll_period_overlap_posted`.
+- **سقف صافي الصرف صار داخل المعاملة**: `LockPaymentBalancesAsync` (‏`FOR UPDATE` على
+  `payroll_results`) + `SumPaymentsForRunAsync` قبل أي كتابة في `PostPaymentsAsync`؛
+  الدفعة تُقصّ على المتبقي الحقيقي فلا تتجاوز دفعتان متزامنتان الصافي.
+- **نظافة مخطط المرتبات صارت محمية باختبار**: `PayrollSchemaHygieneTests` +
+  `docs/payroll-schema-baseline.txt` (169 جدولاً غير مستخدم أُنشئت في 0115–0259 —
+  دين قائم لا يُحذف تلقائياً؛ أي جدول جديد بلا مرجع يُفشل الاختبار).
+- **اتساق الترجمة**: `ar.json` استكمل مفتاحي `posting.rec_kind_posted_in_period_outside_shift`
+  و`posting.rec_why_posted_in_period_outside_shift` (2704/2704).
+- **توثيق**: فصل المرتبات (16) في `docs/USER-MANUAL-AR.md`، وإعادة كتابة
+  `docs/PAYROLL-GAP-STATUS-AR.md` على الحالة الفعلية، وبند CHANGELOG لـ 2026-12-05.
+- **الحالة المعلومة (تحقق فعلي)**: `dotnet build` 0 أخطاء؛ الترحيلات طُبِّقت على
+  PostgreSQL 15.18 محلياً (0260 + الفهارس موجودة)؛ 7 اختبارات حراس جديدة ناجحة؛
+  حزمة المرتبات/السلف/الحضور/الصلاحيات/النظافة/الترجمة 269 اختباراً → **269 ناجح، صفر
+  فشل**. ملفات فوق 300 سطر: 65 → **9** (8 صفحات Razor + دالة 550 سطراً في
+  `TreasuryRepository.Shifts.Report`) — الصفحات تحتاج استخراج مكوّنات بعد فكّ `_Imports`.
+
+
 ## 2026-11-08 — «الوردية» became «الشفت» across the whole app
 
 - Every user-facing Arabic string renamed: «الورديات» → «الشفتات» (screen title), «رقم الوردية» →

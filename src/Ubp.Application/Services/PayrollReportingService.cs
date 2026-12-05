@@ -139,6 +139,37 @@ public sealed class PayrollReportingService
         return PayrollWorkbookBuilder.BuildCsv(sheet);
     }
 
+    /// <summary>
+    /// ملف الدفع البنكي (بند 20/13.2): صافي **المتبقي** لكل موظف لم يُصرف بعد في
+    /// الدورة، بكوده واسمه ومرجع تحويل حتمي — ملف فقط بلا أي تحويل بنكي مباشر
+    /// (خارج النطاق). الدفعات المسجَّلة تُخصم، والصافي غير الموجب لا يظهر.
+    /// </summary>
+    public async Task<string> ExportBankFileCsvAsync(Guid runId, CancellationToken ct = default)
+    {
+        var results = await _runs.ListResultsAsync(runId, ct);
+        var payments = await _runs.ListPaymentsAsync(runId, ct);
+        var paidByEmployee = payments
+            .GroupBy(payment => payment.EmployeeId)
+            .ToDictionary(group => group.Key, group => group.Sum(payment => payment.Amount));
+
+        var rows = results
+            .Select(result => (Result: result, Remaining: Math.Round(
+                result.NetAmount - paidByEmployee.GetValueOrDefault(result.EmployeeId), 2,
+                MidpointRounding.AwayFromZero)))
+            .Where(pair => pair.Remaining > 0)
+            .OrderBy(pair => pair.Result.EmployeeCode, StringComparer.OrdinalIgnoreCase)
+            .Select(pair => (IReadOnlyList<object?>)new object?[]
+            {
+                pair.Result.EmployeeCode ?? "", pair.Result.EmployeeName ?? "", pair.Remaining,
+                pair.Result.CurrencyCode, $"PAY-{runId:N}-{pair.Result.EmployeeCode}", "SALARY"
+            }).ToList();
+
+        var sheet = new PayrollSheet("BankPaymentFile",
+            new[] { "EmployeeCode", "EmployeeName", "Amount", "Currency", "Reference", "Purpose" },
+            rows);
+        return PayrollWorkbookBuilder.BuildCsv(sheet);
+    }
+
     public async Task<string> ExportExemptionsCsvAsync(DateOnly asOf, CancellationToken ct = default)
     {
         var exemptions = await _statutory.ListTaxExemptionsAsync(asOf, ct);

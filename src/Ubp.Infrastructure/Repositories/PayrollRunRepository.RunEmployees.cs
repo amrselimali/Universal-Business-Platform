@@ -1,0 +1,99 @@
+using Dapper;
+using Npgsql;
+using Ubp.Core.Models;
+using Ubp.Core.Results;
+using Ubp.Infrastructure.Data;
+
+namespace Ubp.Infrastructure.Repositories;
+
+/// <summary>مستودع دورات المرتبات — جزء تنفيذ الموظفين والإجماليات. الصنف partial: كل جزء مسؤولية واحدة.</summary>
+public sealed partial class PayrollRunRepository
+{
+    public async Task<PayrollRunTotals> GetTotalsAsync(Guid payrollRunId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleAsync<PayrollRunTotals>(new CommandDefinition("""
+            SELECT
+                (SELECT count(*) FROM payroll_results WHERE payroll_run_id = @payrollRunId) AS EmployeeCount,
+                COALESCE((SELECT sum(gross_amount) FROM payroll_results WHERE payroll_run_id = @payrollRunId), 0) AS GrossAmount,
+                COALESCE((SELECT sum(deductions_amount) FROM payroll_results WHERE payroll_run_id = @payrollRunId), 0) AS DeductionsAmount,
+                COALESCE((SELECT sum(net_amount) FROM payroll_results WHERE payroll_run_id = @payrollRunId), 0) AS NetAmount,
+                (SELECT count(*) FROM payroll_run_issues WHERE payroll_run_id = @payrollRunId) AS IssueCount,
+                (SELECT count(*) FROM payroll_run_issues
+                  WHERE payroll_run_id = @payrollRunId AND is_overridden = false
+                    AND severity IN ('critical','blocking')) AS BlockingIssueCount
+            """, new { payrollRunId }, cancellationToken: ct));
+    }
+
+    public async Task UpsertRunEmployeeAsync(Guid payrollRunId, Guid employeeId, int runSegment,
+        string status, Guid? branchId, decimal? workDays, string? engineVersion, string? errorCode,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO payroll_run_employees
+                (id, run_id, employee_id, run_segment, branch_id, calculation_status,
+                 attempts, error_code, engine_version, work_days, calculated_at)
+            VALUES (@Id, @RunId, @EmployeeId, @RunSegment, @BranchId, @Status,
+                    1, @ErrorCode, @EngineVersion, @WorkDays,
+                    CASE WHEN @Status = 'calculated' THEN now() ELSE NULL END)
+            ON CONFLICT (run_id, employee_id, run_segment) DO UPDATE SET
+                calculation_status = EXCLUDED.calculation_status,
+                attempts = payroll_run_employees.attempts + 1,
+                error_code = EXCLUDED.error_code,
+                engine_version = EXCLUDED.engine_version,
+                branch_id = EXCLUDED.branch_id,
+                work_days = COALESCE(EXCLUDED.work_days, payroll_run_employees.work_days),
+                calculated_at = CASE WHEN EXCLUDED.calculation_status = 'calculated'
+                                     THEN now() ELSE payroll_run_employees.calculated_at END,
+                updated_at = now()
+            """, new
+        {
+            Id = Guid.NewGuid(), RunId = payrollRunId, EmployeeId = employeeId,
+            RunSegment = runSegment <= 0 ? 1 : runSegment, Status = status,
+            BranchId = branchId, WorkDays = workDays, EngineVersion = engineVersion,
+            ErrorCode = errorCode
+        }, cancellationToken: ct));
+    }
+
+    public async Task ResetRunEmployeesAsync(Guid payrollRunId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_run_employees
+            SET calculation_status = 'pending', error_code = NULL, updated_at = now()
+            WHERE run_id = @payrollRunId AND calculation_status <> 'pending'
+            """, new { payrollRunId }, cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyList<PayrollRunEmployeeState>> ListRunEmployeesAsync(Guid payrollRunId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollRunEmployeeState>(new CommandDefinition("""
+            SELECT id AS Id, run_id AS RunId, employee_id AS EmployeeId, run_segment AS RunSegment,
+                   branch_id AS BranchId, calculation_status AS CalculationStatus,
+                   attempts AS Attempts, error_code AS ErrorCode, engine_version AS EngineVersion,
+                   work_days AS WorkDays, calculated_at AS CalculatedAt
+            FROM payroll_run_employees
+            WHERE run_id = @payrollRunId
+            ORDER BY employee_id
+            """, new { payrollRunId }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<PayrollRunEmployeeStats> GetRunEmployeeStatsAsync(Guid payrollRunId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleAsync<PayrollRunEmployeeStats>(new CommandDefinition("""
+            SELECT count(*) AS Total,
+                   count(*) FILTER (WHERE calculation_status = 'pending') AS Pending,
+                   count(*) FILTER (WHERE calculation_status = 'calculating') AS Calculating,
+                   count(*) FILTER (WHERE calculation_status = 'calculated') AS Calculated,
+                   count(*) FILTER (WHERE calculation_status = 'failed') AS Failed,
+                   count(*) FILTER (WHERE calculation_status = 'skipped') AS Skipped
+            FROM payroll_run_employees WHERE run_id = @payrollRunId
+            """, new { payrollRunId }, cancellationToken: ct));
+    }
+}

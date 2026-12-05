@@ -154,7 +154,7 @@ else
 					<MudTh></MudTh>
 				</HeaderContent>
 				<RowTemplate>
-					<MudTd>@context.EmployeeId</MudTd>
+					<MudTd>@EmployeeLabel(context)</MudTd>
 					<MudTd>@context.CurrencyCode</MudTd>
 					<MudTd>@context.GrossAmount.ToString("N2")</MudTd>
 					<MudTd>@context.DeductionsAmount.ToString("N2")</MudTd>
@@ -202,7 +202,7 @@ else
 						<MudItem xs="12" md="5">
 							<MudSelect T="Guid?" Label="الموظف" @bind-Value="_payEmployeeId" Variant="Variant.Outlined">
 								@foreach (var result in _results)
-								{ <MudSelectItem T="Guid?" Value="@result.EmployeeId">@result.EmployeeId — @result.NetAmount.ToString("N2")</MudSelectItem> }
+								{ <MudSelectItem T="Guid?" Value="@result.EmployeeId">@EmployeeLabel(result) — @result.NetAmount.ToString("N2")</MudSelectItem> }
 							</MudSelect>
 						</MudItem>
 						<MudItem xs="12" md="4">
@@ -417,6 +417,13 @@ else
 		_selectedResult = result;
 		_details = await PayrollRuns.ListResultDetailsAsync(result.Id);
 	}
+
+	/// <summary>عرض الموظف بكوده واسمه بدل معرّفه (GUID) في جداول الدورة والصرف.
+	/// يُرجع المعرّف فقط إن غاب الانضمام (سجل موظف محذوف/غير موجود).</summary>
+	private static string EmployeeLabel(PayrollResult result) =>
+		string.IsNullOrWhiteSpace(result.EmployeeCode)
+			? result.EmployeeId.ToString()
+			: $"{result.EmployeeCode} — {result.EmployeeName}";
 
 	private async Task CalculateRunAsync(PayrollRun run)
 	{

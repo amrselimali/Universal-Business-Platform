@@ -7,7 +7,6 @@ public static class TreasuryTypes
     public const string Wallet = "wallet";
 }
 
-/// <summary>أين يُحمَّل عجز الشفت عند اعتماد المراجعة — 0243.</summary>
 public static class TreasuryShortageChargeModes
 {
     /// <summary>على حساب جزاءات الموظفين الافتراضي — يدخل دورة الجزاءات.</summary>
@@ -263,7 +262,6 @@ public sealed class Voucher
     public decimal NetAmount => Math.Round(TotalAmount - FeeTotal, 2, MidpointRounding.AwayFromZero);
 }
 
-/// <summary>سطر جدول إيصال القبض: خدمة/حجز بكميته وسعره وقيمته — 0095.</summary>
 public sealed class ReceiptLineDisplay
 {
     /// <summary>نص الخلية الأولى: الخدمة (وحدها للبيع) أو «رقم الحجز — الخدمة — سعر الوحدة» للسداد.</summary>
@@ -272,80 +270,4 @@ public sealed class ReceiptLineDisplay
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal Value { get; set; }
-}
-
-public sealed class VoucherLine
-{
-    public Guid Id { get; set; }
-    public int LineNo { get; set; }
-    public Guid TreasuryMethodId { get; set; }
-    public string MethodCode { get; set; } = "";
-    public string MethodName { get; set; } = "";
-    public string MethodType { get; set; } = PaymentMethodTypes.Cash;
-    public decimal Amount { get; set; }
-    public decimal FeeAmount { get; set; }
-    public string? Reference { get; set; }
-}
-
-public sealed class VoucherAllocation
-{
-    public Guid Id { get; set; }
-    public Guid SourceVoucherId { get; set; }
-    public Guid TargetDocumentId { get; set; }
-    public string? TargetDocNo { get; set; }
-    public DateTime? TargetDate { get; set; }
-    public decimal Amount { get; set; }
-}
-
-public sealed class VoucherLineInput
-{
-    public Guid TreasuryMethodId { get; set; }
-    public decimal Amount { get; set; }
-
-    /// <summary>null = يُحسب تلقائياً من إعدادات طريقة الدفع (نسبة + مبلغ ثابت).</summary>
-    public decimal? FeeAmount { get; set; }
-    public string? Reference { get; set; }
-}
-
-public sealed class VoucherInput
-{
-    public string VoucherType { get; set; } = VoucherTypes.Receipt;
-    /// <summary>نوع الإيصال (ORIGINAL/ADVANCE…)؛ null = ORIGINAL.</summary>
-    public string? ReceiptType { get; set; }
-    public Guid BranchId { get; set; }
-    public DateTime DocDate { get; set; } = DateTime.Today;
-    public string? PartyType { get; set; }
-    public Guid? PartyId { get; set; }
-    public string? PartyName { get; set; }
-    public Guid TreasuryId { get; set; }
-    public Guid? ToTreasuryId { get; set; }
-    public string? Notes { get; set; }
-    public List<VoucherLineInput> Lines { get; set; } = new();
-}
-
-/// <summary>رصيد حساب وسيط (بطاقات/محافظ/شيكات) قبل تسويته إلى البنك أو الخزينة.</summary>
-public sealed class ClearingBalance
-{
-    public Guid AccountId { get; set; }
-    /// <summary>هل الحساب مكوَّد كحساب وسيط في إحدى طرق الدفع؟</summary>
-    public bool IsClearing { get; set; }
-    public string AccountCode { get; set; } = "";
-    public string AccountName { get; set; } = "";
-    public decimal Debit { get; set; }
-    public decimal Credit { get; set; }
-
-    public decimal Balance => Math.Round(Debit - Credit, 2, MidpointRounding.AwayFromZero);
-}
-
-/// <summary>مستند تجاري مفتوح (له رصيد غير مخصص) لقائمة التخصيص.</summary>
-public sealed class OpenDocument
-{
-    public Guid Id { get; set; }
-    public string DocType { get; set; } = "";
-    public string? DocNo { get; set; }
-    public DateTime DocDate { get; set; }
-    public decimal Total { get; set; }
-    public decimal AllocatedTotal { get; set; }
-
-    public decimal Balance => Math.Round(Total - AllocatedTotal, 2, MidpointRounding.AwayFromZero);
 }

@@ -824,6 +824,8 @@
   "posting.rec_comp_documents_without_entries": "مستندات مرحّلة بلا قيد محاسبي",
   "posting.rec_kind_manual_entry": "قيد يدوي",
   "posting.rec_kind_posted_no_entry": "مستند بلا قيد",
+  "posting.rec_kind_posted_in_period_outside_shift": "قيد داخل المدة بلا شفت",
+  "posting.rec_why_posted_in_period_outside_shift": "قيد داخل المدة على حساب الخزينة أُنشئ خارج نطاق أي شفت (سند أو تسوية أو قيد يدوي بلا شفت) — لا يُحتسب ضمن حركة الشفت.",
   "posting.rec_period": "الفترة",
   "posting.rec_acked": "معتمد",
   "posting.rec_ack_prev": "اعتماد سابق بقيمة",
@@ -2637,7 +2639,10 @@
   "validation.payroll_run_branch_required": "فرع الدورة إلزامي — اختر الفرع قبل الإنشاء.",
   "validation.payroll_run_branch_invalid": "الفرع المختار غير موجود.",
   "validation.payroll_run_group_invalid": "المجموعة المختارة غير موجودة.",
-  "validation.payroll_expected_payment_before_salary_to": "تاريخ الدفع المتوقع لا يمكن أن يكون قبل نهاية المرتب."
+  "validation.payroll_expected_payment_before_salary_to": "تاريخ الدفع المتوقع لا يمكن أن يكون قبل نهاية المرتب.",
+  "validation.payroll_period_overlap": "توجد دورة مرتبات أخرى لنفس الفرع/المجموعة على فترة متداخلة ({from} — {to}). ألغِ الدورة القائمة أولاً أو عدّل فترة المرتب.",
+  "validation.payroll_period_overlap_posted": "توجد دورة مرتبات مرحّلة على فترة متداخلة لنفس الفرع/المجموعة ({run}). لا يمكن ترحيل مرتب الشهر نفسه مرتين.",
+  "validation.payroll_run_multi_currency": "دورة المرتبات تحمل أكثر من عملة ({currencies}). المواصفة تعتمد عملة واحدة لكل دورة — افصل الموظفين في دورات حسب العملة."
 ,
   "validation.override_reason_required": "سبب التجاوز إلزامي.",
   "validation.reopen_reason_required": "سبب إعادة الفتح إلزامي.",

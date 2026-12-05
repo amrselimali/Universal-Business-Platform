@@ -1,5 +1,122 @@
 # CHANGELOG
 
+## 2026-12-05 — حراس دورة المرتبات: دورة واحدة للفترة + سقف صافي الصرف (0260)
+
+### Verified (تنفيذ فعلي، لا مراجعة قراءة)
+- `dotnet build UniversalBusinessPlatform.slnx -c Release` → **0 أخطاء**.
+- **PostgreSQL 15.18 محلي**: كل الترحيلات طُبِّقت من الصفر، و`0260` ظهر في
+  `schemaversions` والفهارس الثلاثة موجودة على `payroll_runs`
+  (`ux_payroll_runs_period_no_group`, `ux_payroll_runs_period_with_group`,
+  `ix_payroll_runs_branch_period`).
+- **7 اختبارات جديدة** `PayrollPeriodGuardTests` — كلها ناجحة على قاعدة حقيقية
+  (تداخل الفترة، الإلغاء يحرّر الفترة، المجموعات، حارس الترحيل، رفض الفهرس الفريد
+  بـ`23505`، وقفل/تجميع دفعات الموظف).
+- **حزمة المرتبات/السلف/الحضور/الصلاحيات/النظافة/الترجمة: 269 اختباراً → 269 ناجح
+  (صفر فشل)**. كان الفشل 8 اختبارات على `aaf171f`، وأُغلق الجميع:
+  - `PayrollDataProviderTests` (4): **إصلاح جذري** في `PayrollDataProviderService` —
+    متغيّر يوفّره مصدر **نشط** لا يُمنع بسبب مصدر تاريخي معطَّل لنفس المتغيّر (كان
+    يمنع أي تشغيل لمجرد وجود مصدر قديم معطَّل)، + تحديث اختبارَي «مزود غير معروف»
+    إلى سلوك الحارس الجديد (رفض عند الإنشاء) مع اختبار للمصادر القديمة (إدراج مباشر).
+  - `PayrollMenuLinkTests` (2): العدد صار مشتقاً من سجل الشاشات + شاشة أجهزة الحضور.
+  - `PermissionAliasTests`: إضافة التسمية الموحّدة `payroll.close`.
+  - `Cleanup0256Tests`: عُدِّل إلى العقد الجديد (الترحيلات صارت متساهلة — لا تتوقف عند 0239).
+  - `EmployeeAdvanceSettlementTests.Meter_adjustment…`: القرار — **تحميل العدّاد على
+    موظف يُصنَّف «penalty»** (يطابق 12.2 وحساب `employee_penalties`)؛ رُبط الافتراضي
+    في الاختبار وأُزيل بعده (عزل الحالة بين الاختبارات).
+
+### Added (نطاق كان ناقصاً)
+- **ملف الدفع البنكي**: `GET /api/v1/payroll/runs/{id}/bank-file.csv` + زر في `/payroll/reports`
+  — صافي **المتبقي** لكل موظف لم يُصرف بعد (المدفوع يُخصم، والصافي غير الموجب لا يظهر)
+  بكوده واسمه ومرجع تحويل حتمي `PAY-{runId}-{code}`، بصلاحية `payroll.reports/export`.
+  ملف فقط — لا تحويل بنكي مباشر (خارج النطاق).
+- **حارس العملة الواحدة** قبل الترحيل (`PayrollPostingGuards.EnsureSingleCurrency`):
+  دورة مختلطة العملات تُرفض بـ`validation.payroll_run_multi_currency` تسمّي العملات،
+  بدل ترحيل مبالغ بعملات مختلفة على نفس الحسابات. + 3 اختبارات وحدات.
+### Fixed (واجهة)
+- شاشة الدورات تعرض **كود واسم الموظف** بدل معرّفه (GUID) في جدول النتائج وقائمة
+  الصرف الجزئي (`PayrollResult.EmployeeCode/EmployeeName` من ضم `employees`).
+
+
+### Added
+- **حارس تكرار فترة المرتبات** (`0260`): لا تُنشأ دورة عادية (`REGULAR`) ثانية لفترة
+  مرتب متداخلة لنفس الفرع/المجموعة — فحص صريح في `PayrollRunService.CreateAsync`
+  برسالة `validation.payroll_period_overlap` يسمّي الدورة القائمة والفترة، **وفهرس
+  فريد جزئي** على الدورات المرحّلة (`posted/partially_paid/paid/closed`). كل فهرس
+  يُنشأ فقط إن لم توجد صفوف متعارضة قائمة. الملغاة تُحرّر الفترة، ودورات التسوية
+  (`ADJUSTMENT`) مستثناة.
+- **حارس الدفع المزدوج عند الترحيل**: `PayrollPostingService.PostRunAsync` يرفض ترحيل
+  دورة لفترة سبق ترحيلها برسالة `validation.payroll_period_overlap_posted`.
+- **اختبار نظافة مخطط المرتبات** `PayrollSchemaHygieneTests` + خط الأساس
+  `docs/payroll-schema-baseline.txt` (169 جدولاً أُنشئت في 0115–0259 بلا مرجع في
+  الكود): أي جدول مرتبات **جديد** بلا مرجع يفشل الاختبار.
+- فصل مرتبات كامل في دليل المستخدم `docs/USER-MANUAL-AR.md` (الباب 16).
+
+### Changed
+- **سقف صافي الموظف داخل معاملة الصرف**: تُقفل صفوف نتائج الدورة (`FOR UPDATE`)
+  ويُحسب المتبقي من الدفعات المسجَّلة **داخل** المعاملة نفسها
+  (`LockPaymentBalancesAsync` / `SumPaymentsForRunAsync`)، فلا تتجاوز دفعتان
+  متزامنتان صافي الموظف.
+- **تقسيم ملفات المرتبات الكبيرة** (≤300 سطر لكل ملف، بلا تغيير سلوك):
+  `PayrollRunService` → 4 أجزاء، `PayrollPostingService` → 2، `PayrollRunRepository` → 5،
+  `PayrollFoundationRepository` → 2، `PayrollStatutoryRepository` → 3،
+  `PayrollOperationsRepository` → 3، `PayrollConfigurationRepository` → 3،
+  `PayrollPaymentPostingRepository` → 2، `EmployeeAdvanceRepository` (والأجزاء
+  `Charges`/`ApprovalFlow`/`Settlements`) → 11، `PayrollSettlementService` → 4،
+  `PayrollSettlementRepository` → 2، `AttendanceDeviceRepository` → 2،
+  `AttendanceSyncService`/`AttendanceFileImportService` → 2 لكل، `Loans` code-behind → 2،
+  وثلاثة ملفات اختبارات مرتبات → أجزاء partial.
+  إجمالي الملفات فوق السقف: **65 → 9**: 8 صفحات Razor (تحتاج استخراج مكوّنات معمارية)
+  + `TreasuryRepository.Shifts.Report` (دالة واحدة 550 سطراً تحتاج تفكيكاً فعلياً).
+### ملاحظة تحقق (حزمة Treasury/Shift/POS/Booking)
+- 335 اختباراً على الطبقات التي قُسِّمت: **327 ناجح و8 فاشل**، وكل الفشل من **سبب واحد**:
+  غياب افتراضي ترحيل مرتبط في بيانات الاختبار (`validation.posting_account_missing`
+  من `ReviewShiftAsync`/تحميل العدّاد) — أثر «البذر المتساهل» في كوميت 17:02، **وليس
+  من التقسيم** (نفس العائلة على `aaf171f` بعد `git stash`).
+  **التوصية**: ربط `cash_over_short` و`employee_penalties` و`meter_adjustment_revenue`
+  بحسابات غير طرفية — قرار محاسبي واحد يُغلق العائلة.
+- `docs/PAYROLL-GAP-STATUS-AR.md` أُعيد كتابته على الحالة الفعلية.
+
+### Added
+- **حارس تكرار فترة المرتبات** (`0260`): لا تُنشأ دورة عادية (`REGULAR`) ثانية لفترة
+  مرتب متداخلة لنفس الفرع/المجموعة — فحص صريح في `PayrollRunService.CreateAsync`
+  برسالة `validation.payroll_period_overlap` يسمّي الدورة القائمة والفترة، **وفهرس
+  فريد جزئي** `ux_payroll_runs_period_no_group` / `ux_payroll_runs_period_with_group`
+  على الدورات المرحّلة (`posted/partially_paid/paid/closed`) يمنع الحالة على مستوى
+  القاعدة. كل فهرس يُنشأ فقط إن لم توجد صفوف متعارضة قائمة (قاعدة فيها تكرار تاريخي
+  لا تُكسر ترحيلها). الملغاة تُحرّر الفترة، ودورات التسوية (`ADJUSTMENT`) مستثناة.
+- **حارس الدفع المزدوج عند الترحيل**: `PayrollPostingService.PostRunAsync` يرفض ترحيل
+  دورة لفترة سبق ترحيلها برسالة `validation.payroll_period_overlap_posted` — يغطي
+  القواعد التي لم يُنشأ عليها الفهرس بسبب تكرار تاريخي.
+- فهرس مساعد `ix_payroll_runs_branch_period` لفحص التداخل.
+- **اختبار نظافة مخطط المرتبات** `PayrollSchemaHygieneTests` + خط الأساس
+  `docs/payroll-schema-baseline.txt` (169 جدولاً أُنشئت في 0115–0259 بلا مرجع في
+  الكود): أي جدول مرتبات **جديد** بلا مرجع يفشل الاختبار، فلا يتضخم المخطط أكثر.
+- فصل مرتبات كامل في دليل المستخدم `docs/USER-MANUAL-AR.md` (الباب 16: دورة العمل
+  من ربط الحسابات حتى الإغلاق وإعادة الفتح + جدول «ماذا أفعل لو…»).
+
+### Changed
+- **سقف صافي الموظف داخل معاملة الصرف**: قبل أي كتابة تُقفل صفوف نتائج الدورة
+  (`SELECT … FOR UPDATE`) ويُحسب المتبقي من الدفعات المسجَّلة **داخل** المعاملة نفسها
+  (`IPayrollRunRepository.LockPaymentBalancesAsync` / `SumPaymentsForRunAsync`).
+  بهذا لا تتجاوز دفعتان متزامنتان (جزئية بمبالغ مختلفة، أو جزئية مع صرف جماعي)
+  صافي الموظف — كانت الثانية تعتمد على قراءة سابقة للمعاملة.
+- `docs/PAYROLL-GAP-STATUS-AR.md` أُعيد كتابته على الحالة الفعلية (كان يذكر بنوداً
+  منفَّذة كأنها ناقصة).
+
+### Fixed
+- **اتساق الترجمة** `TranslationParityTests`: أُضيف مفتاحا
+  `posting.rec_kind_posted_in_period_outside_shift` و`posting.rec_why_posted_in_period_outside_shift`
+  إلى `ar.json` (كانا في `en.json` فقط فتظهر مفاتيح خام في شاشة كشف الخزينة).
+  العدد الآن 2704/2704.
+
+### Migrations
+- **0260**: فهرسان فريدان جزئيان على `payroll_runs` (فترة/فرع/مجموعة) + فهرس مساعد.
+
+### Validation
+- `validation.payroll_period_overlap` (دورة متداخلة قائمة)،
+  `validation.payroll_period_overlap_posted` (سبق ترحيل نفس الفترة) — بالعربية والإنجليزية.
+
+
 ## 2026-12-02 — تصحيح سعر الخدمات المحجوزة بقيد تسوية مستقل (0237)
 
 ### Added

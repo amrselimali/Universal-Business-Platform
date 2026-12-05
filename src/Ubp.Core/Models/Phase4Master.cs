@@ -60,9 +60,7 @@ public sealed class Employee
     public string DisplayName(bool english) =>
         english && !string.IsNullOrWhiteSpace(NameEn) ? NameEn! : NameAr;
 }
-/// <summary>
-/// بيانات التسجيل المبدئي لموظف: اسم عربي + هاتف + تاريخ تعيين فقط (كلها اختيارية بلا قيود إلزامية).
-/// </summary>
+
 public sealed class EmployeeBasicInput
 {
     public string? NameAr { get; set; }
@@ -70,8 +68,6 @@ public sealed class EmployeeBasicInput
     public DateTime? HireDate { get; set; }
     public Guid? BranchId { get; set; }
 }
-
-
 
 public sealed class EmployeeInput
 {
@@ -291,16 +287,3 @@ public sealed class BranchSettingsInput
     public Guid BranchId { get; set; }
     public Guid? ConsumablesWarehouseId { get; set; }
 }
-
-public sealed class PostingDefaultType
-{
-    public string Key { get; set; } = "";
-    public string Module { get; set; } = "";
-    public string? PartyType { get; set; }
-    public bool IsRequired { get; set; }
-    public short SortOrder { get; set; }
-    public string LabelAr { get; set; } = "";
-    public string? LabelEn { get; set; }
-    public bool IsActive { get; set; } = true;
-}
-

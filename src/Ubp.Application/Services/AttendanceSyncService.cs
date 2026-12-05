@@ -108,7 +108,7 @@ public sealed class AttendanceSyncResult
 }
 
 /// <summary>مزامنة سحب الحضور من رابط قابل للضبط لكل جهاز.</summary>
-public sealed class AttendanceSyncService
+public sealed partial class AttendanceSyncService
 {
     public const string HttpClientName = "attendance-sync";
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
@@ -279,26 +279,4 @@ public sealed class AttendanceSyncService
         return result;
     }
 
-    private static void ApplyAuth(HttpRequestMessage request, AttendanceDeviceSyncSettings settings)
-    {
-        if (string.IsNullOrWhiteSpace(settings.AuthSecret)) return;
-        var secret = settings.AuthSecret.Trim();
-        switch (settings.AuthKind)
-        {
-            case "bearer":
-                request.Headers.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", secret);
-                break;
-            case "basic":
-                request.Headers.Authorization =
-                    new System.Net.Http.Headers.AuthenticationHeaderValue("Basic",
-                        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(secret)));
-                break;
-            case "header":
-                var name = string.IsNullOrWhiteSpace(settings.AuthHeaderName)
-                    ? "Authorization" : settings.AuthHeaderName.Trim();
-                request.Headers.TryAddWithoutValidation(name, secret);
-                break;
-        }
-    }
 }

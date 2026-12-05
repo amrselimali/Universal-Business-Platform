@@ -1,0 +1,134 @@
+namespace Ubp.Core.Models;
+
+public sealed class ShiftCollectionRow
+{
+    public string CustomerName { get; set; } = "";
+    public string? TreasuryType { get; set; }
+    /// <summary>كود الخزينة واسمها بنفس صيغة جدول عدّ النقدية — 0220.</summary>
+    public string? TreasuryCode { get; set; }
+    public string? TreasuryName { get; set; }
+    public decimal Collected { get; set; }
+    /// <summary>عمولة التحصيل المخصومة من الخزينة وتُضاف للمصروف — 0080.</summary>
+    public decimal Fee { get; set; }
+    public decimal Revenue { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal MeterUnits { get; set; }
+    public string? EmployeeName { get; set; }
+    /// <summary>الصنف/الخدمة المنفَّذة — ظهور كل حركة تنفيذ بسطر مستقل — 0083.</summary>
+    public string? ItemName { get; set; }
+    /// <summary>سعر وحدة الخدمة المنفَّذة — 0083.</summary>
+    public decimal UnitPrice { get; set; }
+    /// <summary>مصدر الداتا للسطر: تحصيل/قبض، فاتورة بيع، تنفيذ خدمة محجوزة/علاجية، خدمات محولة.</summary>
+    public string? Source { get; set; }
+    /// <summary>الموظف المتسبب في شكوى مرتبطة بالخدمة (يختلف عن منفّذ الخدمة).</summary>
+    public string? ComplaintEmployeeName { get; set; }
+}
+
+public sealed class ShiftExpenseRow
+{
+    public string? TreasuryType { get; set; }
+    public string? TreasuryName { get; set; }
+    /// <summary>كود الخزينة — يُعرض «الكود — الاسم» كما في جدول عدّ النقدية.</summary>
+    public string? TreasuryCode { get; set; }
+    public decimal Amount { get; set; }
+    public string? ItemName { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public string? Description { get; set; }
+    public string Status { get; set; } = "DRAFT";
+}
+
+public sealed class ShiftMeterMovementRow
+{
+    public Guid AssetId { get; set; }
+    public string Code { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public decimal Opening { get; set; }
+    public decimal Consumed { get; set; }
+    public decimal Closing { get; set; }
+    public decimal Actual { get; set; }
+    public decimal Variance => Math.Round(Actual - Closing, 2, MidpointRounding.AwayFromZero);
+    /// <summary>سعر وحدة العدّاد الافتراضي من ملف الأصل — 0231.</summary>
+    public decimal MeterUnitPrice { get; set; }
+    /// <summary>عدد تسويات الفرق المسجَّلة على هذا الشفت لهذا الجهاز (موظفون) — 0233.</summary>
+    public int AdjustmentCount { get; set; }
+    public decimal AdjustmentUnits { get; set; }
+    public decimal AdjustmentTotal { get; set; }
+    /// <summary>draft إذا كان أي قيد تسوية مسودة، وإلا posted — 0233.</summary>
+    public string? AdjustmentEntryStatus { get; set; }
+}
+
+public sealed class ShiftReviewItem
+{
+    public Guid Id { get; set; }
+    public Guid ShiftId { get; set; }
+    public string ScreenCode { get; set; } = "";
+    public string EntityType { get; set; } = "";
+    public Guid EntityId { get; set; }
+    public string? DocNo { get; set; }
+    public DateTime? DocDate { get; set; }
+    public string? PartyName { get; set; }
+    public decimal Amount { get; set; }
+    public string DocStatus { get; set; } = "draft";
+    public string Status { get; set; } = ShiftReviewStatuses.Pending;
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewedBy { get; set; }
+}
+
+public sealed class CashHandover
+{
+    public Guid Id { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid TreasuryId { get; set; }
+    public string TreasuryCode { get; set; } = "";
+    public string TreasuryName { get; set; } = "";
+    public string TreasuryType { get; set; } = TreasuryTypes.Cash;
+    public Guid ClearingAccountId { get; set; }
+    public string AccountCode { get; set; } = "";
+    public string AccountName { get; set; } = "";
+    public decimal Amount { get; set; }
+    /// <summary>عمولة التسليم (تُرحَّل على حساب عمولة الخزينة) — 0082.</summary>
+    public decimal CommissionAmount { get; set; }
+    public DateTime DocDate { get; set; }
+    public string? Notes { get; set; }
+}
+
+public sealed class CashHandoverInput
+{
+    public Guid BranchId { get; set; }
+    public Guid TreasuryId { get; set; }
+    public Guid ClearingAccountId { get; set; }
+    public decimal Amount { get; set; }
+    /// <summary>عمولة التسليم (اختيارية) — تُضاف لمصروفات الشفت وتُرحَّل على حساب عمولة الخزينة.</summary>
+    public decimal CommissionAmount { get; set; }
+    public DateTime DocDate { get; set; } = DateTime.Today;
+    public string? Notes { get; set; }
+}
+
+public sealed class ShiftTreasuryBalance
+{
+    public Guid TreasuryId { get; set; }
+    public string Code { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public decimal Balance { get; set; }
+}
+
+public sealed class ShiftMeterBalance
+{
+    public Guid AssetId { get; set; }
+    public string Code { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public decimal Value { get; set; }
+}
+
+public sealed class ShiftDraftPosting
+{
+    public Guid EntryId { get; set; }
+    public string SourceType { get; set; } = "";
+    public string SourceLabel { get; set; } = "";
+    public string? DocNo { get; set; }
+    public DateTime EntryDate { get; set; }
+    public string Description { get; set; } = "";
+    public decimal Amount { get; set; }
+    public string? PartyName { get; set; }
+}

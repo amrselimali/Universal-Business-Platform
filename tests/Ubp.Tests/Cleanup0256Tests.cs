@@ -22,17 +22,21 @@ namespace Ubp.Tests;
 /// (حساب + الافتراضي) وتُستأنف المرحلة 2 حتى 0256، ثم بذر المدير.
 /// هذا القيد مسبق ومستقل عن بنود النظافة (0239/0240 من الإصلاح 1).
 /// </summary>
-public sealed class Cleanup0256Tests : IClassFixture<Cleanup0256Fixture>
+public sealed partial class Cleanup0256Tests : IClassFixture<Cleanup0256Fixture>
 {
     private readonly Cleanup0256Fixture _db;
     public Cleanup0256Tests(Cleanup0256Fixture db) => _db = db;
 
     [Fact]
-    public void Migrations_apply_clean_two_phase()
+    public void Migrations_apply_clean_without_stopping_for_posting_defaults()
     {
-        Assert.Contains("0239", _db.Phase1Error ?? "", StringComparison.Ordinal);
+        // 2026-12-05: الترحيلات صارت **متساهلة** — لا RAISE عند غياب افتراضي الترحيل
+        // (الرفض يكون وقت التسجيل). فقاعدة نظيفة تُطبَّق كاملة من المرة الأولى بلا
+        // توقف عند 0239، وإعادة التشغيل بعد بذر الافتراضي تبقى آمنة (لا تكرار).
+        Assert.True(_db.Phase1Succeeded, "phase1 failed: " + _db.Phase1Error);
         Assert.True(_db.Phase2Success, "phase2 failed: " + _db.Phase2Error);
         Assert.Contains(_db.AppliedScripts, s => s.Contains("0256", StringComparison.Ordinal));
+        Assert.Contains(_db.AppliedScripts, s => s.Contains("0260", StringComparison.Ordinal));
         Assert.True(_db.AppliedScripts.Count > 240, $"applied={_db.AppliedScripts.Count}");
     }
 
@@ -268,234 +272,6 @@ public sealed class Cleanup0256Tests : IClassFixture<Cleanup0256Fixture>
             new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30), runId));
     }
 
-    [Fact]
-    public async Task Cancel_consumed_advance_is_rejected()
-    {
-        var actor = await _db.AdminActorAsync();
-        var chart = await _db.SeedAccountingAsync();
-        var branch = await _db.CreateBranchAsync("V26-B5", "فرع الرفض");
-        var treasury = await _db.CreateTreasuryAsync(actor.UserId, branch, "V26-T5", chart["1101"].Id);
-        var employeeId = await _db.CreateEmployeeAsync("V26-E5", "موظف الرفض", branch);
-        var repo = new EmployeeAdvanceRepository(_db.Factory);
-
-        var advance = await repo.CreateAndPostAsync(new EmployeeAdvanceInput
-        {
-            BranchId = branch, EmployeeId = employeeId, TreasuryId = treasury,
-            ChargeAccountId = chart["5300"].Id, Amount = 300,
-            DocDate = new DateTime(2026, 5, 1)
-        }, actor.UserId);
-        var plan = await repo.CreatePlanAsync(new EmployeeAdvancePlanInput
-        {
-            AdvanceId = advance.Id, Count = 3, FirstDueDate = new DateTime(2026, 6, 1)
-        }, actor.UserId);
-
-        var postedRunId = Guid.CreateVersion7();
-        await using (var c = await _db.Factory.OpenAsync())
-        {
-            await c.ExecuteAsync(
-                "INSERT INTO payroll_runs (id, status, salary_from, salary_to, variables_from, variables_to) " +
-                "VALUES (@id, 'posted', '2026-06-01', '2026-06-30', '2026-06-01', '2026-06-30')",
-                new { id = postedRunId });
-            await c.ExecuteAsync(
-                "INSERT INTO employee_advance_settlements (id, doc_no, branch_id, employee_id, advance_id, " +
-                "installment_id, settle_date, amount, method, offset_account_id, credit_account_id, " +
-                "payroll_run_id, origin) VALUES (@id, 'V26-ADS-2', @branch, @emp, @adv, @inst, " +
-                "'2026-06-01', 100, 'payroll', @acc, @acc, @run, 'engine')",
-                new
-                {
-                    id = Guid.CreateVersion7(), branch, emp = employeeId, adv = advance.Id,
-                    inst = plan[0].Id, acc = chart["2210"].Id, run = postedRunId
-                });
-            await c.ExecuteAsync(
-                "UPDATE employee_advance_installments SET paid_amount = 100, status = 'paid' WHERE id = @id",
-                new { id = plan[0].Id });
-        }
-
-        var shiftId = await _db.OpenShiftAsync(branch, treasury, actor.UserId);
-        var ex = await Assert.ThrowsAsync<ValidationAppException>(() =>
-            _db.ShiftEditRepo.DeleteLineAsync(new ShiftLineDeleteInput
-            {
-                ShiftId = shiftId, EntityType = "employee_advance", DocId = advance.Id
-            }, actor.UserId));
-        Assert.Equal("validation.advance_consumed_in_posted_run", ex.Code);
-
-        await using var c2 = await _db.Factory.OpenAsync();
-        Assert.Equal("posted", await c2.ExecuteScalarAsync<string>(
-            "SELECT status FROM employee_advances WHERE id = @id", new { id = advance.Id }));
-        Assert.Equal(0, await c2.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*)::int FROM journal_entries WHERE reversal_of_id = @id",
-            new { id = advance.JournalEntryId!.Value }));
-    }
-
-    private static async Task<bool> HasColumnAsync(NpgsqlConnection c, string table, string column) =>
-        await c.ExecuteScalarAsync<bool>(
-            "SELECT EXISTS (SELECT 1 FROM information_schema.columns " +
-            "WHERE table_schema = 'public' AND table_name = @t AND column_name = @c)",
-            new { t = table, c = column });
 }
 
 /// <summary>فيكستشر مستقل لهارنس 0256 (انظر تعليق الكلاس أعلاه).</summary>
-public sealed class Cleanup0256Fixture
-{
-    public string? Phase1Error { get; private set; }
-    public bool Phase2Success { get; private set; }
-    public string? Phase2Error { get; private set; }
-    public List<string> AppliedScripts { get; private set; } = new();
-
-    public DatabaseOptions Options { get; }
-    public NpgsqlConnectionFactory Factory { get; }
-    public IMemoryCache Cache { get; }
-
-    public Cleanup0256Fixture()
-    {
-        Options = new DatabaseOptions
-        {
-            ConnectionString = TestDb.AdminConnection,
-            MigrationConnectionString = TestDb.AdminConnection,
-            QaConnectionString = TestDb.AdminConnection,
-            AutoMigrate = false
-        };
-        Reset();
-        Factory = new NpgsqlConnectionFactory(Options);
-        Cache = new MemoryCache(new MemoryCacheOptions());
-        var phase1 = new MigrationRunner(Options).Run();
-        Phase1Error = phase1.Success ? null : phase1.Error;
-        SeedPayrollPayableDefault().GetAwaiter().GetResult();
-        var phase2 = new MigrationRunner(Options).Run();
-        Phase2Success = phase2.Success;
-        Phase2Error = phase2.Error;
-        AppliedScripts = new MigrationRunner(Options).GetAppliedScripts()
-            .Select(x => x.Name).ToList();
-        if (!Phase2Success)
-            throw new InvalidOperationException("Cleanup0256 migrations failed: " + Phase2Error);
-        Seed().GetAwaiter().GetResult();
-    }
-
-    private void Reset()
-    {
-        using var connection = new NpgsqlConnection(TestDb.AdminConnection);
-        connection.Open();
-        connection.Execute("DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;");
-    }
-
-    private async Task SeedPayrollPayableDefault()
-    {
-        await using var connection = await Factory.OpenAsync();
-        var accountId = Guid.CreateVersion7();
-        await connection.ExecuteAsync(
-            "INSERT INTO accounts (id, code, name_ar, path, account_type) " +
-            "VALUES (@id, '9999', 'حساب اختبار للترحيل', '/9999/', 'liability_payable'); " +
-            "INSERT INTO posting_defaults (setting_key, account_id) VALUES ('payroll_payable', @id) " +
-            "ON CONFLICT (setting_key) DO UPDATE SET account_id = EXCLUDED.account_id;",
-            new { id = accountId });
-    }
-
-    private async Task Seed()
-    {
-        var seeder = new DataSeeder(new SettingsRepository(Factory), new UserRepository(Factory),
-            new PasswordHasher(), new BootstrapOptions { SuperAdminPassword = TestDb.AdminPassword },
-            NullLogger<DataSeeder>.Instance);
-        await seeder.SeedAsync();
-    }
-
-    public PermissionService Permissions() =>
-        new(new PermissionRepository(Factory), Cache);
-
-    public AuditService Audit() => new(new AuditRepository(Factory));
-
-    public EmployeeAdvanceService AdvanceService() =>
-        new(new EmployeeAdvanceRepository(Factory), Permissions(), Audit(),
-            new AccountingSettingsRepository(Factory), new PayrollConfigurationRepository(Factory));
-
-    public AccountingSettingsService AccountingSettings() => new(
-        new AccountingSettingsRepository(Factory), new AccountRepository(Factory),
-        new JournalRepository(Factory), AccountService(), Permissions(), Audit(),
-        new PayrollConfigurationRepository(Factory));
-
-    public AccountService AccountService() =>
-        new(new AccountRepository(Factory), Permissions(), Audit());
-
-    public ShiftEditRepository ShiftEditRepo => new(Factory);
-
-    public async Task<ActorContext> AdminActorAsync()
-    {
-        var admin = await new UserRepository(Factory).GetAuthByUsernameAsync("admin")
-                    ?? throw new InvalidOperationException("Seed admin missing");
-        return new ActorContext
-        {
-            UserId = admin.Id, Username = admin.Username, Name = admin.Name,
-            IsAdmin = true, IsSuperAdmin = true, Language = "ar",
-            AllowedBranchIds = Array.Empty<Guid>(), TraceId = "test-trace"
-        };
-    }
-
-    public async Task<Guid> CreateBranchAsync(string code, string nameAr)
-    {
-        var branch = await new BranchRepository(Factory).CreateAsync(
-            new BranchInput { Code = code, NameAr = nameAr });
-        return branch.Id;
-    }
-
-    public async Task<Guid> CreateTreasuryAsync(Guid userId, Guid branchId, string code, Guid accountId)
-    {
-        var treasuryId = Guid.CreateVersion7();
-        await new TreasuryRepository(Factory).CreateTreasuryAsync(treasuryId, new TreasuryInput
-        {
-            BranchId = branchId, Code = code, NameAr = "خزينة " + code,
-            TreasuryType = TreasuryTypes.Cash, AccountId = accountId
-        }, userId);
-        return treasuryId;
-    }
-
-    public async Task<Guid> CreateEmployeeAsync(string code, string nameAr, Guid branchId)
-    {
-        var employeeId = Guid.CreateVersion7();
-        var admin = await AdminActorAsync();
-        await new EmployeeRepository(Factory).CreateAsync(employeeId, new EmployeeInput
-        {
-            Code = code, NameAr = nameAr, BranchId = branchId
-        }, admin.UserId);
-        return employeeId;
-    }
-
-    public async Task<Dictionary<string, Account>> SeedAccountingAsync()
-    {
-        var actor = await AdminActorAsync();
-        await AccountingSettings().LoadDefaultTreeAsync(actor);
-        var accounts = await new AccountRepository(Factory).ListAllAsync(true);
-        return accounts.ToDictionary(a => a.Code, StringComparer.OrdinalIgnoreCase);
-    }
-
-    public async Task<JournalEntry> PostBalancedEntryAsync(Guid branchId, DateTime date,
-        Guid debitAccount, Guid creditAccount, decimal amount)
-    {
-        var actor = await AdminActorAsync();
-        var service = new JournalEntryService(new JournalEntryRepository(Factory),
-            new JournalPostingRepository(Factory), new AccountRepository(Factory),
-            new JournalRepository(Factory), Permissions(), Audit());
-        var journal = await new JournalRepository(Factory).GetByCodeAsync("GEN")
-                      ?? throw new InvalidOperationException("Journal missing: GEN");
-        var detail = await service.CreateAsync(actor, new JournalEntryInput
-        {
-            JournalId = journal.Id, BranchId = branchId, EntryDate = date,
-            Description = "قيد اختبار",
-            Lines =
-            {
-                new JournalEntryLineInput { AccountId = debitAccount, Debit = amount },
-                new JournalEntryLineInput { AccountId = creditAccount, Credit = amount }
-            }
-        });
-        return await service.PostAsync(actor, detail.Header.Id);
-    }
-
-    public async Task<Guid> OpenShiftAsync(Guid branchId, Guid treasuryId, Guid userId)
-    {
-        var shiftId = Guid.CreateVersion7();
-        await using var connection = await Factory.OpenAsync();
-        await connection.ExecuteAsync(
-            "INSERT INTO cashier_shifts (id, branch_id, treasury_id, user_id, code, opened_at, status) " +
-            "VALUES (@id, @branch, @treasury, @user, @code, now(), 'open')",
-            new { id = shiftId, branch = branchId, treasury = treasuryId, user = userId, code = "V26-SH-" + shiftId.ToString("N")[..8] });
-        return shiftId;
-    }
-}

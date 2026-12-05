@@ -106,10 +106,19 @@ public sealed class PayrollDataProviderService
                 if (!string.IsNullOrWhiteSpace(version.FormulaCode))
                     usedFormulaCodes.Add(version.FormulaCode);
         var problems = new List<string>();
+        // متغيّر يوفّره مصدر **نشط** آخر ⇒ تعطيل مصدر قديم لنفس المتغيّر ليس خطأ:
+        // القيمة تأتي من النشط، ومنع الدورة كلها هنا كان يمنع أي تشغيل لمجرد وجود
+        // مصدر تاريخي معطَّل لنفس المزود (إصلاح 2026-12-05).
+        var activeVariables = allSources
+            .Where(x => x.IsActive)
+            .Select(x => PayrollProviderCatalog.VariableNameFor(x.ProviderCode))
+            .Where(v => v is not null)
+            .Select(v => v!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var source in disabled)
         {
             var variable = PayrollProviderCatalog.VariableNameFor(source.ProviderCode);
-            if (variable is null) continue;
+            if (variable is null || activeVariables.Contains(variable)) continue;
             foreach (var formula in formulas)
             {
                 if (!usedFormulaCodes.Contains(formula.Code)) continue;

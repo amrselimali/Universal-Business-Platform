@@ -74,6 +74,10 @@ public sealed class PayrollResult
     public Guid Id { get; set; }
     public Guid PayrollRunId { get; set; }
     public Guid EmployeeId { get; set; }
+    /// <summary>كود الموظف للعرض فقط (ضم employees في قراءة النتائج — ليس عموداً).</summary>
+    public string? EmployeeCode { get; set; }
+    /// <summary>اسم الموظف للعرض فقط — لا يُخزَّن في payroll_results.</summary>
+    public string? EmployeeName { get; set; }
     public string CurrencyCode { get; set; } = "";
     public decimal GrossAmount { get; set; }
     public decimal DeductionsAmount { get; set; }

@@ -33,14 +33,16 @@ public static class PermissionAliases
         [ActionCodes.Calculate] = "calculate",
         [ActionCodes.Simulate] = "calculate",
         [ActionCodes.Override] = "override",
-        [ActionCodes.Reopen] = "override"
+        [ActionCodes.Reopen] = "override",
+        [ActionCodes.Close] = "close"
     };
 
     /// <summary>أسماء الصلاحيات المعلنة في المواصفة — تُستخدم للتحقق والاختبارات وللعرض.</summary>
     public static IReadOnlyList<string> Catalog { get; } = new[]
     {
         "payroll.view", "payroll.create", "payroll.edit", "payroll.approve",
-        "payroll.post", "payroll.pay", "payroll.export", "payroll.calculate", "payroll.override"
+        "payroll.post", "payroll.pay", "payroll.export", "payroll.calculate", "payroll.override",
+        "payroll.close"
     };
 
     /// <summary>

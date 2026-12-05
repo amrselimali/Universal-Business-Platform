@@ -54,6 +54,19 @@ public static class PayrollReportEndpoints
                 "text/csv", $"payroll-tax-exemptions-{date:yyyyMMdd}.csv");
         }).RequireAuthorization();
 
+        app.MapGet("/api/v1/payroll/runs/{runId:guid}/bank-file.csv", async (Guid runId, HttpContext context,
+            PayrollReportingService reporting, PermissionService permissions, CancellationToken ct) =>
+        {
+            var actor = ActorOf(context);
+            if (actor is null) return Results.Unauthorized();
+            if (!await permissions.HasAsync(actor, ScreenCodes.PayrollReports, ActionCodes.Export, ct))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+            var csv = await reporting.ExportBankFileCsvAsync(runId, ct);
+            return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray(),
+                "text/csv", $"payroll-bank-file-{runId:N}.csv");
+        }).RequireAuthorization();
+
         return app;
     }
 

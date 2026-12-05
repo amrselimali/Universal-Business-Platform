@@ -20,10 +20,6 @@ public static class ShiftSettlementModes
     public const string Mixed = "mixed";
 }
 
-/// <summary>
-/// شفت على مستوى الفرع: تغطي كل شاشات التطبيق (لا خزينة واحدة)، وواحدة فقط
-/// مفتوحة لكل فرع، وتُغلق آلياً 5 صباحاً كل يوم (الترحيل 0074).
-/// </summary>
 public sealed class Shift
 {
     public Guid Id { get; set; }
@@ -77,7 +73,6 @@ public sealed class Shift
     public bool IsPendingReview => ReviewStatus == ShiftReviewStatuses.Pending;
 }
 
-/// <summary>فتح شفت: الفرع فقط — الرصيد الافتتاحي يُحسب آلياً ولا يُدخل يدوياً.</summary>
 public sealed class ShiftInput
 {
     public Guid BranchId { get; set; }
@@ -89,7 +84,6 @@ public sealed class ShiftInput
     public Guid? ExternalDoctorCustomerId { get; set; }
 }
 
-/// <summary>طلب تسوية شفت الدكتور الخارجي عند الإقفال اليدوي.</summary>
 public sealed class ShiftSettlementInput
 {
     /// <summary>doctor = كل الفرق على حساب الدكتور، treasury = خزينة، mixed = جزء خزينة والباقي دكتور.</summary>
@@ -99,7 +93,6 @@ public sealed class ShiftSettlementInput
     public decimal TreasuryAmount { get; set; }
 }
 
-/// <summary>معاينة تسوية شفت الدكتور الخارجي قبل الإقفال.</summary>
 public sealed class ExternalDoctorSettlementPreview
 {
     public Guid ShiftId { get; set; }
@@ -112,7 +105,6 @@ public sealed class ExternalDoctorSettlementPreview
     public bool RequiresDecision => Amount != 0;
 }
 
-/// <summary>لقطة أرصدة الافتتاح: كلها محسوبة من النظام للفرع، غير قابلة للتعديل.</summary>
 public sealed class ShiftOpeningBalances
 {
     public Guid BranchId { get; set; }
@@ -132,7 +124,6 @@ public sealed class ShiftOpeningBalances
     public decimal OpeningCash { get; set; }
 }
 
-/// <summary>خزينة متابَعة في الشفت: رصيدها من الحسابات المرحّلة + الحركات غير المرحّلة.</summary>
 public sealed class ShiftTreasuryRow
 {
     public Guid TreasuryId { get; set; }
@@ -159,7 +150,6 @@ public sealed class ShiftMethodRow
     public bool FollowInShift { get; set; }
 }
 
-/// <summary>عداد جهاز في الفرع: يُعرض في خلية مستقلة في شاشة فتح الشفت.</summary>
 public sealed class ShiftMeterRow
 {
     public Guid AssetId { get; set; }
@@ -169,7 +159,6 @@ public sealed class ShiftMeterRow
     public decimal Value { get; set; }
 }
 
-/// <summary>عدّ نقدية خزينة داخل الشفت (مسودة حتى يعتمدها المحاسب) — 0076.</summary>
 public sealed class ShiftCashCount
 {
     public Guid Id { get; set; }
@@ -202,7 +191,6 @@ public static class ShiftCashCountStatuses
     public const string Posted = "posted";
 }
 
-/// <summary>النقد الفعلي المُدخل عند إغلاق الشفت لكل خزينة.</summary>
 public sealed class ShiftCashCountInput
 {
     public Guid TreasuryId { get; set; }
@@ -223,7 +211,6 @@ public sealed class ShiftDenomination
     public decimal Total => Math.Round(Denomination * Count, 2, MidpointRounding.AwayFromZero);
 }
 
-/// <summary>تقرير الشفت عند الإغلاق: كل تسجيلات الشيفت غير الملغاة (مسودة أو مرحّلة).</summary>
 public sealed class ShiftReport
 {
     public Shift Shift { get; set; } = new();
@@ -263,7 +250,6 @@ public sealed class ShiftReportLine
     public string Status { get; set; } = "draft";
     public decimal Amount { get; set; }
 }
-
 
 public sealed class ShiftMovementLine
 {
@@ -309,149 +295,3 @@ public sealed class ShiftAppointmentRow
     public DateTimeOffset EndsAt { get; set; }
     public string Status { get; set; } = "";
 }
-
-/// <summary>سطر التحصيلات/الإيرادات في تقرير الشفت (مرتب بالعميل) — 0077.</summary>
-public sealed class ShiftCollectionRow
-{
-    public string CustomerName { get; set; } = "";
-    public string? TreasuryType { get; set; }
-    /// <summary>كود الخزينة واسمها بنفس صيغة جدول عدّ النقدية — 0220.</summary>
-    public string? TreasuryCode { get; set; }
-    public string? TreasuryName { get; set; }
-    public decimal Collected { get; set; }
-    /// <summary>عمولة التحصيل المخصومة من الخزينة وتُضاف للمصروف — 0080.</summary>
-    public decimal Fee { get; set; }
-    public decimal Revenue { get; set; }
-    public decimal Quantity { get; set; }
-    public decimal MeterUnits { get; set; }
-    public string? EmployeeName { get; set; }
-    /// <summary>الصنف/الخدمة المنفَّذة — ظهور كل حركة تنفيذ بسطر مستقل — 0083.</summary>
-    public string? ItemName { get; set; }
-    /// <summary>سعر وحدة الخدمة المنفَّذة — 0083.</summary>
-    public decimal UnitPrice { get; set; }
-    /// <summary>مصدر الداتا للسطر: تحصيل/قبض، فاتورة بيع، تنفيذ خدمة محجوزة/علاجية، خدمات محولة.</summary>
-    public string? Source { get; set; }
-    /// <summary>الموظف المتسبب في شكوى مرتبطة بالخدمة (يختلف عن منفّذ الخدمة).</summary>
-    public string? ComplaintEmployeeName { get; set; }
-}
-
-/// <summary>مصروف تشغيلي مسجّل داخل الشفت (0078).</summary>
-public sealed class ShiftExpenseRow
-{
-    public string? TreasuryType { get; set; }
-    public string? TreasuryName { get; set; }
-    /// <summary>كود الخزينة — يُعرض «الكود — الاسم» كما في جدول عدّ النقدية.</summary>
-    public string? TreasuryCode { get; set; }
-    public decimal Amount { get; set; }
-    public string? ItemName { get; set; }
-    public decimal Quantity { get; set; }
-    public decimal UnitPrice { get; set; }
-    public string? Description { get; set; }
-    public string Status { get; set; } = "DRAFT";
-}
-
-/// <summary>حركة عداد جهاز خلال الشفت: القراءة الفعلية هي التي تُرحَّل من الشيفت — 0077.</summary>
-public sealed class ShiftMeterMovementRow
-{
-    public Guid AssetId { get; set; }
-    public string Code { get; set; } = "";
-    public string NameAr { get; set; } = "";
-    public decimal Opening { get; set; }
-    public decimal Consumed { get; set; }
-    public decimal Closing { get; set; }
-    public decimal Actual { get; set; }
-    public decimal Variance => Math.Round(Actual - Closing, 2, MidpointRounding.AwayFromZero);
-    /// <summary>سعر وحدة العدّاد الافتراضي من ملف الأصل — 0231.</summary>
-    public decimal MeterUnitPrice { get; set; }
-    /// <summary>عدد تسويات الفرق المسجَّلة على هذا الشفت لهذا الجهاز (موظفون) — 0233.</summary>
-    public int AdjustmentCount { get; set; }
-    public decimal AdjustmentUnits { get; set; }
-    public decimal AdjustmentTotal { get; set; }
-    /// <summary>draft إذا كان أي قيد تسوية مسودة، وإلا posted — 0233.</summary>
-    public string? AdjustmentEntryStatus { get; set; }
-}
-
-/// <summary>تسجيل داخل الشفت حُصر عند الإغلاق ليراجعه يوزر محاسب.</summary>
-public sealed class ShiftReviewItem
-{
-    public Guid Id { get; set; }
-    public Guid ShiftId { get; set; }
-    public string ScreenCode { get; set; } = "";
-    public string EntityType { get; set; } = "";
-    public Guid EntityId { get; set; }
-    public string? DocNo { get; set; }
-    public DateTime? DocDate { get; set; }
-    public string? PartyName { get; set; }
-    public decimal Amount { get; set; }
-    public string DocStatus { get; set; } = "draft";
-    public string Status { get; set; } = ShiftReviewStatuses.Pending;
-    public DateTimeOffset? ReviewedAt { get; set; }
-    public string? ReviewedBy { get; set; }
-}
-
-
-/// <summary>تسليم نقدية من خزينة إلى حساب وسيط لنقدية الفرع — 0080.</summary>
-public sealed class CashHandover
-{
-    public Guid Id { get; set; }
-    public Guid BranchId { get; set; }
-    public Guid TreasuryId { get; set; }
-    public string TreasuryCode { get; set; } = "";
-    public string TreasuryName { get; set; } = "";
-    public string TreasuryType { get; set; } = TreasuryTypes.Cash;
-    public Guid ClearingAccountId { get; set; }
-    public string AccountCode { get; set; } = "";
-    public string AccountName { get; set; } = "";
-    public decimal Amount { get; set; }
-    /// <summary>عمولة التسليم (تُرحَّل على حساب عمولة الخزينة) — 0082.</summary>
-    public decimal CommissionAmount { get; set; }
-    public DateTime DocDate { get; set; }
-    public string? Notes { get; set; }
-}
-
-public sealed class CashHandoverInput
-{
-    public Guid BranchId { get; set; }
-    public Guid TreasuryId { get; set; }
-    public Guid ClearingAccountId { get; set; }
-    public decimal Amount { get; set; }
-    /// <summary>عمولة التسليم (اختيارية) — تُضاف لمصروفات الشفت وتُرحَّل على حساب عمولة الخزينة.</summary>
-    public decimal CommissionAmount { get; set; }
-    public DateTime DocDate { get; set; } = DateTime.Today;
-    public string? Notes { get; set; }
-}
-
-/// <summary>رصيد خزينة داخل الشفت كعمود مستقل في شاشة الشفتات — 0097.</summary>
-public sealed class ShiftTreasuryBalance
-{
-    public Guid TreasuryId { get; set; }
-    public string Code { get; set; } = "";
-    public string NameAr { get; set; } = "";
-    public decimal Balance { get; set; }
-}
-
-/// <summary>قيمة عداد جهاز داخل الشفت كعمود مستقل — 0097.</summary>
-public sealed class ShiftMeterBalance
-{
-    public Guid AssetId { get; set; }
-    public string Code { get; set; } = "";
-    public string NameAr { get; set; } = "";
-    public decimal Value { get; set; }
-}
-
-/// <summary>
-/// حركة مسودة معلّقة على الشفت تُرحَّل عند «اعتماد المراجعة» — 0220:
-/// تُعرض للمحاسب قبل التأكيد (النوع/المستند/التاريخ/الطرف/المبلغ) ثم تُرحَّل كلها مرة واحدة.
-/// </summary>
-public sealed class ShiftDraftPosting
-{
-    public Guid EntryId { get; set; }
-    public string SourceType { get; set; } = "";
-    public string SourceLabel { get; set; } = "";
-    public string? DocNo { get; set; }
-    public DateTime EntryDate { get; set; }
-    public string Description { get; set; } = "";
-    public decimal Amount { get; set; }
-    public string? PartyName { get; set; }
-}
-

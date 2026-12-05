@@ -29,3 +29,11 @@ public sealed class PayrollJournalLink
     public string PostingType { get; set; } = "accrual";
     public string Status { get; set; } = "pending";
 }
+
+/// <summary>صف (موظف ← مبلغ) يُستخدم في حراس الصرف: صافي مستحق أو مجموع مدفوع.
+/// ملكية قابلة للكتابة حتى يربطه Dapper مباشرة بلا اعتماد على ترتيب الأعمدة.</summary>
+public sealed class PayrollPaymentBalance
+{
+    public Guid EmployeeId { get; set; }
+    public decimal NetAmount { get; set; }
+}
