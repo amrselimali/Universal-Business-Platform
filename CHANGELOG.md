@@ -32,6 +32,20 @@
 - **حارس العملة الواحدة** قبل الترحيل (`PayrollPostingGuards.EnsureSingleCurrency`):
   دورة مختلطة العملات تُرفض بـ`validation.payroll_run_multi_currency` تسمّي العملات،
   بدل ترحيل مبالغ بعملات مختلفة على نفس الحسابات. + 3 اختبارات وحدات.
+### Architecture (فكّ تسريب الطبقات)
+- نُقلت واجهات `IPayrollConfigurationRepository` و`IPayrollStatutoryRepository` و`IBranchRepository`
+  و`IAttendanceDeviceRepository` إلى `Ubp.Core.Contracts` (عقود في النواة بدل طبقة التخزين).
+- أُضيفت **منافذ قراءة ضيقة** في Core للشاشات (`IPayrollAttendanceQueries`,
+  `IEmployeeOptionsQuery`, `IPayrollGroupsQuery`, `IPayrollDraftPaymentsQuery`) وتُنفَّذ في
+  المستودعات القائمة نفسها بلا تغيير سلوك.
+- نُقلت نماذج العرض المستخدمة في الواجهة إلى Core (`PayrollRunTotals`، صفوف تقارير المرتبات،
+  `PenaltyPlanInput`, `PayrollSettlementLineInput`, `InsuranceContributions`, `PayrollProviderCatalog`).
+- `_Imports.razor` صار `@using Ubp.Core.Contracts` بدل `Ubp.Infrastructure.Repositories` —
+  **اختبار المعمارية `Startup_registrations_are_the_only_place_that_wires_repositories` صار أخضر**.
+- فُصل `@code` إلى code-behind للصفحات: `Runs`, `AttendanceDevices`, `Employees`,
+  `PostingCenter`, `ShiftEditDialog`, `Bookings`.
+- اختبارات المرتبات بعد النقل: **250/250 ناجح**.
+
 ### Fixed (واجهة)
 - شاشة الدورات تعرض **كود واسم الموظف** بدل معرّفه (GUID) في جدول النتائج وقائمة
   الصرف الجزئي (`PayrollResult.EmployeeCode/EmployeeName` من ضم `employees`).
@@ -65,8 +79,8 @@
   `PayrollSettlementRepository` → 2، `AttendanceDeviceRepository` → 2،
   `AttendanceSyncService`/`AttendanceFileImportService` → 2 لكل، `Loans` code-behind → 2،
   وثلاثة ملفات اختبارات مرتبات → أجزاء partial.
-  إجمالي الملفات فوق السقف: **65 → 9**: 8 صفحات Razor (تحتاج استخراج مكوّنات معمارية)
-  + `TreasuryRepository.Shifts.Report` (دالة واحدة 550 سطراً تحتاج تفكيكاً فعلياً).
+  إجمالي الملفات فوق السقف: **65 → 3** فقط: `TreasuryRepository.Shifts.Report` (دالة واحدة
+  550 سطراً) + صفحات `Loans` و`Terminal` (تحتاج مكوّنات UI).
 ### ملاحظة تحقق (حزمة Treasury/Shift/POS/Booking)
 - 335 اختباراً على الطبقات التي قُسِّمت: **327 ناجح و8 فاشل**، وكل الفشل من **سبب واحد**:
   غياب افتراضي ترحيل مرتبط في بيانات الاختبار (`validation.posting_account_missing`

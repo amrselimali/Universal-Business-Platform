@@ -2,7 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollConfigurationRepository Configuration
-@inject IPayrollFoundationRepository Foundation
+@inject IPayrollGroupsQuery Foundation
 
 <PageTitle>مجموعات المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }

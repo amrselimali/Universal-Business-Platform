@@ -2,7 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject PayrollRunService PayrollRuns
-@inject IPayrollPaymentPostingRepository PayrollPaymentPosting
+@inject IPayrollDraftPaymentsQuery PayrollPaymentPosting
 @inject PayrollRunCalculationService PayrollCalculation
 @inject PayrollPostingService PayrollPosting
 @inject BranchService Branching

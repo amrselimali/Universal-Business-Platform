@@ -2,7 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject PayrollSettlementService Settlements
-@inject IEmployeeRepository Employees
+@inject IEmployeeOptionsQuery Employees
 
 <PageTitle>التسوية النهائية</PageTitle>
 @if (Denied) { <ForbiddenView /> }

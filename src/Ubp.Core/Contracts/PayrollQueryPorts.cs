@@ -1,0 +1,47 @@
+using Ubp.Core.Models;
+
+namespace Ubp.Core.Contracts;
+
+/// <summary>
+/// منافذ قراءة/كتابة تحتاجها الشاشات، معرَّفة في Core حتى لا تعتمد طبقة الواجهة على
+/// Infrastructure (فصل العقد عن التخزين). تُنفَّذ في المستودعات القائمة نفسها بلا
+/// تغيير سلوك: الواجهة العريضة تبقى في Infrastructure، وهذا النطاق الضيق هو ما
+/// تستخدمه الصفحات فقط.
+/// </summary>
+public interface IPayrollAttendanceQueries
+{
+    Task<IReadOnlyList<PayrollAttendanceDaily>> ListAttendanceAsync(DateOnly from, DateOnly to,
+        Guid? employeeId = null, CancellationToken ct = default);
+    Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default);
+    Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId, Guid userId,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollLeaveRequest>> ListLeavesAsync(DateOnly from, DateOnly to,
+        Guid? employeeId = null, CancellationToken ct = default);
+    Task<Guid> CreateLeaveAsync(PayrollLeaveRequest leave, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to,
+        Guid? employeeId = null, CancellationToken ct = default);
+    Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, CancellationToken ct = default);
+}
+
+/// <summary>قوائم اختيار الموظفين لشاشات المرتبات (قراءة فقط).</summary>
+public interface IEmployeeOptionsQuery
+{
+    Task<IReadOnlyList<Employee>> ListOptionsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<Employee>> ListOptionsAsync(IReadOnlyCollection<Guid> branchIds,
+        bool allBranches, CancellationToken ct = default);
+    Task<IReadOnlyList<Employee>> ListActiveOptionsAsync(IReadOnlyCollection<Guid> branchIds,
+        bool allBranches, CancellationToken ct = default);
+}
+
+/// <summary>عدد أعضاء كل مجموعة مرتبات (شاشة المجموعات).</summary>
+public interface IPayrollGroupsQuery
+{
+    Task<IReadOnlyDictionary<Guid, int>> ListGroupMemberCountsAsync(CancellationToken ct = default);
+}
+
+/// <summary>الدورات التي لها قيود دفع مسودة معلّقة (شاشة الدورات — قراءة فقط).</summary>
+public interface IPayrollDraftPaymentsQuery
+{
+    Task<IReadOnlyCollection<Guid>> ListRunsWithPendingDraftPaymentsAsync(
+        IEnumerable<Guid> runIds, CancellationToken ct = default);
+}

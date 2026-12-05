@@ -1,6 +1,7 @@
 using Dapper;
 using Ubp.Core.Models;
 using Ubp.Infrastructure.Data;
+using Ubp.Core.Contracts;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -43,7 +44,7 @@ public interface IPayrollFoundationRepository
     Task<Guid> UpsertFieldSettingAsync(PayrollEmployeeFieldSetting setting, CancellationToken ct = default);
 }
 
-public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepository
+public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepository, IPayrollGroupsQuery
 {
     private readonly IDbConnectionFactory _factory;
 

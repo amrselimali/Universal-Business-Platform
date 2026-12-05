@@ -1,7 +1,7 @@
 @page "/payroll/attendance"
 @attribute [Authorize]
 @inherits SecurePageBase
-@inject IPayrollOperationsRepository Operations
+@inject IPayrollAttendanceQueries Operations
 @inject PayrollShiftService Shifts
 
 <PageTitle>الحضور والانصراف والورديات</PageTitle>

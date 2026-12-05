@@ -16,6 +16,7 @@ using Ubp.Web.Middleware;
 using Ubp.Web.Security;
 using Ubp.Web.Services;
 using Ubp.Web.Startup.Integrations;
+using Ubp.Core.Contracts;
 
 namespace Ubp.Web.Startup;
 
@@ -156,6 +157,11 @@ public static partial class ServiceRegistration
         services.AddScoped<IPayrollRunRepository, PayrollRunRepository>();
         services.AddScoped<IPayrollPaymentPostingRepository, PayrollPaymentPostingRepository>();
         services.AddScoped<IPayrollOperationsRepository, PayrollOperationsRepository>();
+        // منافذ Core الضيقة التي تستخدمها الشاشات (بدل اعتماد الواجهة على Infrastructure)
+        services.AddScoped<IPayrollAttendanceQueries>(sp => sp.GetRequiredService<PayrollOperationsRepository>());
+        services.AddScoped<IEmployeeOptionsQuery>(sp => sp.GetRequiredService<EmployeeRepository>());
+        services.AddScoped<IPayrollGroupsQuery>(sp => sp.GetRequiredService<PayrollFoundationRepository>());
+        services.AddScoped<IPayrollDraftPaymentsQuery>(sp => sp.GetRequiredService<PayrollPaymentPostingRepository>());
         services.AddScoped<IAttendanceDeviceRepository, AttendanceDeviceRepository>();
         services.AddScoped<AttendanceIngestService>();
         services.AddScoped<AttendanceSyncService>();

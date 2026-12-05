@@ -3,76 +3,11 @@ using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
 
-public sealed class PayrollRegisterRow
-{
-    public Guid EmployeeId { get; set; }
-    public string Code { get; set; } = "";
-    public string NameAr { get; set; } = "";
-    public string? BranchName { get; set; }
-    public string CurrencyCode { get; set; } = "";
-    public decimal GrossAmount { get; set; }
-    public decimal DeductionsAmount { get; set; }
-    public decimal NetAmount { get; set; }
-    public string CalculationVersion { get; set; } = "";
-}
 
-public sealed class PayrollPayslipRow
-{
-    public string ItemCode { get; set; } = "";
-    public decimal Amount { get; set; }
-    public string? FormulaReference { get; set; }
-}
 
-public sealed class PayrollVarianceRow
-{
-    public Guid EmployeeId { get; set; }
-    public string Code { get; set; } = "";
-    public string NameAr { get; set; } = "";
-    public decimal CurrentNet { get; set; }
-    public decimal PreviousNet { get; set; }
-    public decimal Difference { get; set; }
-}
 
-public sealed class PayrollTaxAccumulationRow
-{
-    public Guid EmployeeId { get; set; }
-    public string Code { get; set; } = "";
-    public string NameAr { get; set; } = "";
-    public string ScopeType { get; set; } = "";
-    public decimal TaxableIncomeYtd { get; set; }
-    public decimal TaxDueYtd { get; set; }
-    public decimal TaxWithheldYtd { get; set; }
-    public decimal CreditBalance { get; set; }
-}
 
-public sealed class PayrollEmployerCostRow
-{
-    public Guid EmployeeId { get; set; }
-    public string Code { get; set; } = "";
-    public string NameAr { get; set; } = "";
-    public decimal GrossAmount { get; set; }
-    public decimal EmployerCost { get; set; }
-    public decimal EmployerInsurance { get; set; }
-    public decimal EmployerHealth { get; set; }
-}
 
-/// <summary>سطر تقرير التأمين لدورة واحدة (بند 13.2): الأوعية والحصص لكل موظف.</summary>
-public sealed class PayrollInsuranceReportRow
-{
-    public Guid EmployeeId { get; set; }
-    public string Code { get; set; } = "";
-    public string NameAr { get; set; } = "";
-    public string CurrencyCode { get; set; } = "";
-    public decimal InsuranceBasis { get; set; }
-    public decimal SocialEmployee { get; set; }
-    public decimal SocialEmployer { get; set; }
-    public decimal HealthBasis { get; set; }
-    public decimal HealthEmployee { get; set; }
-    public decimal HealthEmployer { get; set; }
-
-    public decimal TotalEmployee => SocialEmployee + HealthEmployee;
-    public decimal TotalEmployer => SocialEmployer + HealthEmployer;
-}
 
 /// <summary>استعلامات التقارير على جداول المرتبات القائمة (قراءة فقط، بلا تغيير مخطط).</summary>
 public interface IPayrollReportingRepository
@@ -93,17 +28,6 @@ public interface IPayrollReportingRepository
         CancellationToken ct = default);
 }
 
-public sealed class PayrollAuditRow
-{
-    public long Id { get; set; }
-    public string TableName { get; set; } = "";
-    public string RecordId { get; set; } = "";
-    public string Action { get; set; } = "";
-    public string? Username { get; set; }
-    public string? AuditAction { get; set; }
-    public string? NewData { get; set; }
-    public DateTime CreatedAt { get; set; }
-}
 
 public sealed class PayrollReportingRepository : IPayrollReportingRepository
 {
@@ -266,4 +190,3 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
         return rows.ToList();
     }
 }
-

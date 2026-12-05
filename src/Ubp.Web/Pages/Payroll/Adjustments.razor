@@ -1,7 +1,7 @@
 @page "/payroll/adjustments"
 @attribute [Authorize]
 @inherits SecurePageBase
-@inject IPayrollOperationsRepository Operations
+@inject IPayrollAttendanceQueries Operations
 
 <PageTitle>تسويات المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }

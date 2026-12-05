@@ -3,7 +3,7 @@
 @inherits SecurePageBase
 @inject PayrollNetCalculationService Simulations
 @inject PayrollRunService PayrollRuns
-@inject IEmployeeRepository Employees
+@inject IEmployeeOptionsQuery Employees
 
 <PageTitle>احتساب صافي المرتب</PageTitle>
 @if (Denied) { <ForbiddenView /> }

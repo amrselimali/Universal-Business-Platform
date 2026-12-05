@@ -2,6 +2,7 @@ using Dapper;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Infrastructure.Data;
+using Ubp.Core.Contracts;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -65,7 +66,7 @@ public interface IPayrollOperationsRepository
         DateOnly settleDate, Guid userId, CancellationToken ct = default);
 }
 
-public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepository
+public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepository, IPayrollAttendanceQueries
 {
     private readonly IDbConnectionFactory _factory;
 

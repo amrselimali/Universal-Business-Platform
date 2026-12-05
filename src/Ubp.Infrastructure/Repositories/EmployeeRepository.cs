@@ -2,6 +2,7 @@ using Dapper;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
 using Ubp.Infrastructure.Data;
+using Ubp.Core.Contracts;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -39,7 +40,7 @@ public interface IEmployeeRepository
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
 }
 
-public sealed class EmployeeRepository : IEmployeeRepository
+public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQuery
 {
     private const string Columns = """
         e.id AS Id, e.code AS Code, e.name_ar AS NameAr, e.name_en AS NameEn,

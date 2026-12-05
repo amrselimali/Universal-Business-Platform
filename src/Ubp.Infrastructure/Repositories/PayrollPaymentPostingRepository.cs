@@ -3,6 +3,7 @@ using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Infrastructure.Data;
+using Ubp.Core.Contracts;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -86,7 +87,7 @@ public interface IPayrollPaymentPostingRepository
         IEnumerable<Guid> runIds, CancellationToken ct = default);
 }
 
-public sealed partial class PayrollPaymentPostingRepository : IPayrollPaymentPostingRepository
+public sealed partial class PayrollPaymentPostingRepository : IPayrollPaymentPostingRepository, IPayrollDraftPaymentsQuery
 {
     private readonly IDbConnectionFactory _factory;
 

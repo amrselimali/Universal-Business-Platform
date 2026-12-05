@@ -98,15 +98,6 @@ public interface IPayrollRunRepository
         CancellationToken ct = default);
 }
 
-public sealed class PayrollRunTotals
-{
-    public int EmployeeCount { get; set; }
-    public decimal GrossAmount { get; set; }
-    public decimal DeductionsAmount { get; set; }
-    public decimal NetAmount { get; set; }
-    public int IssueCount { get; set; }
-    public int BlockingIssueCount { get; set; }
-}
 
 /// <summary>رابط قيد استحقاق دورة مع حالة قيده — لعكسه عند إعادة الفتح (البند 2).
 /// EntryStatus/IsReversed من القيد نفسه: قيد عُكس يدوياً من شاشة القيود يُتخطَّى عكسه
