@@ -46,9 +46,24 @@ public sealed class PayrollCalculationOrchestrator
     {
         if (string.IsNullOrWhiteSpace(request.CurrencyCode))
             throw new ArgumentException("Payroll currency is required.", nameof(request));
+        // تُفحص فقط الصيغ التي يستخدمها بند فعّال في الفترة (مباشرة أو عبر صيغة
+        // أخرى مستخدمة): صيغة قديمة لا بند فعّال يستخدمها تُتخطى ولا تُسقط الحساب
+        // حتى لو تشير إلى متغير بلا مصدر — قرار موثق (فخ 3/ب)؛ والتحقق وقت الحفظ
+        // في محرر المعادلات هو الحارس الأول، وهنا التخطي لا التحذير لأن المنسق
+        // بلا قناة ملاحظات غير مانعة. أما صيغة مستخدمة بمتغير مجهول فتُسقط
+        // حساب هذا الموظف كالمعتاد برسالة تسمي المتغير.
+        var effectivePreview = request.Items.Select(item => (Item: item, Version: request.Versions
+                .Where(x => x.PayrollItemId == item.Id &&
+                    x.EffectiveFrom <= request.AsOfDate && (x.EffectiveTo is null || x.EffectiveTo >= request.AsOfDate))
+                .OrderByDescending(x => x.EffectiveFrom).FirstOrDefault()))
+            .Where(x => x.Version is not null)
+            .Select(x => (x.Item, Version: x.Version!))
+            .ToList();
+        var usedFormulas = UsedFormulaCodes(effectivePreview, request.Formulas);
+        var formulasToValidate = request.Formulas.Where(x => usedFormulas.Contains(x.Code)).ToArray();
         // أكواد البنود متغيرات خارجية معروفة (تُحسب أثناء التقييم) فيجوز لصيغة أن تشير إلى بند لاحق؛
         // والدوري بين المعادلات يرفضه Validate، والدوري بين البنود يكشفه ترتيب التقييم أدناه.
-        var validation = _formulaService.Validate(request.Formulas.ToArray(),
+        var validation = _formulaService.Validate(formulasToValidate,
             request.Inputs.Keys.Concat(request.Items.Select(x => x.Code)).ToArray());
         if (!validation.IsValid)
             throw new InvalidOperationException(string.Join(" ", validation.Errors));
@@ -59,13 +74,7 @@ public sealed class PayrollCalculationOrchestrator
             .Select((code, index) => (code, index))
             .ToDictionary(x => x.code, x => x.index, StringComparer.OrdinalIgnoreCase);
 
-        var effective = request.Items.Select(item => (Item: item, Version: request.Versions
-                .Where(x => x.PayrollItemId == item.Id &&
-                    x.EffectiveFrom <= request.AsOfDate && (x.EffectiveTo is null || x.EffectiveTo >= request.AsOfDate))
-                .OrderByDescending(x => x.EffectiveFrom).FirstOrDefault()))
-            .Where(x => x.Version is not null)
-            .Select(x => (x.Item, Version: x.Version!))
-            .ToList();
+        var effective = effectivePreview;
 
         var amounts = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         foreach (var (item, version) in OrderForEvaluation(effective, formulas, orderIndex))
@@ -181,11 +190,39 @@ public sealed class PayrollCalculationOrchestrator
         return ordered;
     }
 
+    /// <summary>أكواد الصيغ المستخدمة: صيغ إصدارات البنود الفعالة في الفترة،
+    /// مغلقة انتقالياً عبر إشارات الصيغ إلى صيغ أخرى (صيغة مستخدمة تشير إلى
+    /// صيغة ثانية تجعل الثانية مستخدمة أيضاً).</summary>
+    private static HashSet<string> UsedFormulaCodes(
+        IReadOnlyList<(PayrollItem Item, PayrollItemVersion Version)> effective,
+        IReadOnlyCollection<PayrollFormula> formulas)
+    {
+        var byCode = formulas.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var queue = new Queue<string>();
+        foreach (var (_, version) in effective)
+            if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(version.FormulaCode)
+                && used.Add(version.FormulaCode))
+                queue.Enqueue(version.FormulaCode);
+        while (queue.Count > 0)
+        {
+            var code = queue.Dequeue();
+            if (!byCode.TryGetValue(code, out var formula)) continue;
+            foreach (var name in PayrollFormulaService.ReferencedNames(formula.Expression))
+                if (byCode.ContainsKey(name) && used.Add(name))
+                    queue.Enqueue(name);
+        }
+        return used;
+    }
+
     private static decimal ApplyRounding(decimal value, string mode) => mode.ToLowerInvariant() switch
     {
         "up" or "ceiling" => decimal.Ceiling(value),
         "down" or "floor" => decimal.Floor(value),
         "nearest" or "round" => decimal.Round(value, 2, MidpointRounding.AwayFromZero),
-        _ => value
+        // وضع غير معروف: قرّب لقرشين بدل إرجاع القيمة كما هي — سطور التفاصيل
+        // كانت تحمل أكثر من منزلتين عشريتين بينما Gross/Net مقرّبان (طفيفة 7).
+        _ => decimal.Round(value, 2, MidpointRounding.AwayFromZero)
     };
 }

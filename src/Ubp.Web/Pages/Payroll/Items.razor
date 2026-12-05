@@ -99,7 +99,8 @@ else
 								<MudSelectItem T="string" Value="@PayrollItemNatures.Addition">إضافة</MudSelectItem>
 								<MudSelectItem T="string" Value="@PayrollItemNatures.Deduction">خصم</MudSelectItem>
 							</MudSelect>
-							<MudSelect T="Guid?" @bind-Value="_editAccountId" Dense="true" Variant="Variant.Outlined">
+							<MudSelect T="Guid?" @bind-Value="_editAccountId" Dense="true" Variant="Variant.Outlined"
+							           Clearable="true">
 								@foreach (var account in _accounts)
 								{
 									<MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
@@ -172,11 +173,9 @@ else
 	private async Task SaveEditAsync()
 	{
 		if (_editingId is not { } itemId) return;
-		if (_editAccountId is null)
-		{
-			Snackbar.Add("حدّد الحساب المربوط بالبند من شجرة الحسابات.", Severity.Warning);
-			return;
-		}
+		// بلا فحص مسبق للحساب الفارغ هنا: القرار للمستودع — بند الخصم
+		// مرفوض مسحه (الفجوة 1أ) وبند غير الخصم يُمسح كما قبل؛ والخطأ
+		// المترجم يصل للمستخدم عبر ShowError لا كرمز خام.
 		try
 		{
 			await PayrollConfiguration.UpdateItemAccountingAsync(itemId, _editNature,
@@ -184,6 +183,10 @@ else
 			_items = await PayrollConfiguration.ListItemsAsync(false);
 			_editingId = null;
 			Snackbar.Add("تم تحديث طبيعة البند وحسابه المربوط.", Severity.Success);
+		}
+		catch (AppException ex)
+		{
+			ShowError(ex);
 		}
 		catch (Exception ex)
 		{

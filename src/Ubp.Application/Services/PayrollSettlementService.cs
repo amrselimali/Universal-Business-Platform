@@ -189,6 +189,12 @@ public sealed class PayrollSettlementService
     /// قيد الاستحقاق + تصفير القائم مع قيد تصفيته + قيد المطالبة عند الحاجة
     /// + إنهاء خدمة الموظف. فصل المهام (البند 5): المعتمِد لا يكون من حسب التسوية
     /// إلا سوبر أدمن — يُفحص مقابل <c>CalculatedBy</c> الذي تثبّته الصفحة عند الحساب.
+    /// طفيفة 13: بلا حاسب معلوم لا اعتماد — في مسار الحفظ+الاعتماد المدمج يُثبَّت
+    /// المنفِّذ نفسه حاسباً فيُطبَّق عليه فحص الفصل (فلا يعتمد عمله إلا سوبر أدمن).
+    /// المشكلة 9: قبل الاعتماد يُعاد التحقق من القائم الحي مقابل المخزّن — أي
+    /// انجراف يمنع الاعتماد ويتطلب إعادة حساب (لا تحديث صامت ولا دفع بلا استحقاق).
+    /// المشكلة 4: صافي شهر الإنهاء يُشمل في قيد الاستحقاق نفسه إن لم توجد دورة
+    /// مرحّلة تغطي شهر الإنهاء (استحقاق كامل)، وإلا يُستثنى لأنه سبق ترحيله في دورته.
     /// </summary>
     public async Task<Guid> SaveAsync(PayrollSettlementComputation computation, ActorContext actor,
         bool approve, string? note = null, CancellationToken ct = default)
@@ -198,11 +204,16 @@ public sealed class PayrollSettlementService
             if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollFinalSettlement,
                     ActionCodes.Approve, ct))
                 throw new ForbiddenException();
+            if (computation.CalculatedBy is null)
+                computation.CalculatedBy = actor.UserId;
             if (computation.CalculatedBy is { } calculatedBy && calculatedBy == actor.UserId
                 && !actor.IsSuperAdmin)
                 throw new ForbiddenException();
             if (await _settlements.HasApprovedAsync(computation.EmployeeId, ct))
                 throw new ValidationAppException("validation.payroll_settlement_already_approved");
+            await AssertOutstandingFreshAsync(computation.EmployeeId,
+                computation.TotalDeductions, computation.TotalEntitlements,
+                computation.NetSettlement, ct);
         }
 
         var companyId = await _statutory.GetCompanyIdAsync(ct);
@@ -221,6 +232,9 @@ public sealed class PayrollSettlementService
         }).ToArray();
 
         Guid branchId = Guid.Empty;
+        PostedRunCover? monthCover = null;
+        string? prevProfileStatus = null;
+        bool prevEmployeeActive = true;
         if (approve)
         {
             var employee = await _employees.GetAsync(computation.EmployeeId, ct)
@@ -231,12 +245,19 @@ public sealed class PayrollSettlementService
             branchId = branch;
             // فحص الفترة المغلقة بتاريخ التسوية قبل أي كتابة (البند 3).
             await _runs.AssertPeriodOpenAsync(settlementDate, branchId, ct);
+            // المشكلة 4: دورة مرحّلة تغطي شهر الإنهاء؟
+            monthCover = await _runs.FindPostedRunForEmployeeMonthAsync(
+                computation.EmployeeId, computation.TerminationDate, ct);
+            prevProfileStatus = (await _foundation.GetProfileAsync(computation.EmployeeId, ct))?.Status;
+            prevEmployeeActive = employee.IsActive;
         }
 
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
         try
         {
+            // الاعتماد يُحفظ أولاً 'calculated' ثم يقلبه ApplyApprovalAsync إلى
+            // 'approved' بشرط الحالة (المشكلة 10) — فيتراجع الاعتماد المكرر كاملاً.
             var id = await _settlements.SaveAsync(connection, tx, companyId,
                 new PayrollSettlementSave
                 {
@@ -251,20 +272,26 @@ public sealed class PayrollSettlementService
                     GratuityAmount = computation.Gratuity,
                     TaxAmount = computation.Tax,
                     InsuranceAmount = computation.Insurance,
+                    NetSalary = computation.NetSalary,
                     Note = note,
-                    ApprovedBy = approve ? actor.UserId : null,
+                    ApprovedBy = null,
                     CreatedBy = actor.UserId,
                     Lines = lines
-                }, status, ct);
+                }, "calculated", ct);
 
             if (approve)
             {
-                var (accrualEntryId, clearingEntryId) = await PostApprovalAsync(connection, tx,
+                var monthNet = monthCover is null ? computation.NetSalary : 0m;
+                var (accrualEntryId, clearingEntryIds, claimAdvanceId) = await PostApprovalAsync(connection, tx,
                     id, computation.EmployeeId, branchId, settlementDate,
                     computation.TerminationDate, computation.LeavePayment, computation.Gratuity,
-                    computation.TotalEntitlements, actor.UserId, ct);
-                await _settlements.ApplyApprovalAsync(connection, tx, id, accrualEntryId,
-                    clearingEntryId, actor.UserId, note, ct);
+                    computation.TotalEntitlements, monthNet, actor.UserId, ct);
+                if (!await _settlements.ApplyApprovalAsync(connection, tx, id, accrualEntryId,
+                    clearingEntryIds, actor.UserId, note, ct))
+                    throw new ConflictException("payroll.settlement.approval_conflict");
+                await _settlements.RecordApprovalDetailsAsync(connection, tx, id,
+                    claimAdvanceId, monthCover is null, computation.NetSalary,
+                    prevProfileStatus, prevEmployeeActive, ct);
             }
 
             await tx.CommitAsync(ct);
@@ -298,11 +325,17 @@ public sealed class PayrollSettlementService
             ?? throw new KeyNotFoundException($"Payroll settlement '{settlementId}' was not found.");
         if (settlement.Status != "calculated")
             throw new ValidationAppException("validation.payroll_settlement_approve_invalid");
+        // طفيفة 13: بلا منشئ/حاسب معلوم لا اعتماد — لا يُتخطى فحص الفصل بصمت.
+        if (settlement.CreatedBy is null)
+            throw new ValidationAppException("validation.payroll_settlement_calculator_unknown");
         if (settlement.CreatedBy is { } createdBy && createdBy == actor.UserId
             && !actor.IsSuperAdmin)
             throw new ForbiddenException();
         if (await _settlements.HasApprovedAsync(settlement.EmployeeId, ct))
             throw new ValidationAppException("validation.payroll_settlement_already_approved");
+        // المشكلة 9: إعادة التحقق من القائم الحي قبل الاعتماد.
+        await AssertOutstandingFreshAsync(settlement.EmployeeId, settlement.TotalDeductions,
+            settlement.TotalEntitlements, settlement.NetSettlement, ct);
 
         var employee = await _employees.GetAsync(settlement.EmployeeId, ct)
             ?? throw new ValidationAppException("validation.payroll_result_not_found");
@@ -312,16 +345,32 @@ public sealed class PayrollSettlementService
         // فحص الفترة المغلقة بتاريخ التسوية قبل أي كتابة (البند 3).
         await _runs.AssertPeriodOpenAsync(settlement.SettlementDate, branchId, ct);
 
+        // المشكلة 4: دورة مرحّلة تغطي شهر الإنهاء؟ صافي الشهر يُشمل في الاستحقاق
+        // فقط عند غيابها. تسوية محسوبة قبل 0258 بلا صافي شهر مخزّن مع مستحقات
+        // تفوق بدل الإجازات+المكافأة لا يُعرف صافي شهرها — تُرفض ويُطلب إعادة حسابها.
+        var monthCover = await _runs.FindPostedRunForEmployeeMonthAsync(
+            settlement.EmployeeId, settlement.TerminationDate, ct);
+        var monthNet = monthCover is null ? settlement.NetSalary : 0m;
+        if (monthCover is null && monthNet <= 0
+            && settlement.TotalEntitlements > settlement.LeavePayment + settlement.GratuityAmount + 0.005m)
+            throw new ValidationAppException("validation.payroll_settlement_recalculate_required");
+        var prevProfileStatus = (await _foundation.GetProfileAsync(settlement.EmployeeId, ct))?.Status;
+        var prevEmployeeActive = employee.IsActive;
+
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
         try
         {
-            var (accrualEntryId, clearingEntryId) = await PostApprovalAsync(connection, tx,
+            var (accrualEntryId, clearingEntryIds, claimAdvanceId) = await PostApprovalAsync(connection, tx,
                 settlementId, settlement.EmployeeId, branchId, settlement.SettlementDate,
                 settlement.TerminationDate, settlement.LeavePayment, settlement.GratuityAmount,
-                settlement.TotalEntitlements, actor.UserId, ct);
-            await _settlements.ApplyApprovalAsync(connection, tx, settlementId, accrualEntryId,
-                clearingEntryId, actor.UserId, note, ct);
+                settlement.TotalEntitlements, monthNet, actor.UserId, ct);
+            if (!await _settlements.ApplyApprovalAsync(connection, tx, settlementId, accrualEntryId,
+                clearingEntryIds, actor.UserId, note, ct))
+                throw new ConflictException("payroll.settlement.approval_conflict");
+            await _settlements.RecordApprovalDetailsAsync(connection, tx, settlementId,
+                claimAdvanceId, monthCover is null, settlement.NetSalary,
+                prevProfileStatus, prevEmployeeActive, ct);
             await tx.CommitAsync(ct);
 
             await _audit.WriteAsync(actor, "payroll_final_settlements", settlementId.ToString(),
@@ -340,13 +389,19 @@ public sealed class PayrollSettlementService
     /// آثار الاعتماد المحاسبية والإدارية داخل معاملة الحفظ/الاعتماد (البند 5) —
     /// تُستدعى من <c>SaveAsync(approve: true)</c> ومن <c>ApproveAsync</c>:
     /// (أ) قيد الاستحقاق؛ (ب) تصفير القائم + قيد تصفيته؛ (ج) قيد المطالبة عند
-    /// الحاجة؛ (د) إنهاء خدمة الموظف. يعيد معرّفَي قيد الاستحقاق والتصفية.
-    /// لا يُعاد إنشاء قيد الاستحقاق الشهري — الصافي المحاكى سبق ترحيله في دورته.
+    /// الحاجة؛ (د) إنهاء خدمة الموظف. يعيد معرّف قيد الاستحقاق وقائمة معرّفات
+    /// قيود التصفية كلها (قيد لكل فرع — الطفيفة 1: لا يُختزل الأول فقط)
+    /// ومعرّف صف سلفة المطالبة إن أُنشئ.
+    /// قاعدة شهر الإنهاء (المشكلة 4 — القرار): <c>monthNet</c> هو صافي شهر الإنهاء
+    /// المحاكى عند غياب دورة مرحّلة تغطيه، وصفر عند وجودها. عند غياب الدورة يُشمل
+    /// الصافي في قيد الاستحقاق نفسه (مدين مصروف الراتب / دائن المستحق) فيصبح
+    /// الاستحقاق كاملاً والصرف مغطىً بقيد؛ وعند وجودها لا يُشمل لأنه سبق ترحيله
+    /// في قيد استحقاق الدورة — ويمنع <c>PaySettlementAsync</c> دفع المزدوج.
     /// </summary>
-    private async Task<(Guid? AccrualEntryId, Guid? ClearingEntryId)> PostApprovalAsync(
+    private async Task<(Guid? AccrualEntryId, IReadOnlyList<Guid> ClearingEntryIds, Guid? ClaimAdvanceId)> PostApprovalAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, Guid settlementId, Guid employeeId,
         Guid branchId, DateOnly settlementDate, DateOnly terminationDate, decimal leavePayment,
-        decimal gratuity, decimal totalEntitlements, Guid userId, CancellationToken ct)
+        decimal gratuity, decimal totalEntitlements, decimal monthNet, Guid userId, CancellationToken ct)
     {
         var defaults = (await _settings.ListDefaultsAsync(ct))
             .Where(x => x.AccountId.HasValue)
@@ -369,15 +424,16 @@ public sealed class PayrollSettlementService
 
         // (أ) قيد الاستحقاق — قيد واحد بكل السطور (قرار التنفيذ: قيدان منفصلان —
         // استحقاق + تصفية — لوضوح التتبع؛ قيد المطالبة ثالث عند الحاجة):
-        // مدين مصروف الإجازات/المكافأة + مدين/دائن المستحق بإشارة صافي الاستحقاق
-        // (بدل الإجازات + المكافأة − السلف/الجزاءات المصفّاة) + دائن خصومات مستحقة
-        // بالسلف/الجزاءات (حجزها من مستحقات الموظف — يصفّيه قيد التصفية).
-        // الأثر الصافي على المستحق = (بدل الإجازات + المكافأة) − المصفّى، فيصبح
-        // رصيد المستحق للموظف بعد الاعتماد = الصافي المعتمد (بافتراض ترحيل صافي
-        // الشهر المحاكى في دورته — نص الخطة)، أو سالباً بمقدار المطالبة فيصلحه (ج).
+        // مدين مصروف الإجازات/المكافأة (+ مصروف الراتب بصافي الشهر عند غياب دورة
+        // مرحّلة تغطيه — المشكلة 4) + مدين/دائن المستحق بإشارة صافي الاستحقاق
+        // (بدل الإجازات + المكافأة + صافي الشهر − السلف/الجزاءات المصفّاة)
+        // + دائن خصومات مستحقة بالسلف/الجزاءات (حجزها من مستحقات الموظف —
+        // يصفّيه قيد التصفية). الأثر الصافي على المستحق = (بدل الإجازات +
+        // المكافأة + صافي الشهر) − المصفّى، فيصبح رصيد المستحق للموظف بعد
+        // الاعتماد = الصافي المعتمد، أو سالباً بمقدار المطالبة فيصلحه (ج).
         Guid? accrualEntryId = null;
-        var netAccrual = leavePayment + gratuity - loansTotal;
-        if (leavePayment != 0 || gratuity != 0 || loansTotal != 0)
+        var netAccrual = leavePayment + gratuity + monthNet - loansTotal;
+        if (leavePayment != 0 || gratuity != 0 || loansTotal != 0 || monthNet != 0)
         {
             var lines = new List<JournalEntryLineInput>();
             void AddSigned(Guid account, decimal amount, string description, bool credit)
@@ -395,6 +451,9 @@ public sealed class PayrollSettlementService
 
             AddSigned(leaveExpense, leavePayment, "Payroll leave balance payment", credit: false);
             AddSigned(gratuityExpense, gratuity, "Payroll end of service gratuity", credit: false);
+            AddSigned(salaryExpense, monthNet,
+                "Final settlement month net salary (no posted run covers termination month)",
+                credit: false);
             AddSigned(deductionsAccount, loansTotal, "Settlement withholding of outstanding advances/penalties", credit: true);
             AddSigned(payableAccount, netAccrual, "Final settlement net accrual", credit: true);
 
@@ -413,18 +472,20 @@ public sealed class PayrollSettlementService
         }
 
         // (ب) قيد التصفية بمحدد التسوية: مدين خصومات مستحقة / دائن حساب السلفة أو الجزاء.
+        // الطفيفة 1: القائمة كاملة تُعاد للمستدعي (قيد لكل فرع) فيُتتبَّع كلها —
+        // لا الأول فقط.
         var clearingEntryIds = await _advances.PostFinalSettlementClearingAsync(
             connection, tx, settlementId, clearedRows, deductionsAccount, userId, ct);
-        var clearingEntryId = clearingEntryIds.Count > 0 ? (Guid?)clearingEntryIds[0] : null;
 
         // (ج) المطالبة (القرار 2): الفائض فوق المستحقات صف سلفة بقيدها أولاً —
         // مدين حساب السلفة / دائن المستحق — فيدخل دورة السلف ويُخصم تلقائياً من
         // أي مرتب لاحق، ويعيد المستحق إلى الصفر (الصافي مقفول عند الصفر أصلاً).
         var claim = Math.Max(0, loansTotal - totalEntitlements);
+        Guid? claimAdvanceId = null;
         if (claim > 0)
         {
             var advancesAccount = Need(defaults, PostingKeys.EmployeeAdvances);
-            await _advances.CreateSettlementClaimAdvanceAsync(connection, tx, branchId,
+            claimAdvanceId = await _advances.CreateSettlementClaimAdvanceAsync(connection, tx, branchId,
                 employeeId, claim, settlementDate, advancesAccount, payableAccount, userId, ct);
         }
 
@@ -436,7 +497,7 @@ public sealed class PayrollSettlementService
             PayrollEmployeeStatuses.Terminated, terminationDate, ct);
         await _employees.SetActiveAsync(connection, tx, employeeId, false, userId, ct);
 
-        return (accrualEntryId, clearingEntryId);
+        return (accrualEntryId, clearingEntryIds, claimAdvanceId);
     }
 
     /// <summary>
@@ -445,6 +506,13 @@ public sealed class PayrollSettlementService
     /// <c>payroll_payable</c> / دائن حساب الخزينة أو المقاصة + بوابة الشفت) —
     /// ويُسجَّل الصرف في <c>payroll_payments</c> بمرجع التسوية. لا يُصرف إلا
     /// الصافي المعتمد (<c>net_settlement</c> — مقفول عند الصفر أصلاً).
+    /// قاعدة شهر الإنهاء (المشكلة 4): قبل الدفع يُفحص وجود دورة مرحّلة تغطي
+    /// شهر الإنهاء — فإن وُجدت ولم يُدفع صافي الشهر فيها بعد يُمنع الصرف برسالة
+    /// صريحة (ادفع الدورة أولاً)، وإن وُجدت ودُفع صافي الشهر فيها أصلاً يُمنع
+    /// الصرف برسالة صريحة (الدفع المزدوج)؛ وإن لم توجد دورة أصلاً فصافي الشهر
+    /// مشمول في قيد استحقاق التسوية نفسه فيُدفع بأمان.
+    /// قيد معروف موثّق: عند المنع بسبب دفع مسبق يبقى بدل الإجازات+المكافأة
+    /// بلا مسار صرف في هذه الدفعة — يلزم مسار صرف جزئي/متبقٍ لاحق أو سند يدوي.
     /// </summary>
     public async Task<Guid> PaySettlementAsync(Guid settlementId, string paymentMethodCode,
         ActorContext? actor = null, DateTime? payDate = null, CancellationToken ct = default)
@@ -463,6 +531,16 @@ public sealed class PayrollSettlementService
             throw new ValidationAppException("validation.payroll_settlement_already_paid");
         if (settlement.NetSettlement <= 0)
             throw new ValidationAppException("validation.payment_amount_invalid");
+
+        // المشكلة 4 — حارس الدفع المزدوج لصافي شهر الإنهاء.
+        var monthCover = await _runs.FindPostedRunForEmployeeMonthAsync(
+            settlement.EmployeeId, settlement.TerminationDate, ct);
+        if (monthCover is { NetAmount: > 0 })
+        {
+            if (monthCover.PaidTotal + 0.005m >= monthCover.NetAmount)
+                throw new ValidationAppException("validation.payroll_settlement_month_already_paid");
+            throw new ValidationAppException("validation.payroll_settlement_month_run_unpaid");
+        }
 
         var employee = await _employees.GetAsync(settlement.EmployeeId, ct)
             ?? throw new ValidationAppException("validation.payroll_result_not_found");
@@ -538,6 +616,130 @@ public sealed class PayrollSettlementService
             await tx.RollbackAsync(ct);
             throw;
         }
+    }
+
+    /// <summary>
+    /// إلغاء/عكس تسوية نهائية معتمدة (المشكلة 2) — مسار التراجع عن الاعتماد:
+    /// (أ) يُمنع الإلغاء إن صُرفت التسوية (نقد خرج فعلاً — يلزم مسار استرداد)؛
+    /// (ب) تُعكس قيود الاعتماد الثلاثة عبر <c>fn_gl_reverse_entry</c> بتاريخ اليوم:
+    /// قيد الاستحقاق + كل قيود التصفية + قيد المطالبة (قيد مرحّل غير معكوس فقط)؛
+    /// (ج) صفوف تصفية القائم تُفصل عن سلفها/جزاءاتها (بلا حذف) فيعود القائم حياً،
+    /// وتُستعاد أقساط الجزاءات؛ وصف سلفة المطالبة يُلغى (ممنوع إن حُصِّل منه جزء)؛
+    /// (د) الموظف يعود إلى حالته قبل الإنهاء (حالة الملف المخزّنة وقت الاعتماد
+    /// + نشاطه السابق، مع مسح تاريخ انتهاء الخدمة)؛ (هـ) حالة التسوية 'cancelled'.
+    /// كل ذلك في معاملة واحدة + تدقيق CANCEL. بعد الإلغاء يجوز إعادة فتح دورة
+    /// الموظف (حارس إعادة الفتح يرى المعتمدة فقط) واعتماد تسوية جديدة له.
+    /// </summary>
+    public async Task<Guid> CancelSettlementAsync(Guid settlementId, ActorContext actor,
+        string? reason = null, CancellationToken ct = default)
+    {
+        if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollFinalSettlement,
+                ActionCodes.Approve, ct))
+            throw new ForbiddenException();
+
+        var settlement = await _settlements.GetAsync(settlementId, ct)
+            ?? throw new KeyNotFoundException($"Payroll settlement '{settlementId}' was not found.");
+        if (settlement.Status != "approved")
+            throw new ValidationAppException("validation.payroll_settlement_cancel_invalid");
+        if (settlement.PaidAt is not null)
+            throw new ValidationAppException("validation.payroll_settlement_already_paid");
+
+        var employee = await _employees.GetAsync(settlement.EmployeeId, ct)
+            ?? throw new ValidationAppException("validation.payroll_result_not_found");
+        if (employee.BranchId is not { } branchId)
+            throw new ValidationAppException("validation.payroll_employee_no_branch",
+                new Dictionary<string, string> { ["employee"] = employee.NameAr });
+        var reversalDate = DateTime.Today;
+        await _runs.AssertPeriodOpenAsync(DateOnly.FromDateTime(reversalDate), branchId, ct);
+
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        try
+        {
+            // (ج) المطالبة أولاً: حُصِّل منها جزء يمنع الإلغاء كله (بلا مسار إرجاع).
+            if (settlement.ClaimAdvanceId is { } claimAdvanceId)
+            {
+                if (await _settlements.GetClaimAdvanceCollectedAsync(connection, tx,
+                        claimAdvanceId, ct) > 0.005m)
+                    throw new ValidationAppException("validation.payroll_settlement_claim_partly_collected");
+                var claim = await _settlements.GetClaimAdvanceAsync(connection, tx,
+                    claimAdvanceId, ct);
+                if (claim?.JournalEntryId is { } claimEntryId)
+                    await ReverseEntryIfPostedAsync(connection, tx, claimEntryId,
+                        actor.UserId, reversalDate, ct);
+                if (!await _settlements.CancelClaimAdvanceAsync(connection, tx,
+                        claimAdvanceId, ct))
+                    throw new ValidationAppException("validation.payroll_settlement_claim_cancel_failed");
+            }
+
+            // (ب) عكس قيود التصفية ثم قيد الاستحقاق (قيد مرحّل غير معكوس فقط).
+            var clearing = await _settlements.ListSettlementJournalEntriesAsync(
+                connection, tx, settlementId, ct);
+            foreach (var entry in clearing)
+                await ReverseEntryIfPostedAsync(connection, tx, entry.EntryId,
+                    actor.UserId, reversalDate, ct);
+            if (settlement.JournalEntryId is { } accrualEntryId)
+                await ReverseEntryIfPostedAsync(connection, tx, accrualEntryId,
+                    actor.UserId, reversalDate, ct);
+
+            // (ج) فصل صفوف التصفية واستعادة أقساط الجزاءات.
+            var penaltyLines = await _settlements.DetachFinalSettlementClearingRowsAsync(
+                connection, tx, clearing.Select(e => e.EntryId).ToList(), ct);
+            await _settlements.RestorePenaltyInstallmentsAsync(connection, tx, penaltyLines, ct);
+
+            // (د) إعادة الموظف إلى حالته قبل الإنهاء.
+            await _settlements.RestoreEmployeeProfileAsync(connection, tx,
+                settlement.EmployeeId,
+                settlement.PrevProfileStatus ?? PayrollEmployeeStatuses.Approved, ct);
+            await _employees.SetActiveAsync(connection, tx, settlement.EmployeeId,
+                settlement.PrevEmployeeActive ?? true, actor.UserId, ct);
+
+            // (هـ) حالة التسوية — بحارس المعتمدة غير المصروفة.
+            if (!await _settlements.CancelSettlementAsync(connection, tx, settlementId,
+                    actor.UserId, reason, ct))
+                throw new ConflictException("payroll.settlement.cancel_conflict");
+            await tx.CommitAsync(ct);
+
+            await _audit.WriteAsync(actor, "payroll_final_settlements", settlementId.ToString(),
+                "CANCEL", new { status = settlement.Status },
+                new { status = "cancelled", reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim() }, ct);
+            return settlementId;
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    /// <summary>عكس قيد مرحّل غير معكوس؛ قيد مسودة أو سبق عكسه يُتخطَّى بصمت.</summary>
+    private async Task ReverseEntryIfPostedAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid entryId, Guid userId, DateTime reversalDate, CancellationToken ct)
+    {
+        var state = await _settlements.GetJournalEntryStateAsync(connection, tx, entryId, ct);
+        if (state is null) return;
+        if (state.EntryStatus == EntryStatuses.Posted && !state.IsReversed)
+            await _posting.ReverseAsync(connection, tx, entryId, userId, reversalDate, ct);
+    }
+
+    /// <summary>
+    /// إعادة التحقق من القائم وقت الاعتماد (المشكلة 9 — القرار الآمن: المنع لا
+    /// التحديث الصامت): القائم الحي (سلف + جزاءات) يُقارن بالمخزّن وقت الحساب،
+    /// ويُعاد اشتقاق الصافي من المستحقات المخزّنة؛ أي انجراف فوق نصف قرش يمنع
+    /// الاعتماد برسالة صريحة ويتطلب إعادة حساب التسوية من جديد — فلا اعتماد على
+    /// أرقام قديمة ولا صرف يخالف القائم الحي.
+    /// </summary>
+    private async Task AssertOutstandingFreshAsync(Guid employeeId, decimal storedDeductions,
+        decimal totalEntitlements, decimal storedNet, CancellationToken ct)
+    {
+        var live = (await _operations.ListOutstandingAdvancesAsync(employeeId, ct))
+                .Sum(x => x.RemainingAmount)
+            + (await _operations.ListOutstandingPenaltiesAsync(employeeId, ct))
+                .Sum(x => x.RemainingAmount);
+        var liveNet = Math.Max(0, totalEntitlements - live);
+        if (Math.Abs(live - storedDeductions) > 0.005m
+            || Math.Abs(liveNet - storedNet) > 0.005m)
+            throw new ValidationAppException("validation.payroll_settlement_stale_outstanding");
     }
 
     public Task<PayrollSettlementDetail?> GetAsync(Guid settlementId,

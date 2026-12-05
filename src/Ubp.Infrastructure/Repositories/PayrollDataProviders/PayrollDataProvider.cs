@@ -5,6 +5,63 @@ using Ubp.Infrastructure.Data;
 namespace Ubp.Infrastructure.Repositories;
 
 /// <summary>
+/// كتالوج مزودي بيانات المرتبات المسجلين — المصدر الوحيد المعتمد لأكواد
+/// المزودين وأسماء متغيراتهم: شاشة ربط المصادر تعرض هذه القائمة فقط،
+/// والمستودع يرفض حفظ مصدر بمزود خارجها، وخدمة المزودين تحلّ منها أسماء
+/// المتغيرات. إضافة مزود جديد = صف هنا + تنفيذ IPayrollDataProvider +
+/// تسجيله في ServiceRegistration — بلا أي قائمة أخرى تُحدَّث.
+/// </summary>
+public sealed record PayrollProviderDescriptor(
+    string Code, string VariableName, string NameAr, bool SupportsIncludeCancelled);
+
+public static class PayrollProviderCatalog
+{
+    public static readonly PayrollProviderDescriptor Bookings = new(
+        "bookings", "BOOKINGS_TOTAL", "الحجوزات", SupportsIncludeCancelled: true);
+    public static readonly PayrollProviderDescriptor BookingLines = new(
+        "booking_lines", "BOOKING_LINES_TOTAL", "سطور الحجوزات", SupportsIncludeCancelled: true);
+    public static readonly PayrollProviderDescriptor Execution = new(
+        "execution", "EXECUTION_TOTAL", "التنفيذ", SupportsIncludeCancelled: true);
+    public static readonly PayrollProviderDescriptor MeterAdjustments = new(
+        "meter_adjustments", "METER_ADJUSTMENT_TOTAL", "تسويات العدادات",
+        SupportsIncludeCancelled: false);
+
+    /// <summary>المزودون المسجلون الأربعة — وهم وحدهم ما تعرضه شاشة ربط المصادر.</summary>
+    public static readonly IReadOnlyList<PayrollProviderDescriptor> All = new[]
+        { Bookings, BookingLines, Execution, MeterAdjustments };
+
+    /// <summary>أكواد المزودين الثلاثة التي تقرأ المال نفسه (حجز/تنفيذ):
+    /// استخدام اثنين منها معاً في معادلة واحدة يضاعف القيمة — يمنعه مدقق الصيغ.</summary>
+    public static readonly IReadOnlyList<string> OverlappingMoneyVariables = new[]
+        { Bookings.VariableName, BookingLines.VariableName, Execution.VariableName };
+
+    public static bool IsRegistered(string? code) =>
+        !string.IsNullOrWhiteSpace(code) && All.Any(x =>
+            string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase));
+
+    public static bool TryGet(string? code, out PayrollProviderDescriptor descriptor)
+    {
+        descriptor = All.FirstOrDefault(x =>
+            string.Equals(x.Code, code, StringComparison.OrdinalIgnoreCase))!;
+        return descriptor is not null;
+    }
+
+    public static string? VariableNameFor(string? code) =>
+        TryGet(code, out var descriptor) ? descriptor.VariableName : null;
+}
+
+/// <summary>أكواد التجميع الستة المعتمدة لمصادر بيانات المرتبات (نفسها في
+/// PayrollDataProviderBase.AggregationSql وPayrollDataProviderService.KnownAggregations).</summary>
+public static class PayrollDataProviderAggregations
+{
+    public static readonly IReadOnlyList<string> All = new[]
+        { "sum", "count", "count_distinct", "avg", "min", "max" };
+
+    public static bool IsValid(string? code) => !string.IsNullOrWhiteSpace(code) && All.Contains(code,
+        StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
 /// استعلام مزود بيانات مرتبات: موظف واحد داخل نافذة متغيرات الدورة، مع تعريف
 /// المصدر (كود التجميع + تضمين الملغي) ونطاق الفرع.
 /// </summary>
@@ -81,6 +138,8 @@ public abstract class PayrollDataProviderBase : IPayrollDataProvider
 /// مجموع/تجميع total_amount للحجوزات المسندة للموظف (assigned_employee_id)
 /// بتاريخ الحجز داخل النافذة وفي فرع الموظف. افتراضياً تُستبعد الملغاة
 /// والمنتهية (status IN 'cancelled','expired')؛ وIncludeCancelled=true يضمّها.
+/// حجز المسودة (status='draft') مستبعد دائماً — غير مؤكد فلا يدخل قاعدة
+/// العمولة حتى مع IncludeCancelled=true (المسودة ليست ملغاة).
 /// المسندون التنفيذيون (booking_assignments role='executor') لا يُقرأون هنا:
 /// إسناد إجمالي الحجز الكامل لهم مع المالك كان سيضاعف القيمة، وتقسيم الإجمالي
 /// بينهم يحتاج قاعدة توزيع لم تُقرَّر بعد — والمالك (assigned_employee_id)
@@ -90,8 +149,8 @@ public sealed class BookingsPayrollDataProvider : PayrollDataProviderBase
 {
     public BookingsPayrollDataProvider(IDbConnectionFactory factory) : base(factory) { }
 
-    public override string Code => "bookings";
-    public override string VariableName => "BOOKINGS_TOTAL";
+    public override string Code => PayrollProviderCatalog.Bookings.Code;
+    public override string VariableName => PayrollProviderCatalog.Bookings.VariableName;
 
     public override Task<decimal> ReadAsync(PayrollProviderQuery query, CancellationToken ct = default)
     {
@@ -102,6 +161,7 @@ public sealed class BookingsPayrollDataProvider : PayrollDataProviderBase
             WHERE b.assigned_employee_id = @employeeId
               AND b.booking_date BETWEEN @from AND @to
               AND (@branchId::uuid IS NULL OR b.branch_id = @branchId)
+              AND b.status NOT IN ('draft')
               AND (@includeCancelled OR b.status NOT IN ('cancelled', 'expired'))
             """, new
         {
@@ -124,8 +184,8 @@ public sealed class BookingLinesPayrollDataProvider : PayrollDataProviderBase
 {
     public BookingLinesPayrollDataProvider(IDbConnectionFactory factory) : base(factory) { }
 
-    public override string Code => "booking_lines";
-    public override string VariableName => "BOOKING_LINES_TOTAL";
+    public override string Code => PayrollProviderCatalog.BookingLines.Code;
+    public override string VariableName => PayrollProviderCatalog.BookingLines.VariableName;
 
     public override Task<decimal> ReadAsync(PayrollProviderQuery query, CancellationToken ct = default)
     {
@@ -137,6 +197,7 @@ public sealed class BookingLinesPayrollDataProvider : PayrollDataProviderBase
             WHERE bl.employee_id = @employeeId
               AND b.booking_date BETWEEN @from AND @to
               AND (@branchId::uuid IS NULL OR b.branch_id = @branchId)
+              AND b.status NOT IN ('draft')
               AND (@includeCancelled OR b.status NOT IN ('cancelled', 'expired'))
             """, new
         {
@@ -162,8 +223,8 @@ public sealed class ExecutionPayrollDataProvider : PayrollDataProviderBase
 {
     public ExecutionPayrollDataProvider(IDbConnectionFactory factory) : base(factory) { }
 
-    public override string Code => "execution";
-    public override string VariableName => "EXECUTION_TOTAL";
+    public override string Code => PayrollProviderCatalog.Execution.Code;
+    public override string VariableName => PayrollProviderCatalog.Execution.VariableName;
 
     public override Task<decimal> ReadAsync(PayrollProviderQuery query, CancellationToken ct = default)
     {
@@ -195,7 +256,10 @@ public sealed class ExecutionPayrollDataProvider : PayrollDataProviderBase
 /// هذه التسويات موصولة محاسبياً فقط (قيد meter_adjustment على حساب الجزاءات)
 /// ولا تنشئ صفاً في employee_penalties، فلا يراها PENALTY_DEDUCTION إطلاقاً —
 /// والمزود هنا هو ربطها الوحيد بالمرتبات. القيمة بإشارتها (سالبة عند وحدات سالبة).
-/// بلا حالة إلغاء في الجدول، فعلامة IncludeCancelled بلا أثر هنا.
+/// بلا حالة إلغاء في الجدول (لا عمود status في asset_meter_adjustments)،
+/// فعلامة IncludeCancelled بلا أثر هنا إطلاقاً: الكتالوج يعلن
+/// SupportsIncludeCancelled=false، وشاشة ربط المصادر تعطل مربع الاختيار
+/// عند اختيار هذا المزود وتجبر القيمة false عند الحفظ.
 /// تنبيه ازدواج مستقبلي: إن أنشأت التسويات يوماً صفوف جزاءات، صار
 /// METER_ADJUSTMENT_TOTAL + PENALTY_DEDUCTION ازدواجاً — يُراجَع المزود حينها.
 /// </summary>
@@ -203,8 +267,8 @@ public sealed class MeterAdjustmentPayrollDataProvider : PayrollDataProviderBase
 {
     public MeterAdjustmentPayrollDataProvider(IDbConnectionFactory factory) : base(factory) { }
 
-    public override string Code => "meter_adjustments";
-    public override string VariableName => "METER_ADJUSTMENT_TOTAL";
+    public override string Code => PayrollProviderCatalog.MeterAdjustments.Code;
+    public override string VariableName => PayrollProviderCatalog.MeterAdjustments.VariableName;
 
     public override Task<decimal> ReadAsync(PayrollProviderQuery query, CancellationToken ct = default)
     {

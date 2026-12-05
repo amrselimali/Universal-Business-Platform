@@ -87,13 +87,27 @@ public sealed partial class AccountingSettingsService
             Ok = accountCount >= 10, Detail = accountCount.ToString()
         });
 
+        // مفاتيح المرتبات المطلوبة (طفيفة 9): ترحيل الدورة يطلبها بـ Need()
+        // (مصروف وصافي وضريبة وتأمينات وخصومات)، واعتماد التسوية يطلب الخصومات،
+        // وجزاءات الموظفين مطلوبة وقت التشغيل — فغياب أي منها يمنع الترحيل،
+        // فيظهر كعنصر مانع في الفحص لا كعلم تجميلي. مفاتيح المرتبات الأخرى
+        // اختيارية (لها احتياطي في الكود: صاحب العمل والإجازات والمكافأة ترجع
+        // لمصروف/مستحق الرواتب، والسلف لإنشاء المطالبة فقط، وإيراد الجزاءات
+        // والعدادات يرجعان لإيراد المبيعات).
         var required = new[]
         {
-            PostingKeys.StockInventory, PostingKeys.StockCogs, PostingKeys.OpeningEquity
+            PostingKeys.StockInventory, PostingKeys.StockCogs, PostingKeys.OpeningEquity,
+            PostingKeys.PayrollSalaryExpense, PostingKeys.PayrollPayable,
+            PostingKeys.PayrollTaxPayable, PostingKeys.PayrollInsurancePayable,
+            PostingKeys.PayrollDeductionsPayable, PostingKeys.EmployeePenalties
         };
         var optional = new[]
         {
-            PostingKeys.StockAdjustmentGain, PostingKeys.StockAdjustmentLoss, PostingKeys.Rounding
+            PostingKeys.StockAdjustmentGain, PostingKeys.StockAdjustmentLoss, PostingKeys.Rounding,
+            PostingKeys.PayrollEmployerExpense, PostingKeys.PayrollEmployerPayable,
+            PostingKeys.PayrollLeaveExpense, PostingKeys.PayrollGratuityExpense,
+            PostingKeys.EmployeeAdvances, PostingKeys.EmployeePenaltyRevenue,
+            PostingKeys.MeterAdjustmentRevenue
         };
 
         foreach (var key in required.Concat(optional))

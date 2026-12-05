@@ -507,27 +507,95 @@ public sealed partial class EmployeeAdvanceRepository
     }
 
     /// <summary>
+    /// معرّف مصدر قيد تصفية التسوية النهائية (طفيفة 1): حتمي لكل (تسوية، فرع) —
+    /// MD5(معرّف التسوية + معرّف الفرع) — فتسوية موظف بسلف قائمة في فرعين
+    /// تنشئ قيدين بمصدرين مختلفين بدل اصطدامها بالفهرس الفريد، ويتعاقب
+    /// الاشتقاق مع القيود المعكوسة السابقة على نمط تسويات «ضمن المرتب».
+    /// </summary>
+    private static async Task<Guid> NextClearingSourceIdAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid settlementId, Guid branchId, CancellationToken ct)
+    {
+        var seed = new byte[32];
+        settlementId.ToByteArray().CopyTo(seed, 0);
+        branchId.ToByteArray().CopyTo(seed, 16);
+        var baseSourceId = new Guid(MD5.HashData(seed));
+        var sourceId = baseSourceId;
+        while (true)
+        {
+            var reversedId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+                SELECT id FROM journal_entries
+                WHERE source_type = 'employee_advance_settlement' AND source_id = @sourceId
+                  AND is_reversed AND reversal_of_id IS NULL
+                ORDER BY created_at DESC LIMIT 1
+                """, new { sourceId }, tx, cancellationToken: ct));
+            if (reversedId is null) return sourceId;
+            var bytes = new byte[32];
+            baseSourceId.ToByteArray().CopyTo(bytes, 0);
+            reversedId.Value.ToByteArray().CopyTo(bytes, 16);
+            sourceId = new Guid(MD5.HashData(bytes));
+        }
+    }
+
+    /// <summary>
     /// ترحيل المرتب: إنشاء وترحيل قيود تسويات «ضمن المرتب» لهذه الدورة — **لا قيد قبل الترحيل**.
     /// القيد يتبع طبيعة **بند المرتب**: خصم ⇒ مدين حساب البند / دائن حساب الموظف،
     /// إضافة ⇒ مدين حساب الموظف / دائن حساب البند — 0236.
+    /// مصدر الحقيقة الواحد لحساب التسوية (الحرجة §1، البند ج): قيد الاستحقاق يقيّد
+    /// الخصومات دائناً على حساب الإعدادات <c>payroll_deductions_payable</c>، فقيد
+    /// التصفية للخصم يُحلّ مدينه وقت الترحيل من <c>posting_defaults</c> نفسه لا من
+    /// حساب البند المخزّن وقت البذر/الإنشاء — فلا ينجرف الرصيد بين حسابين إن غُيّر
+    /// الإعداد لاحقاً، ويُحدَّث <c>offset_account_id</c> المخزّن على الصف بالحساب
+    /// المرحّل فعلاً. حساب البند ما زال مطلوباً غير NULL (فشل صريح أدناه) لأن
+    /// الاستهلاك والتحقق من البند يعتمدان عليه، ولأن بنود الإضافة يبقى حسابها
+    /// هو الطرف المقابل في قيدها (لا سطر مستقل لها في قيد الاستحقاق).
+    /// تسوية بندها بلا حساب فشل صريح لا استبعاد صامت (الحرجة §1، البند ب) —
+    /// ويشمل ذلك بنود بذور 0253 ذات الحساب NULL (ABSENCE_DEDUCTION / OVERTIME).
     /// </summary>
     public async Task<int> PostPendingPayrollSettlementsAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid payrollRunId, Guid userId, CancellationToken ct = default)
     {
         var rows = (await connection.QueryAsync<(Guid SettlementId, Guid BranchId,
             decimal Amount, DateTime SettleDate, string? DocNo, Guid CreditAccountId,
-            Guid ItemAccountId, string Nature)>(new CommandDefinition("""
+            Guid? ItemAccountId, string Nature, string ItemCode)>(new CommandDefinition("""
                 SELECT s.id AS SettlementId, s.branch_id AS BranchId, s.amount AS Amount,
                        s.settle_date AS SettleDate, s.doc_no AS DocNo,
                        s.credit_account_id AS CreditAccountId,
-                       pi.account_id AS ItemAccountId, pi.nature AS Nature
+                       pi.account_id AS ItemAccountId, pi.nature AS Nature,
+                       pi.code AS ItemCode
                 FROM employee_advance_settlements s
                 JOIN payroll_items pi ON pi.id = s.payroll_item_id
                 WHERE s.payroll_run_id = @payrollRunId AND s.journal_entry_id IS NULL
-                  AND pi.account_id IS NOT NULL
                 ORDER BY s.created_at
                 FOR UPDATE OF s
                 """, new { payrollRunId }, tx, cancellationToken: ct))).ToList();
+
+        // تسوية بندها بلا حساب: فشل صريح يوقف ترحيل الدورة كلها (فتُضبط من شاشة
+        // البنود ثم يُعاد الترحيل) بدل استبعادها بصمت وبقاء رصيدها مستحقاً.
+        var missingAccount = rows.FirstOrDefault(r => r.ItemAccountId is null);
+        if (missingAccount.SettlementId != Guid.Empty)
+            throw new ValidationAppException("validation.payroll_item_account_missing",
+                new Dictionary<string, string>
+                {
+                    ["item"] = missingAccount.ItemCode, ["module"] = "payroll"
+                });
+
+        // حساب الخصومات المستحقة الحي من الإعدادات — مصدر الحقيقة الواحد مع قيد
+        // الاستحقاق؛ يُحلّ مرة واحدة لأنه ثابت داخل ترحيل الدورة الواحدة.
+        Guid? deductionsPayable = null;
+        if (rows.Any(r => string.Equals(r.Nature, PayrollItemNatures.Deduction,
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            deductionsPayable = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+                SELECT account_id FROM posting_defaults
+                WHERE setting_key = 'payroll_deductions_payable' AND account_id IS NOT NULL
+                """, transaction: tx, cancellationToken: ct));
+            if (deductionsPayable is null)
+                throw new ValidationAppException("validation.posting_account_missing",
+                    new Dictionary<string, string>
+                    {
+                        ["key"] = PostingKeys.PayrollDeductionsPayable, ["module"] = "payroll"
+                    });
+        }
 
         var journalId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
             "SELECT id FROM journals WHERE journal_type = 'general' AND is_active " +
@@ -556,8 +624,13 @@ public sealed partial class EmployeeAdvanceRepository
 
             var deduction = string.Equals(row.Nature, PayrollItemNatures.Deduction,
                 StringComparison.OrdinalIgnoreCase);
-            var debit = deduction ? row.ItemAccountId : row.CreditAccountId;
-            var credit = deduction ? row.CreditAccountId : row.ItemAccountId;
+            // الخصم: المدين حساب الخصومات المستحقة الحي من الإعدادات (مصدر الحقيقة
+            // الواحد مع قيد الاستحقاق) لا حساب البند المخزّن. الإضافة: الدائن حساب
+            // البند كما قبل (لا سطر مستقل لها في قيد الاستحقاق).
+            var debit = deduction ? deductionsPayable!.Value : row.CreditAccountId;
+            var credit = deduction ? row.CreditAccountId : row.ItemAccountId!.Value;
+            // الطرف المقابل المرحّل فعلاً: للخصم الحساب الحي، وللإضافة حساب البند.
+            var postedOffset = deduction ? deductionsPayable!.Value : row.ItemAccountId!.Value;
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO journal_entry_lines
                     (id, entry_id, line_no, account_id, description, debit, credit, branch_id,
@@ -571,10 +644,12 @@ public sealed partial class EmployeeAdvanceRepository
             await connection.ExecuteAsync(new CommandDefinition(
                 "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
                 cancellationToken: ct));
+            // يُحفظ الحساب المرحّل فعلاً على الصف مع القيد، فيطابق الصف قيده دائماً.
             await connection.ExecuteAsync(new CommandDefinition("""
-                UPDATE employee_advance_settlements SET journal_entry_id = @entryId
+                UPDATE employee_advance_settlements
+                SET journal_entry_id = @entryId, offset_account_id = @offsetAccount
                 WHERE id = @settlementId
-                """, new { entryId, settlementId = row.SettlementId }, tx,
+                """, new { entryId, offsetAccount = postedOffset, settlementId = row.SettlementId }, tx,
                 cancellationToken: ct));
             count++;
         }
@@ -629,6 +704,8 @@ public sealed partial class EmployeeAdvanceRepository
     /// في <c>PostPendingPayrollSettlementsAsync</c>، لكن بمحدد التسوية لا بمحدد
     /// الدورة — صفوف التسوية النهائية <c>payroll_run_id = NULL</c> فلا يطالها
     /// مسار الدورة إطلاقاً). القيد يُرحَّل فوراً (لا يمس نقدية شفت).
+    /// مصدر كل قيد حتمي لزوج (التسوية، الفرع) (طفيفة 1)، وتُعاد معرّفات كل
+    /// القيود المنشأة لا الأول فقط.
     /// </summary>
     public async Task<IReadOnlyList<Guid>> PostFinalSettlementClearingAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, Guid settlementId,
@@ -643,6 +720,10 @@ public sealed partial class EmployeeAdvanceRepository
 
         var created = new List<Guid>();
         // قيد واحد لكل فرع (القيد يحمل فرعاً واحداً) — غالباً فرع واحد أصلاً.
+        // مصدر كل قيد حتمي لزوج (التسوية، الفرع) (طفيفة 1): تسوية بسلف قائمة
+        // في فرعين كانت تصطدم بالفهرس الفريد بمصدر واحد؛ وتُعاد القائمة كاملة
+        // للمستدعي ليحفظ كل القيود لا الأول فقط (الحفظ في PayrollSettlementService
+        // — ملف مجموعة أخرى — ما زال يأخذ [0]؛ انظر التقرير).
         foreach (var group in rows.GroupBy(r => r.BranchId))
         {
             var total = group.Sum(r => r.Amount);
@@ -650,6 +731,8 @@ public sealed partial class EmployeeAdvanceRepository
             var entryId = Guid.CreateVersion7();
             var reference = $"PAYROLL-STL-CLR-{settlementId:N}";
             var description = "تصفية سلف وجزاءات قائمة عند التسوية النهائية";
+            var sourceId = await NextClearingSourceIdAsync(connection, tx, settlementId,
+                group.Key, ct);
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO journal_entries
                     (id, journal_id, branch_id, entry_date, reference, description, status,
@@ -659,7 +742,7 @@ public sealed partial class EmployeeAdvanceRepository
                 """, new
             {
                 entryId, journalId, branchId = group.Key, date = group.First().SettleDate,
-                reference, description, sourceId = settlementId, amount = total, userId
+                reference, description, sourceId, amount = total, userId
             }, tx, cancellationToken: ct));
 
             var lines = new List<object>();
@@ -966,12 +1049,27 @@ public sealed partial class EmployeeAdvanceRepository
     /// paid_amount بالفرق فقط، والجديد يُدرج، ولا يُحذف صف. القيد يُرحَّل مع ترحيل
     /// الدورة عبر PostPendingPayrollSettlementsAsync (journal_entry_id = NULL هنا).
     /// الاستهلاك مغطّى بالمبلغ المخصوم فعلاً في نتيجة الدورة (فلا استهلاك بلا خصم).
+    /// حساب بند مفقود مع خصم فعلي فشل صريح (الحرجة §1): لا تصفير صامت للميزانية —
+    /// الاستثناء يتحول في حساب الدورة إلى ملاحظة مانعة والدورة needs_correction،
+    /// فيُضبط الحساب من شاشة البنود ثم تُعاد الدورة.
     /// </summary>
     public async Task<int> ConsumePayrollDeductionsAsync(PayrollEngineConsumptionInput input,
         Guid? userId, CancellationToken ct = default)
     {
-        var loanBudget = input.LoanItemAccountId is null ? 0m : input.LoanDeducted;
-        var penaltyBudget = input.PenaltyItemAccountId is null ? 0m : input.PenaltyDeducted;
+        if (input.LoanDeducted > 0 && input.LoanItemAccountId is null)
+            throw new ValidationAppException("validation.payroll_item_account_missing",
+                new Dictionary<string, string>
+                {
+                    ["item"] = "LOAN_DEDUCTION", ["module"] = "payroll"
+                });
+        if (input.PenaltyDeducted > 0 && input.PenaltyItemAccountId is null)
+            throw new ValidationAppException("validation.payroll_item_account_missing",
+                new Dictionary<string, string>
+                {
+                    ["item"] = "PENALTY_DEDUCTION", ["module"] = "payroll"
+                });
+        var loanBudget = input.LoanDeducted;
+        var penaltyBudget = input.PenaltyDeducted;
         if ((input.AdvanceInstallments.Count == 0 || loanBudget <= 0)
             && (input.Penalties.Count == 0 || penaltyBudget <= 0))
             return 0;

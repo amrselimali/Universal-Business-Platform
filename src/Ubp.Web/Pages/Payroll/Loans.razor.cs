@@ -33,6 +33,9 @@ public partial class Loans
     private decimal _totalAmount;
     private decimal _totalPaid;
     private decimal _totalRemaining;
+    // مطالبات التسوية النهائية (المشكلة 11): رصيد ظاهر من صفوف السلف نفسها.
+    private decimal _totalClaimRemaining;
+    private int _claimCount;
     // سياسة السلف (البند 8) — قيم الحقول تُحمَّل من الصف الواحد وتُحفظ منه.
     private decimal _setMaxMonths = 3m;
     private decimal? _setMaxAmount;
@@ -212,6 +215,10 @@ public partial class Loans
             _totalAmount = _rows.Sum(r => r.Amount);
             _totalPaid = _rows.Sum(r => r.PaidAmount);
             _totalRemaining = _rows.Sum(r => r.RemainingAmount);
+            // المشكلة 11: رصيد المطالبات الظاهر — صفوف سلفة المطالبة من التسوية
+            // النهائية (بلا أقساط، لا تُخصم من المرتبات؛ تحصيلها نقداً بزر «تسوية»).
+            _totalClaimRemaining = _rows.Where(IsSettlementClaim).Sum(r => r.RemainingAmount);
+            _claimCount = _rows.Count(IsSettlementClaim);
         }
         finally { _busy = false; }
     });
@@ -305,6 +312,13 @@ public partial class Loans
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
         if (!(await dialog.Result).Canceled) await SearchAsync();
     }
+
+    /// <summary>صف سلفة مطالبة من تسوية نهائية (المشكلة 11): يُميَّز ببادئة الملاحظة
+    /// التي يكتبها <c>CreateSettlementClaimAdvanceAsync</c> (وعمود
+    /// <c>is_settlement_claim</c> في قاعدة البيانات — 0258).</summary>
+    private static bool IsSettlementClaim(EmployeeAdvanceRow row) =>
+        row.Notes?.StartsWith("مطالبة على الموظف من تسوية نهائية",
+            StringComparison.Ordinal) == true;
 
     private static Color StatusColor(string? status) => status switch
     {

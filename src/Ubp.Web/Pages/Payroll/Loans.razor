@@ -69,9 +69,16 @@ else
             <span>@T.T("payroll.loans.total_advances"): <b>@_totalAmount.ToString("N2")</b></span>
             <span>@T.T("payroll.loans.total_paid"): <b>@_totalPaid.ToString("N2")</b></span>
             <span>@T.T("payroll.loans.total_remaining"): <b>@_totalRemaining.ToString("N2")</b></span>
+            <span>@T.T("payroll.loans.total_claim_remaining"): <b>@_totalClaimRemaining.ToString("N2")</b> (@_claimCount)</span>
             <span>@T.T("payroll.loans.linked_postings"):
             <b>@_postings.Count(p => p.Debit - p.Credit - p.SettledAmount > 0.005m)</b></span>
         </div>
+        @if (_totalClaimRemaining > 0.005m)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                @T.T("payroll.loans.claim_hint")
+            </MudAlert>
+        }
     </MudPaper>
 
     @* سياسة السلف (البند 8): حد مرتبط بالراتب + افتراضيات الخطة التلقائية (البند 9) — صف واحد. *@
@@ -157,6 +164,12 @@ else
                         <MudChip T="string" Size="Size.Small" Color="@FlowStatusColor(context.Status)">
                             @T.T(FlowStatusKey(context.Status))
                         </MudChip>
+                        @if (IsSettlementClaim(context))
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning">
+                                @T.T("payroll.loans.claim_badge")
+                            </MudChip>
+                        }
                     </MudTd>
                     <MudTd>
                         @if (context.Status == "draft" && Can(ActionCodes.Approve))

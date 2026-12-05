@@ -28,7 +28,20 @@
   "accounting.category_accounts": "Item Category Accounts",
   "accounting.check.accounts_tree": "Chart of accounts",
   "accounting.check.category_accounts": "Item category accounts",
+  "accounting.check.employee_advances": "Employee advances account",
+  "accounting.check.employee_penalties": "Employee penalties account",
+  "accounting.check.employee_penalty_revenue": "Employee penalty revenue",
+  "accounting.check.meter_adjustment_revenue": "Meter adjustment revenue",
   "accounting.check.opening_equity": "Opening equity",
+  "accounting.check.payroll_deductions_payable": "Other deductions payable",
+  "accounting.check.payroll_employer_expense": "Employer contributions expense",
+  "accounting.check.payroll_employer_payable": "Employer contributions payable",
+  "accounting.check.payroll_gratuity_expense": "End of service gratuity expense",
+  "accounting.check.payroll_insurance_payable": "Social insurance payable (employee share)",
+  "accounting.check.payroll_leave_expense": "Leave balance expense",
+  "accounting.check.payroll_payable": "Salaries payable",
+  "accounting.check.payroll_salary_expense": "Salaries expense",
+  "accounting.check.payroll_tax_payable": "Withheld income tax payable",
   "accounting.check.rounding": "Rounding",
   "accounting.check.start_date": "Fiscal start date",
   "accounting.check.stock_adjustment_gain": "Stock gain",
@@ -2040,7 +2053,11 @@
   "validation.shift_meter_adjustment_posted": "The shift adjustment entry is already posted - units, price and employee can no longer be edited",
   "validation.payroll_run_required": "Select a payroll run - a payroll-method settlement posts together with the run",
   "validation.payroll_item_required": "Select the payroll item the settlement is linked to - its nature drives the entry direction",
+  "validation.payroll_source_provider_unknown": "The data-source provider is not registered - pick a provider from the approved list.",
+  "validation.payroll_source_aggregation_unknown": "The aggregation code is not supported - pick one from the list (SUM / COUNT / COUNT DISTINCT / AVG / MIN / MAX).",
+  "validation.payroll_source_in_use": "The source cannot be deleted - it has snapshots/allocations from past runs. Disable it instead.",
   "validation.payroll_item_account_missing": "The selected payroll item has no linked chart account - link one from the payroll items screen",
+  "validation.payroll_item_account_required": "Deduction item '{item}' must stay linked to a chart account - link an account from the chart of accounts before saving",
   "validation.payroll_run_posted": "The selected payroll run is already posted - pick an unposted run so the settlement entry is created when it posts",
   "validation.employee_treatment_account_missing": "The employee has no treatment account - link one from the employees screen first",
   "validation.expense_cost_center_policy": "The account cost-center policy does not match the selection",
@@ -2444,6 +2461,9 @@
   ,"payroll.loans.total_advances": "Total advances"
   ,"payroll.loans.total_paid": "Total settled"
   ,"payroll.loans.total_remaining": "Total remaining"
+  ,"payroll.loans.total_claim_remaining": "Outstanding final-settlement claims"
+  ,"payroll.loans.claim_badge": "Final settlement claim"
+  ,"payroll.loans.claim_hint": "A claim is a debt on a terminated employee with no installments, so it is never deducted from payroll; collect it in cash from the treasury with the Settle button on the claim row (debit treasury / credit advances account)."
   ,"payroll.loans.linked_postings": "Unsettled linked postings"
   ,"payroll.loans.tab_advances": "Advances and loans"
   ,"payroll.loans.tab_postings": "Linked account postings"

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Ubp.Core.Models;
+using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
 
@@ -9,6 +10,17 @@ public sealed class PayrollFormulaService
     private static readonly Regex Identifier = new("[A-Za-z_][A-Za-z0-9_]*", RegexOptions.Compiled);
     private static readonly HashSet<string> Functions = new(StringComparer.OrdinalIgnoreCase)
         { "IF", "AND", "OR", "NOT", "ROUND", "CEILING", "FLOOR", "ABS", "COALESCE", "NULLIF", "MIN", "MAX" };
+
+    /// <summary>متغيرات المدخلات الأساسية التي يبنيها PayrollInputsBuilder دائماً
+    /// (BASE/GROSS/CONTRACT_GROSS + الحضور + التسويات + السلف/الجزاءات + الغياب/الإضافي) —
+    /// معروفة لكل صيغة بلا مصدر؛ أكواد البنود وPOLICY_&lt;CODE&gt; ومتغيرات المزودين
+    /// النشطين تُضاف إليها عند التحقق وقت الحفظ.</summary>
+    public static readonly string[] BaseVariables =
+    {
+        "BASE", "GROSS", "CONTRACT_GROSS", "WORKED_HOURS", "OVERTIME_HOURS", "ABSENCE_HOURS",
+        "ADJUSTMENTS", "DEDUCTIONS", "LOAN_DEDUCTION", "PENALTY_DEDUCTION",
+        "ABSENCE_DEDUCTION", "OVERTIME_AMOUNT"
+    };
 
     /// <summary>معرّفات الصيغة (متغيرات/دوال مستثناة) — تُستخدم في التحقق وفي ترتيب تقييم البنود.</summary>
     public static IReadOnlyList<string> ReferencedNames(string? expression)
@@ -44,6 +56,17 @@ public sealed class PayrollFormulaService
             foreach (var dependency in names)
                 if (!byCode.ContainsKey(dependency) && !external.Contains(dependency))
                     errors.Add($"Formula '{formula.Code}' references unknown variable '{dependency}'.");
+            // حارس الازدواج: BOOKINGS_TOTAL وBOOKING_LINES_TOTAL وEXECUTION_TOTAL
+            // ثلاث قراءات لنفس مال الحجز/التنفيذ — اثنان معاً في صيغة واحدة يضاعفان
+            // القيمة. يُرفض وقت الحفظ (محرر المعادلات) ووقت التقييم (المنسق يستدعي
+            // Validate نفسه) — لا تغيير في الحساب، تحقق فقط.
+            var overlapping = names.Where(n => PayrollProviderCatalog.OverlappingMoneyVariables
+                    .Contains(n, StringComparer.OrdinalIgnoreCase))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (overlapping.Count >= 2)
+                errors.Add($"Formula '{formula.Code}' combines overlapping provider variables " +
+                    $"'{string.Join("' and '", overlapping)}' — they read the same booking/execution " +
+                    "money; use only one of BOOKINGS_TOTAL, BOOKING_LINES_TOTAL, EXECUTION_TOTAL.");
             if (Regex.IsMatch(formula.Expression, @"/\s*0(?:\.0*)?(?:\D|$)"))
                 errors.Add($"Formula '{formula.Code}' contains a constant division by zero.");
         }

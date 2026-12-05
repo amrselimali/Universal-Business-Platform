@@ -8,13 +8,17 @@ namespace Ubp.Application.Services;
 /// عند بناء مدخلات الدورة (تشغيل + محاكاة)، وكتابة لقطات التوزيع بعد التشغيل.
 /// قواعد ملزمة:
 /// - مزود مجهول/مكرر أو تجميع غير معروف → مشكلة مانعة (لا صفر صامت)؛
-/// - مصدر غير مفعّل لا يصل هنا أصلاً (ListDataSourcesAsync يصفّي is_active) فيُتخطى بصمت؛
+/// - مصدر معطَّل يشير إليه متغير في صيغة نشطة يستخدمها بند → مشكلة مانعة صريحة
+///   PAYROLL_SOURCE_PROVIDER_DISABLED تسمي المصدر والمزود والمتغير والصيغة
+///   (لا تخطٍّ صامت)؛ أما صيغة ميتة (لا بند يستخدمها إطلاقاً) فلا تمنع الدورة —
+///   والمنسق يتخطاها عند التقييم؛
 /// - المحاكاة قراءة فقط: بلا لقطات ولا توزيعات؛
 /// - اللقطات سجل تدقيق: كتابتها لا تُسقط الدورة أبداً (الفشل يُعاد كملاحظة تحذير).
 /// </summary>
 public sealed class PayrollDataProviderService
 {
     public const string ProviderMissingCode = "PAYROLL_SOURCE_PROVIDER_MISSING";
+    public const string ProviderDisabledCode = "PAYROLL_SOURCE_PROVIDER_DISABLED";
     public const string ProviderDuplicateCode = "PAYROLL_SOURCE_PROVIDER_DUPLICATE";
     public const string AggregationUnknownCode = "PAYROLL_SOURCE_AGGREGATION_UNKNOWN";
     public const string RuleNotAppliedCode = "PAYROLL_SOURCE_RULE_NOT_APPLIED";
@@ -47,11 +51,15 @@ public sealed class PayrollDataProviderService
     /// <summary>
     /// تحميل المصادر المفعّلة وقواعد التوزيع والتحقق منها قبل أي حساب.
     /// المشاكل المانعة: مزود غير مسجل، أو مصدران مفعّلان بنفس كود المزود
-    /// (متغير واحد لا يحمل قيمتين)، أو كود تجميع خارج الستة المعتمدة.
+    /// (متغير واحد لا يحمل قيمتين)، أو كود تجميع خارج الستة المعتمدة، أو
+    /// مصدر معطَّل يشير إليه متغير في صيغة نشطة يستخدمها بند (انظر التعليق
+    /// على الصنف). تُحمَّل كل المصادر (بما فيها المعطلة) لهذا الفحص فقط؛
+    /// وقائمة Sources المُعادة للقراءة تظل المفعّلة وحدها.
     /// </summary>
     public async Task<ProviderContext> LoadAsync(CancellationToken ct = default)
     {
-        var sources = await _configuration.ListDataSourcesAsync(ct);
+        var allSources = await _configuration.ListDataSourcesAsync(includeInactive: true, ct: ct);
+        var sources = allSources.Where(x => x.IsActive).ToList();
         var rules = await _configuration.ListDistributionRulesAsync(ct);
         var byCode = _providers
             .GroupBy(p => p.Code, StringComparer.OrdinalIgnoreCase)
@@ -75,10 +83,45 @@ public sealed class PayrollDataProviderService
                 problems.Add($"{AggregationUnknownCode}: source '{source.Code}' " +
                     $"has unsupported aggregation '{source.AggregationCode}'.");
         }
+        problems.AddRange(await DisabledSourceProblemsAsync(allSources, ct));
         return new ProviderContext
         {
             Sources = sources, BlockingProblems = problems, ByCode = byCode, Rules = rules
         };
+    }
+
+    /// <summary>مصدر معطَّل + صيغة نشطة تشير إلى متغيره + بند يستخدم الصيغة
+    /// (بأي إصدار — الفعالية في الفترة يفصل فيها المنسق عند التقييم، فصيغة
+    /// لا يستخدمها أي بند إطلاقاً لا تمنع) → مشكلة مانعة صريحة تسمي الأربعة.</summary>
+    private async Task<IReadOnlyList<string>> DisabledSourceProblemsAsync(
+        IReadOnlyList<PayrollDataSource> allSources, CancellationToken ct)
+    {
+        var disabled = allSources.Where(x => !x.IsActive).ToList();
+        if (disabled.Count == 0) return Array.Empty<string>();
+        var formulas = await _configuration.ListFormulasAsync(ct);
+        if (formulas.Count == 0) return Array.Empty<string>();
+        var usedFormulaCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in await _configuration.ListItemsAsync(includeInactive: true, ct: ct))
+            foreach (var version in await _configuration.ListItemVersionsAsync(item.Id, ct))
+                if (!string.IsNullOrWhiteSpace(version.FormulaCode))
+                    usedFormulaCodes.Add(version.FormulaCode);
+        var problems = new List<string>();
+        foreach (var source in disabled)
+        {
+            var variable = PayrollProviderCatalog.VariableNameFor(source.ProviderCode);
+            if (variable is null) continue;
+            foreach (var formula in formulas)
+            {
+                if (!usedFormulaCodes.Contains(formula.Code)) continue;
+                if (!PayrollFormulaService.ReferencedNames(formula.Expression)
+                        .Contains(variable, StringComparer.OrdinalIgnoreCase)) continue;
+                problems.Add($"{ProviderDisabledCode}: source '{source.Code}' " +
+                    $"(provider '{source.ProviderCode}', variable '{variable}') is inactive " +
+                    $"but formula '{formula.Code}' references '{variable}' — enable the source " +
+                    "or remove the variable from the formula.");
+            }
+        }
+        return problems;
     }
 
     /// <summary>

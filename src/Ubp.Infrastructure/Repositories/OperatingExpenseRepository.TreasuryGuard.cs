@@ -12,9 +12,36 @@ namespace Ubp.Infrastructure.Repositories;
 /// </summary>
 public sealed partial class OperatingExpenseRepository
 {
+    /// <summary>
+    /// قفل صف الخزينة (<c>SELECT ... FOR UPDATE</c>) داخل معاملة الكاتب قبل
+    /// حساب الرصيد المتاح (المشكلة 13): يمنع دفعتين متزامنتين على الخزينة نفسها
+    /// من اجتياز فحص الرصيد معاً على القيمة نفسها ثم الترحيل فوقها فيتجاوز
+    /// الرصيد. القفل صفٌّ واحد لكل استدعاء وبترتيب ثابت (صف الخزينة وحده)،
+    /// ومهلة انتظار قصيرة (5 ثوانٍ) فيُرفض الانتظار الطويل بخطأ صريح بدل
+    /// التعليق؛ والقفل المكرر داخل نفس المعاملة على الصف نفسه لا يضر (المعاملة
+    /// تملكه أصلاً). بلا معاملة يُتخطى القفل — لا ترحيل لاحق داخلها ليحميه.
+    /// ملاحظة ترتيب: هذا هو موضع القفل الوحيد على صف الخزينة في الكود كله،
+    /// فيُقفل دائماً قبل أي كتابة في معاملة الفحص-ثم-الترحيل نفسها (مصروفات
+    /// تشغيلية، صرف مرتبات، سلف).
+    /// </summary>
+    private static async Task LockTreasuryRowAsync(NpgsqlConnection connection,
+        NpgsqlTransaction? tx, Guid treasuryId, CancellationToken ct)
+    {
+        if (tx is null) return;
+        await connection.ExecuteAsync(new CommandDefinition("SET LOCAL lock_timeout = '5s'",
+            transaction: tx, cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition(
+            "SELECT 1 FROM treasuries WHERE id = @treasuryId FOR UPDATE",
+            new { treasuryId }, tx, cancellationToken: ct));
+    }
+
     internal static async Task<decimal> TreasuryAvailableBalanceAsync(NpgsqlConnection connection,
-        NpgsqlTransaction? tx, Guid treasuryId, Guid? excludeExpenseId, CancellationToken ct) =>
-        await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
+        NpgsqlTransaction? tx, Guid treasuryId, Guid? excludeExpenseId, CancellationToken ct)
+    {
+        // داخل معاملة: اقفل صف الخزينة قبل الحساب ليبقى الرصيد المحسوب صالحاً
+        // حتى الترحيل في المعاملة نفسها.
+        await LockTreasuryRowAsync(connection, tx, treasuryId, ct);
+        return await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT ROUND(
                 -- (١) الرصيد المُرحَّل على حساب الخزينة (قيود مرحّلة فقط)
                 COALESCE((SELECT SUM(l.debit - l.credit)
@@ -57,6 +84,7 @@ public sealed partial class OperatingExpenseRepository
             , 2)
             FROM treasuries t WHERE t.id = @treasuryId
             """, new { treasuryId, excludeId = excludeExpenseId }, tx, cancellationToken: ct));
+    }
 
     /// <summary>
     /// المتاح داخل **شفت مفتوح** = «أول المدة» + صافي **حركة الشفت الفعلية** (إيصالات/صرف/تحويلات/
@@ -118,6 +146,10 @@ public sealed partial class OperatingExpenseRepository
         if (treasuryId is not { } id) return;
         total = Math.Round(total, 2, MidpointRounding.AwayFromZero);
         if (total <= 0) return;
+
+        // اقفل صف الخزينة أولاً — قبل أي قراءة للرصيد — ليبقى الفحص والترحيل
+        // اللاحق في المعاملة نفسها ذريين تجاه أي فحص موازٍ (المشكلة 13).
+        await LockTreasuryRowAsync(connection, tx, id, ct);
 
         // داخل شفت مفتوح: النقد المتوقع فعليًا (أول المدة + صافي حركة اليوم حتى لو مسودات).
         var available = await OpenShiftCashAvailableAsync(connection, tx, id, excludeExpenseId, ct)

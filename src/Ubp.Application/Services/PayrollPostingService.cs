@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
@@ -60,8 +62,8 @@ public sealed class PayrollPostingService
         var defaults = (await _settings.ListDefaultsAsync(ct))
             .Where(x => x.AccountId.HasValue)
             .ToDictionary(x => x.SettingKey, x => x.AccountId!.Value, StringComparer.OrdinalIgnoreCase);
-        var expenseAccount = Need(defaults, PostingKeys.PayrollSalaryExpense);
-        var payableAccount = Need(defaults, PostingKeys.PayrollPayable);
+        var expenseAccount = NeedAccount(defaults, PostingKeys.PayrollSalaryExpense);
+        var payableAccount = NeedAccount(defaults, PostingKeys.PayrollPayable);
         var results = await _runs.ListResultsAsync(runId, ct);
 
         // فحص الفترة المغلقة قبل إنشاء أي قيد (البند 3): لكل فرع مميز بين موظفي الدورة
@@ -75,6 +77,15 @@ public sealed class PayrollPostingService
             employeesById[result.EmployeeId] = await _employees.GetAsync(result.EmployeeId, ct)
                 ?? throw new InvalidOperationException($"Employee '{result.EmployeeId}' was not found.");
         }
+
+        // فحص مسبق (طفيفة 8): موظف بلا فرع يُرفض بصوت عالٍ قبل الحلقة بقائمة
+        // أكواد الموظفين، بدل فشل ترحيل الدورة كلها متأخراً داخل الحلقة.
+        // (النتائج الصفرية لا ينشأ لها قيد أصلاً فلا تمنع الترحيل — كفحص الفترة أعلاه.)
+        var branchless = employeesById.Values.Where(e => !e.BranchId.HasValue).ToList();
+        if (branchless.Count > 0)
+            throw new InvalidOperationException(
+                "Payroll posting requires a branch for employees: " +
+                string.Join(", ", branchless.Select(e => e.Code)));
         foreach (var branchId in employeesById.Values
             .Where(e => e.BranchId.HasValue)
             .Select(e => e.BranchId!.Value)
@@ -93,8 +104,6 @@ public sealed class PayrollPostingService
             foreach (var result in toPost)
             {
                 var employee = employeesById[result.EmployeeId];
-                if (!employee.BranchId.HasValue)
-                    throw new InvalidOperationException($"Employee '{result.EmployeeId}' has no branch for posting.");
 
                 var existing = await _runs.GetJournalLinkAsync(runId, result.EmployeeId, ct);
                 if (existing?.JournalEntryId is not null) continue;
@@ -120,9 +129,19 @@ public sealed class PayrollPostingService
                 var otherDeductions = result.GrossAmount - result.NetAmount - tax - insurance;
                 var employerShare = Math.Max(0, employerCost - result.GrossAmount);
 
-                var taxAccount = Optional(defaults, PostingKeys.PayrollTaxPayable) ?? payableAccount;
-                var insuranceAccount = Optional(defaults, PostingKeys.PayrollInsurancePayable) ?? payableAccount;
-                var deductionsAccount = Optional(defaults, PostingKeys.PayrollDeductionsPayable) ?? payableAccount;
+                // الضريبة والتأمين والخصومات الأخرى بلا احتياطي صامت (المشكلة 7):
+                // غياب أي منها فشل صريح برمز التحقق المسمى — لا ترحيل على حساب
+                // صافي الموظفين (payroll_payable) ولا خلط للالتزامات. كذلك حصة
+                // صاحب العمل (قرار ملزم): حسابها المربوط payroll_employer_payable
+                // غير المضبوط يفشل الترحيل بصوت عالٍ عند وجود حصة فعلاً — بلا
+                // ترحيل احتياطي على payroll_payable وبلا سند يدوي خارج الدورة،
+                // وإلا نتجت دورة مرحّلة لا يمكن دفعها أبداً (الدفع يطلب الحساب
+                // المربوط نفسه). مصروف الحصة وحده يبقى باحتياطيه إلى مصروف
+                // الرواتب (مصروف إلى مصروف — ليس التناقض المبلَّغ عنه، والتصحيح
+                // الملزم يسمّي حساب الالتزام فقط).
+                var taxAccount = NeedAccount(defaults, PostingKeys.PayrollTaxPayable);
+                var insuranceAccount = NeedAccount(defaults, PostingKeys.PayrollInsurancePayable);
+                var deductionsAccount = NeedAccount(defaults, PostingKeys.PayrollDeductionsPayable);
 
                 // الأسطر بالإشارة: الصافي السالب (دورة تسوية استقطاعات فقط) يصبح مديناً على حساب المستحق،
                 // فيبقى القيد متوازناً دون اختراع مبالغ أو قلب للحسابات.
@@ -148,7 +167,9 @@ public sealed class PayrollPostingService
                 if (employerShare > 0)
                 {
                     var employerExpense = Optional(defaults, PostingKeys.PayrollEmployerExpense) ?? expenseAccount;
-                    var employerPayable = Optional(defaults, PostingKeys.PayrollEmployerPayable) ?? payableAccount;
+                    // حساب الالتزام المربوط فقط — بلا احتياطي على payroll_payable
+                    // (قرار ملزم): غيابه مع حصة فعلية فشل صريح برمز التحقق المسمى.
+                    var employerPayable = NeedAccount(defaults, PostingKeys.PayrollEmployerPayable);
                     lines.Add(new() { AccountId = employerExpense, Debit = employerShare, Description = "Employer contributions expense" });
                     lines.Add(new() { AccountId = employerPayable, Credit = employerShare, Description = "Employer contributions payable" });
                 }
@@ -193,8 +214,12 @@ public sealed class PayrollPostingService
     /// الحالة، ويغيّر الحالة إلى Calculated في نفس المعاملة: (أ) عكس كل قيود الاستحقاق
     /// المرحّلة وتعليم روابطها 'reversed'؛ (ب) عكس قيود تسويات «ضمن المرتب» واستهلاك
     /// المحرك (origin='engine') وإعادة journal_entry_id إلى NULL ليعيد الترحيل إنشاءها؛
-    /// (ج) قيد سبق عكسه يدوياً من شاشة القيود يُتخطَّى عكسه ويُعلَّم رابطه دون فشل.
-    /// تاريخ قيد العكس: اليوم (القرار 2). يُرجع عدد القيود المعكوسة فعلاً.
+    /// (ج) قيد سبق عكسه يدوياً من شاشة القيود يُتخطَّى عكسه ويُعلَّم رابطه دون فشل؛
+    /// (د) قيد مسودة لم يُرحَّل أصلاً يُلغى (cancelled) داخل المعاملة بدل تركه يتيماً
+    /// بلا رابط (طفيفة 3) — فيتحرر source_id من الفهرس الفريد أيضاً.
+    /// فحص الفترة المغلقة لتاريخ العكس يتم داخل المعاملة نفسها على اتصالها قبل أي
+    /// عكس (طفيفة 4)، فيرى إغلاقاً أُقرّ بعد السرد وقبل العكس؛ والتريجر احتياطي
+    /// عند الترحيل. تاريخ قيد العكس: اليوم (القرار 2). يُرجع عدد القيود المعكوسة فعلاً.
     /// </summary>
     public async Task<int> ReopenPostingAsync(Guid runId, int expectedVersion, Guid userId,
         CancellationToken ct = default)
@@ -202,19 +227,25 @@ public sealed class PayrollPostingService
         var reversalDate = DateTime.Today;
         await using var connection = await _factory.OpenAsync(ct);
 
-        // السرد والفحص المسبق للفترة قبل فتح المعاملة: قيد العكس يُرحَّل فوراً بتاريخ
-        // اليوم، ففترة اليوم المغلقة تُرفض برسالة تحقق مسماة قبل أي كتابة (نمط البند 3).
+        // السرد قبل فتح المعاملة (قراءة فقط، بلا كتابة): روابط الاستحقاق وقيود
+        // تسويات «ضمن المرتب» المرتبطة بالدورة، وفروعها لفحص الفترة.
         var links = await _runs.ListJournalLinksAsync(connection, null, runId, ct);
         var settlements = await _settlements.ListPostedPayrollSettlementEntriesAsync(
             connection, null, runId, ct);
-        foreach (var branchId in links.Select(l => l.BranchId)
-                     .Concat(settlements.Select(s => s.BranchId)).Distinct())
-            await _runs.AssertPeriodOpenAsync(DateOnly.FromDateTime(reversalDate), branchId, ct);
+        var branches = links.Select(l => l.BranchId)
+            .Concat(settlements.Select(s => s.BranchId)).Distinct().ToList();
 
         var reversed = 0;
         await using var tx = await connection.BeginTransactionAsync(ct);
         try
         {
+            // فحص الفترة المغلقة داخل المعاملة (طفيفة 4): على اتصال المعاملة نفسه
+            // قبل أي عكس — قيد العكس يُرحَّل فوراً بتاريخ اليوم، ففترة اليوم
+            // المغلقة تُرفض برسالة تحقق مسماة قبل أي كتابة.
+            foreach (var branchId in branches)
+                await AssertPeriodOpenInTxAsync(connection, tx,
+                    DateOnly.FromDateTime(reversalDate), branchId, ct);
+
             foreach (var link in links)
             {
                 // قيد غير مرحّل أو معكوس من قبل (يدوياً من شاشة القيود): يُتخطَّى عكسه
@@ -224,6 +255,13 @@ public sealed class PayrollPostingService
                     await _posting.ReverseAsync(connection, tx, link.JournalEntryId, userId,
                         reversalDate, ct);
                     reversed++;
+                }
+                else if (link.EntryStatus == EntryStatuses.Draft)
+                {
+                    // قيد مسودة لم يُرحَّل: يُلغى داخل المعاملة بدل تركه يتيماً بلا
+                    // رابط بعد تعليم الرابط معكوساً (طفيفة 3).
+                    await CancelDraftEntryInTxAsync(connection, tx, link.JournalEntryId,
+                        userId, ct);
                 }
                 await _runs.MarkJournalLinkReversedAsync(connection, tx, link.LinkId, ct);
             }
@@ -235,6 +273,13 @@ public sealed class PayrollPostingService
                     await _posting.ReverseAsync(connection, tx, settlement.JournalEntryId,
                         userId, reversalDate, ct);
                     reversed++;
+                }
+                else if (settlement.EntryStatus == EntryStatuses.Draft)
+                {
+                    // قيد تسوية مسودة لم يُرحَّل: يُلغى داخل المعاملة قبل فكّ
+                    // رابطه (طفيفة 3) — وإلا بقي يتيماً للأبد.
+                    await CancelDraftEntryInTxAsync(connection, tx, settlement.JournalEntryId,
+                        userId, ct);
                 }
                 // تحديث لا حذف: الصف نفسه يبقى ويُحدَّث بـ upsert عند إعادة الحساب.
                 await _settlements.ClearSettlementJournalAsync(connection, tx,
@@ -253,6 +298,41 @@ public sealed class PayrollPostingService
             throw;
         }
     }
+
+    /// <summary>
+    /// فحص الفترة المغلقة على اتصال/معاملة خارجية — مرآة
+    /// <c>PayrollRunRepository.AssertPeriodOpenAsync</c> (نفس الدالة ونفس ترجمة
+    /// الخطأ) لكن على اتصال المعاملة نفسها، فيكون الفحص داخل المعاملة لا قبلها.
+    /// </summary>
+    private static async Task AssertPeriodOpenInTxAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, DateOnly date, Guid branchId, CancellationToken ct)
+    {
+        try
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "SELECT fn_assert_period_open(@date::date, @branchId, 'ACCOUNTING')",
+                new { date, branchId }, tx, cancellationToken: ct));
+        }
+        catch (PostgresException ex) when (ex.MessageText.StartsWith("PERIOD_CLOSED",
+            StringComparison.Ordinal))
+        {
+            var period = ex.MessageText.Split(':', 2).ElementAtOrDefault(1)?.Trim() ?? "";
+            throw new ValidationAppException("validation.payroll_period_closed",
+                new Dictionary<string, string> { ["period"] = period });
+        }
+    }
+
+    /// <summary>
+    /// إلغاء قيد مسودة داخل المعاملة نفسها — مرآة
+    /// <c>JournalEntryRepository.CancelAsync</c> (نفس الشرط: مسودة فقط) بلا
+    /// اتصال مستقل، فيتحد الإلغاء مع عكس الدورة ذرياً.
+    /// </summary>
+    private static async Task CancelDraftEntryInTxAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid entryId, Guid userId, CancellationToken ct) =>
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE journal_entries SET status = 'cancelled', updated_by = @userId
+            WHERE id = @entryId AND status = 'draft'
+            """, new { entryId, userId }, tx, cancellationToken: ct));
 
     /// <summary>معرّف مصدر قيد الدورة: حتمي وفريد لكل (دورة، موظف) — MD5 من بايتات
     /// معرّفي الدورة والموظف. الفهرس الفريد (source_type, source_id) يمنع ترحيل
@@ -277,10 +357,18 @@ public sealed class PayrollPostingService
         return new Guid(MD5.HashData(bytes));
     }
 
-    private static Guid Need(IReadOnlyDictionary<string, Guid> defaults, string key) =>
+    /// <summary>
+    /// حساب ترحيل مطلوب بلا احتياطي صامت (المشكلة 7): غيابه فشل صريح برمز التحقق
+    /// المسمى <c>validation.posting_account_missing</c> — نفس رمز مسار الصرف،
+    /// فيرفض الترحيل قبل إنشاء أي قيد بدل خلط الالتزامات على حساب آخر.
+    /// يُستخدم لكل حسابات الترحيل المطلوبة في هذا المسار (مصروف وصافي وضريبة
+    /// وتأمينات وخصومات وحصة صاحب العمل) — رمز واحد موحد.
+    /// </summary>
+    private static Guid NeedAccount(IReadOnlyDictionary<string, Guid> defaults, string key) =>
         defaults.TryGetValue(key, out var id)
             ? id
-            : throw new InvalidOperationException($"Posting account '{key}' is not configured.");
+            : throw new ValidationAppException("validation.posting_account_missing",
+                new Dictionary<string, string> { ["key"] = key, ["module"] = "payroll" });
 
     /// <summary>حساب اختياري: يُستخدم للتفصيل إن كان مضبوطاً، وإلا يرجع للحساب الافتراضي.</summary>
     private static Guid? Optional(IReadOnlyDictionary<string, Guid> defaults, string key) =>

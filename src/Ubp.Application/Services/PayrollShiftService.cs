@@ -125,7 +125,11 @@ public sealed class PayrollShiftService
         return results;
     }
 
-    /// <summary>يطبّق نتيجة الوردية على يوميات الحضور (غياب/إضافي) مع الحفاظ على الساعات المسجلة.</summary>
+    /// <summary>يطبّق نتيجة الوردية على يوميات الحضور (غياب/إضافي) مع الحفاظ على الساعات المسجلة.
+    /// المسار الصحيح لتسجيل الغياب: صف يومية موجود يُملأ بـ AbsenceHours هنا؛
+    /// يوم بلا صف يومية لا يُنشأ له صف ولا يُعامل غياباً، وإجازة معتمدة
+    /// (leave_requests) لا تُحوَّل إلى صف يومية ولا أثر مالي لها تلقائياً —
+    /// انظر قاعدة الغياب بلا سجل في PayrollInputsBuilder.BuildInputs.</summary>
     public async Task<int> ApplyAsync(Guid employeeId, DateOnly from, DateOnly to, ActorContext actor,
         CancellationToken ct = default)
     {

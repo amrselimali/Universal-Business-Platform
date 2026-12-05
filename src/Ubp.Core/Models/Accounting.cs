@@ -105,9 +105,10 @@ public static class PostingKeys
     public static readonly string[] All =
     {
         StockInventory, StockCogs, StockAdjustmentGain, StockAdjustmentLoss,
-        OpeningEquity, Rounding, SalesRevenue, VatOutput, VatInput, CustomerReceivable,
+        OpeningEquity, Rounding, SalesRevenue, MeterAdjustmentRevenue, EmployeePenaltyRevenue,
+        VatOutput, VatInput, CustomerReceivable,
         SupplierPayable, PurchaseVariance, RoundingDifference, CustomerAdvances,
-        SupplierAdvances, EmployeeAdvances, PaymentFees, CashOverShort, InterBranchClearing,
+        SupplierAdvances, EmployeeAdvances, EmployeePenalties, PaymentFees, CashOverShort, InterBranchClearing,
         BookingForfeitIncome, CashClearing, CashHandoverCommission, OperatingExpense,
         ExternalDoctor, PayrollSalaryExpense, PayrollLeaveExpense, PayrollGratuityExpense,
         PayrollPayable, PayrollTaxPayable,

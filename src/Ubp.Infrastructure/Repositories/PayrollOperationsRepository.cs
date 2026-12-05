@@ -401,6 +401,10 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
     /// في معاملة الاعتماد الواحدة (البند 5). يعيد صفوف التسوية المنشأة (بفرع كل صف
     /// وحسابه الدائن ومبلغه) ليرحّل قيد تصفيتها في نفس المعاملة بدل
     /// <c>journal_entry_id = NULL</c>؛ الجزاء بلا <c>source_line_id</c> يُترك كما هو.
+    /// هذا التخطي للصفوف القديمة فقط (قبل ميجريشن 0257): الجزاء الجديد بلا سطر
+    /// مصدر مرفوض عند الإنشاء بتريجر قاعدة البيانات
+    /// <c>trg_employee_penalty_require_source_line</c>، فلا ينشأ صف جديد بلا
+    /// سطر؛ والصفوف القديمة NULL تُراجَع عبر سكربت الفحص الحي (لا تُخترَع لها سطور).
     /// </summary>
     public async Task<IReadOnlyList<FinalSettlementClearingRow>>
         CloseOutstandingForFinalSettlementAsync(Npgsql.NpgsqlConnection? connection,
@@ -489,7 +493,8 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
         foreach (var penalty in penalties)
         {
             // جزاء بلا سطر قيد لا يمكن تصفيره بتسوية (المتبقي يُحسب على source_line_id) —
-            // يُترك كما هو؛ كل مسارات الإنشاء تضع سطراً فلا يحدث عملياً.
+            // يُترك كما هو؛ وهذا للصفوف القديمة فقط: الجزاء الجديد بلا سطر مرفوض
+            // عند الإنشاء بتريجر 0257، والقديم NULL يُراجَع عبر سكربت الفحص الحي.
             if (penalty.SourceLineId is null) continue;
             var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
                 SELECT next_document_number('EMP_ADV_SETTLE'::varchar, @branchId::uuid,

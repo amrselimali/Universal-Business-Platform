@@ -28,7 +28,20 @@
   "accounting.category_accounts": "حسابات تصنيفات الأصناف",
   "accounting.check.accounts_tree": "شجرة الحسابات",
   "accounting.check.category_accounts": "حسابات تصنيفات الأصناف",
+  "accounting.check.employee_advances": "حساب سلف الموظفين",
+  "accounting.check.employee_penalties": "حساب جزاءات الموظفين",
+  "accounting.check.employee_penalty_revenue": "إيرادات جزاءات الموظفين",
+  "accounting.check.meter_adjustment_revenue": "إيرادات تسويات العدادات",
   "accounting.check.opening_equity": "حساب موازنة الافتتاحي",
+  "accounting.check.payroll_deductions_payable": "خصومات أخرى مستحقة",
+  "accounting.check.payroll_employer_expense": "مصروف مساهمات صاحب العمل",
+  "accounting.check.payroll_employer_payable": "مساهمات صاحب العمل المستحقة",
+  "accounting.check.payroll_gratuity_expense": "مصروف مكافأة نهاية الخدمة",
+  "accounting.check.payroll_insurance_payable": "تأمينات مستحقة (حصة الموظف)",
+  "accounting.check.payroll_leave_expense": "مصروف بدل رصيد الإجازات",
+  "accounting.check.payroll_payable": "رواتب مستحقة (صافي المرتبات)",
+  "accounting.check.payroll_salary_expense": "مصروف الرواتب والأجور",
+  "accounting.check.payroll_tax_payable": "ضريبة كسب العمل المستقطعة",
   "accounting.check.rounding": "حساب فروق التقريب",
   "accounting.check.start_date": "بداية السنة المالية",
   "accounting.check.stock_adjustment_gain": "حساب فروق الجرد - ربح",
@@ -2038,7 +2051,11 @@
   "validation.shift_meter_adjustment_posted": "قيد تسوية الشفت مُرحَّل بالفعل — لا يمكن تعديل الكمية أو السعر أو الموظف بعد الترحيل",
   "validation.payroll_run_required": "اختر دورة المرتبات — التسوية «ضمن المرتب» تُرحَّل مع ترحيل الدورة",
   "validation.payroll_item_required": "اختر بند المرتب الذي تُربط به التسوية — طبيعته تحدد اتجاه القيد",
+  "validation.payroll_source_provider_unknown": "مزود مصدر البيانات غير مسجل — اختر Provider من القائمة المعتمدة.",
+  "validation.payroll_source_aggregation_unknown": "كود التجميع غير معتمد — اختر من القائمة (SUM / COUNT / COUNT DISTINCT / AVG / MIN / MAX).",
+  "validation.payroll_source_in_use": "لا يمكن حذف المصدر — له لقطات/تخصيصات من دورات سابقة. عطِّله بدلاً من الحذف.",
   "validation.payroll_item_account_missing": "بند المرتب المختار غير مربوط بحساب في شجرة الحسابات — اربط له حسابًا من شاشة بنود المرتبات",
+  "validation.payroll_item_account_required": "بند الخصم «{item}» لا يمكن أن يبقى بلا حساب مربوط — اربط له حسابًا من شجرة الحسابات قبل الحفظ",
   "validation.payroll_run_posted": "دورة المرتبات المختارة مُرحَّلة بالفعل — اختر دورة غير مُرحَّلة كي يُنشأ قيد التسوية عند ترحيلها",
   "validation.employee_treatment_account_missing": "الموظف غير مربوط بحساب علاج — اربط له حسابًا في شاشة الموظفين أولًا",
   "validation.expense_cost_center_policy": "سياسة مركز التكلفة للحساب لا تطابق الاختيار",
@@ -2442,6 +2459,9 @@
   ,"payroll.loans.total_advances": "إجمالي السلف"
   ,"payroll.loans.total_paid": "إجمالي المسدد"
   ,"payroll.loans.total_remaining": "إجمالي المتبقي"
+  ,"payroll.loans.total_claim_remaining": "مطالبات تسوية نهائية متبقية"
+  ,"payroll.loans.claim_badge": "مطالبة تسوية نهائية"
+  ,"payroll.loans.claim_hint": "المطالبة ذمة على موظف منتهٍ بلا أقساط فلا تُخصم من المرتبات؛ تُحصَّل نقداً من الخزينة بزر «تسوية» على سطر المطالبة (قيد مدين الخزينة / دائن حساب السلفة)."
   ,"payroll.loans.linked_postings": "تسجيلات مربوطة غير مسواة"
   ,"payroll.loans.tab_advances": "السلف والقروض"
   ,"payroll.loans.tab_postings": "تسجيلات الحسابات المربوطة"

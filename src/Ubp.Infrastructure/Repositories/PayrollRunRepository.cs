@@ -60,6 +60,16 @@ public interface IPayrollRunRepository
     Task<PayrollResult?> GetResultAsync(Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
     Task<PayrollRunTotals> GetTotalsAsync(Guid payrollRunId, CancellationToken ct = default);
 
+    /// <summary>حارس إعادة الفتح (المشكلة 2): هل توجد تسوية نهائية معتمدة قائمة
+    /// لأي موظف من موظفي هذه الدورة؟ مدفوعات التسوية بلا دورة فلا يكفي فحص
+    /// مدفوعات الدورة وحدها.</summary>
+    Task<bool> HasApprovedSettlementForRunAsync(Guid payrollRunId, CancellationToken ct = default);
+    /// <summary>دورة مرحّلة تغطي شهر الإنهاء (المشكلة 4): أحدث دورة بحالة مرحّلة
+    /// (posted/partially_paid/paid/closed) يقع تاريخ الإنهاء داخل نطاق مرتبها
+    /// ولها نتيجة لهذا الموظف، مع مجموع ما دُفع له فيها؛ null إن لم توجد.</summary>
+    Task<PostedRunCover?> FindPostedRunForEmployeeMonthAsync(Guid employeeId,
+        DateOnly terminationDate, CancellationToken ct = default);
+
     /// <summary>سجل تنفيذ الموظف داخل الدورة (بدون مبالغ): حالة/محاولات/كود خطأ/إصدار محرك.</summary>
     Task UpsertRunEmployeeAsync(Guid payrollRunId, Guid employeeId, int runSegment, string status,
         Guid? branchId, decimal? workDays, string? engineVersion, string? errorCode,
@@ -91,6 +101,9 @@ public sealed record PayrollJournalLinkEntry(
     string PostingType,
     string EntryStatus,
     bool IsReversed);
+
+/// <summary>دورة مرحّلة تغطي شهر الإنهاء مع ما دُفع لموظفها فيها (المشكلة 4).</summary>
+public sealed record PostedRunCover(Guid RunId, string Status, decimal NetAmount, decimal PaidTotal);
 
 public sealed class PayrollRunRepository : IPayrollRunRepository
 {
@@ -472,6 +485,35 @@ public sealed class PayrollRunRepository : IPayrollRunRepository
                    calculation_version AS CalculationVersion
             FROM payroll_results WHERE payroll_run_id = @payrollRunId AND employee_id = @employeeId
             """, new { payrollRunId, employeeId }, cancellationToken: ct));
+    }
+
+    public async Task<bool> HasApprovedSettlementForRunAsync(Guid payrollRunId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS (
+                SELECT 1 FROM payroll_final_settlements s
+                JOIN payroll_results r ON r.employee_id = s.employee_id
+                WHERE r.payroll_run_id = @payrollRunId AND s.status = 'approved')
+            """, new { payrollRunId }, cancellationToken: ct));
+    }
+
+    public async Task<PostedRunCover?> FindPostedRunForEmployeeMonthAsync(Guid employeeId,
+        DateOnly terminationDate, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<PostedRunCover>(new CommandDefinition("""
+            SELECT r.id AS RunId, r.status AS Status, res.net_amount AS NetAmount,
+                   COALESCE((SELECT SUM(p.amount) FROM payroll_payments p
+                             WHERE p.payroll_run_id = r.id AND p.employee_id = @employeeId), 0) AS PaidTotal
+            FROM payroll_runs r
+            JOIN payroll_results res ON res.payroll_run_id = r.id AND res.employee_id = @employeeId
+            WHERE r.status IN ('posted', 'partially_paid', 'paid', 'closed')
+              AND @terminationDate BETWEEN r.salary_from AND r.salary_to
+            ORDER BY r.salary_to DESC
+            LIMIT 1
+            """, new { employeeId, terminationDate }, cancellationToken: ct));
     }
 
     public async Task<PayrollRunTotals> GetTotalsAsync(Guid payrollRunId, CancellationToken ct = default)

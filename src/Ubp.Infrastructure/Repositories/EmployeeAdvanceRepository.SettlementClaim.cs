@@ -13,9 +13,13 @@ public sealed partial class EmployeeAdvanceRepository
     /// (<c>CreateAndPostAsync</c>: القيد قبل دخول السايكل): مدين حساب السلفة
     /// الافتراضي / دائن <c>payroll_payable</c> — بلا خروج نقدي وبلا خزينة، فالمطالبة
     /// ذمة على الموظف تقابل المستحقات التي غطّت السلف/الجزاءات المصفّاة؛ ثم صف
-    /// <c>employee_advances</c> بحالة 'posted' مرتبط بقيدها فيدخل دورة السلف
-    /// ويُخصم تلقائياً من أي مرتب لاحق. القيد على الدفتر العام ويُرحَّل فوراً
-    /// (لا يمس نقدية شفت). يعيد معرّف صف السلفة المنشأ.
+    /// <c>employee_advances</c> بحالة 'posted' مرتبط بقيدها فيدخل قائمة السلف
+    /// برصيد ظاهر (بلا أقساط فلا يخصمه <c>LOAN_DEDUCTION</c> — انظر التحصيل أدناه).
+    /// التحصيل (المشكلة 11 — 0258): الصف بلا أقساط فلا يخصمه <c>LOAN_DEDUCTION</c>
+    /// أبداً، والمنتهي مستبعد من الدورات؛ التحصيل يدوي ظاهر من شاشة السلف بزر
+    /// «تسوية» نقداً عبر الخزينة (<c>SettleAsync</c> — قيد مدين الخزينة / دائن
+    /// حساب السلفة + صف تسوية)، ورصيد المطالبات ظاهر في شاشة السلف بعلامة
+    /// <c>is_settlement_claim</c> (0258).
     /// </summary>
     public async Task<Guid> CreateSettlementClaimAdvanceAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid branchId, Guid employeeId, decimal amount,
@@ -64,9 +68,9 @@ public sealed partial class EmployeeAdvanceRepository
             INSERT INTO employee_advances
                 (id, branch_id, doc_no, doc_date, employee_id, treasury_id, treasury_method_id,
                  charge_account_id, amount, status, journal_entry_id, notes, created_by,
-                 posted_at, posted_by)
+                 posted_at, posted_by, is_settlement_claim)
             VALUES (@id, @branchId, @docNo, @date, @employeeId, NULL, NULL,
-                    @charge, @amount, 'posted', @entryId, @notes, @userId, now(), @userId)
+                    @charge, @amount, 'posted', @entryId, @notes, @userId, now(), @userId, true)
             """, new { id, branchId, docNo, date = docDate, employeeId,
                 charge = chargeAccountId, amount, entryId,
                 notes = "مطالبة على الموظف من تسوية نهائية — الفائض فوق المستحقات",

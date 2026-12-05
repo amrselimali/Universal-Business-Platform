@@ -120,6 +120,13 @@ public sealed class PayrollRunService
         if (current.Version != expectedVersion)
             throw new ConflictException("payroll.run.version_conflict");
 
+        // طفيفة 6 (دفاع بالعمق): لا عودة من Posted إلى Calculated عبر الانتقال
+        // العام — العودة الوحيدة هي ReopenAsync (تعكس القيود أولاً). مسار
+        // ReopenAsync نفسه لا يمر من هنا بل يستدعي Workflow مباشرة.
+        if (string.Equals(current.Status, PayrollRunStatuses.Posted, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(targetStatus, PayrollRunStatuses.Calculated, StringComparison.OrdinalIgnoreCase))
+            throw new ValidationAppException("validation.payroll_posted_to_calculated_forbidden");
+
         if (actor is not null)
         {
             await EnsureActionAsync(actor, ActionFor(targetStatus), ct);
@@ -190,7 +197,13 @@ public sealed class PayrollRunService
         return methods;
     }
 
-    /// <summary>صرف الدورة بعد الترحيل، بصلاحية صرف مستقلة وIdempotency لكل موظف (لا تكرار للصرف الجزئي).</summary>
+    /// <summary>صرف الدورة بعد الترحيل، بصلاحية صرف مستقلة وIdempotency لكل موظف (لا تكرار للصرف الجزئي).
+    /// المشكلة 3: هدف الإتمام = مجموع الصوافي الموجبة فقط (max(net,0)) — الصافي
+    /// السالب مستثنًى من هدف الدفع (لا يُدفع ولا يُحسب مدفوعاً) ويُسجَّل بملاحظة
+    /// ظاهرة على الدورة؛ وبدونه كان دفع موظف واحد يقلب الدورة Paid قبل دفع الباقين.
+    /// المشكلة 12: تحديث الحالة إلى Paid/PartiallyPaid داخل معاملة الدفعات نفسها
+    /// (ذري)، وإصلاح idempotent عند الاستدعاء: دورة مدفوعة بالكامل عالقة في Posted
+    /// تُصلَّح حالتها أولاً بدل إرجاع 0 بصمت.</summary>
     public async Task<int> PayRunAsync(Guid runId, string paymentMethodCode, ActorContext? actor = null,
         DateTime? payDate = null, CancellationToken ct = default)
     {
@@ -209,6 +222,9 @@ public sealed class PayrollRunService
             .GroupBy(x => x.EmployeeId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
 
+        // هدف الدفع: الصوافي الموجبة فقط (المشكلة 3).
+        var positiveTarget = results.Where(x => x.NetAmount > 0).Sum(x => x.NetAmount);
+        var paidTotal = existing.Sum(x => x.Amount);
         var toPay = results
             .Where(x => x.NetAmount > 0)
             .Select(x => (EmployeeId: x.EmployeeId, Amount: x.NetAmount - paidByEmployee.GetValueOrDefault(x.EmployeeId),
@@ -216,27 +232,64 @@ public sealed class PayrollRunService
                 IdempotencyKey: $"payroll:{runId:N}:{x.EmployeeId:N}"))
             .Where(x => x.Amount > 0)
             .ToList();
-        if (toPay.Count == 0) return 0;
+        if (toPay.Count == 0)
+        {
+            // إصلاح idempotent (المشكلة 12): دورة مدفوعة بالكامل عالقة في Posted/
+            // PartiallyPaid (فشل تحديث حالة سابق) تُصلَّح حالتها هنا بدل إرجاع 0.
+            if (results.Count > 0 && paidTotal + 0.005m >= positiveTarget
+                && run.Status != PayrollRunStatuses.Paid)
+            {
+                var current = await _repository.GetAsync(runId, ct) ?? run;
+                if (!await _repository.UpdateStatusAsync(runId, current.Version,
+                        PayrollRunStatuses.Paid, ct))
+                    throw new ConflictException("payroll.run.version_conflict");
+                if (actor is not null)
+                    await _audit.WriteAsync(actor, "payroll_runs", runId.ToString(), "PAY",
+                        new { status = run.Status },
+                        new { status = PayrollRunStatuses.Paid, amount = paidTotal, count = 0,
+                            repair = "stuck-posted-to-paid" }, ct);
+            }
+            return 0;
+        }
+
+        await EnsureNegativeNetIssueAsync(runId, results, ct);
 
         var userId = actor?.UserId ?? run.CreatedBy
             ?? throw new InvalidOperationException("Payroll payment requires a user (actor or run creator).");
         var entryDate = (payDate ?? DateTime.Today).Date;
         var (count, paidNow) = await PostPaymentsAsync(run, toPay, paymentMethodCode.Trim(),
-            entryDate, userId, ct);
-
-        var totals = await _repository.GetTotalsAsync(runId, ct);
-        var paidTotal = existing.Sum(x => x.Amount) + paidNow;
-        var target = paidTotal + 0.005m >= totals.NetAmount
-            ? PayrollRunStatuses.Paid
-            : PayrollRunStatuses.PartiallyPaid;
-        var current = await _repository.GetAsync(runId, ct) ?? run;
-        if (!await _repository.UpdateStatusAsync(runId, current.Version, target, ct))
-            throw new ConflictException("payroll.run.version_conflict");
+            entryDate, userId, run.Version,
+            now => paidTotal + now + 0.005m >= positiveTarget
+                ? PayrollRunStatuses.Paid
+                : PayrollRunStatuses.PartiallyPaid, ct);
 
         if (actor is not null)
             await _audit.WriteAsync(actor, "payroll_runs", runId.ToString(), "PAY",
-                new { status = run.Status }, new { status = target, amount = paidTotal, count }, ct);
+                new { status = run.Status },
+                new { status = paidTotal + paidNow + 0.005m >= positiveTarget
+                        ? PayrollRunStatuses.Paid : PayrollRunStatuses.PartiallyPaid,
+                    amount = paidTotal + paidNow, count }, ct);
         return count;
+    }
+
+    /// <summary>ملاحظة ظاهرة (المشكلة 3): موظفون بصافٍ سالب/صفر مستثنون من هدف
+    /// الدفع — ملاحظة تحذير واحدة على الدورة (بلا تكرار) بعدد المشمولين ومجموع صوافيهم.</summary>
+    private async Task EnsureNegativeNetIssueAsync(Guid runId, IReadOnlyList<PayrollResult> results,
+        CancellationToken ct)
+    {
+        var excluded = results.Where(x => x.NetAmount <= 0).ToList();
+        if (excluded.Count == 0) return;
+        var issues = await _repository.ListIssuesAsync(runId, ct);
+        if (issues.Any(x => x.Code == "PAYROLL_NEGATIVE_NET_EXCLUDED")) return;
+        await _repository.AddIssueAsync(new PayrollRunIssue
+        {
+            PayrollRunId = runId,
+            Severity = PayrollIssueSeverities.Warning,
+            Code = "PAYROLL_NEGATIVE_NET_EXCLUDED",
+            Message = $"Excluded from payment target: {excluded.Count} employee(s) with " +
+                $"non-positive net (total {excluded.Sum(x => x.NetAmount):0.00}); " +
+                "they are not paid and do not count as paid."
+        }, ct);
     }
 
     /// <summary>تجاوز ملاحظة مانعة بصلاحية مستقلة وسبب إلزامي (PAY-018) مع تسجيل تدقيق.</summary>
@@ -272,12 +325,18 @@ public sealed class PayrollRunService
         if (run.Version != expectedVersion)
             throw new ConflictException("payroll.run.version_conflict");
         if (run.Status is not (PayrollRunStatuses.Posted or PayrollRunStatuses.Paid
-            or PayrollRunStatuses.Closed or PayrollRunStatuses.Approved))
+            or PayrollRunStatuses.Approved))
             throw new ValidationAppException("validation.run_not_reopenable");
         // دفعات مسجلة تعني خروج نقد فعلي — عكس قيد الصرف وحده يعيد رصيد الخزينة
         // دون حركة نقدية مقابلة، فتُمنع إعادة الفتح (القرار 1).
         if ((await _repository.ListPaymentsAsync(runId, ct)).Count > 0)
             throw new ValidationAppException("validation.payroll_run_has_payments");
+        // المشكلة 2: تسوية نهائية معتمدة لأي موظف من موظفي الدورة تمنع إعادة
+        // الفتح — مدفوعاتها بلا دورة (payroll_run_id = NULL) فلا يكشفها فحص
+        // مدفوعات الدورة؛ الحل إلغاء التسوية أولاً (CancelSettlementAsync) ثم
+        // إعادة الفتح، لا عكس قيد دورة تحت قيدي تسوية قائمين.
+        if (await _repository.HasApprovedSettlementForRunAsync(runId, ct))
+            throw new ValidationAppException("validation.payroll_run_has_approved_settlement");
         // توحيد آلة الحالات: الانتقال عبر Workflow.Transition بدل التحديث المباشر
         // (Approved/Posted → Calculated أُضيفا إلى Allowed في البند 2).
         _workflow.Transition(run.Status, PayrollRunStatuses.Calculated,
@@ -291,7 +350,12 @@ public sealed class PayrollRunService
         return run;
     }
 
-    /// <summary>صرف جزئي لموظف واحد مع Idempotency (PAY-039): لا يتكرر الطلب نفسه ولا يتجاوز المتبقي.</summary>
+    /// <summary>صرف جزئي لموظف واحد مع Idempotency (PAY-039): لا يتكرر الطلب نفسه ولا يتجاوز المتبقي.
+    /// المشكلة 3: هدف الإتمام = مجموع الصوافي الموجبة فقط؛ والصافي غير الموجب لا
+    /// يُدفع أصلاً (رسالة صريحة) ولا يُحسب مدفوعاً. طفيفة 11: تُعاد القيمة
+    /// المدفوعة فعلاً (paidNow) لا المطلوبة — دفعة مكررة متخطاة تعيد 0 وتُسجَّل 0.
+    /// المشكلة 12: تحديث الحالة داخل معاملة الدفعات نفسها، ونتيجته لا تُتجاهل أبداً
+    /// (تعارض النسخة يتراجع بالمعاملة كاملة بدل ترك حالة قديمة بصمت).</summary>
     public async Task<decimal> PayEmployeeAsync(Guid runId, Guid employeeId, string paymentMethodCode,
         decimal amount, ActorContext? actor = null, DateTime? payDate = null,
         CancellationToken ct = default)
@@ -306,6 +370,9 @@ public sealed class PayrollRunService
 
         var result = await _repository.GetResultAsync(runId, employeeId, ct)
             ?? throw new ValidationAppException("validation.payroll_result_not_found");
+        // الصافي غير الموجب لا يُدفع ولا يُحسب مدفوعاً (المشكلة 3).
+        if (result.NetAmount <= 0)
+            throw new ValidationAppException("validation.payroll_net_not_payable");
         var payments = await _repository.ListPaymentsAsync(runId, ct);
         var alreadyPaid = payments.Where(x => x.EmployeeId == employeeId).Sum(x => x.Amount);
         var remaining = result.NetAmount - alreadyPaid;
@@ -318,26 +385,24 @@ public sealed class PayrollRunService
             ?? throw new InvalidOperationException("Payroll payment requires a user (actor or run creator).");
         var entryDate = (payDate ?? DateTime.Today).Date;
         var methodCode = paymentMethodCode.Trim();
+        var positiveTarget = (await _repository.ListResultsAsync(runId, ct))
+            .Where(x => x.NetAmount > 0).Sum(x => x.NetAmount);
+        var priorPaid = payments.Sum(x => x.Amount);
         var (_, paidNow) = await PostPaymentsAsync(run,
             new[] { (EmployeeId: employeeId, Amount: toPay, CurrencyCode: result.CurrencyCode,
                 IdempotencyKey: $"payroll:{runId:N}:{employeeId:N}:{methodCode}:{toPay:0.##}") },
-            methodCode, entryDate, userId, ct);
-
-        var totals = await _repository.GetTotalsAsync(runId, ct);
-        // لا يُحتسب في المدفوع إلا المبلغ المنشأ فعلاً (إصلاح د): استدعاء مكرر
-        // بنفس مفتاح عدم التكرار يتخطاه PostPaymentsAsync بلا دفعة ولا قيد،
-        // فجمع toPay هنا كان يقلب الحالة إلى paid خطأً عند التساوي بالنصف تماماً.
-        var paidTotal = payments.Sum(x => x.Amount) + paidNow;
-        var target = paidTotal + 0.005m >= totals.NetAmount
-            ? PayrollRunStatuses.Paid
-            : PayrollRunStatuses.PartiallyPaid;
-        var current = await _repository.GetAsync(runId, ct) ?? run;
-        await _repository.UpdateStatusAsync(runId, current.Version, target, ct);
+            methodCode, entryDate, userId, run.Version,
+            now => priorPaid + now + 0.005m >= positiveTarget
+                ? PayrollRunStatuses.Paid
+                : PayrollRunStatuses.PartiallyPaid, ct);
 
         if (actor is not null)
             await _audit.WriteAsync(actor, "payroll_payments", employeeId.ToString(), "PAY",
-                null, new { run_id = runId, employee_id = employeeId, amount = toPay, method = paymentMethodCode, status = target }, ct);
-        return toPay;
+                null, new { run_id = runId, employee_id = employeeId, amount = paidNow,
+                    requested = toPay, method = paymentMethodCode,
+                    status = priorPaid + paidNow + 0.005m >= positiveTarget
+                        ? PayrollRunStatuses.Paid : PayrollRunStatuses.PartiallyPaid }, ct);
+        return paidNow;
     }
 
     /// <summary>
@@ -347,10 +412,14 @@ public sealed class PayrollRunService
     /// صف الدفعة + قيد الصرف + تثبيت القيد على الدفعة + رابط <c>payment:{employeeId}</c>.
     /// قيد الصرف مدين <c>payroll_payable</c> فقط — حصة صاحب العمل
     /// (<c>payroll_employer_payable</c>) لا تدخل قيد الصرف إطلاقاً.
+    /// المشكلة 12: عند تمرير <c>targetFor</c> يُحدَّث status الدورة داخل المعاملة
+    /// نفسها (ذري مع الدفعات) — تعارض النسخة يتراجع بالمعاملة كاملة، فلا دورة
+    /// مدفوعة عالقة في Posted أبداً.
     /// </summary>
     private async Task<(int Count, decimal Total)> PostPaymentsAsync(PayrollRun run,
         IReadOnlyList<(Guid EmployeeId, decimal Amount, string CurrencyCode, string IdempotencyKey)> toPay,
-        string paymentMethodCode, DateTime entryDate, Guid userId, CancellationToken ct)
+        string paymentMethodCode, DateTime entryDate, Guid userId, int expectedVersion,
+        Func<decimal, string>? targetFor, CancellationToken ct)
     {
         var payableAccount = await GetPayrollPayableAccountAsync(ct);
         var plans = new List<PaymentPlan>();
@@ -417,6 +486,15 @@ public sealed class PayrollRunService
                     entryId, "payment", ct);
                 count++;
                 total += plan.Amount;
+            }
+
+            // المشكلة 12: تحديث الحالة ذرياً مع الدفعات في نفس المعاملة.
+            if (targetFor is not null)
+            {
+                var target = targetFor(total);
+                if (!await _repository.UpdateStatusAsync(connection, tx, run.Id,
+                        expectedVersion, target, ct))
+                    throw new ConflictException("payroll.run.version_conflict");
             }
 
             await tx.CommitAsync(ct);

@@ -53,10 +53,18 @@ else
 	private string _expression = "";
 	private PayrollFormulaValidationResult? _validation;
 	private decimal? _sampleResult;
+	/// <summary>المتغيرات المعروفة وقت الحفظ: الأساسية + أكواد البنود + POLICY_&lt;CODE&gt;
+	/// + متغيرات مزودي المصادر النشطة فقط — متغير مصدر معطَّل مرفوض هنا مع
+	/// تسمية المصدر، لا عند التشغيل.</summary>
+	private string[] _knownVariables = Array.Empty<string>();
+	/// <summary>متغير ← كود مصدره المعطَّل، لشرح رفض الحفظ باسم المصدر.</summary>
+	private Dictionary<string, string> _inactiveVariableSources = new(StringComparer.OrdinalIgnoreCase);
+	/// <summary>قيم تجريبية للتحقق من قابلية تقييم الصيغة — الأساسية + متغيرات المزودين النشطة.</summary>
+	private Dictionary<string, decimal> _sampleVariables = new(StringComparer.OrdinalIgnoreCase);
 	protected override string ScreenCode => ScreenCodes.PayrollFormulaRules;
 
-	protected override async Task OnLoadAsync() => _formulas = await Configuration.ListFormulasAsync();
-
+	/// <summary>قيم تجريبية أساسية — RATE قيمة تجربة قديمة فقط، ليست متغيراً
+	/// معروفاً: صيغة تشير إليه تُرفض وقت الحفظ (ليست في _knownVariables).</summary>
 	private static readonly Dictionary<string, decimal> Sample = new(StringComparer.OrdinalIgnoreCase)
 	{
 		["BASE"] = 10000m, ["GROSS"] = 12000m, ["WORKED_HOURS"] = 176m,
@@ -64,14 +72,51 @@ else
 		["LOAN_DEDUCTION"] = 0m, ["RATE"] = 0.1m
 	};
 
+	protected override async Task OnLoadAsync()
+	{
+		_formulas = await Configuration.ListFormulasAsync();
+		await LoadKnownVariablesAsync();
+	}
+
+	private async Task LoadKnownVariablesAsync()
+	{
+		var known = new HashSet<string>(PayrollFormulaService.BaseVariables, StringComparer.OrdinalIgnoreCase);
+		foreach (var item in await Configuration.ListItemsAsync(includeInactive: true))
+			known.Add(item.Code);
+		foreach (var policy in await Configuration.ListPoliciesAsync())
+			known.Add("POLICY_" + policy.Code);
+		var sources = await Configuration.ListDataSourcesAsync(includeInactive: true);
+		_inactiveVariableSources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		var sample = new Dictionary<string, decimal>(Sample, StringComparer.OrdinalIgnoreCase);
+		foreach (var source in sources)
+		{
+			var variable = PayrollProviderCatalog.VariableNameFor(source.ProviderCode);
+			if (variable is null) continue;
+			if (source.IsActive) { known.Add(variable); sample[variable] = 1000m; }
+			else _inactiveVariableSources[variable] = source.Code;
+		}
+		_knownVariables = known.ToArray();
+		_sampleVariables = sample;
+	}
+
 	private Task ValidateAsync()
 	{
 		var candidate = new PayrollFormula { Code = string.IsNullOrWhiteSpace(_code) ? "TEMP" : _code, Expression = _expression };
-		_validation = FormulaService.Validate(new[] { candidate }, Sample.Keys.ToArray());
+		// الصيغة المرشحة مع باقي الصيغ النشطة: إشارة صيغة إلى صيغة أخرى معروفة.
+		var all = _formulas.Where(f => !string.Equals(f.Code, candidate.Code, StringComparison.OrdinalIgnoreCase))
+			.Append(candidate).ToArray();
+		var result = FormulaService.Validate(all, _knownVariables);
+		var errors = result.Errors.ToList();
+		// متغير مجهول يخص مصدراً معطَّلاً: سمِّ المصدر في الرسالة بدل الاكتفاء باسم المتغير.
+		for (var i = 0; i < errors.Count; i++)
+			foreach (var (variable, sourceCode) in _inactiveVariableSources)
+				if (errors[i].Contains($"'{variable}'", StringComparison.OrdinalIgnoreCase))
+					errors[i] += $" مصدر '{sourceCode}' معطَّل — فعِّله أو احذف المتغير من الصيغة.";
+		_validation = new PayrollFormulaValidationResult { Errors = errors, EvaluationOrder = result.EvaluationOrder };
 		_sampleResult = null;
 		if (_validation.IsValid)
 		{
-			try { _sampleResult = Evaluator.Evaluate(_expression, Sample); }
+			try { _sampleResult = Evaluator.Evaluate(_expression, _sampleVariables); }
 			catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		}
 		return Task.CompletedTask;

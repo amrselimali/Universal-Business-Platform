@@ -9,7 +9,8 @@ public interface IPayrollConfigurationRepository
 {
     Task<IReadOnlyList<PayrollItem>> ListItemsAsync(bool includeInactive = false, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollItemVersion>> ListItemVersionsAsync(Guid itemId, CancellationToken ct = default);
-    Task<IReadOnlyList<PayrollDataSource>> ListDataSourcesAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollDataSource>> ListDataSourcesAsync(bool includeInactive = false,
+        CancellationToken ct = default);
     Task<IReadOnlyList<PayrollFormula>> ListFormulasAsync(CancellationToken ct = default);
     /// <summary>سياسات المرتبات (payroll_policies) كلها — يحلّها PayrollPolicyResolver لكل موظف أثناء الحساب.</summary>
     Task<IReadOnlyList<PayrollPolicy>> ListPoliciesAsync(CancellationToken ct = default);
@@ -27,6 +28,13 @@ public interface IPayrollConfigurationRepository
     Task<IReadOnlyList<PayrollGroup>> ListGroupsAsync(CancellationToken ct = default);
     Task<Guid> CreateGroupAsync(PayrollGroup group, CancellationToken ct = default);
     Task<Guid> CreateDataSourceAsync(PayrollDataSource source, CancellationToken ct = default);
+    /// <summary>تعديل مصدر (الاسم/المزود/التجميع/تضمين الملغي) — الكود ثابت بعد الإنشاء.</summary>
+    Task UpdateDataSourceAsync(PayrollDataSource source, CancellationToken ct = default);
+    /// <summary>تعطيل/تفعيل مصدر بدل حذفه (لا DELETE) — مصدر معطَّل لا يغذي أي دورة.</summary>
+    Task SetDataSourceActiveAsync(Guid sourceId, bool isActive, CancellationToken ct = default);
+    /// <summary>حذف مصدر فعلياً فقط إن لم تُنشأ له أي لقطة/تخصيصات أبداً؛
+    /// وإلا يُرفض برسالة تقترح التعطيل (لا تحذف بيانات مستخدمة).</summary>
+    Task DeleteDataSourceAsync(Guid sourceId, CancellationToken ct = default);
     Task<Guid> CreateFormulaAsync(PayrollFormula formula, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollSourceAllocation>> ListSourceAllocationsAsync(Guid? snapshotId = null,
         CancellationToken ct = default);
@@ -178,15 +186,16 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
         return rows.ToList();
     }
 
-    public async Task<IReadOnlyList<PayrollDataSource>> ListDataSourcesAsync(CancellationToken ct = default)
+    public async Task<IReadOnlyList<PayrollDataSource>> ListDataSourcesAsync(bool includeInactive = false,
+        CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollDataSource>(new CommandDefinition("""
             SELECT id AS Id, code AS Code, name_ar AS NameAr, provider_code AS ProviderCode,
                 aggregation_code AS AggregationCode, include_cancelled AS IncludeCancelled,
                 is_active AS IsActive, version AS Version
-            FROM payroll_data_sources WHERE is_active ORDER BY code
-            """, cancellationToken: ct));
+            FROM payroll_data_sources WHERE (@includeInactive OR is_active) ORDER BY code
+            """, new { includeInactive }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -207,12 +216,33 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
             """, item, cancellationToken: ct));
     }
 
+    /// <summary>بنود الخصم التي لا يجوز أن تبقى بلا حساب مربوط (الفجوة 1أ):
+    /// مسح حساب أحدها مرفوض من المستودع نفسه — لا من الشاشة فقط.</summary>
+    private static readonly HashSet<string> DeductionAccountRequiredCodes = new(
+        StringComparer.OrdinalIgnoreCase)
+    {
+        "LOAN_DEDUCTION", "PENALTY_DEDUCTION", "ABSENCE_DEDUCTION", "OVERTIME"
+    };
+
     public async Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,
         CancellationToken ct = default)
     {
         if (!PayrollItemNatures.IsValid(nature))
             throw new ValidationAppException("validation.payroll_item_required");
         await using var connection = await _factory.OpenAsync(ct);
+        if (accountId is null || accountId == Guid.Empty)
+        {
+            // الفجوة 1أ — حارس منع مسح حساب بند الخصم: الحساب الفارغ مرفوض
+            // لبنود الخصم الأربعة (الفشل الصريح وقت الحساب 1ب والتوحيد 1ج لا
+            // يغنيان عن المنع من المصدر)؛ وبند غير الخصم يُمسح كما قبل.
+            // بند غير موجود يُترك لتحديث الصفر أدناه ليرمي not_found كقبل.
+            var code = await connection.ExecuteScalarAsync<string?>(new CommandDefinition("""
+                SELECT code FROM payroll_items WHERE id = @itemId
+                """, new { itemId }, cancellationToken: ct));
+            if (code is not null && DeductionAccountRequiredCodes.Contains(code))
+                throw new ValidationAppException("validation.payroll_item_account_required",
+                    new Dictionary<string, string> { ["item"] = code });
+        }
         var rows = await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE payroll_items SET nature = @nature, account_id = @accountId
             WHERE id = @itemId
@@ -272,6 +302,7 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
     {
         if (string.IsNullOrWhiteSpace(source.Code) || string.IsNullOrWhiteSpace(source.NameAr))
             throw new ArgumentException("Payroll data source code and Arabic name are required.", nameof(source));
+        ValidateDataSourceProvider(source);
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_data_sources (id, code, name_ar, provider_code, aggregation_code, include_cancelled)
@@ -282,6 +313,69 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
             Id = source.Id == Guid.Empty ? Guid.NewGuid() : source.Id, source.Code, source.NameAr,
             source.ProviderCode, source.AggregationCode, source.IncludeCancelled
         }, cancellationToken: ct));
+    }
+
+    /// <summary>تحقق مشترك للإنشاء والتعديل: المزود مسجل في الكتالوج والتجميع من الستة المعتمدة.
+    /// مزود غير مسجل كان ينشئ مصدراً مانعاً لكل دورة — يُرفض هنا قبل الحفظ.</summary>
+    private static void ValidateDataSourceProvider(PayrollDataSource source)
+    {
+        if (!PayrollProviderCatalog.IsRegistered(source.ProviderCode))
+            throw new ValidationAppException("validation.payroll_source_provider_unknown",
+                new Dictionary<string, string> { ["provider"] = source.ProviderCode ?? "" });
+        if (!PayrollDataProviderAggregations.IsValid(source.AggregationCode))
+            throw new ValidationAppException("validation.payroll_source_aggregation_unknown",
+                new Dictionary<string, string> { ["aggregation"] = source.AggregationCode ?? "" });
+    }
+
+    public async Task UpdateDataSourceAsync(PayrollDataSource source, CancellationToken ct = default)
+    {
+        if (source.Id == Guid.Empty)
+            throw new ArgumentException("Payroll data source id is required.", nameof(source));
+        if (string.IsNullOrWhiteSpace(source.NameAr))
+            throw new ArgumentException("Payroll data source Arabic name is required.", nameof(source));
+        ValidateDataSourceProvider(source);
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_data_sources
+            SET name_ar = @NameAr, provider_code = @ProviderCode,
+                aggregation_code = @AggregationCode, include_cancelled = @IncludeCancelled,
+                version = version + 1
+            WHERE id = @Id
+            """, new
+        {
+            source.Id, source.NameAr, source.ProviderCode, source.AggregationCode,
+            source.IncludeCancelled
+        }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
+    }
+
+    public async Task SetDataSourceActiveAsync(Guid sourceId, bool isActive, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_data_sources
+            SET is_active = @isActive, version = version + 1
+            WHERE id = @sourceId
+            """, new { sourceId, isActive }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
+    }
+
+    public async Task DeleteDataSourceAsync(Guid sourceId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        // لقطة واحدة تكفي للمنع: التخصيصات معلقة باللقطات، فاللقطة دليل استخدام.
+        var used = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*) FROM payroll_source_snapshots WHERE data_source_id = @sourceId
+            """, new { sourceId }, cancellationToken: ct));
+        if (used > 0)
+            throw new ValidationAppException("validation.payroll_source_in_use");
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            DELETE FROM payroll_data_sources WHERE id = @sourceId
+            """, new { sourceId }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
     }
 
     public async Task<Guid> CreateFormulaAsync(PayrollFormula formula, CancellationToken ct = default)
