@@ -26,7 +26,8 @@ public sealed class PayrollActivityTemplate
 }
 
 /// <summary>
-/// قوالب الأنشطة الجاهزة (عيادات / تصنيع / تجارة) — إعداد مبدئي قابل للتعديل، وليس قيماً قانونية.
+/// حزم بداية اختيارية بمسميات عامة — إعداد مبدئي قابل للتعديل، وليس قيماً قانونية.
+/// لا تُفرض على أي شركة: تطبيق أي حزمة اختياري من شاشة بنود المرتبات.
 /// كل بند يحمل خصائصه الضريبية/التأمينية صراحةً بدل أي افتراضات داخل المحرك.
 /// </summary>
 public static class PayrollActivityTemplates
@@ -57,7 +58,7 @@ public static class PayrollActivityTemplates
     {
         new PayrollActivityTemplate
         {
-            Code = Clinic, NameAr = "عيادة / مركز طبي", WorkingDaysPerMonth = 26,
+            Code = Clinic, NameAr = "حزمة أساسية", WorkingDaysPerMonth = 26,
             DescriptionAr = "أساسي + بدلات ثابتة + نوبتجيات وإضافي + استقطاع تأخير.",
             Items = new[]
             {
@@ -73,7 +74,7 @@ public static class PayrollActivityTemplates
         },
         new PayrollActivityTemplate
         {
-            Code = Manufacturing, NameAr = "تصنيع / إنتاج", WorkingDaysPerMonth = 26,
+            Code = Manufacturing, NameAr = "حزمة خدمات", WorkingDaysPerMonth = 26,
             DescriptionAr = "أساسي + بدل ورديات + حافز إنتاج + إضافي + جزاءات جودة.",
             Items = new[]
             {
@@ -87,7 +88,7 @@ public static class PayrollActivityTemplates
         },
         new PayrollActivityTemplate
         {
-            Code = Retail, NameAr = "تجارة / منافذ بيع", WorkingDaysPerMonth = 26,
+            Code = Retail, NameAr = "حزمة تجارة", WorkingDaysPerMonth = 26,
             DescriptionAr = "أساسي + عمولة بيع + إضافي + عجز كاش + تأخير.",
             Items = new[]
             {

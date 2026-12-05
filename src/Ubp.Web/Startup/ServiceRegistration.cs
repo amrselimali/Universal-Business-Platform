@@ -152,6 +152,7 @@ public static class ServiceRegistration
         services.AddScoped<IPayrollFoundationRepository, PayrollFoundationRepository>();
         services.AddScoped<IPayrollConfigurationRepository, PayrollConfigurationRepository>();
         services.AddScoped<IPayrollRunRepository, PayrollRunRepository>();
+        services.AddScoped<IPayrollPaymentPostingRepository, PayrollPaymentPostingRepository>();
         services.AddScoped<IPayrollOperationsRepository, PayrollOperationsRepository>();
         services.AddScoped<IPayrollStatutoryRepository, PayrollStatutoryRepository>();
         services.AddScoped<IPayrollReportingRepository, PayrollReportingRepository>();

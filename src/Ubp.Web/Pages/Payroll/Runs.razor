@@ -4,6 +4,9 @@
 @inject PayrollRunService PayrollRuns
 @inject PayrollRunCalculationService PayrollCalculation
 @inject PayrollPostingService PayrollPosting
+@inject BranchService Branching
+@inject IPayrollConfigurationRepository PayrollConfiguration
+@inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
 <PageTitle>دورات المرتبات</PageTitle>
@@ -27,6 +30,20 @@ else
 			<MudItem xs="12" md="3"><MudTextField @bind-Value="_variablesFrom" Label="بداية المتغيرات" Variant="Variant.Outlined" /></MudItem>
 			<MudItem xs="12" md="3"><MudTextField @bind-Value="_variablesTo" Label="نهاية المتغيرات" Variant="Variant.Outlined" /></MudItem>
 			<MudItem xs="12" md="3"><MudDatePicker T="DateTime?" Label="قطع البيانات (Cutoff)" @bind-Date="_cutoff" DateFormat="yyyy-MM-dd HH:mm" /></MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" Label="@T.T("payroll.runs.branch")" @bind-Value="_branchId" Variant="Variant.Outlined" Required="true">
+					@foreach (var branch in _branches)
+					{ <MudSelectItem T="Guid?" Value="@branch.Id">@branch.NameAr</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" Label="@T.T("payroll.runs.group")" @bind-Value="_groupId" Variant="Variant.Outlined" Clearable="true">
+					<MudSelectItem T="Guid?" Value="@((Guid?)null)">@T.T("payroll.runs.no_group")</MudSelectItem>
+					@foreach (var group in _groups)
+					{ <MudSelectItem T="Guid?" Value="@group.Id">@group.NameAr</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3"><MudDatePicker T="DateTime?" Label="@T.T("payroll.runs.expected_payment_date")" @bind-Date="_expectedPaymentDate" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" Clearable="true" /></MudItem>
 			<MudItem xs="12" Class="d-flex" Style="gap:8px">
 				<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync">إنشاء دورة مسودة</MudButton>
 				<MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="CreateAdjustmentAsync"
@@ -49,21 +66,35 @@ else
 				<MudTh>النوع</MudTh>
 				<MudTh>الفترة</MudTh>
 				<MudTh>المتغيرات</MudTh>
+				<MudTh>@T.T("payroll.runs.branch")</MudTh>
+				<MudTh>@T.T("payroll.runs.group")</MudTh>
+				<MudTh>@T.T("payroll.runs.expected_payment_date")</MudTh>
 				<MudTh>الحالة</MudTh>
 				<MudTh>الإصدار</MudTh>
 				<MudTh>حساب</MudTh>
+				<MudTh>إلغاء</MudTh>
 				<MudTh>النتائج</MudTh>
 			</HeaderContent>
 			<RowTemplate>
 				<MudTd>@(PayrollRunTypes.IsAdjustment(context.RunType) ? "تسوية" : "عادية")</MudTd>
 				<MudTd>@context.SalaryFrom - @context.SalaryTo</MudTd>
 				<MudTd>@context.VariablesFrom - @context.VariablesTo</MudTd>
+				<MudTd>@(context.BranchName ?? "—")</MudTd>
+				<MudTd>@(context.GroupName ?? "—")</MudTd>
+				<MudTd>@(context.ExpectedPaymentDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
 				<MudTd>@context.Status</MudTd>
 				<MudTd>@context.Version</MudTd>
 				<MudTd>
 					<MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
 							   Disabled="@(context.Status != PayrollRunStatuses.Draft || _calculating)"
 							   OnClick="@(() => CalculateRunAsync(context))">حساب</MudButton>
+				</MudTd>
+				<MudTd>
+					@if (Can(ActionCodes.Close) && context.Status is PayrollRunStatuses.Draft or PayrollRunStatuses.NeedsCorrection)
+					{
+						<MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined"
+								   OnClick="@(() => CancelRunAsync(context))">@T.T("payroll.runs.cancel")</MudButton>
+					}
 				</MudTd>
 				<MudTd>
 					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => SelectRunAsync(context))">النتائج</MudButton>
@@ -76,7 +107,10 @@ else
 	{
 		<MudPaper Elevation="0" Class="ubp-card mt-4">
 			<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Class="mb-3">
-				<MudText Typo="Typo.h6">نتائج الدورة: @_selectedRun.SalaryFrom - @_selectedRun.SalaryTo</MudText>
+				<MudStack Spacing="0">
+					<MudText Typo="Typo.h6">نتائج الدورة: @_selectedRun.SalaryFrom - @_selectedRun.SalaryTo</MudText>
+					<MudText Typo="Typo.caption">@T.T("payroll.runs.branch"): @(_selectedRun.BranchName ?? "—") | @T.T("payroll.runs.group"): @(_selectedRun.GroupName ?? "—") | @T.T("payroll.runs.expected_payment_date"): @(_selectedRun.ExpectedPaymentDate?.ToString("yyyy-MM-dd") ?? "—")</MudText>
+				</MudStack>
 				<MudStack Row="true" Spacing="1">
 					@if (_selectedRun.Status == PayrollRunStatuses.Calculated)
 					{
@@ -90,9 +124,9 @@ else
 					{
 						<MudButton Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled" OnClick="PostAsync">ترحيل</MudButton>
 					}
-					@if (_selectedRun.Status == PayrollRunStatuses.Posted)
+					@if (Can(ActionCodes.Close) && _selectedRun.Status is PayrollRunStatuses.Paid or PayrollRunStatuses.PartiallyPaid)
 					{
-						<MudButton Size="Size.Small" Color="Color.Success" Variant="Variant.Filled" OnClick="PayAsync">صرف المرتبات</MudButton>
+						<MudButton Size="Size.Small" Color="Color.Default" Variant="Variant.Filled" OnClick="CloseAsync">@T.T("payroll.runs.close")</MudButton>
 					}
 				</MudStack>
 			</MudStack>
@@ -114,9 +148,28 @@ else
 					<MudTd>@context.DeductionsAmount.ToString("N2")</MudTd>
 					<MudTd>@context.NetAmount.ToString("N2")</MudTd>
 					<MudTd>@context.CalculationVersion</MudTd>
-					<MudTd><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => SelectResultAsync(context))">التفاصيل</MudButton></MudTd>
+					<MudTd><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => SelectResultAsync(context))">التفاصيل</MudButton>
+						<a class="mud-button-root mud-button mud-button-text" target="_blank"
+						   href="@($"/payroll/employee-detail?runId={context.PayrollRunId}&employeeId={context.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a></MudTd>
 				</RowTemplate>
 			</MudTable>
+
+			@if (_selectedRun.Status is PayrollRunStatuses.Posted or PayrollRunStatuses.PartiallyPaid)
+			{
+				<MudPaper Elevation="0" Class="ubp-card mt-4">
+					<MudText Typo="Typo.subtitle2" Class="mb-2">صرف المرتبات (جماعي — طريقة + خزينة واحدة لكل الدورة)</MudText>
+					<MudGrid>
+						<MudItem xs="12" md="5">
+							<MudSelect T="string" Label="طريقة الدفع" @bind-Value="_payBulkMethod" Variant="Variant.Outlined">
+								@foreach (var method in _payMethods)
+								{ <MudSelectItem T="string" Value="@method.Code">@method.NameAr — @method.TreasuryName</MudSelectItem> }
+							</MudSelect>
+						</MudItem>
+						<MudItem xs="12" md="3"><MudDatePicker T="DateTime?" Label="تاريخ الصرف" @bind-Date="_payBulkDate" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" /></MudItem>
+						<MudItem xs="12" md="4"><MudButton OnClick="PayAsync" Color="Color.Success" Variant="Variant.Filled" FullWidth="true">صرف المرتبات</MudButton></MudItem>
+					</MudGrid>
+				</MudPaper>
+			}
 
 			@if (_selectedRun.Status is PayrollRunStatuses.Posted or PayrollRunStatuses.Paid or PayrollRunStatuses.Closed)
 			{
@@ -140,15 +193,15 @@ else
 								{ <MudSelectItem T="Guid?" Value="@result.EmployeeId">@result.EmployeeId — @result.NetAmount.ToString("N2")</MudSelectItem> }
 							</MudSelect>
 						</MudItem>
-						<MudItem xs="12" md="3">
+						<MudItem xs="12" md="4">
 							<MudSelect T="string" Label="الوسيلة" @bind-Value="_payMethod" Variant="Variant.Outlined">
-								<MudSelectItem T="string" Value="@("bank_transfer")">تحويل بنكي</MudSelectItem>
-								<MudSelectItem T="string" Value="@("cash")">نقدي</MudSelectItem>
-								<MudSelectItem T="string" Value="@("cheque")">شيك</MudSelectItem>
+								@foreach (var method in _payMethods)
+								{ <MudSelectItem T="string" Value="@method.Code">@method.NameAr — @method.TreasuryName</MudSelectItem> }
 							</MudSelect>
 						</MudItem>
-						<MudItem xs="12" md="2"><MudNumericField @bind-Value="_payAmount" Label="المبلغ (0=المتبقي)" Min="0" Variant="Variant.Outlined" /></MudItem>
-						<MudItem xs="12" md="2"><MudButton OnClick="PayEmployeeAsync" Color="Color.Success" Variant="Variant.Filled" FullWidth="true">صرف</MudButton></MudItem>
+						<MudItem xs="12" md="3"><MudNumericField @bind-Value="_payAmount" Label="المبلغ (0=المتبقي)" Min="0" Variant="Variant.Outlined" /></MudItem>
+						<MudItem xs="12" md="5"><MudDatePicker T="DateTime?" Label="تاريخ الصرف" @bind-Date="_payDate" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" /></MudItem>
+						<MudItem xs="12" md="4"><MudButton OnClick="PayEmployeeAsync" Color="Color.Success" Variant="Variant.Filled" FullWidth="true">صرف</MudButton></MudItem>
 					</MudGrid>
 				</MudPaper>
 			}
@@ -214,6 +267,11 @@ else
 	private string _variablesFrom = DateTime.Today.ToString("yyyy-MM-dd");
 	private string _variablesTo = DateTime.Today.ToString("yyyy-MM-dd");
 	private DateTime? _cutoff;
+	private Guid? _branchId;
+	private Guid? _groupId;
+	private DateTime? _expectedPaymentDate;
+	private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+	private IReadOnlyList<PayrollGroup> _groups = Array.Empty<PayrollGroup>();
 	private PayrollRun? _createdRun;
 	private bool _creatingAdjustment;
 	private IReadOnlyList<PayrollRun> _runs = Array.Empty<PayrollRun>();
@@ -229,7 +287,13 @@ else
 
 	protected override string ScreenCode => ScreenCodes.PayrollRuns;
 
-	protected override async Task OnLoadAsync() => _runs = await PayrollRuns.ListAsync();
+	protected override async Task OnLoadAsync()
+	{
+		_runs = await PayrollRuns.ListAsync();
+		if (Actor is not null)
+			_branches = await Branching.OptionsAsync(Actor);
+		_groups = await PayrollConfiguration.ListGroupsAsync();
+	}
 
 	private async Task CreateAsync()
 	{
@@ -241,19 +305,28 @@ else
 			Snackbar.Add("أدخل التواريخ بصيغة yyyy-MM-dd.", Severity.Error);
 			return;
 		}
+		if (_branchId is null)
+		{
+			Snackbar.Add(T.T("validation.payroll_run_branch_required"), Severity.Error);
+			return;
+		}
 
 		try
 		{
 			_createdRun = new PayrollRun
 			{
 				Id = Guid.NewGuid(),
+				BranchId = _branchId,
+				GroupId = _groupId,
+				ExpectedPaymentDate = _expectedPaymentDate is null
+					? null : DateOnly.FromDateTime(_expectedPaymentDate.Value),
 				SalaryFrom = salaryFrom,
 				SalaryTo = salaryTo,
 				VariablesFrom = variablesFrom,
 				VariablesTo = variablesTo,
 				CutoffAt = _cutoff?.ToUniversalTime()
 			};
-			await PayrollRuns.CreateAsync(_createdRun, Actor?.UserId);
+			await PayrollRuns.CreateAsync(_createdRun, Actor);
 			_runs = await PayrollRuns.ListAsync();
 			Snackbar.Add("تم إنشاء دورة المرتبات.", Severity.Success);
 		}
@@ -277,16 +350,25 @@ else
 		_creatingAdjustment = true;
 		try
 		{
+			if (_branchId is null)
+			{
+				Snackbar.Add(T.T("validation.payroll_run_branch_required"), Severity.Error);
+				return;
+			}
 			var run = new PayrollRun
 			{
 				Id = Guid.NewGuid(), RunType = PayrollRunTypes.Adjustment,
 				SourceRunId = _selectedRun?.Id,
+				BranchId = _branchId,
+				GroupId = _groupId,
+				ExpectedPaymentDate = _expectedPaymentDate is null
+					? null : DateOnly.FromDateTime(_expectedPaymentDate.Value),
 				SalaryFrom = DateOnly.TryParse(_salaryFrom, out var salaryFrom) ? salaryFrom : variablesFrom,
 				SalaryTo = DateOnly.TryParse(_salaryTo, out var salaryTo) ? salaryTo : variablesTo,
 				VariablesFrom = variablesFrom, VariablesTo = variablesTo,
 				CutoffAt = _cutoff?.ToUniversalTime()
 			};
-			await PayrollRuns.CreateAsync(run, Actor?.UserId);
+			await PayrollRuns.CreateAsync(run, Actor);
 			_runs = await PayrollRuns.ListAsync();
 			Snackbar.Add("تم إنشاء دورة تسوية — تُحسب على حركات التسوية فقط بلا راتب أساسي.", Severity.Success);
 		}
@@ -331,14 +413,25 @@ else
 		_stats = await PayrollRuns.GetRunEmployeeStatsAsync(run.Id);
 		_runEmployees = await PayrollRuns.ListRunEmployeesAsync(run.Id);
 		_payments = await PayrollRuns.ListPaymentsAsync(run.Id);
+		_payMethods = await PayrollRuns.ListRunPaymentMethodsAsync(run.Id);
+		_payBulkMethod = "";
+		_payMethod = "";
+		// تاريخ الدفع المتوقع للدورة (البند 7) هو الافتراضي في حواري الصرف بدل اليوم دائماً.
+		_payBulkDate = run.ExpectedPaymentDate?.ToDateTime(TimeOnly.MinValue) ?? DateTime.Today;
+		_payDate = _payBulkDate;
 	}
 
 	private async Task PayAsync()
 	{
 		if (_selectedRun is null) return;
+		if (string.IsNullOrWhiteSpace(_payBulkMethod))
+		{
+			Snackbar.Add("اختر طريقة الدفع من خزائن الفرع.", Severity.Warning);
+			return;
+		}
 		try
 		{
-			var count = await PayrollRuns.PayRunAsync(_selectedRun.Id, "bank_transfer", Actor);
+			var count = await PayrollRuns.PayRunAsync(_selectedRun.Id, _payBulkMethod, Actor, _payBulkDate);
 			_selectedRun = await PayrollRuns.GetAsync(_selectedRun.Id);
 			_runs = await PayrollRuns.ListAsync();
 			_payments = await PayrollRuns.ListPaymentsAsync(_selectedRun!.Id);
@@ -374,10 +467,52 @@ else
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
+	/// <summary>إغلاق الدورة (البند 4): Paid أو PartiallyPaid فقط، بتأكيد — الدورة المغلقة
+	/// نهائية ولا رجوع منها إلا بإعادة الفتح. الباقي غير المدفوع لدورة جزئية يبقى
+	/// مستحقاً في الأستاذ (القرار 1)؛ والإغلاق بلا أي أثر محاسبي.</summary>
+	private async Task CloseAsync()
+	{
+		if (_selectedRun is null || Actor is null) return;
+		var confirmed = await DialogService.ShowMessageBoxAsync(T.T("payroll.runs.close"),
+			T.T("payroll.runs.close_confirm"), yesText: T.T("payroll.runs.close"),
+			cancelText: T.T("common.cancel"));
+		if (confirmed != true) return;
+		try
+		{
+			_selectedRun = await PayrollRuns.CloseAsync(_selectedRun.Id, _selectedRun.Version, Actor);
+			_runs = await PayrollRuns.ListAsync();
+			Snackbar.Add(T.T("payroll.runs.close_success"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>إلغاء الدورة (البند 4): Draft أو NeedsCorrection فقط، بتأكيد وسبب اختياري
+	/// (يُسجَّل في التدقيق) — بلا أي أثر محاسبي.</summary>
+	private async Task CancelRunAsync(PayrollRun run)
+	{
+		var dialog = await DialogService.ShowAsync<CancelRunDialog>(T.T("payroll.runs.cancel"));
+		var result = await dialog.Result;
+		if (result is not { Canceled: false }) return;
+		var reason = result.Data as string;
+		try
+		{
+			var cancelled = await PayrollRuns.TransitionAsync(run.Id, run.Version,
+				PayrollRunStatuses.Cancelled, null, Actor, reason: reason);
+			_runs = await PayrollRuns.ListAsync();
+			if (_selectedRun?.Id == run.Id) _selectedRun = cancelled;
+			Snackbar.Add(T.T("payroll.runs.cancel_success"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
 	private string _reopenReason = "";
 	private Guid? _payEmployeeId;
-	private string _payMethod = "bank_transfer";
+	private string _payMethod = "";
 	private decimal _payAmount;
+	private IReadOnlyList<TreasuryMethod> _payMethods = Array.Empty<TreasuryMethod>();
+	private string _payBulkMethod = "";
+	private DateTime? _payBulkDate = DateTime.Today;
+	private DateTime? _payDate = DateTime.Today;
 
 	private async Task ReopenAsync()
 	{
@@ -402,7 +537,7 @@ else
 		try
 		{
 			var paid = await PayrollRuns.PayEmployeeAsync(_selectedRun.Id, employeeId, _payMethod,
-				_payAmount, Actor);
+				_payAmount, Actor, _payDate);
 			_selectedRun = await PayrollRuns.GetAsync(_selectedRun.Id);
 			_runs = await PayrollRuns.ListAsync();
 			_payments = await PayrollRuns.ListPaymentsAsync(_selectedRun!.Id);

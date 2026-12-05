@@ -33,6 +33,15 @@ public partial class Loans
     private decimal _totalAmount;
     private decimal _totalPaid;
     private decimal _totalRemaining;
+    // سياسة السلف (البند 8) — قيم الحقول تُحمَّل من الصف الواحد وتُحفظ منه.
+    private decimal _setMaxMonths = 3m;
+    private decimal? _setMaxAmount;
+    private string _setLimitBasis = PayrollLoanLimitBases.Gross;
+    private string _setLimitScope = PayrollLoanLimitScopes.TotalOutstanding;
+    private bool _setAllowMultiple;
+    private int _setDefaultInstallments = 3;
+    private int _setDefaultEveryMonths = 1;
+    private int _setFirstDueInMonths = 1;
 
     protected override string ScreenCode => ScreenCodes.PayrollLoans;
 
@@ -45,9 +54,106 @@ public partial class Loans
         _branchId = null;
         _employees = await MasterData.EmployeeBranchOptionsAsync(Actor!, _branchId);
         _accounts = await Lookup.PostableAccountsAsync(Actor!);
+        await LoadPolicyAsync();
         await LoadLinkedAccountsAsync();
         await SearchAsync();
     }
+
+    private async Task LoadPolicyAsync() => await RunAsync(async () =>
+    {
+        var settings = await AdvancesService.GetLoanSettingsAsync(Actor!);
+        _setMaxMonths = settings.MaxMonths;
+        _setMaxAmount = settings.MaxAmount;
+        _setLimitBasis = PayrollLoanLimitBases.Normalize(settings.LimitBasis);
+        _setLimitScope = PayrollLoanLimitScopes.Normalize(settings.LimitScope);
+        _setAllowMultiple = settings.AllowMultipleOpen;
+        _setDefaultInstallments = settings.DefaultInstallments;
+        _setDefaultEveryMonths = settings.DefaultEveryMonths;
+        _setFirstDueInMonths = settings.FirstDueInMonths;
+    });
+
+    private async Task SavePolicyAsync() => await RunAsync(async () =>
+    {
+        _busy = true;
+        try
+        {
+            var saved = await AdvancesService.SaveLoanSettingsAsync(Actor!,
+                new PayrollLoanSettings
+                {
+                    MaxMonths = _setMaxMonths,
+                    MaxAmount = _setMaxAmount,
+                    LimitBasis = _setLimitBasis,
+                    AllowMultipleOpen = _setAllowMultiple,
+                    LimitScope = _setLimitScope,
+                    DefaultInstallments = _setDefaultInstallments,
+                    DefaultEveryMonths = _setDefaultEveryMonths,
+                    FirstDueInMonths = _setFirstDueInMonths
+                });
+            _setMaxMonths = saved.MaxMonths;
+            _setMaxAmount = saved.MaxAmount;
+            _setLimitBasis = saved.LimitBasis;
+            _setLimitScope = saved.LimitScope;
+            _setAllowMultiple = saved.AllowMultipleOpen;
+            _setDefaultInstallments = saved.DefaultInstallments;
+            _setDefaultEveryMonths = saved.DefaultEveryMonths;
+            _setFirstDueInMonths = saved.FirstDueInMonths;
+            ShowSuccess("payroll.loans.policy_saved");
+        }
+        finally { _busy = false; }
+    });
+
+    /// <summary>اعتماد طلب سلفة وصرفه (البند 8) — صلاحية Approve.</summary>
+    private async Task ApproveAsync(EmployeeAdvanceRow row) => await RunAsync(async () =>
+    {
+        _busy = true;
+        try
+        {
+            var advance = await AdvancesService.ApproveAndDisburseAsync(Actor!, row.Id);
+            Snackbar.Add(T.T("payroll.loans.advance_approved", advance.DocNo ?? "",
+                advance.Amount.ToString("N2")), Severity.Success);
+            await SearchAsync();
+        }
+        finally { _busy = false; }
+    });
+
+    /// <summary>رفض طلب سلفة بسبب إلزامي (البند 8).</summary>
+    private async Task RejectAsync(EmployeeAdvanceRow row)
+    {
+        var dialog = await Dialogs.ShowAsync<AdvanceRejectDialog>(
+            T.T("payroll.loans.reject_title"),
+            new DialogParameters { ["DocNo"] = row.DocNo },
+            new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        var result = await dialog.Result;
+        if (result.Canceled || result.Data is not string reason
+            || string.IsNullOrWhiteSpace(reason))
+            return;
+        await RunAsync(async () =>
+        {
+            _busy = true;
+            try
+            {
+                var advance = await AdvancesService.RejectAsync(Actor!, row.Id, reason);
+                Snackbar.Add(T.T("payroll.loans.advance_rejected", advance.DocNo ?? ""),
+                    Severity.Success);
+                await SearchAsync();
+            }
+            finally { _busy = false; }
+        });
+    }
+
+    /// <summary>إلغاء مسودة من منشئها قبل الاعتماد (البند 8).</summary>
+    private async Task CancelDraftAsync(EmployeeAdvanceRow row) => await RunAsync(async () =>
+    {
+        _busy = true;
+        try
+        {
+            var advance = await AdvancesService.CancelDraftAsync(Actor!, row.Id);
+            Snackbar.Add(T.T("payroll.loans.advance_cancelled", advance.DocNo ?? ""),
+                Severity.Success);
+            await SearchAsync();
+        }
+        finally { _busy = false; }
+    });
 
     private async Task LoadLinkedAccountsAsync() => await RunAsync(async () =>
         _linkedAccounts = await AdvancesService.LinkedAccountsAsync(Actor!));
@@ -225,5 +331,25 @@ public partial class Loans
         EmployeeAdvanceSettleStatuses.Settled => "payroll.loans.status_settled",
         EmployeeAdvanceSettleStatuses.Partial => "payroll.loans.status_partial",
         _ => "payroll.loans.status_open"
+    };
+
+    /// <summary>لون شارة حالة سير الاعتماد (draft | approved | posted | rejected | cancelled).</summary>
+    private static Color FlowStatusColor(string? status) => status switch
+    {
+        "posted" => Color.Success,
+        "approved" => Color.Info,
+        "rejected" => Color.Error,
+        "cancelled" => Color.Default,
+        _ => Color.Warning
+    };
+
+    /// <summary>مفتاح ترجمة حالة سير الاعتماد.</summary>
+    private static string FlowStatusKey(string? status) => status switch
+    {
+        "posted" => "payroll.loans.flow_posted",
+        "approved" => "payroll.loans.flow_approved",
+        "rejected" => "payroll.loans.flow_rejected",
+        "cancelled" => "payroll.loans.flow_cancelled",
+        _ => "payroll.loans.flow_draft"
     };
 }

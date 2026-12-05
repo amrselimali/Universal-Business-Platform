@@ -81,6 +81,8 @@ public sealed class EmployeeAdvanceRow
     public string? Notes { get; set; }
     public Guid? JournalEntryId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>منشئ الطلب — يظهر زر «إلغاء الطلب» للمنشئ فقط (البند 8).</summary>
+    public Guid? CreatedBy { get; set; }
 }
 
 /// <summary>ط­ط±ظƒط© طھط³ظˆظٹط© ط¹ظ„ظ‰ ط³ظ„ظپط©/طھط³ط¬ظٹظ„ ظ…ظˆط¸ظپ â€” 0226.</summary>

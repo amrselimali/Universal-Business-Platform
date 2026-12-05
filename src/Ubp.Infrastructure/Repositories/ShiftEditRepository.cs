@@ -214,6 +214,7 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
             JOIN employees e ON e.id = a.employee_id
             JOIN treasuries t ON t.id = a.treasury_id
             WHERE a.branch_id = @branchId AND a.created_at >= @openedAt
+              AND a.status = 'posted'
               AND (@until::timestamptz IS NULL OR a.created_at <= @until::timestamptz)
             """, args, cancellationToken: ct)));
 

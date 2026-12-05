@@ -13,7 +13,16 @@ public sealed partial class JournalEntryRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
+        await CreateDraftAsync(connection, tx, id, input, userId, sourceType, sourceId, ct);
+        await tx.CommitAsync(ct);
+        return id;
+    }
 
+    public async Task<Guid> CreateDraftAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid id, JournalEntryInput input, Guid userId,
+        string sourceType = EntrySources.Manual, Guid? sourceId = null,
+        CancellationToken ct = default)
+    {
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO journal_entries
                 (id, journal_id, branch_id, entry_date, reference, description, status,
@@ -28,8 +37,6 @@ public sealed partial class JournalEntryRepository
 
         await InsertLinesAsync(connection, tx, id, input.Lines, input.BranchId, input.EntryDate, ct);
         await RefreshTotalsAsync(connection, tx, id, ct);
-
-        await tx.CommitAsync(ct);
         return id;
     }
 

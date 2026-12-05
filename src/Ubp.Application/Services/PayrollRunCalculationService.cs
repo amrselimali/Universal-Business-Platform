@@ -61,7 +61,7 @@ public sealed partial class PayrollRunCalculationService
         var run = await _runs.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
         if (run.Status is PayrollRunStatuses.Approved or PayrollRunStatuses.Posted
-            or PayrollRunStatuses.Paid or PayrollRunStatuses.Closed)
+            or PayrollRunStatuses.PartiallyPaid or PayrollRunStatuses.Paid or PayrollRunStatuses.Closed)
             throw new InvalidOperationException("PAYROLL_RUN_LOCKED");
 
         var calculating = await TransitionAsync(run, PayrollRunStatuses.Calculating, ct);

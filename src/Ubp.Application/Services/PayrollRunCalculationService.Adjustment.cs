@@ -28,6 +28,16 @@ public sealed partial class PayrollRunCalculationService
             return PayrollAdjustmentOutcome.Skipped;
         }
 
+        // نطاق الدورة (البند 7) في مسار التسوية أيضاً: فرع آخر أو مجموعة أخرى
+        // يُستبعد ويُسجَّل في سجل التخطي — والموظف بلا فرع يبقى داخل النطاق.
+        var outOfScope = await AdjustmentScopeSkipReasonAsync(run, employee, ct);
+        if (outOfScope is not null)
+        {
+            await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1, PayrollRunEmployeeStatuses.Skipped,
+                employee.BranchId, null, calculationVersion, outOfScope, ct);
+            return PayrollAdjustmentOutcome.Skipped;
+        }
+
         var adjustments = await _operations.ListAdjustmentsAsync(run.VariablesFrom, cutoffDate,
             employee.Id, ct);
         var result = PayrollAdjustmentEngine.Calculate(adjustments);
@@ -86,6 +96,23 @@ public sealed partial class PayrollRunCalculationService
             FormulaReference = $"adjustment:{line.AdjustmentId}"
         }).ToList();
         await _runs.SaveResultDetailsAsync(run.Id, employee.Id, details, ct);
+    }
+
+    /// <summary>سبب تخطي موظف في مسار التسوية لخروجه عن نطاق الدورة (البند 7):
+    /// فرع آخر أو غير عضو في مجموعة الدورة. بلا مجموعة محددة لا يُقرأ الملف أصلاً.</summary>
+    private async Task<string?> AdjustmentScopeSkipReasonAsync(PayrollRun run, Employee employee,
+        CancellationToken ct)
+    {
+        if (run.BranchId is { } runBranch && employee.BranchId is { } employeeBranch
+            && employeeBranch != runBranch)
+            return "PAYROLL_EMPLOYEE_OUT_OF_RUN_BRANCH";
+        if (run.GroupId is { } groupId)
+        {
+            var profile = await _foundation.GetProfileAsync(employee.Id, ct);
+            if (profile?.PayrollGroupId != groupId)
+                return "PAYROLL_EMPLOYEE_OUT_OF_RUN_GROUP";
+        }
+        return null;
     }
 
     /// <summary>عملة الدورة: أحدث عقد للموظف، وإلا يُرفع سبب صريح بدل عملة مفترضة.</summary>

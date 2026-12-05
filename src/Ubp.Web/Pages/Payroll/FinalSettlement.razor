@@ -34,9 +34,18 @@ else
 				<MudItem xs="6" md="2"><MudText Typo="Typo.caption">إجمالي مستحقات</MudText><MudText>@_computation.TotalEntitlements.ToString("N2")</MudText></MudItem>
 				<MudItem xs="6" md="2"><MudText Typo="Typo.caption">إجمالي خصومات</MudText><MudText>@_computation.TotalDeductions.ToString("N2")</MudText></MudItem>
 				<MudItem xs="6" md="2"><MudText Typo="Typo.caption">صافي التسوية</MudText><MudText Typo="Typo.subtitle1">@_computation.NetSettlement.ToString("N2")</MudText></MudItem>
-				<MudItem xs="6" md="2" Class="d-flex align-center">
+				<MudItem xs="6" md="2" Class="d-flex align-center gap-2">
 					<MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Secondary" OnClick="SaveAsync">حفظ</MudButton>
+					@if (Can(ActionCodes.Approve))
+					{ <MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success" OnClick="ApproveAsync">اعتماد التسوية</MudButton> }
 				</MudItem>
+				@if (Can(ActionCodes.Approve))
+				{
+					<MudItem xs="12" md="6">
+						<MudTextField @bind-Value="_approvalNote" Label="ملاحظة الاعتماد" Variant="Variant.Outlined" />
+					</MudItem>
+					<MudItem xs="12" md="6"><MudText Typo="Typo.caption">الاعتماد يرحّل قيود التسوية ويصفّر السلف والجزاءات القائمة وينهي خدمة الموظف — ولا يعتمد من حسب التسوية إلا سوبر أدمن.</MudText></MudItem>
+				}
 			</MudGrid>
 			<MudTable Items="_computation.Lines" Dense="true" Hover="true" Class="mt-3">
 				<HeaderContent><MudTh>البند</MudTh><MudTh>النوع</MudTh><MudTh>المبلغ</MudTh><MudTh>الأساس</MudTh></HeaderContent>
@@ -51,24 +60,72 @@ else
 	<MudPaper Elevation="0" Class="ubp-card">
 		<MudText Typo="Typo.h6" Class="mb-3">تسويات مسجلة</MudText>
 		<MudTable Items="_saved" Dense="true" Hover="true">
-			<HeaderContent><MudTh>الموظف</MudTh><MudTh>تاريخ الانتهاء</MudTh><MudTh>الصافي</MudTh><MudTh>الحالة</MudTh></HeaderContent>
+			<HeaderContent><MudTh>الموظف</MudTh><MudTh>تاريخ الانتهاء</MudTh><MudTh>الصافي</MudTh><MudTh>الحالة</MudTh><MudTh>مصروفة</MudTh><MudTh>إجراءات</MudTh></HeaderContent>
 			<RowTemplate>
-				<MudTd>@context.EmployeeId</MudTd><MudTd>@context.TerminationDate</MudTd>
+				<MudTd>@context.EmployeeName</MudTd><MudTd>@context.TerminationDate</MudTd>
 				<MudTd>@context.NetSettlement.ToString("N2")</MudTd><MudTd>@context.Status</MudTd>
+				<MudTd>@(context.PaidAt is null ? "—" : context.PaidAt.Value.ToString("yyyy-MM-dd"))</MudTd>
+				<MudTd>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ViewAsync(context.Id))">عرض</MudButton>
+					@if (Can(ActionCodes.Approve) && context.Status == "calculated")
+					{ <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" OnClick="@(() => ApproveSavedAsync(context.Id))">اعتماد</MudButton> }
+					@if (Can(ActionCodes.Pay) && context.Status == "approved" && context.PaidAt is null && context.NetSettlement > 0)
+					{ <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" OnClick="@(() => ViewAsync(context.Id))">صرف</MudButton> }
+				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد تسويات محفوظة.</MudText></NoRecordsContent>
 		</MudTable>
 	</MudPaper>
+
+	@if (_selected is not null)
+	{
+		<MudPaper Elevation="0" Class="ubp-card mt-4">
+			<MudText Typo="Typo.h6" Class="mb-2">تسوية @_selected.EmployeeName — @_selected.TerminationDate.ToString("yyyy-MM-dd") (@_selected.Status)</MudText>
+			<MudGrid>
+				<MudItem xs="6" md="3"><MudText Typo="Typo.caption">إجمالي مستحقات</MudText><MudText>@_selected.TotalEntitlements.ToString("N2")</MudText></MudItem>
+				<MudItem xs="6" md="3"><MudText Typo="Typo.caption">إجمالي خصومات</MudText><MudText>@_selected.TotalDeductions.ToString("N2")</MudText></MudItem>
+				<MudItem xs="6" md="3"><MudText Typo="Typo.caption">صافي التسوية</MudText><MudText>@_selected.NetSettlement.ToString("N2")</MudText></MudItem>
+				<MudItem xs="6" md="3"><MudText Typo="Typo.caption">بدل إجازات / مكافأة</MudText><MudText>@_selected.LeavePayment.ToString("N2") / @_selected.GratuityAmount.ToString("N2")</MudText></MudItem>
+			</MudGrid>
+			<MudTable Items="_selected.Lines" Dense="true" Hover="true" Class="mt-3">
+				<HeaderContent><MudTh>النوع</MudTh><MudTh>البند</MudTh><MudTh>المبلغ</MudTh><MudTh>الأساس</MudTh></HeaderContent>
+				<RowTemplate>
+					<MudTd>@context.LineType</MudTd><MudTd>@context.Description</MudTd>
+					<MudTd>@context.Amount.ToString("N2")</MudTd><MudTd>@context.CalculationBasis</MudTd>
+				</RowTemplate>
+			</MudTable>
+
+			@if (Can(ActionCodes.Pay) && _selected.Status == "approved" && _selected.PaidAt is null && _selected.NetSettlement > 0)
+			{
+				<MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">صرف التسوية (الصافي المعتمد فقط)</MudText>
+				<MudGrid>
+					<MudItem xs="12" md="5">
+						<MudSelect T="string" Label="طريقة الدفع" @bind-Value="_payMethod" Variant="Variant.Outlined">
+							@foreach (var method in _payMethods)
+							{ <MudSelectItem T="string" Value="@method.Code">@method.NameAr — @method.TreasuryName</MudSelectItem> }
+						</MudSelect>
+					</MudItem>
+					<MudItem xs="12" md="3"><MudDatePicker T="DateTime?" Label="تاريخ الصرف" @bind-Date="_payDate" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" /></MudItem>
+					<MudItem xs="12" md="4"><MudButton OnClick="PayAsync" Color="Color.Success" Variant="Variant.Filled" FullWidth="true">صرف التسوية</MudButton></MudItem>
+				</MudGrid>
+			}
+		</MudPaper>
+	}
 }
 
 @code {
 	private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
 	private IReadOnlyList<PayrollSettlementSummary> _saved = Array.Empty<PayrollSettlementSummary>();
+	private IReadOnlyList<TreasuryMethod> _payMethods = Array.Empty<TreasuryMethod>();
+	private PayrollSettlementDetail? _selected;
 	private Guid? _employeeId;
 	private DateTime? _asOf = DateTime.Today;
 	private decimal _leaveDays;
 	private decimal _gratuity;
 	private PayrollSettlementComputation? _computation;
+	private string _approvalNote = "";
+	private string _payMethod = "";
+	private DateTime? _payDate = DateTime.Today;
 	protected override string ScreenCode => ScreenCodes.PayrollFinalSettlement;
 
 	protected override async Task OnLoadAsync()
@@ -84,6 +141,8 @@ else
 		{
 			_computation = await Settlements.CalculateAsync(employeeId,
 				_asOf is null ? default : DateOnly.FromDateTime(_asOf.Value), _leaveDays, _gratuity);
+			// من حسب التسوية — لزوم فصل المهام عند الاعتماد المدمج (البند 5).
+			_computation.CalculatedBy = Actor?.UserId;
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
@@ -96,6 +155,74 @@ else
 			var id = await Settlements.SaveAsync(_computation, Actor, approve: false);
 			_saved = await Settlements.ListAsync(null);
 			Snackbar.Add($"تم حفظ التسوية {id:N}".Substring(0, 24), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task ApproveAsync()
+	{
+		if (_computation is null || Actor is null) return;
+		if (string.IsNullOrWhiteSpace(_approvalNote))
+		{
+			Snackbar.Add("ملاحظة الاعتماد مطلوبة قبل الاعتماد.", Severity.Warning);
+			return;
+		}
+		try
+		{
+			var id = await Settlements.SaveAsync(_computation, Actor, approve: true,
+				note: _approvalNote.Trim());
+			_saved = await Settlements.ListAsync(null);
+			_selected = await Settlements.GetAsync(id);
+			Snackbar.Add("تم اعتماد التسوية وترحيل قيودها وإنهاء خدمة الموظف.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task ApproveSavedAsync(Guid settlementId)
+	{
+		if (Actor is null) return;
+		if (string.IsNullOrWhiteSpace(_approvalNote))
+		{
+			Snackbar.Add("ملاحظة الاعتماد مطلوبة قبل الاعتماد.", Severity.Warning);
+			return;
+		}
+		try
+		{
+			await Settlements.ApproveAsync(settlementId, Actor, note: _approvalNote.Trim());
+			_saved = await Settlements.ListAsync(null);
+			_selected = await Settlements.GetAsync(settlementId);
+			Snackbar.Add("تم اعتماد التسوية وترحيل قيودها وإنهاء خدمة الموظف.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task ViewAsync(Guid settlementId)
+	{
+		try
+		{
+			_selected = await Settlements.GetAsync(settlementId);
+			_payMethods = _selected is null
+				? Array.Empty<TreasuryMethod>()
+				: await Settlements.ListPaymentMethodsAsync(_selected.EmployeeId);
+			_payMethod = "";
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task PayAsync()
+	{
+		if (_selected is null || Actor is null) return;
+		if (string.IsNullOrWhiteSpace(_payMethod))
+		{
+			Snackbar.Add("اختر طريقة الدفع من خزائن الفرع.", Severity.Warning);
+			return;
+		}
+		try
+		{
+			await Settlements.PaySettlementAsync(_selected.Id, _payMethod, Actor, _payDate);
+			_saved = await Settlements.ListAsync(null);
+			_selected = await Settlements.GetAsync(_selected.Id);
+			Snackbar.Add("تم صرف التسوية.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}

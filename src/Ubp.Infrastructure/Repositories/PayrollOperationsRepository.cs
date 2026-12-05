@@ -57,6 +57,11 @@ public interface IPayrollOperationsRepository
     /// <summary>تصفير/إغلاق السلف والجزاءات القائمة بتسويات بعد اعتماد تسوية نهائية — بلا حذف.</summary>
     Task<int> CloseOutstandingForFinalSettlementAsync(Guid employeeId, DateOnly settleDate,
         Guid userId, CancellationToken ct = default);
+    /// <summary>تصفير القائم داخل اتصال/معاملة خارجية — ليتحد مع قيد التصفية وإنهاء
+    /// الخدمة في معاملة الاعتماد الواحدة (البند 5)؛ يعيد صفوف التسوية المنشأة.</summary>
+    Task<IReadOnlyList<FinalSettlementClearingRow>> CloseOutstandingForFinalSettlementAsync(
+        Npgsql.NpgsqlConnection? connection, Npgsql.NpgsqlTransaction? tx, Guid employeeId,
+        DateOnly settleDate, Guid userId, CancellationToken ct = default);
 }
 
 public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
@@ -383,16 +388,55 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
     public async Task<int> CloseOutstandingForFinalSettlementAsync(Guid employeeId,
         DateOnly settleDate, Guid userId, CancellationToken ct = default)
     {
-        await using var connection = await _factory.OpenAsync(ct);
-        await using var tx = await connection.BeginTransactionAsync(ct);
+        var rows = await CloseOutstandingForFinalSettlementAsync(null, null, employeeId,
+            settleDate, userId, ct);
+        return rows.Count;
+    }
 
+    /// <summary>
+    /// تصفير القائم داخل اتصال/معاملة خارجية — ليتحد مع قيد التصفية وإنهاء الخدمة
+    /// في معاملة الاعتماد الواحدة (البند 5). يعيد صفوف التسوية المنشأة (بفرع كل صف
+    /// وحسابه الدائن ومبلغه) ليرحّل قيد تصفيتها في نفس المعاملة بدل
+    /// <c>journal_entry_id = NULL</c>؛ الجزاء بلا <c>source_line_id</c> يُترك كما هو.
+    /// </summary>
+    public async Task<IReadOnlyList<FinalSettlementClearingRow>>
+        CloseOutstandingForFinalSettlementAsync(Npgsql.NpgsqlConnection? connection,
+            Npgsql.NpgsqlTransaction? tx, Guid employeeId, DateOnly settleDate, Guid userId,
+            CancellationToken ct = default)
+    {
+        var ownsConnection = connection is null;
+        connection ??= await _factory.OpenAsync(ct);
+        try
+        {
+            var ownsTx = tx is null;
+            tx ??= await connection.BeginTransactionAsync(ct);
+            try
+            {
+                var created = await CloseOutstandingCoreAsync(connection, tx, employeeId,
+                    settleDate, userId, ct);
+                if (ownsTx) await tx.CommitAsync(ct);
+                return created;
+            }
+            catch
+            {
+                if (ownsTx) await tx.RollbackAsync(ct);
+                throw;
+            }
+        }
+        finally
+        {
+            if (ownsConnection) await connection.DisposeAsync();
+        }
+    }
+
+    private async Task<IReadOnlyList<FinalSettlementClearingRow>> CloseOutstandingCoreAsync(
+        Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction tx, Guid employeeId,
+        DateOnly settleDate, Guid userId, CancellationToken ct)
+    {
         var advances = await QueryOutstandingAdvancesAsync(connection, tx, employeeId, ct);
         var penalties = await QueryOutstandingPenaltiesAsync(connection, tx, employeeId, ct);
         if (advances.Count == 0 && penalties.Count == 0)
-        {
-            await tx.CommitAsync(ct);
-            return 0;
-        }
+            return Array.Empty<FinalSettlementClearingRow>();
 
         // الحساب المقابل (المدين عند ترحيل القيد لاحقاً): خصومات المرتب المستحقة ثم المستحق العام.
         var offsetAccount = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
@@ -409,7 +453,7 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
                     ["key"] = PostingKeys.PayrollDeductionsPayable, ["module"] = "payroll"
                 });
 
-        var count = 0;
+        var created = new List<FinalSettlementClearingRow>();
         foreach (var advance in advances)
         {
             var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
@@ -417,6 +461,7 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
                                             @date::date, 'ADS'::varchar, 6::smallint)
                 """, new { branchId = advance.BranchId, date = settleDate }, tx,
                 cancellationToken: ct));
+            var rowId = Guid.CreateVersion7();
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO employee_advance_settlements
                     (id, doc_no, branch_id, employee_id, advance_id, source_line_id,
@@ -428,13 +473,14 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
                         NULL, NULL, NULL, @notes, @userId, 'engine')
                 """, new
             {
-                id = Guid.CreateVersion7(), docNo, branchId = advance.BranchId,
+                id = rowId, docNo, branchId = advance.BranchId,
                 employeeId, advanceId = advance.AdvanceId, date = settleDate,
                 amount = advance.RemainingAmount, offset = offsetAccount.Value,
                 credit = advance.ChargeAccountId, notes = "تسوية نهائية لنهاية الخدمة",
                 userId
             }, tx, cancellationToken: ct));
-            count++;
+            created.Add(new FinalSettlementClearingRow(rowId, advance.BranchId,
+                advance.RemainingAmount, advance.ChargeAccountId, settleDate.ToDateTime(TimeOnly.MinValue), docNo));
         }
 
         foreach (var penalty in penalties)
@@ -447,6 +493,7 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
                                             @date::date, 'ADS'::varchar, 6::smallint)
                 """, new { branchId = penalty.BranchId, date = settleDate }, tx,
                 cancellationToken: ct));
+            var rowId = Guid.CreateVersion7();
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO employee_advance_settlements
                     (id, doc_no, branch_id, employee_id, advance_id, source_line_id,
@@ -458,7 +505,7 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
                         NULL, NULL, NULL, @notes, @userId, 'engine')
                 """, new
             {
-                id = Guid.CreateVersion7(), docNo, branchId = penalty.BranchId,
+                id = rowId, docNo, branchId = penalty.BranchId,
                 employeeId, sourceLineId = penalty.SourceLineId.Value, date = settleDate,
                 amount = penalty.RemainingAmount, offset = offsetAccount.Value,
                 credit = penalty.DebitAccountId, notes = "تسوية نهائية لنهاية الخدمة",
@@ -469,11 +516,11 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
                 SET paid_amount = amount, status = 'paid'
                 WHERE penalty_id = @penaltyId AND superseded_at IS NULL AND status <> 'paid'
                 """, new { penaltyId = penalty.PenaltyId }, tx, cancellationToken: ct));
-            count++;
+            created.Add(new FinalSettlementClearingRow(rowId, penalty.BranchId,
+                penalty.RemainingAmount, penalty.DebitAccountId, settleDate.ToDateTime(TimeOnly.MinValue), docNo));
         }
 
-        await tx.CommitAsync(ct);
-        return count;
+        return created;
     }
 
     private static async Task<IReadOnlyList<OutstandingAdvanceRow>> QueryOutstandingAdvancesAsync(

@@ -1,5 +1,7 @@
 using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -12,12 +14,43 @@ public interface IPayrollRunRepository
     Task<IReadOnlyList<PayrollResult>> ListResultsAsync(Guid payrollRunId, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollPayment>> ListPaymentsAsync(Guid payrollRunId, CancellationToken ct = default);
     Task<PayrollJournalLink?> GetJournalLinkAsync(Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
+    /// <summary>رابط الاستحقاق المعكوس للدورة+الموظف (بعد إعادة الفتح) — يُستخدم
+    /// لاشتقاق <c>source_id</c> جديد حتمي عند إعادة الترحيل، فلا يصطدم القيد الجديد
+    /// بالفهرس الفريد مع القيد الأصلي المعكوس (إصلاح أ).</summary>
+    Task<PayrollJournalLink?> GetReversedJournalLinkAsync(Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
     Task SaveJournalLinkAsync(Guid payrollRunId, Guid employeeId, Guid journalEntryId, string postingType, CancellationToken ct = default);
+    /// <summary>فحص مسبق أن الفترة المحاسبية مفتوحة لتاريخ وفرع قبل الترحيل — يرفض برسالة
+    /// تحقق مسماة إن كانت مغلقة (البند 3: نفس نمط ترحيل السندات، الوحدة 'ACCOUNTING').</summary>
+    Task AssertPeriodOpenAsync(DateOnly date, Guid branchId, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollResultDetail>> ListResultDetailsAsync(Guid payrollResultId, CancellationToken ct = default);
     Task SaveResultDetailsAsync(Guid payrollRunId, Guid employeeId, IReadOnlyCollection<PayrollResultDetail> details, CancellationToken ct = default);
     Task<bool> UpdateStatusAsync(Guid id, int expectedVersion, string status, CancellationToken ct = default);
+    /// <summary>تحديث حالة الدورة داخل اتصال/معاملة خارجية — ليتحد مع عكس القيود أو ترحيلها ذرياً (البند 2).</summary>
+    Task<bool> UpdateStatusAsync(NpgsqlConnection connection, NpgsqlTransaction? tx, Guid id,
+        int expectedVersion, string status, CancellationToken ct = default);
     Task UpsertResultAsync(PayrollResult result, CancellationToken ct = default);
     Task<Guid> AddPaymentAsync(PayrollPayment payment, CancellationToken ct = default);
+    /// <summary>تسجيل دفعة داخل اتصال/معاملة خارجية — ليتحد قيد الصرف مع صف الدفعة في معاملة واحدة (البند 1).</summary>
+    Task<Guid> AddPaymentAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
+        PayrollPayment payment, CancellationToken ct = default);
+    /// <summary>ربط قيد الدفعة داخل اتصال/معاملة خارجية (البند 1).</summary>
+    Task SaveJournalLinkAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
+        Guid payrollRunId, Guid employeeId, Guid journalEntryId, string postingType,
+        CancellationToken ct = default);
+    /// <summary>سرد روابط الاستحقاق المرحّلة للدورة مع حالة قيد كل رابط — لعكسها عند إعادة الفتح (البند 2).</summary>
+    Task<IReadOnlyList<PayrollJournalLinkEntry>> ListJournalLinksAsync(Guid payrollRunId,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollJournalLinkEntry>> ListJournalLinksAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? tx, Guid payrollRunId,
+        CancellationToken ct = default);
+    /// <summary>تعليم رابط قيد معكوساً بعد عكس قيده — قيمة 'reversed' جديدة في عمود status
+    /// (بلا CHECK يقيّد القيم في المخطط — 0121) (البند 2).</summary>
+    Task MarkJournalLinkReversedAsync(Guid linkId, CancellationToken ct = default);
+    Task MarkJournalLinkReversedAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid linkId, CancellationToken ct = default);
+    /// <summary>تثبيت قيد الصرف على صف الدفعة داخل اتصال/معاملة خارجية (البند 1).</summary>
+    Task SetPaymentJournalAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
+        Guid paymentId, Guid journalEntryId, CancellationToken ct = default);
 
     Task<IReadOnlyList<PayrollRunIssue>> ListIssuesAsync(Guid payrollRunId, CancellationToken ct = default);
     Task AddIssueAsync(PayrollRunIssue issue, CancellationToken ct = default);
@@ -48,6 +81,17 @@ public sealed class PayrollRunTotals
     public int BlockingIssueCount { get; set; }
 }
 
+/// <summary>رابط قيد استحقاق دورة مع حالة قيده — لعكسه عند إعادة الفتح (البند 2).
+/// EntryStatus/IsReversed من القيد نفسه: قيد عُكس يدوياً من شاشة القيود يُتخطَّى عكسه
+/// ويُعلَّم رابطه معكوساً دون فشل إعادة الفتح (سيناريو 5 من الخطة).</summary>
+public sealed record PayrollJournalLinkEntry(
+    Guid LinkId,
+    Guid JournalEntryId,
+    Guid BranchId,
+    string PostingType,
+    string EntryStatus,
+    bool IsReversed);
+
 public sealed class PayrollRunRepository : IPayrollRunRepository
 {
     private readonly IDbConnectionFactory _factory;
@@ -59,21 +103,26 @@ public sealed class PayrollRunRepository : IPayrollRunRepository
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_runs
-                (id, status, run_type, source_run_id, salary_from, salary_to, variables_from, variables_to, expected_payment_date, cutoff_at, created_by)
-            VALUES (@Id, @Status, @RunType, @SourceRunId, @SalaryFrom, @SalaryTo, @VariablesFrom, @VariablesTo, @ExpectedPaymentDate, @CutoffAt, @userId)
+                (id, status, run_type, source_run_id, branch_id, group_id, salary_from, salary_to, variables_from, variables_to, expected_payment_date, cutoff_at, created_by)
+            VALUES (@Id, @Status, @RunType, @SourceRunId, @BranchId, @GroupId, @SalaryFrom, @SalaryTo, @VariablesFrom, @VariablesTo, @ExpectedPaymentDate, @CutoffAt, @userId)
             RETURNING id
             """, new { run.Id, run.Status, run.SalaryFrom, run.SalaryTo, run.VariablesFrom,
-                run.VariablesTo, run.ExpectedPaymentDate, run.CutoffAt, userId, run.RunType, run.SourceRunId }, cancellationToken: ct));
+                run.VariablesTo, run.ExpectedPaymentDate, run.CutoffAt, userId, run.RunType, run.SourceRunId, run.BranchId, run.GroupId }, cancellationToken: ct));
     }
 
     public async Task<PayrollRun?> GetAsync(Guid id, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<PayrollRun>(new CommandDefinition("""
-            SELECT id AS Id, status AS Status, run_type AS RunType, source_run_id AS SourceRunId, salary_from AS SalaryFrom, salary_to AS SalaryTo,
-                variables_from AS VariablesFrom, variables_to AS VariablesTo,
-                expected_payment_date AS ExpectedPaymentDate, cutoff_at AS CutoffAt, created_by AS CreatedBy, version AS Version
-            FROM payroll_runs WHERE id = @id
+            SELECT r.id AS Id, r.status AS Status, r.run_type AS RunType, r.source_run_id AS SourceRunId,
+                r.branch_id AS BranchId, r.group_id AS GroupId, b.name_ar AS BranchName, g.name_ar AS GroupName,
+                r.salary_from AS SalaryFrom, r.salary_to AS SalaryTo,
+                r.variables_from AS VariablesFrom, r.variables_to AS VariablesTo,
+                r.expected_payment_date AS ExpectedPaymentDate, r.cutoff_at AS CutoffAt, r.created_by AS CreatedBy, r.version AS Version
+            FROM payroll_runs r
+            LEFT JOIN branches b ON b.id = r.branch_id
+            LEFT JOIN payroll_groups g ON g.id = r.group_id
+            WHERE r.id = @id
             """, new { id }, cancellationToken: ct));
     }
 
@@ -81,11 +130,15 @@ public sealed class PayrollRunRepository : IPayrollRunRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollRun>(new CommandDefinition("""
-            SELECT id AS Id, status AS Status, run_type AS RunType, source_run_id AS SourceRunId, salary_from AS SalaryFrom, salary_to AS SalaryTo,
-                variables_from AS VariablesFrom, variables_to AS VariablesTo,
-                expected_payment_date AS ExpectedPaymentDate, cutoff_at AS CutoffAt, created_by AS CreatedBy, version AS Version
-            FROM payroll_runs
-            ORDER BY salary_to DESC, created_at DESC
+            SELECT r.id AS Id, r.status AS Status, r.run_type AS RunType, r.source_run_id AS SourceRunId,
+                r.branch_id AS BranchId, r.group_id AS GroupId, b.name_ar AS BranchName, g.name_ar AS GroupName,
+                r.salary_from AS SalaryFrom, r.salary_to AS SalaryTo,
+                r.variables_from AS VariablesFrom, r.variables_to AS VariablesTo,
+                r.expected_payment_date AS ExpectedPaymentDate, r.cutoff_at AS CutoffAt, r.created_by AS CreatedBy, r.version AS Version
+            FROM payroll_runs r
+            LEFT JOIN branches b ON b.id = r.branch_id
+            LEFT JOIN payroll_groups g ON g.id = r.group_id
+            ORDER BY r.salary_to DESC, r.created_at DESC
             """, cancellationToken: ct));
         return rows.ToList();
     }
@@ -101,16 +154,99 @@ public sealed class PayrollRunRepository : IPayrollRunRepository
             """, new { payrollRunId, employeeId, postingType = $"accrual:{employeeId:N}" }, cancellationToken: ct));
     }
 
-    public async Task SaveJournalLinkAsync(Guid payrollRunId, Guid employeeId, Guid journalEntryId,
-        string postingType, CancellationToken ct = default)
+    public async Task<PayrollJournalLink?> GetReversedJournalLinkAsync(Guid payrollRunId, Guid employeeId, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<PayrollJournalLink>(new CommandDefinition("""
+            SELECT id AS Id, payroll_run_id AS PayrollRunId, journal_entry_id AS JournalEntryId,
+                posting_type AS PostingType, status AS Status
+            FROM payroll_journal_links WHERE payroll_run_id = @payrollRunId AND posting_type = @postingType
+              AND status = 'reversed'
+            """, new { payrollRunId, employeeId, postingType = $"accrual:{employeeId:N}" }, cancellationToken: ct));
+    }
+
+    public Task SaveJournalLinkAsync(Guid payrollRunId, Guid employeeId, Guid journalEntryId,
+        string postingType, CancellationToken ct = default) =>
+        SaveJournalLinkAsync(null, null, payrollRunId, employeeId, journalEntryId,
+            postingType, ct);
+
+    public async Task SaveJournalLinkAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
+        Guid payrollRunId, Guid employeeId, Guid journalEntryId, string postingType,
+        CancellationToken ct = default)
+    {
+        var ownsConnection = connection is null;
+        connection ??= await _factory.OpenAsync(ct);
+        try
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO payroll_journal_links (id, payroll_run_id, journal_entry_id, posting_type, status)
+                VALUES (@Id, @PayrollRunId, @JournalEntryId, @PostingType, 'posted')
+                ON CONFLICT (payroll_run_id, posting_type) DO UPDATE SET journal_entry_id = EXCLUDED.journal_entry_id, status = 'posted'
+                """, new { Id = Guid.NewGuid(), PayrollRunId = payrollRunId, JournalEntryId = journalEntryId,
+                    PostingType = $"{postingType}:{employeeId:N}" }, tx, cancellationToken: ct));
+        }
+        finally
+        {
+            if (ownsConnection) await connection.DisposeAsync();
+        }
+    }
+
+    public async Task<IReadOnlyList<PayrollJournalLinkEntry>> ListJournalLinksAsync(
+        Guid payrollRunId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await ListJournalLinksAsync(connection, null, payrollRunId, ct);
+    }
+
+    public async Task<IReadOnlyList<PayrollJournalLinkEntry>> ListJournalLinksAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? tx, Guid payrollRunId,
+        CancellationToken ct = default)
+    {
+        var rows = await connection.QueryAsync<PayrollJournalLinkEntry>(new CommandDefinition("""
+            SELECT l.id AS LinkId, l.journal_entry_id AS JournalEntryId,
+                   je.branch_id AS BranchId, l.posting_type AS PostingType,
+                   je.status AS EntryStatus, je.is_reversed AS IsReversed
+            FROM payroll_journal_links l
+            JOIN journal_entries je ON je.id = l.journal_entry_id
+            WHERE l.payroll_run_id = @payrollRunId
+              AND l.posting_type LIKE 'accrual:%' AND l.status = 'posted'
+            ORDER BY l.posting_type
+            """, new { payrollRunId }, tx, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task MarkJournalLinkReversedAsync(Guid linkId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await MarkJournalLinkReversedAsync(connection, tx, linkId, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    public async Task MarkJournalLinkReversedAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid linkId, CancellationToken ct = default) =>
         await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO payroll_journal_links (id, payroll_run_id, journal_entry_id, posting_type, status)
-            VALUES (@Id, @PayrollRunId, @JournalEntryId, @PostingType, 'posted')
-            ON CONFLICT (payroll_run_id, posting_type) DO UPDATE SET journal_entry_id = EXCLUDED.journal_entry_id, status = 'posted'
-            """, new { Id = Guid.NewGuid(), PayrollRunId = payrollRunId, JournalEntryId = journalEntryId,
-                PostingType = $"{postingType}:{employeeId:N}" }, cancellationToken: ct));
+            UPDATE payroll_journal_links SET status = 'reversed'
+            WHERE id = @linkId AND status = 'posted'
+            """, new { linkId }, tx, cancellationToken: ct));
+
+    public async Task AssertPeriodOpenAsync(DateOnly date, Guid branchId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        try
+        {
+            // نفس نمط ترحيل السندات (TreasuryRepository.Post.cs): الوحدة 'ACCOUNTING'
+            // تطابق مشغّل القيود، فيتسق الفحص المسبق مع الفرض النهائي.
+            await connection.ExecuteAsync(new CommandDefinition(
+                "SELECT fn_assert_period_open(@date::date, @branchId, 'ACCOUNTING')",
+                new { date, branchId }, cancellationToken: ct));
+        }
+        catch (PostgresException ex) when (ex.MessageText.StartsWith("PERIOD_CLOSED", StringComparison.Ordinal))
+        {
+            var period = ex.MessageText.Split(':', 2).ElementAtOrDefault(1)?.Trim() ?? "";
+            throw new ValidationAppException("validation.payroll_period_closed",
+                new Dictionary<string, string> { ["period"] = period });
+        }
     }
 
     public async Task<IReadOnlyList<PayrollPayment>> ListPaymentsAsync(Guid payrollRunId, CancellationToken ct = default)
@@ -120,7 +256,9 @@ public sealed class PayrollRunRepository : IPayrollRunRepository
             SELECT id AS Id, payroll_run_id AS PayrollRunId, employee_id AS EmployeeId,
                 payment_method_code AS PaymentMethodCode, amount AS Amount,
                 currency_code AS CurrencyCode, status AS Status,
-                external_reference AS ExternalReference, idempotency_key AS IdempotencyKey
+                external_reference AS ExternalReference, idempotency_key AS IdempotencyKey,
+                treasury_id AS TreasuryId, journal_entry_id AS JournalEntryId,
+                paid_at AS PaidAt
             FROM payroll_payments WHERE payroll_run_id = @payrollRunId ORDER BY employee_id
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
@@ -177,11 +315,15 @@ public sealed class PayrollRunRepository : IPayrollRunRepository
         CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteAsync(new CommandDefinition("""
+        return await UpdateStatusAsync(connection, null, id, expectedVersion, status, ct);
+    }
+
+    public async Task<bool> UpdateStatusAsync(NpgsqlConnection connection, NpgsqlTransaction? tx,
+        Guid id, int expectedVersion, string status, CancellationToken ct = default) =>
+        await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE payroll_runs SET status = @status, version = version + 1
             WHERE id = @id AND version = @expectedVersion
-            """, new { id, expectedVersion, status }, cancellationToken: ct)) == 1;
-    }
+            """, new { id, expectedVersion, status }, tx, cancellationToken: ct)) == 1;
 
     public async Task UpsertResultAsync(PayrollResult result, CancellationToken ct = default)
     {
@@ -203,20 +345,63 @@ public sealed class PayrollRunRepository : IPayrollRunRepository
             """, result, cancellationToken: ct));
     }
 
-    public async Task<Guid> AddPaymentAsync(PayrollPayment payment, CancellationToken ct = default)
+    public Task<Guid> AddPaymentAsync(PayrollPayment payment, CancellationToken ct = default) =>
+        AddPaymentAsync(null, null, payment, ct);
+
+    public async Task<Guid> AddPaymentAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
+        PayrollPayment payment, CancellationToken ct = default)
     {
         if (payment.Amount <= 0 || string.IsNullOrWhiteSpace(payment.IdempotencyKey))
             throw new ArgumentException("A positive payment amount and idempotency key are required.", nameof(payment));
-        await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
-            INSERT INTO payroll_payments
-                (id, payroll_run_id, employee_id, payment_method_code, amount, currency_code,
-                 status, external_reference, idempotency_key)
-            VALUES (@Id, @PayrollRunId, @EmployeeId, @PaymentMethodCode, @Amount, @CurrencyCode,
-                @Status, @ExternalReference, @IdempotencyKey)
-            ON CONFLICT (idempotency_key) DO UPDATE SET id = payroll_payments.id
-            RETURNING id
-            """, payment, cancellationToken: ct));
+        var ownsConnection = connection is null;
+        connection ??= await _factory.OpenAsync(ct);
+        try
+        {
+            // ON CONFLICT يعيد معرّف الصف الموجود — فيميّز المتصل الدفعة المكررة
+            // (نفس مفتاح عدم التكرار) عن دفعة جديدة فلا ينشئ لها قيداً ثانياً.
+            // دفعة التسوية النهائية (0246) بلا دورة: payroll_run_id = NULL وsettlement_id
+            // ممتلئ؛ ودفعة الدورة بلا تسوية كالسابق.
+            return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
+                INSERT INTO payroll_payments
+                    (id, payroll_run_id, employee_id, payment_method_code, amount, currency_code,
+                     status, external_reference, idempotency_key,
+                     treasury_id, journal_entry_id, paid_at, settlement_id)
+                VALUES (@Id, @RunId, @EmployeeId, @PaymentMethodCode, @Amount, @CurrencyCode,
+                    @Status, @ExternalReference, @IdempotencyKey,
+                    @TreasuryId, @JournalEntryId, @PaidAt, @SettlementId)
+                ON CONFLICT (idempotency_key) DO UPDATE SET id = payroll_payments.id
+                RETURNING id
+                """, new
+            {
+                payment.Id,
+                RunId = payment.SettlementId.HasValue ? (Guid?)null : payment.PayrollRunId,
+                payment.EmployeeId, payment.PaymentMethodCode, payment.Amount,
+                payment.CurrencyCode, payment.Status, payment.ExternalReference,
+                payment.IdempotencyKey, payment.TreasuryId, payment.JournalEntryId,
+                payment.PaidAt, payment.SettlementId
+            }, tx, cancellationToken: ct));
+        }
+        finally
+        {
+            if (ownsConnection) await connection.DisposeAsync();
+        }
+    }
+
+    public async Task SetPaymentJournalAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
+        Guid paymentId, Guid journalEntryId, CancellationToken ct = default)
+    {
+        var ownsConnection = connection is null;
+        connection ??= await _factory.OpenAsync(ct);
+        try
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE payroll_payments SET journal_entry_id = @journalEntryId WHERE id = @paymentId
+                """, new { paymentId, journalEntryId }, tx, cancellationToken: ct));
+        }
+        finally
+        {
+            if (ownsConnection) await connection.DisposeAsync();
+        }
     }
 
     private static void ValidateDates(PayrollRun run)

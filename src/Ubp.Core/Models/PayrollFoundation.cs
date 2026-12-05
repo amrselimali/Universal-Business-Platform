@@ -13,6 +13,8 @@ public sealed class PayrollEmployeeProfile
 {
     public Guid EmployeeId { get; set; }
     public string Status { get; set; } = PayrollEmployeeStatuses.Draft;
+    /// <summary>مجموعة المرتبات الواحدة للموظف (البند 6) — NULL تعني بلا مجموعة.</summary>
+    public Guid? PayrollGroupId { get; set; }
     public string? NationalId { get; set; }
     public string? PassportNumber { get; set; }
     public string? InsuranceNumber { get; set; }
@@ -32,6 +34,8 @@ public sealed class PayrollEmployeeProfile
 public sealed class PayrollEmployeeProfileInput
 {
     public string Status { get; set; } = PayrollEmployeeStatuses.Draft;
+    /// <summary>مجموعة المرتبات الواحدة للموظف (البند 6) — NULL تعني بلا مجموعة.</summary>
+    public Guid? PayrollGroupId { get; set; }
     public string? NationalId { get; set; }
     public string? PassportNumber { get; set; }
     public string? InsuranceNumber { get; set; }
@@ -59,6 +63,10 @@ public sealed class PayrollEmployeeProfileRow
     public string? BranchName { get; set; }
     public bool IsActive { get; set; }
     public string Status { get; set; } = "";
+    /// <summary>مجموعة المرتبات الواحدة للموظف (البند 6) — NULL تعني بلا مجموعة.</summary>
+    public Guid? PayrollGroupId { get; set; }
+    /// <summary>اسم مجموعة الموظف للعرض — يُملأ بضم payroll_groups (ليس عموداً).</summary>
+    public string? GroupName { get; set; }
     public string? NationalId { get; set; }
     public string? PassportNumber { get; set; }
     public string? InsuranceNumber { get; set; }

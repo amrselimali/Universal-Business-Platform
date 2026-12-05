@@ -23,7 +23,7 @@ else
 			<MudItem xs="12" md="5">
 				<MudSelect T="Guid?" Label="الموظف" @bind-Value="_employeeId" Variant="Variant.Outlined">
 					@foreach (var result in _results)
-					{ <MudSelectItem T="Guid?" Value="@result.EmployeeId">@result.EmployeeId</MudSelectItem> }
+					{ <MudSelectItem T="Guid?" Value="@result.EmployeeId">@EmployeeLabel(result.EmployeeId)</MudSelectItem> }
 				</MudSelect>
 			</MudItem>
 			<MudItem xs="12" md="2"><MudButton OnClick="LoadPayslipAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">عرض</MudButton></MudItem>
@@ -83,13 +83,34 @@ else
 	private IReadOnlyList<PayrollResult> _results = Array.Empty<PayrollResult>();
 	private IReadOnlyList<PayrollResultDetail> _details = Array.Empty<PayrollResultDetail>();
 	private IReadOnlyList<PayrollBranchCostAllocation> _allocations = Array.Empty<PayrollBranchCostAllocation>();
+	private Dictionary<Guid, string> _employeeNames = new();
 	private Guid? _runId;
 	private Guid? _employeeId;
 	private PayrollResult? _result;
 	protected override string ScreenCode => ScreenCodes.PayrollRuns;
 	protected override string RequiredAction => ActionCodes.ViewDetail;
 
-	protected override async Task OnLoadAsync() => _runs = await PayrollRuns.ListAsync();
+	/// <summary>معاملا الربط من الدورات والتقارير (البند 6): يفتحان الكشف بالدورة
+	/// والموظف مختارين تلقائياً بدل الاختيار اليدوي.</summary>
+	[SupplyParameterFromQuery(Name = "runId")]
+	public Guid? RunId { get; set; }
+
+	[SupplyParameterFromQuery(Name = "employeeId")]
+	public Guid? EmployeeId { get; set; }
+
+	protected override async Task OnLoadAsync()
+	{
+		_runs = await PayrollRuns.ListAsync();
+		if (RunId is { } runId)
+		{
+			_runId = runId;
+			_employeeId = EmployeeId;
+			await LoadPayslipAsync();
+		}
+	}
+
+	private string EmployeeLabel(Guid employeeId) =>
+		_employeeNames.TryGetValue(employeeId, out var name) ? name : employeeId.ToString();
 
 	private async Task LoadPayslipAsync()
 	{
@@ -97,6 +118,9 @@ else
 		{
 			if (_runId is not { } runId) { Snackbar.Add("اختر الدورة أولاً.", Severity.Warning); return; }
 			_results = await PayrollRuns.ListResultsAsync(runId);
+			// أسماء الموظفين من سجل المرتبات (الكود — الاسم) بدل GUID وحده (البند 6).
+			_employeeNames = (await Reporting.RegisterAsync(runId))
+				.ToDictionary(r => r.EmployeeId, r => $"{r.Code} — {r.NameAr}");
 			if (_employeeId is not { } employeeId)
 			{
 				_result = null;

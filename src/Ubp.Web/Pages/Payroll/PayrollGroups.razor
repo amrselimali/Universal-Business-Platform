@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollConfigurationRepository Configuration
+@inject IPayrollFoundationRepository Foundation
 
 <PageTitle>مجموعات المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -21,11 +22,12 @@ else
 
 	<MudPaper Elevation="0" Class="ubp-card">
 		<MudTable Items="_groups" Dense="true" Hover="true" Striped="true">
-			<HeaderContent><MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>إنجليزي</MudTh><MudTh>الحالة</MudTh><MudTh>الإصدار</MudTh></HeaderContent>
+			<HeaderContent><MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>إنجليزي</MudTh><MudTh>الحالة</MudTh><MudTh>@T.T("payroll.groups.member_count")</MudTh><MudTh>الإصدار</MudTh></HeaderContent>
 			<RowTemplate>
 				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
 				<MudTd>@context.NameAr</MudTd><MudTd>@context.NameEn</MudTd>
 				<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">@(context.IsActive ? "نشطة" : "معطلة")</MudChip></MudTd>
+				<MudTd>@(_memberCounts.TryGetValue(context.Id, out var count) ? count : 0)</MudTd>
 				<MudTd>@context.Version</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد مجموعات — يمكن تشغيل المرتبات بدون مجموعات أيضاً.</MudText></NoRecordsContent>
@@ -35,13 +37,18 @@ else
 
 @code {
 	private IReadOnlyList<PayrollGroup> _groups = Array.Empty<PayrollGroup>();
+	private IReadOnlyDictionary<Guid, int> _memberCounts = new Dictionary<Guid, int>();
 	private string _code = "";
 	private string _nameAr = "";
 	private string _nameEn = "";
 	private bool _active = true;
 	protected override string ScreenCode => ScreenCodes.PayrollGroups;
 
-	protected override async Task OnLoadAsync() => _groups = await Configuration.ListGroupsAsync();
+	protected override async Task OnLoadAsync()
+	{
+		_groups = await Configuration.ListGroupsAsync();
+		_memberCounts = await Foundation.ListGroupMemberCountsAsync();
+	}
 
 	private async Task SaveAsync()
 	{
@@ -55,6 +62,7 @@ else
 				NameEn = string.IsNullOrWhiteSpace(_nameEn) ? null : _nameEn.Trim(), IsActive = _active
 			});
 			_groups = await Configuration.ListGroupsAsync();
+			_memberCounts = await Foundation.ListGroupMemberCountsAsync();
 			Snackbar.Add("تم حفظ المجموعة.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

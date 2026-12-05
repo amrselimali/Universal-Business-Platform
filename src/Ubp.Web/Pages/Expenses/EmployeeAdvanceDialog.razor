@@ -64,6 +64,11 @@
             <MudNumericField T="decimal" @bind-Value="_amount"
                              Label="@T.T("payroll.loans.advance_amount")"
                              Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true" />
+            <MudDatePicker @bind-Date="_docDate" Label="@T.T("payroll.loans.doc_date")"
+                           Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
+            <MudNumericField T="int?" @bind-Value="_installments" Clearable="true"
+                             Label="@T.T("payroll.loans.installments_count")"
+                             Variant="Variant.Outlined" Min="1" Max="120" />
             <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
                           Variant="Variant.Outlined" MaxLength="500" />
         </div>
@@ -103,6 +108,8 @@
     private Guid? _accountId;
     private string _source = "treasury";
     private decimal _amount;
+    private DateTime? _docDate = DateTime.Today;
+    private int? _installments;
     private string? _notes;
     private bool _busy;
 
@@ -112,10 +119,18 @@
         {
             var actor = await UserContext.RequireAsync();
             _branches = await Branching.OptionsAsync(actor);
-            _branchId = BranchId ?? _branches.FirstOrDefault()?.Id;
+            // الفرع الافتراضي فرع الشاشة المختار في الفلتر إن وُجد، وإلا فارغ
+            // (البند 8 — بلا اختيار تلقائي).
+            _branchId = BranchId;
             _accounts = await Lookup.PostableAccountsAsync(actor);
-            _accountId = _accounts.FirstOrDefault()?.Id;
             await ReloadBranchDataAsync();
+            // عدد الأقساط الافتراضي من سياسة السلف؛ وإن تعذّر تحميلها يبقى
+            // الحقل فارغاً فيستخدم الصرف افتراضي الإعدادات (البند 9).
+            try
+            {
+                _installments = (await Advances.GetLoanSettingsAsync(actor)).DefaultInstallments;
+            }
+            catch (AppException) { _installments = null; }
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
@@ -126,8 +141,10 @@
         var actor = await UserContext.RequireAsync();
         _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId);
         _treasuries = await Lookup.TreasuriesAsync(actor, _branchId);
-        _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
-        _employeeId = _employees.FirstOrDefault()?.Id ?? Guid.Empty;
+        // بلا اختيار تلقائي (البند 8): الموظف والخزينة يبدآن فارغين ويجب
+        // اختيارهما صراحةً.
+        _treasuryId = Guid.Empty;
+        _employeeId = Guid.Empty;
     }
 
     private async Task OnBranchChanged(Guid? branchId)
@@ -162,13 +179,14 @@
                 TreasuryId = _source == "treasury" ? _treasuryId : Guid.Empty,
                 CreditAccountId = _source == "account" ? _accountId : null,
                 ChargeAccountId = null, Amount = _amount,
-                DocDate = DateTime.Today, Notes = _notes,
+                DocDate = _docDate ?? DateTime.Today, Notes = _notes,
+                RequestedInstallments = _installments,
                 PostImmediately = PostImmediately
             };
             var advance = FromLoans
                 ? await Advances.CreateFromLoansAsync(actor, input)
                 : await Advances.CreateAsync(actor, input);
-            Snackbar.Add(T.T("payroll.loans.advance_saved", advance.DocNo ?? "",
+            Snackbar.Add(T.T("payroll.loans.advance_request_saved", advance.DocNo ?? "",
                 advance.Amount.ToString("N2"), advance.EmployeeName ?? ""), Severity.Success);
             MudDialog.Close(DialogResult.Ok(advance));
         }

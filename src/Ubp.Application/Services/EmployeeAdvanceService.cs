@@ -18,15 +18,21 @@ public sealed partial class EmployeeAdvanceService
         _repo = repo; _permissions = permissions; _audit = audit;
     }
 
+    /// <summary>
+    /// طلب سلفة جديد من المصروفات التشغيلية (مسودة — البند 8): يُنشأ الطلب
+    /// بلا قيد، ويُعتمد ويُصرف لاحقاً من شاشة السلف عبر
+    /// <c>ApproveAndDisburseAsync</c>.
+    /// </summary>
     public async Task<EmployeeAdvance> CreateAsync(ActorContext actor, EmployeeAdvanceInput input,
         CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
-        var advance = await _repo.CreateAndPostAsync(input, actor.UserId, ct);
+        var advance = await _repo.CreateDraftAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "INSERT", null,
-            new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.ChargeAccountId }, ct);
+            new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.ChargeAccountId,
+                advance.Status }, ct);
         return advance;
     }
 

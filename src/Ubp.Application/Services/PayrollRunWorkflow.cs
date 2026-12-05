@@ -11,9 +11,9 @@ public sealed class PayrollRunWorkflow
         [PayrollRunStatuses.Calculated] = new[] { PayrollRunStatuses.UnderReview, PayrollRunStatuses.Calculating, PayrollRunStatuses.NeedsCorrection },
         [PayrollRunStatuses.NeedsCorrection] = new[] { PayrollRunStatuses.Calculating, PayrollRunStatuses.Cancelled },
         [PayrollRunStatuses.UnderReview] = new[] { PayrollRunStatuses.Approved, PayrollRunStatuses.Calculating },
-        [PayrollRunStatuses.Approved] = new[] { PayrollRunStatuses.Posted },
-        [PayrollRunStatuses.Posted] = new[] { PayrollRunStatuses.PartiallyPaid, PayrollRunStatuses.Paid },
-        [PayrollRunStatuses.PartiallyPaid] = new[] { PayrollRunStatuses.PartiallyPaid, PayrollRunStatuses.Paid },
+        [PayrollRunStatuses.Approved] = new[] { PayrollRunStatuses.Posted, PayrollRunStatuses.Calculated },
+        [PayrollRunStatuses.Posted] = new[] { PayrollRunStatuses.PartiallyPaid, PayrollRunStatuses.Paid, PayrollRunStatuses.Calculated },
+        [PayrollRunStatuses.PartiallyPaid] = new[] { PayrollRunStatuses.PartiallyPaid, PayrollRunStatuses.Paid, PayrollRunStatuses.Closed },
         [PayrollRunStatuses.Paid] = new[] { PayrollRunStatuses.Closed },
         [PayrollRunStatuses.Closed] = Array.Empty<string>(),
         [PayrollRunStatuses.Cancelled] = Array.Empty<string>()

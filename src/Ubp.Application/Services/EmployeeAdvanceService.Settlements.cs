@@ -1,4 +1,5 @@
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
 
@@ -44,16 +45,96 @@ public sealed partial class EmployeeAdvanceService
         return await _repo.ListInstallmentsAsync(advanceId, ct);
     }
 
-    /// <summary>صرف سلفة جديدة من شاشة السلف (بدون اشتراط صلاحية شاشة المصروفات).</summary>
+    /// <summary>
+    /// طلب سلفة جديد من شاشة السلف (مسودة — البند 8، بدون اشتراط صلاحية شاشة
+    /// المصروفات): يُنشأ الطلب بلا قيد، ويُعتمد ويُصرف لاحقاً عبر
+    /// <c>ApproveAndDisburseAsync</c>.
+    /// </summary>
     public async Task<EmployeeAdvance> CreateFromLoansAsync(ActorContext actor,
         EmployeeAdvanceInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
-        var advance = await _repo.CreateAndPostAsync(input, actor.UserId, ct);
+        var advance = await _repo.CreateDraftAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "INSERT", null,
-            new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.ChargeAccountId }, ct);
+            new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.ChargeAccountId,
+                advance.Status }, ct);
         return advance;
+    }
+
+    /// <summary>
+    /// اعتماد طلب سلفة وصرفه (البند 8): صلاحية PayrollLoans/Approve، وفصل
+    /// مهام — المعتمِد ≠ المنشئ إلا سوبر أدمن (نفس نمط الدورات
+    /// PayrollRunService.cs). فحوصات لحظة الصرف (الحد/الأهلية/الرصيد) في
+    /// المستودع داخل معاملة الصرف نفسها.
+    /// </summary>
+    public async Task<EmployeeAdvance> ApproveAndDisburseAsync(ActorContext actor,
+        Guid advanceId, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Approve,
+            ct: ct);
+        var current = await _repo.GetAsync(advanceId, ct)
+            ?? throw new ValidationAppException("validation.advance_not_found");
+        BranchScope.Ensure(actor, current.BranchId);
+        if (current.CreatedBy == actor.UserId && !actor.IsSuperAdmin)
+            throw new ForbiddenException();
+        var advance = await _repo.ApproveAndDisburseAsync(advanceId, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "UPDATE", null,
+            new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.Status,
+                advance.JournalEntryId }, ct);
+        return advance;
+    }
+
+    /// <summary>رفض طلب سلفة بسبب إلزامي (صلاحية Approve — البند 8).</summary>
+    public async Task<EmployeeAdvance> RejectAsync(ActorContext actor, Guid advanceId,
+        string reason, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Approve,
+            ct: ct);
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ValidationAppException("validation.required_fields");
+        var current = await _repo.GetAsync(advanceId, ct)
+            ?? throw new ValidationAppException("validation.advance_not_found");
+        BranchScope.Ensure(actor, current.BranchId);
+        var advance = await _repo.RejectAsync(advanceId, reason, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "UPDATE", null,
+            new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.Status, reason }, ct);
+        return advance;
+    }
+
+    /// <summary>إلغاء مسودة من منشئها قبل الاعتماد (البند 8 — المنشئ فقط،
+    /// ويُفحص في المستودع).</summary>
+    public async Task<EmployeeAdvance> CancelDraftAsync(ActorContext actor, Guid advanceId,
+        CancellationToken ct = default)
+    {
+        var current = await _repo.GetAsync(advanceId, ct)
+            ?? throw new ValidationAppException("validation.advance_not_found");
+        BranchScope.Ensure(actor, current.BranchId);
+        var advance = await _repo.CancelDraftAsync(advanceId, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "UPDATE", null,
+            new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.Status }, ct);
+        return advance;
+    }
+
+    /// <summary>سياسة السلف (البند 8).</summary>
+    public async Task<PayrollLoanSettings> GetLoanSettingsAsync(ActorContext actor,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.View, ct: ct);
+        return await _repo.GetLoanSettingsAsync(ct);
+    }
+
+    /// <summary>حفظ سياسة السلف (صلاحية Edit على شاشة السلف — البند 8).</summary>
+    public async Task<PayrollLoanSettings> SaveLoanSettingsAsync(ActorContext actor,
+        PayrollLoanSettings settings, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Edit, ct: ct);
+        var saved = await _repo.SaveLoanSettingsAsync(settings, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "payroll_loan_settings", "singleton", "UPDATE", null,
+            new { saved.MaxMonths, saved.MaxAmount, saved.LimitBasis, saved.AllowMultipleOpen,
+                saved.LimitScope, saved.DefaultInstallments, saved.DefaultEveryMonths,
+                saved.FirstDueInMonths }, ct);
+        return saved;
     }
 
     /// <summary>تسوية سلفة/تسجيل موظف: نقدًا من الخزينة أو على حساب محدد أو ضمن المرتب.</summary>

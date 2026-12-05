@@ -86,6 +86,10 @@ public static class PostingKeys
     /// <summary>حساب الدكتور الخارجي: يُحمَّل عليه فرق تسوية شفت الدكتور الخارجي.</summary>
     public const string ExternalDoctor = "external_doctor";
     public const string PayrollSalaryExpense = "payroll_salary_expense";
+    /// <summary>مصروف بدل رصيد الإجازات في التسوية النهائية — 0246 (يرجع إلى payroll_salary_expense إن لم يُضبط).</summary>
+    public const string PayrollLeaveExpense = "payroll_leave_expense";
+    /// <summary>مصروف مكافأة نهاية الخدمة في التسوية النهائية — 0246 (يرجع إلى payroll_salary_expense إن لم يُضبط).</summary>
+    public const string PayrollGratuityExpense = "payroll_gratuity_expense";
     public const string PayrollPayable = "payroll_payable";
     /// <summary>التزام ضريبة الدخل المستقطعة (بند 15.4).</summary>
     public const string PayrollTaxPayable = "payroll_tax_payable";
@@ -105,7 +109,8 @@ public static class PostingKeys
         SupplierPayable, PurchaseVariance, RoundingDifference, CustomerAdvances,
         SupplierAdvances, EmployeeAdvances, PaymentFees, CashOverShort, InterBranchClearing,
         BookingForfeitIncome, CashClearing, CashHandoverCommission, OperatingExpense,
-        ExternalDoctor, PayrollSalaryExpense, PayrollPayable, PayrollTaxPayable,
+        ExternalDoctor, PayrollSalaryExpense, PayrollLeaveExpense, PayrollGratuityExpense,
+        PayrollPayable, PayrollTaxPayable,
         PayrollInsurancePayable, PayrollDeductionsPayable, PayrollEmployerExpense, PayrollEmployerPayable
     };
 }

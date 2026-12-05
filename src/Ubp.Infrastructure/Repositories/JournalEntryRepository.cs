@@ -1,4 +1,5 @@
 using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
 using Ubp.Infrastructure.Data;
@@ -18,6 +19,10 @@ public interface IJournalEntryRepository
     Task<Guid> CreateDraftAsync(Guid id, JournalEntryInput input, Guid userId,
         string sourceType = EntrySources.Manual, Guid? sourceId = null,
         CancellationToken ct = default);
+    /// <summary>إنشاء قيد مسودة داخل اتصال/معاملة خارجية — ليتحد ترحيل الدورة كاملاً في معاملة واحدة (البند 2).</summary>
+    Task<Guid> CreateDraftAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid id,
+        JournalEntryInput input, Guid userId, string sourceType = EntrySources.Manual,
+        Guid? sourceId = null, CancellationToken ct = default);
     Task<JournalEntry?> UpdateDraftAsync(Guid id, int version, JournalEntryInput input, Guid userId,
         CancellationToken ct = default);
     Task<JournalEntry?> CancelAsync(Guid id, Guid userId, CancellationToken ct = default);

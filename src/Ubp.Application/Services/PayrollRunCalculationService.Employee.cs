@@ -9,12 +9,23 @@ public sealed partial class PayrollRunCalculationService
     private async Task<string?> SkipReasonAsync(Employee employee, PayrollRun run, CancellationToken ct)
     {
         if (!employee.IsActive) return "PAYROLL_EMPLOYEE_NOT_ACTIVE";
+        // نطاق الدورة (البند 7): موظف فرع آخر يُستبعد ويُسجَّل في سجل التخطي —
+        // والموظف بلا فرع يبقى داخل النطاق (نفس دلالة ListActiveOptionsAsync
+        // حيث branch_id = NULL تعني كل الفروع). والدورات القديمة (BranchId = NULL)
+        // تحتفظ بالسلوك الحالي بلا قيد.
+        if (run.BranchId is { } runBranch && employee.BranchId is { } employeeBranch
+            && employeeBranch != runBranch)
+            return "PAYROLL_EMPLOYEE_OUT_OF_RUN_BRANCH";
         var profile = await _foundation.GetProfileAsync(employee.Id, ct);
         if (profile is null) return "PAYROLL_EMPLOYEE_PROFILE_MISSING";
         if (profile.Status == PayrollEmployeeStatuses.Suspended) return "PAYROLL_EMPLOYEE_SUSPENDED";
         if (profile.Status == PayrollEmployeeStatuses.Terminated) return "PAYROLL_EMPLOYEE_TERMINATED";
         if (profile.ServiceEndDate is { } end && end < run.SalaryFrom) return "PAYROLL_EMPLOYEE_SERVICE_ENDED";
         if (profile.Status != PayrollEmployeeStatuses.Approved) return "PAYROLL_EMPLOYEE_NOT_APPROVED";
+        // نطاق المجموعة (البندان 6+7): الدورة المحددة بمجموعة تُحسب لأعضاء
+        // المجموعة فقط داخل فرع الدورة — والموظف بلا مجموعة يُستبعد منها.
+        if (run.GroupId is { } groupId && profile.PayrollGroupId != groupId)
+            return "PAYROLL_EMPLOYEE_OUT_OF_RUN_GROUP";
         return null;
     }
 

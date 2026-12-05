@@ -561,6 +561,9 @@
   "execution.title": "Execute booking",
   "group.accounting": "Accounting",
   "group.employee_management": "Employee Management",
+  "group.payroll_entries": "Payroll entries & operations",
+  "group.payroll_reports": "Payroll reports & follow-up",
+  "group.payroll_settings": "Payroll settings",
   "group.definitions": "Master Data",
   "group.inventory": "Inventory",
   "group.main": "Main",
@@ -2358,6 +2361,15 @@
   ,"validation.advance_amount": "Advance amount must be greater than zero"
   ,"validation.advance_target_required": "Select an advance or an accounting posting to settle"
   ,"validation.advance_not_found": "Advance not found"
+  ,"validation.advance_not_draft": "The advance is not a request awaiting approval"
+  ,"validation.advance_not_posted": "The advance has not been disbursed yet — it cannot be settled or put on a plan before approval and disbursement"
+  ,"validation.advance_multiple_open": "The employee already has an open advance — a second advance is not allowed before settling it"
+  ,"validation.advance_limit_exceeded": "The amount exceeds the advance limit: limit {limit}, requested plus outstanding {requested}"
+  ,"validation.payroll_contract_not_approved": "The employee has no approved payroll contract on the request date"
+  ,"validation.employee_not_found": "Employee not found"
+  ,"validation.employee_not_active": "Employee is not active"
+  ,"validation.employee_payroll_suspended": "The employee payroll file is suspended or terminated"
+  ,"validation.loan_settings_invalid": "Invalid advance policy values"
   ,"validation.line_not_found": "Accounting posting not found"
   ,"validation.advance_over_settle": "Amount exceeds the outstanding balance"
   ,"validation.advance_already_settled": "Advance is already fully settled"
@@ -2375,6 +2387,37 @@
   ,"payroll.loans.from_account": "Chart account"
   ,"payroll.loans.credit_account": "Credit account"
   ,"payroll.loans.advance_saved": "Advance {0} of {1} paid to {2}"
+  ,"payroll.loans.advance_request_saved": "Advance request {0} of {1} for {2} recorded — awaiting approval and disbursement"
+  ,"payroll.loans.doc_date": "Document date"
+  ,"payroll.loans.installments_count": "Installments count"
+  ,"payroll.loans.approve_disburse": "Approve & disburse"
+  ,"payroll.loans.reject": "Reject"
+  ,"payroll.loans.cancel_request": "Cancel request"
+  ,"payroll.loans.advance_approved": "Advance {0} of {1} approved and disbursed"
+  ,"payroll.loans.advance_rejected": "Advance request {0} rejected"
+  ,"payroll.loans.advance_cancelled": "Advance request {0} cancelled"
+  ,"payroll.loans.reject_title": "Reject advance request"
+  ,"payroll.loans.reject_confirm": "Advance request {0} will be rejected — enter the mandatory rejection reason."
+  ,"payroll.loans.reject_reason": "Rejection reason"
+  ,"payroll.loans.flow_draft": "Request awaiting approval"
+  ,"payroll.loans.flow_approved": "Approved"
+  ,"payroll.loans.flow_posted": "Disbursed"
+  ,"payroll.loans.flow_rejected": "Rejected"
+  ,"payroll.loans.flow_cancelled": "Cancelled"
+  ,"payroll.loans.policy_title": "Advance policy"
+  ,"payroll.loans.policy_max_months": "Maximum (months of salary)"
+  ,"payroll.loans.policy_max_amount": "Absolute cap (optional)"
+  ,"payroll.loans.policy_limit_basis": "Salary basis"
+  ,"payroll.loans.policy_basis_gross": "Gross salary"
+  ,"payroll.loans.policy_basis_insurable": "Insurable salary"
+  ,"payroll.loans.policy_allow_multiple": "Allow a second open advance"
+  ,"payroll.loans.policy_limit_scope": "Limit scope"
+  ,"payroll.loans.policy_scope_total": "Total outstanding (advances + penalties)"
+  ,"payroll.loans.policy_scope_advances": "Advances only"
+  ,"payroll.loans.policy_default_installments": "Default installments"
+  ,"payroll.loans.policy_default_every_months": "Every how many months"
+  ,"payroll.loans.policy_first_due_in_months": "First due after (months)"
+  ,"payroll.loans.policy_saved": "Advance policy saved"
   ,"payroll.loans.penalty_hint": "The penalty debits the employee treatment account and credits the employee penalties revenue account (key employee_penalty_revenue in accounting settings)."
   ,"payroll.loans.penalty_amount": "Penalty amount"
   ,"payroll.loans.penalty_effect": "Entry: Debit {0} / Credit employee penalties revenue - {1}"
@@ -2487,23 +2530,57 @@
   "screen.payroll_distribution": "Distribution rules",
   "screen.payroll_tax": "Income tax configuration",
   "screen.payroll_insurance": "Social insurance configuration",
-  "screen.payroll_health_insurance": "Universal health insurance",
+  "screen.payroll_health_insurance": "Health insurance",
   "screen.payroll_review_approval": "Payroll review & approval",
   "screen.payroll_settlement": "Final settlement",
+  "payroll.settlement.approve": "Approve settlement",
+  "payroll.settlement.approve_note": "Approval note",
+  "payroll.settlement.approval_note_required": "An approval note is required before approving.",
+  "payroll.settlement.approved": "Settlement approved, entries posted, and employee service ended.",
+  "payroll.settlement.view": "View",
+  "payroll.settlement.pay": "Pay settlement",
+  "payroll.settlement.pay_method": "Payment method",
+  "payroll.settlement.pay_date": "Payment date",
+  "payroll.settlement.paid": "Settlement paid.",
+  "payroll.settlement.actions": "Actions",
+  "payroll.settlement.employee": "Employee",
+  "payroll.settlement.paid_at": "Paid",
   "screen.payroll_audit": "Payroll audit log",
   "screen.payroll_reports": "Payroll reports",
   "screen.payroll_opening_balances": "Payroll opening balances",
   "validation.payroll_dates_invalid": "Payroll run dates are invalid.",
   "validation.payment_method_required": "Payment method is required.",
   "validation.payroll_run_not_posted": "Payroll cannot be paid before posting.",
-  "payroll.run.version_conflict": "The payroll run was changed by another user — reload."
+  "payroll.run.version_conflict": "The payroll run was changed by another user — reload.",
+  "payroll.runs.close": "Close run",
+  "payroll.runs.close_confirm": "A closed run is final — it can only be changed by reopening it. Close this run?",
+  "payroll.runs.close_success": "Payroll run closed.",
+  "payroll.runs.cancel": "Cancel run",
+  "payroll.runs.cancel_confirm": "The run will be cancelled permanently and cannot be undone.",
+  "payroll.runs.cancel_reason": "Cancellation reason (optional)",
+  "payroll.runs.cancel_success": "Payroll run cancelled.",
+  "payroll.runs.branch": "Branch",
+  "payroll.runs.group": "Group",
+  "payroll.runs.no_group": "No group",
+  "payroll.runs.expected_payment_date": "Expected payment date",
+  "payroll.runs.employee_detail": "Employee statement",
+  "payroll.employees.group": "Group",
+  "payroll.employees.no_group": "No group",
+  "payroll.groups.member_count": "Members",
+  "validation.payroll_run_branch_required": "A branch is required for the payroll run — select a branch before creating it.",
+  "validation.payroll_run_branch_invalid": "The selected branch does not exist.",
+  "validation.payroll_run_group_invalid": "The selected group does not exist.",
+  "validation.payroll_expected_payment_before_salary_to": "The expected payment date cannot be before the salary end date."
 ,
   "validation.override_reason_required": "Override reason is required.",
   "validation.reopen_reason_required": "Reopen reason is required.",
   "validation.run_not_reopenable": "The run cannot be reopened in its current status.",
+  "validation.payroll_run_has_payments": "The run cannot be reopened while payments are recorded for it — the cash has already left the treasury.",
   "validation.payroll_result_not_found": "No payroll result for this employee in the run.",
   "validation.payroll_already_paid": "Employee dues are fully paid.",
   "validation.payment_amount_invalid": "Payment amount is invalid.",
+  "validation.payroll_payment_method_invalid": "Payment method «{method}» is missing, inactive, or not linked to the employee's branch — choose a method from the branch's treasuries.",
+  "validation.payroll_employee_no_branch": "Employee «{employee}» has no branch — no payment entry can be created.",
   "validation.issue_not_overrideable": "This issue cannot be overridden (already handled or missing)."
 ,
   "screen.payroll_employees": "Payroll employees",
@@ -2524,12 +2601,17 @@
   "validation.payroll_opening_insurance_base_required": "Set the insurance base when entering insurance contributions.",
   "validation.payroll_opening_health_base_required": "Set the health insurance base when entering health contributions.",
   "validation.payroll_opening_balance_locked": "Opening balances are locked after the first payroll tax transaction of the year.",
+  "validation.payroll_period_closed": "Accounting period «{period}» is closed — the payroll run cannot be posted.",
+  "validation.payroll_settlement_already_approved": "An approved final settlement already exists for this employee — a second settlement cannot be approved.",
+  "validation.payroll_settlement_approve_invalid": "This settlement cannot be approved in its current state.",
+  "validation.payroll_settlement_not_approved": "The settlement is not approved — it cannot be paid before approval.",
+  "validation.payroll_settlement_already_paid": "The settlement has already been paid.",
   "validation.payroll_run_type_invalid": "Run type is not allowed (REGULAR or ADJUSTMENT only).",
   "validation.payroll_run_source_invalid": "A run cannot be its own source run.",
   "validation.payroll_adjustment_run_empty": "No valid adjustment entries exist in the selected period.",
   "validation.payroll_copy_same_employee": "An employee's settings cannot be copied onto the same employee.",
   "validation.payroll_copy_nothing_to_copy": "Nothing to copy — review the copy options or the source profile.",
-  "validation.payroll_template_unknown": "Unknown activity template.",
+  "validation.payroll_template_unknown": "Unknown template.",
   "validation.penalty_already_settled": "Penalty already settled",
   "validation.penalty_not_found": "Penalty not found",
   "validation.penalty_over_settle": "Amount exceeds the penalty remaining balance",

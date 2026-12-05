@@ -1,6 +1,7 @@
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
+using Ubp.Infrastructure.Data;
 using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
@@ -15,17 +16,49 @@ public sealed class PayrollRunService
     private readonly PayrollRunWorkflow _workflow;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly IEmployeeRepository _employees;
+    private readonly IAccountingSettingsRepository _settings;
+    private readonly ITreasuryRepository _treasuries;
+    private readonly IPayrollPaymentPostingRepository _paymentPosting;
+    private readonly PayrollPostingService _posting;
+    private readonly IDbConnectionFactory _factory;
+    private readonly IPayrollConfigurationRepository _configuration;
+    private readonly IBranchRepository _branches;
 
     public PayrollRunService(IPayrollRunRepository repository, PayrollRunWorkflow workflow,
-        PermissionService permissions, PayrollAuditWriter audit)
+        PermissionService permissions, PayrollAuditWriter audit,
+        IEmployeeRepository employees, IAccountingSettingsRepository settings,
+        ITreasuryRepository treasuries, IPayrollPaymentPostingRepository paymentPosting,
+        PayrollPostingService posting, IDbConnectionFactory factory,
+        IPayrollConfigurationRepository configuration, IBranchRepository branches)
     {
         _repository = repository;
         _workflow = workflow;
         _permissions = permissions;
         _audit = audit;
+        _employees = employees;
+        _settings = settings;
+        _treasuries = treasuries;
+        _paymentPosting = paymentPosting;
+        _posting = posting;
+        _factory = factory;
+        _configuration = configuration;
+        _branches = branches;
     }
 
-    public async Task<Guid> CreateAsync(PayrollRun run, Guid? userId, CancellationToken ct = default)
+    /// <summary>إنشاء دورة بلا سياق مستخدم (مسارات داخلية) — بلا فحص نطاق فرع.</summary>
+    public Task<Guid> CreateAsync(PayrollRun run, Guid? userId, CancellationToken ct = default)
+    {
+        run.CreatedBy ??= userId;
+        return CreateAsync(run, (ActorContext?)null, ct);
+    }
+
+    /// <summary>
+    /// إنشاء دورة (البند 7): الفرع إلزامي وضمن نطاق المستخدم (وإلا Forbidden)،
+    /// والمجموعة — إن حُددت — موجودة، وتاريخ الدفع المتوقع — إن حُدد — لا يكون
+    /// قبل نهاية المرتب (SalaryTo). الدورات القديمة (BranchId = NULL) لا تُمس.
+    /// </summary>
+    public async Task<Guid> CreateAsync(PayrollRun run, ActorContext? actor, CancellationToken ct = default)
     {
         if (run.SalaryTo < run.SalaryFrom || run.VariablesTo < run.VariablesFrom)
             throw new ValidationAppException("validation.payroll_dates_invalid");
@@ -34,8 +67,19 @@ public sealed class PayrollRunService
         run.RunType = PayrollRunTypes.Normalize(run.RunType);
         if (run.SourceRunId == run.Id)
             throw new ValidationAppException("validation.payroll_run_source_invalid");
-        run.CreatedBy ??= userId;
-        return await _repository.CreateAsync(run, userId, ct);
+        if (run.BranchId is null)
+            throw new ValidationAppException("validation.payroll_run_branch_required");
+        if (await _branches.GetAsync(run.BranchId.Value, ct) is null)
+            throw new ValidationAppException("validation.payroll_run_branch_invalid");
+        if (actor is not null)
+            BranchScope.Ensure(actor, run.BranchId.Value);
+        if (run.GroupId is { } groupId &&
+            (await _configuration.ListGroupsAsync(ct)).All(g => g.Id != groupId))
+            throw new ValidationAppException("validation.payroll_run_group_invalid");
+        if (run.ExpectedPaymentDate is { } expected && expected < run.SalaryTo)
+            throw new ValidationAppException("validation.payroll_expected_payment_before_salary_to");
+        run.CreatedBy ??= actor?.UserId;
+        return await _repository.CreateAsync(run, run.CreatedBy, ct);
     }
 
     public Task<IReadOnlyList<PayrollRun>> ListAsync(CancellationToken ct = default) =>
@@ -68,7 +112,8 @@ public sealed class PayrollRunService
 
     public async Task<PayrollRun> TransitionAsync(Guid id, int expectedVersion, string targetStatus,
         IReadOnlyCollection<PayrollRunIssue>? issues = null, ActorContext? actor = null,
-        bool overrideBlockingIssues = false, string? overrideReason = null, CancellationToken ct = default)
+        bool overrideBlockingIssues = false, string? overrideReason = null, string? reason = null,
+        CancellationToken ct = default)
     {
         var current = await _repository.GetAsync(id, ct)
             ?? throw new KeyNotFoundException($"Payroll run '{id}' was not found.");
@@ -96,7 +141,8 @@ public sealed class PayrollRunService
 
         if (actor is not null)
             await _audit.WriteAsync(actor, "payroll_runs", id.ToString(), status.ToUpperInvariant(),
-                new { status = current.Status }, new { status }, ct);
+                new { status = current.Status },
+                new { status, reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim() }, ct);
 
         current.Status = status;
         current.Version++;
@@ -109,9 +155,44 @@ public sealed class PayrollRunService
     public Task<Guid> RecordPaymentAsync(PayrollPayment payment, CancellationToken ct = default) =>
         _repository.AddPaymentAsync(payment, ct);
 
+    /// <summary>
+    /// طرق الدفع الحقيقية لصرف الدورة: اتحاد طرق خزائن فروع موظفي الدورة
+    /// (نفس مصدر أزرار نقطة البيع — خزينة + طريقة). الدورة ذات فرع (البند 7)
+    /// تُصرف من طرق فرعها وحده؛ والدورة القديمة بلا فرع تُستنتج فروعها من
+    /// موظفيها كما قبل؛ والتحقق الخدمي يتم لكل موظف على فرعه عند الصرف.
+    /// </summary>
+    public async Task<IReadOnlyList<TreasuryMethod>> ListRunPaymentMethodsAsync(Guid runId,
+        CancellationToken ct = default)
+    {
+        var run = await _repository.GetAsync(runId, ct)
+            ?? throw new KeyNotFoundException("Payroll run was not found.");
+        if (run.BranchId is { } runBranch)
+            return await _treasuries.ListBranchMethodsAsync(runBranch, ct);
+        var branchIds = (await _repository.ListRunEmployeesAsync(runId, ct))
+            .Select(x => x.BranchId)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .Distinct()
+            .ToList();
+        if (branchIds.Count == 0)
+        {
+            foreach (var result in await _repository.ListResultsAsync(runId, ct))
+            {
+                var branchId = (await _employees.GetAsync(result.EmployeeId, ct))?.BranchId;
+                if (branchId is { } branch && !branchIds.Contains(branch))
+                    branchIds.Add(branch);
+            }
+        }
+
+        var methods = new List<TreasuryMethod>();
+        foreach (var branchId in branchIds)
+            methods.AddRange(await _treasuries.ListBranchMethodsAsync(branchId, ct));
+        return methods;
+    }
+
     /// <summary>صرف الدورة بعد الترحيل، بصلاحية صرف مستقلة وIdempotency لكل موظف (لا تكرار للصرف الجزئي).</summary>
     public async Task<int> PayRunAsync(Guid runId, string paymentMethodCode, ActorContext? actor = null,
-        CancellationToken ct = default)
+        DateTime? payDate = null, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(paymentMethodCode))
             throw new ValidationAppException("validation.payment_method_required");
@@ -128,25 +209,23 @@ public sealed class PayrollRunService
             .GroupBy(x => x.EmployeeId)
             .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
 
-        var count = 0;
-        var paidTotal = existing.Sum(x => x.Amount);
-        foreach (var result in results.Where(x => x.NetAmount > 0))
-        {
-            var remaining = result.NetAmount - paidByEmployee.GetValueOrDefault(result.EmployeeId);
-            if (remaining <= 0) continue;
+        var toPay = results
+            .Where(x => x.NetAmount > 0)
+            .Select(x => (EmployeeId: x.EmployeeId, Amount: x.NetAmount - paidByEmployee.GetValueOrDefault(x.EmployeeId),
+                CurrencyCode: x.CurrencyCode,
+                IdempotencyKey: $"payroll:{runId:N}:{x.EmployeeId:N}"))
+            .Where(x => x.Amount > 0)
+            .ToList();
+        if (toPay.Count == 0) return 0;
 
-            await _repository.AddPaymentAsync(new PayrollPayment
-            {
-                Id = Guid.NewGuid(), PayrollRunId = runId, EmployeeId = result.EmployeeId,
-                PaymentMethodCode = paymentMethodCode.Trim(), Amount = remaining,
-                CurrencyCode = result.CurrencyCode, Status = "paid",
-                IdempotencyKey = $"payroll:{runId:N}:{result.EmployeeId:N}"
-            }, ct);
-            paidTotal += remaining;
-            count++;
-        }
+        var userId = actor?.UserId ?? run.CreatedBy
+            ?? throw new InvalidOperationException("Payroll payment requires a user (actor or run creator).");
+        var entryDate = (payDate ?? DateTime.Today).Date;
+        var (count, paidNow) = await PostPaymentsAsync(run, toPay, paymentMethodCode.Trim(),
+            entryDate, userId, ct);
 
         var totals = await _repository.GetTotalsAsync(runId, ct);
+        var paidTotal = existing.Sum(x => x.Amount) + paidNow;
         var target = paidTotal + 0.005m >= totals.NetAmount
             ? PayrollRunStatuses.Paid
             : PayrollRunStatuses.PartiallyPaid;
@@ -177,7 +256,10 @@ public sealed class PayrollRunService
                ?? throw new KeyNotFoundException("Payroll run was not found.");
     }
 
-    /// <summary>إعادة فتح دورة مرحلة/مصروفة بصلاحية وسبب (PAY-042) — تعود للحساب لإنشاء تسوية موثقة.</summary>
+    /// <summary>إعادة فتح دورة مرحلة/مصروفة بصلاحية وسبب (PAY-042) — تعود للحساب لإنشاء تسوية موثقة.
+    /// البند 2: تُمنع إعادة الفتح ما دامت توجد دفعات مسجلة للدورة (النقد خرج فعلاً)؛
+    /// وإلا تُعكس قيود الاستحقاق والتسويات أولاً (ReopenPostingAsync — بتاريخ اليوم)
+    /// مع تغيير الحالة إلى Calculated في نفس المعاملة، ثم تدقيق REOPEN بعدد المعكوس.</summary>
     public async Task<PayrollRun> ReopenAsync(Guid runId, int expectedVersion, string reason,
         ActorContext actor, CancellationToken ct = default)
     {
@@ -192,11 +274,18 @@ public sealed class PayrollRunService
         if (run.Status is not (PayrollRunStatuses.Posted or PayrollRunStatuses.Paid
             or PayrollRunStatuses.Closed or PayrollRunStatuses.Approved))
             throw new ValidationAppException("validation.run_not_reopenable");
-        if (!await _repository.UpdateStatusAsync(runId, expectedVersion, PayrollRunStatuses.Calculated, ct))
-            throw new ConflictException("payroll.run.version_conflict");
+        // دفعات مسجلة تعني خروج نقد فعلي — عكس قيد الصرف وحده يعيد رصيد الخزينة
+        // دون حركة نقدية مقابلة، فتُمنع إعادة الفتح (القرار 1).
+        if ((await _repository.ListPaymentsAsync(runId, ct)).Count > 0)
+            throw new ValidationAppException("validation.payroll_run_has_payments");
+        // توحيد آلة الحالات: الانتقال عبر Workflow.Transition بدل التحديث المباشر
+        // (Approved/Posted → Calculated أُضيفا إلى Allowed في البند 2).
+        _workflow.Transition(run.Status, PayrollRunStatuses.Calculated,
+            await _repository.ListIssuesAsync(runId, ct));
+        var reversed = await _posting.ReopenPostingAsync(runId, expectedVersion, actor.UserId, ct);
         await _audit.WriteAsync(actor, "payroll_runs", runId.ToString(), "REOPEN",
             new { status = run.Status },
-            new { status = PayrollRunStatuses.Calculated, reason = reason.Trim() }, ct);
+            new { status = PayrollRunStatuses.Calculated, reason = reason.Trim(), reversed }, ct);
         run.Status = PayrollRunStatuses.Calculated;
         run.Version++;
         return run;
@@ -204,7 +293,8 @@ public sealed class PayrollRunService
 
     /// <summary>صرف جزئي لموظف واحد مع Idempotency (PAY-039): لا يتكرر الطلب نفسه ولا يتجاوز المتبقي.</summary>
     public async Task<decimal> PayEmployeeAsync(Guid runId, Guid employeeId, string paymentMethodCode,
-        decimal amount, ActorContext? actor = null, CancellationToken ct = default)
+        decimal amount, ActorContext? actor = null, DateTime? payDate = null,
+        CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(paymentMethodCode))
             throw new ValidationAppException("validation.payment_method_required");
@@ -224,16 +314,20 @@ public sealed class PayrollRunService
         var toPay = amount <= 0 ? remaining : Math.Min(amount, remaining);
         if (toPay <= 0) throw new ValidationAppException("validation.payment_amount_invalid");
 
-        await _repository.AddPaymentAsync(new PayrollPayment
-        {
-            Id = Guid.NewGuid(), PayrollRunId = runId, EmployeeId = employeeId,
-            PaymentMethodCode = paymentMethodCode.Trim(), Amount = toPay,
-            CurrencyCode = result.CurrencyCode, Status = "paid",
-            IdempotencyKey = $"payroll:{runId:N}:{employeeId:N}:{paymentMethodCode.Trim()}:{toPay:0.##}"
-        }, ct);
+        var userId = actor?.UserId ?? run.CreatedBy
+            ?? throw new InvalidOperationException("Payroll payment requires a user (actor or run creator).");
+        var entryDate = (payDate ?? DateTime.Today).Date;
+        var methodCode = paymentMethodCode.Trim();
+        var (_, paidNow) = await PostPaymentsAsync(run,
+            new[] { (EmployeeId: employeeId, Amount: toPay, CurrencyCode: result.CurrencyCode,
+                IdempotencyKey: $"payroll:{runId:N}:{employeeId:N}:{methodCode}:{toPay:0.##}") },
+            methodCode, entryDate, userId, ct);
 
         var totals = await _repository.GetTotalsAsync(runId, ct);
-        var paidTotal = payments.Sum(x => x.Amount) + toPay;
+        // لا يُحتسب في المدفوع إلا المبلغ المنشأ فعلاً (إصلاح د): استدعاء مكرر
+        // بنفس مفتاح عدم التكرار يتخطاه PostPaymentsAsync بلا دفعة ولا قيد،
+        // فجمع toPay هنا كان يقلب الحالة إلى paid خطأً عند التساوي بالنصف تماماً.
+        var paidTotal = payments.Sum(x => x.Amount) + paidNow;
         var target = paidTotal + 0.005m >= totals.NetAmount
             ? PayrollRunStatuses.Paid
             : PayrollRunStatuses.PartiallyPaid;
@@ -244,6 +338,113 @@ public sealed class PayrollRunService
             await _audit.WriteAsync(actor, "payroll_payments", employeeId.ToString(), "PAY",
                 null, new { run_id = runId, employee_id = employeeId, amount = toPay, method = paymentMethodCode, status = target }, ct);
         return toPay;
+    }
+
+    /// <summary>
+    /// نواة الصرف المشتركة (جماعي/فردي) — البند 1:
+    /// (أ) التحقق من الطريقة لكل موظف على فرعه؛ (ب) فحص رصيد الخزينة النقدية
+    /// مانعاً على إجمالي كل خزينة قبل أي كتابة؛ (ج) ثم في معاملة واحدة:
+    /// صف الدفعة + قيد الصرف + تثبيت القيد على الدفعة + رابط <c>payment:{employeeId}</c>.
+    /// قيد الصرف مدين <c>payroll_payable</c> فقط — حصة صاحب العمل
+    /// (<c>payroll_employer_payable</c>) لا تدخل قيد الصرف إطلاقاً.
+    /// </summary>
+    private async Task<(int Count, decimal Total)> PostPaymentsAsync(PayrollRun run,
+        IReadOnlyList<(Guid EmployeeId, decimal Amount, string CurrencyCode, string IdempotencyKey)> toPay,
+        string paymentMethodCode, DateTime entryDate, Guid userId, CancellationToken ct)
+    {
+        var payableAccount = await GetPayrollPayableAccountAsync(ct);
+        var plans = new List<PaymentPlan>();
+        foreach (var (employeeId, amount, currencyCode, idempotencyKey) in toPay)
+        {
+            var employee = await _employees.GetAsync(employeeId, ct)
+                ?? throw new ValidationAppException("validation.payroll_result_not_found");
+            if (employee.BranchId is not { } branchId)
+                throw new ValidationAppException("validation.payroll_employee_no_branch",
+                    new Dictionary<string, string> { ["employee"] = employee.NameAr });
+            var method = await _paymentPosting.GetBranchMethodAsync(branchId, paymentMethodCode, ct)
+                ?? throw new ValidationAppException("validation.payroll_payment_method_invalid",
+                    new Dictionary<string, string> { ["method"] = paymentMethodCode });
+            // نقدي: حساب الخزينة نفسها؛ غير نقدي: حساب المقاصة الخاص بالطريقة،
+            // وإن لم يُربط حساب مقاصة فحساب الخزينة (نفس قاعدة سطور السندات).
+            var creditAccount = method.IsCashTreasury
+                ? method.TreasuryAccountId
+                : method.ClearingAccountId ?? method.TreasuryAccountId;
+            plans.Add(new PaymentPlan(employeeId, amount, currencyCode, idempotencyKey,
+                branchId, method, creditAccount));
+        }
+
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        try
+        {
+            // فحص الفترة المسبق في مسار الصرف (فجوة البند 1 — الخطة البند 3): لكل فرع
+            // مميز، فحص أن تاريخ الصرف داخل فترة مفتوحة قبل أي كتابة — فشل الفحص
+            // يرفض الصرف كاملاً برسالة التحقق المسماة.
+            foreach (var branchId in plans.Select(p => p.BranchId).Distinct())
+                await _repository.AssertPeriodOpenAsync(DateOnly.FromDateTime(entryDate), branchId, ct);
+
+            // فحص الرصيد مانعاً قبل تسجيل أي دفعة: إجمالي كل خزينة نقدية على حدة.
+            foreach (var group in plans
+                         .Where(p => p.Method.IsCashTreasury)
+                         .GroupBy(p => p.Method.TreasuryId))
+                await _paymentPosting.EnsureTreasuryCoversAsync(connection, tx,
+                    group.Key, group.Sum(p => p.Amount), ct);
+
+            var count = 0;
+            var total = 0m;
+            foreach (var plan in plans)
+            {
+                var paymentId = Guid.CreateVersion7();
+                var storedId = await _repository.AddPaymentAsync(connection, tx, new PayrollPayment
+                {
+                    Id = paymentId, PayrollRunId = run.Id, EmployeeId = plan.EmployeeId,
+                    PaymentMethodCode = paymentMethodCode, Amount = plan.Amount,
+                    CurrencyCode = plan.CurrencyCode, Status = "paid",
+                    TreasuryId = plan.Method.TreasuryId, PaidAt = entryDate,
+                    IdempotencyKey = plan.IdempotencyKey
+                }, ct);
+                if (storedId != paymentId)
+                    continue; // دفعة مسجلة من قبل بنفس مفتاح عدم التكرار — لا قيد ثانٍ.
+                var entryId = await _paymentPosting.CreatePaymentEntryAsync(connection, tx,
+                    new PayrollPaymentEntryInput(paymentId, plan.BranchId, entryDate,
+                        $"PAYROLL-PAY-{run.Id:N}",
+                        $"Payroll payment {run.SalaryFrom:yyyy-MM-dd} - {run.SalaryTo:yyyy-MM-dd} / {plan.EmployeeId}",
+                        payableAccount, plan.CreditAccountId, plan.Amount,
+                        plan.Method.TreasuryType),
+                    userId, ct);
+                await _repository.SetPaymentJournalAsync(connection, tx, paymentId, entryId, ct);
+                await _repository.SaveJournalLinkAsync(connection, tx, run.Id, plan.EmployeeId,
+                    entryId, "payment", ct);
+                count++;
+                total += plan.Amount;
+            }
+
+            await tx.CommitAsync(ct);
+            return (count, total);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
+    }
+
+    private sealed record PaymentPlan(Guid EmployeeId, decimal Amount, string CurrencyCode,
+        string IdempotencyKey, Guid BranchId, PayrollPaymentMethod Method, Guid CreditAccountId);
+
+    private async Task<Guid> GetPayrollPayableAccountAsync(CancellationToken ct)
+    {
+        var defaults = (await _settings.ListDefaultsAsync(ct))
+            .Where(x => x.AccountId.HasValue)
+            .ToDictionary(x => x.SettingKey, x => x.AccountId!.Value,
+                StringComparer.OrdinalIgnoreCase);
+        if (!defaults.TryGetValue(PostingKeys.PayrollPayable, out var account))
+            throw new ValidationAppException("validation.posting_account_missing",
+                new Dictionary<string, string>
+                {
+                    ["key"] = PostingKeys.PayrollPayable, ["module"] = "payroll"
+                });
+        return account;
     }
 
     /// <summary>إغلاق الفترة بعد الصرف: يمنع التعديل المباشر ويحوّل أي تغيير لاحق إلى تسوية (بند 15.5).</summary>
@@ -257,6 +458,10 @@ public sealed class PayrollRunService
             throw new ConflictException("payroll.run.version_conflict");
         if (run.Status is not (PayrollRunStatuses.Paid or PayrollRunStatuses.PartiallyPaid))
             throw new ValidationAppException("validation.run_not_closable");
+        // توحيد آلة الحالات: الانتقال عبر Workflow.Transition (PartiallyPaid → Closed
+        // أُضيف إلى Allowed في البند 2؛ وPaid → Closed كان موجوداً).
+        _workflow.Transition(run.Status, PayrollRunStatuses.Closed,
+            await _repository.ListIssuesAsync(runId, ct));
         if (!await _repository.UpdateStatusAsync(runId, expectedVersion, PayrollRunStatuses.Closed, ct))
             throw new ConflictException("payroll.run.version_conflict");
         await _audit.WriteAsync(actor, "payroll_runs", runId.ToString(), "CLOSE",

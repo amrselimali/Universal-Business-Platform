@@ -8,7 +8,40 @@ namespace Ubp.Infrastructure.Repositories;
 
 public interface IEmployeeAdvanceRepository
 {
+    /// <summary>
+    /// صرف فوري بلا اعتماد — المسار الداخلي/النظامي (إعداد الاختبارات والمسارات
+    /// النظامية التي تعتمد على الصرف الفوري): يبقى بسلوكه القديم حرفياً بلا
+    /// فحوصات الحد/الأهلية/الرصيد. تدفقات الواجهة (شاشتا السلف والمصروفات)
+    /// لا تستدعيه إطلاقاً منذ البند 8 — بل <c>CreateDraftAsync</c> ثم
+    /// <c>ApproveAndDisburseAsync</c>.
+    /// </summary>
     Task<EmployeeAdvance> CreateAndPostAsync(EmployeeAdvanceInput input, Guid userId,
+        CancellationToken ct = default);
+    /// <summary>
+    /// طلب سلفة جديد (مسودة — البند 8): تحقق أساسي + حد مبدئي + أهلية الموظف،
+    /// بلا قيد محاسبي وبلا حركة خزينة؛ الحالة 'draft' وjournal_entry_id = NULL.
+    /// </summary>
+    Task<EmployeeAdvance> CreateDraftAsync(EmployeeAdvanceInput input, Guid userId,
+        CancellationToken ct = default);
+    /// <summary>
+    /// اعتماد طلب سلفة وصرفه (البند 8): فحوصات لحظة الصرف (الحد النهائي، أهلية
+    /// الموظف، رصيد الخزينة المتاح، سلفة قائمة أخرى)، ثم إنشاء القيد وترحيله
+    /// (نفس كود CreateAndPostAsync — مع بوابة الشفت كما هي)، ثم تحديث الصف
+    /// إلى 'posted'، ثم توليد خطة الأقساط التلقائية في نفس المعاملة (البند 9).
+    /// فصل المهام (المعتمِد ≠ المنشئ) يُفحص في الخدمة لا هنا.
+    /// </summary>
+    Task<EmployeeAdvance> ApproveAndDisburseAsync(Guid advanceId, Guid userId,
+        CancellationToken ct = default);
+    /// <summary>رفض طلب سلفة بسبب إلزامي — الحالة 'rejected' (البند 8).</summary>
+    Task<EmployeeAdvance> RejectAsync(Guid advanceId, string reason, Guid userId,
+        CancellationToken ct = default);
+    /// <summary>إلغاء مسودة من منشئها قبل الاعتماد — الحالة 'cancelled' (البند 8).</summary>
+    Task<EmployeeAdvance> CancelDraftAsync(Guid advanceId, Guid userId,
+        CancellationToken ct = default);
+    /// <summary>سياسة السلف (صف واحد — 0249)؛ افتراضيات عند غياب الصف.</summary>
+    Task<PayrollLoanSettings> GetLoanSettingsAsync(CancellationToken ct = default);
+    /// <summary>حفظ سياسة السلف (upsert على الصف الواحد) — البند 8.</summary>
+    Task<PayrollLoanSettings> SaveLoanSettingsAsync(PayrollLoanSettings settings, Guid userId,
         CancellationToken ct = default);
     /// <summary>جزاء موظف يُحمَّل على حساب علاجه — 0232.</summary>
     Task<EmployeeChargeResult> CreatePenaltyAsync(EmployeePenaltyInput input, Guid userId,
@@ -44,6 +77,40 @@ public interface IEmployeeAdvanceRepository
         CancellationToken ct = default);
     /// <summary>ترحيل قيود تسويات «ضمن المرتب» المسودة عند ترحيل دورة المرتبات — 0235.</summary>
     Task<int> PostPendingPayrollSettlementsAsync(Guid payrollRunId, Guid userId,
+        CancellationToken ct = default);
+    /// <summary>ترحيل قيود تسويات «ضمن المرتب» داخل اتصال/معاملة خارجية — ليتحد ترحيل الدورة
+    /// كاملاً في معاملة واحدة (البند 2).</summary>
+    Task<int> PostPendingPayrollSettlementsAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid payrollRunId, Guid userId, CancellationToken ct = default);
+    /// <summary>صفوف تسويات الدورة المرحّلة (تسويات «ضمن المرتب» + استهلاك المحرك
+    /// origin='engine') مع حالة قيد كل صف — لعكسها عند إعادة الفتح (البند 2).</summary>
+    Task<IReadOnlyList<PayrollSettlementEntryRef>> ListPostedPayrollSettlementEntriesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? tx, Guid payrollRunId,
+        CancellationToken ct = default);
+    /// <summary>إعادة journal_entry_id لصف تسوية إلى NULL (تحديث لا حذف) بعد عكس قيده
+    /// عند إعادة الفتح — ليعيد الترحيل إنشاء قيده (البند 2).</summary>
+    Task ClearSettlementJournalAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid settlementId, CancellationToken ct = default);
+    /// <summary>
+    /// ترحيل قيد تصفية صفوف التصفير التي أنشأها إغلاق القائم للتسوية النهائية —
+    /// مسار ترحيل بمحدد التسوية (لا بمحدد الدورة): قيد واحد لكل فرع — مدين
+    /// <c>payroll_deductions_payable</c> (الحساب المقابل الممرَّر) / دائن حساب السلفة
+    /// أو الجزاء لكل صف (نفس نمط قيد تسويات «ضمن المرتب» — البند 5). يثبّت القيد
+    /// على كل صف، ويعيد معرّفات القيود المنشأة (فارغة إن لم توجد صفوف).
+    /// </summary>
+    Task<IReadOnlyList<Guid>> PostFinalSettlementClearingAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid settlementId, IReadOnlyList<FinalSettlementClearingRow> rows,
+        Guid offsetAccountId, Guid userId, CancellationToken ct = default);
+    /// <summary>
+    /// إنشاء صف سلفة للمطالبة (الفائض فوق مستحقات التسوية النهائية) بقيدها المحاسبي
+    /// أولاً — نفس نمط إنشاء السلفة القائم (القيد قبل دخول السايكل): مدين حساب
+    /// السلفة الافتراضي / دائن <c>payroll_payable</c> (لا خروج نقدي — المطالبة ذمة
+    /// على الموظف تُخصم من أي مرتب لاحق)، ثم صف <c>employee_advances</c> بحالة
+    /// 'posted' مرتبط بقيدها — فيدخل دورة السلف (البند 5، القرار 2).
+    /// </summary>
+    Task<Guid> CreateSettlementClaimAdvanceAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid branchId, Guid employeeId, decimal amount,
+        DateOnly docDate, Guid chargeAccountId, Guid payableAccountId, Guid userId,
         CancellationToken ct = default);
 
     /// <summary>إنشاء خطة تقسيط للسلفة — 0226.</summary>
@@ -161,45 +228,9 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
             cancellationToken: ct));
 
         var id = Guid.CreateVersion7();
-        var entryId = Guid.CreateVersion7();
-        var journalId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT id FROM journals WHERE journal_type = 'cash' AND is_active " +
-            "ORDER BY sort_order LIMIT 1", transaction: tx, cancellationToken: ct))
-            ?? throw new ValidationAppException("validation.journal_not_found");
-
-        var description = $"سلفة موظف {docNo}";
-        await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO journal_entries
-                (id, journal_id, branch_id, entry_date, reference, description, status,
-                 source_type, source_id, total_debit, total_credit, created_by)
-            VALUES (@entryId, @journalId, @branchId, @date, @docNo, @description, 'draft',
-                    'employee_advance', @id, @amount, @amount, @userId)
-            """, new { entryId, journalId, branchId = input.BranchId, date = input.DocDate.Date,
-                docNo, description, id, amount = input.Amount, userId }, tx, cancellationToken: ct));
-
-        await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO journal_entry_lines
-                (id, entry_id, line_no, account_id, description, debit, credit, branch_id, entry_date)
-            VALUES (@id1, @entryId, 1, @charge, @description, @amount, 0, @branchId, @date),
-                   (@id2, @entryId, 2, @credit, @description, 0, @amount, @branchId, @date)
-            """, new { id1 = Guid.CreateVersion7(), id2 = Guid.CreateVersion7(), entryId,
-                charge = chargeAccount.Value, credit = creditAccount, description,
-                amount = input.Amount, branchId = input.BranchId, date = input.DocDate.Date }, tx,
-            cancellationToken: ct));
-
-        // الترحيل: من شاشة «سلف وجزاءات الموظفين» **فوري دائمًا** (0232)، ومن شاشة المصروفات
-        // التشغيلية يبقى السلوك القديم: مسودة على الشفت المفتوح تُعتمد مع اعتماد المراجعة — 0220.
-        if (!input.PostImmediately
-            && await ShiftPostingGate.TryDeferAsync(connection, tx, input.BranchId, entryId, ct))
-        {
-            // مسودة مرتبطة بالشفت — لا ترحيل الآن.
-        }
-        else
-        {
-            await connection.ExecuteAsync(new CommandDefinition(
-                "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
-                cancellationToken: ct));
-        }
+        var entryId = await CreateDisbursementEntryAsync(connection, tx, input.BranchId, id,
+            docNo, input.DocDate, input.Amount, chargeAccount.Value, creditAccount,
+            input.PostImmediately, userId, ct);
 
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO employee_advances
@@ -219,6 +250,59 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
         return (await GetAsync(id, ct))!;
     }
 
+    /// <summary>
+    /// إنشاء قيد صرف السلفة وترحيله — نفس كود <c>CreateAndPostAsync</c> حرفياً
+    /// (يُعاد استخدامه عند الصرف بعد الاعتماد في <c>ApproveAndDisburseAsync</c>):
+    /// مدين حساب السلفة / دائن حساب الخزينة أو المقاصة، مع بوابة الشفت كما هي —
+    /// من شاشة «سلف وجزاءات الموظفين» فوري دائماً (0232)، ومن شاشة المصروفات
+    /// التشغيلية مسودة على الشفت المفتوح تُعتمد مع اعتماد المراجعة (0220).
+    /// </summary>
+    internal static async Task<Guid> CreateDisbursementEntryAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid branchId, Guid advanceId, string docNo, DateTime docDate,
+        decimal amount, Guid chargeAccount, Guid creditAccount, bool postImmediately,
+        Guid userId, CancellationToken ct)
+    {
+        var entryId = Guid.CreateVersion7();
+        var journalId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT id FROM journals WHERE journal_type = 'cash' AND is_active " +
+            "ORDER BY sort_order LIMIT 1", transaction: tx, cancellationToken: ct))
+            ?? throw new ValidationAppException("validation.journal_not_found");
+
+        var description = $"سلفة موظف {docNo}";
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO journal_entries
+                (id, journal_id, branch_id, entry_date, reference, description, status,
+                 source_type, source_id, total_debit, total_credit, created_by)
+            VALUES (@entryId, @journalId, @branchId, @date, @docNo, @description, 'draft',
+                    'employee_advance', @id, @amount, @amount, @userId)
+            """, new { entryId, journalId, branchId, date = docDate.Date,
+                docNo, description, id = advanceId, amount, userId }, tx, cancellationToken: ct));
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO journal_entry_lines
+                (id, entry_id, line_no, account_id, description, debit, credit, branch_id, entry_date)
+            VALUES (@id1, @entryId, 1, @charge, @description, @amount, 0, @branchId, @date),
+                   (@id2, @entryId, 2, @credit, @description, 0, @amount, @branchId, @date)
+            """, new { id1 = Guid.CreateVersion7(), id2 = Guid.CreateVersion7(), entryId,
+                charge = chargeAccount, credit = creditAccount, description,
+                amount, branchId, date = docDate.Date }, tx,
+            cancellationToken: ct));
+
+        if (!postImmediately
+            && await ShiftPostingGate.TryDeferAsync(connection, tx, branchId, entryId, ct))
+        {
+            // مسودة مرتبطة بالشفت — لا ترحيل الآن.
+        }
+        else
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
+                cancellationToken: ct));
+        }
+
+        return entryId;
+    }
+
     public async Task<EmployeeAdvance?> GetAsync(Guid id, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
@@ -229,7 +313,11 @@ public sealed partial class EmployeeAdvanceRepository : IEmployeeAdvanceReposito
                    a.treasury_method_id AS TreasuryMethodId, m.name_ar AS MethodName,
                    a.charge_account_id AS ChargeAccountId, acc.name_ar AS ChargeAccountName,
                    a.amount AS Amount, a.status AS Status, a.journal_entry_id AS JournalEntryId,
-                   a.notes AS Notes, a.created_at AS CreatedAt, a.posted_at AS PostedAt
+                   a.notes AS Notes, a.created_at AS CreatedAt, a.posted_at AS PostedAt,
+                   a.created_by AS CreatedBy, a.approved_by AS ApprovedBy,
+                   a.approved_at AS ApprovedAt,
+                   a.requested_installments AS RequestedInstallments,
+                   a.credit_account_id AS CreditAccountId
             FROM employee_advances a
             JOIN branches b ON b.id = a.branch_id
             JOIN employees e ON e.id = a.employee_id

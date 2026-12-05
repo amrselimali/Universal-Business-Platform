@@ -26,6 +26,10 @@ public interface IEmployeeRepository
     Task<Guid> CreateAsync(Guid id, EmployeeInput input, Guid userId, CancellationToken ct = default);
     Task<Employee?> UpdateAsync(Guid id, int version, EmployeeInput input, Guid userId, CancellationToken ct = default);
     Task<Employee?> SetActiveAsync(Guid id, bool isActive, Guid userId, CancellationToken ct = default);
+    /// <summary>تفعيل/إيقاف موظف داخل اتصال/معاملة خارجية — ليتحد إنهاء الخدمة
+    /// مع اعتماد التسوية في معاملة واحدة (البند 5).</summary>
+    Task<bool> SetActiveAsync(Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction tx,
+        Guid id, bool isActive, Guid userId, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
 }
 
@@ -190,6 +194,13 @@ public sealed class EmployeeRepository : IEmployeeRepository
             new { id, isActive, userId }, cancellationToken: ct));
         return rows == 0 ? null : await GetAsync(id, ct);
     }
+
+    public async Task<bool> SetActiveAsync(Npgsql.NpgsqlConnection connection,
+        Npgsql.NpgsqlTransaction tx, Guid id, bool isActive, Guid userId,
+        CancellationToken ct = default) =>
+        await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE employees SET is_active = @isActive, updated_by = @userId WHERE id = @id",
+            new { id, isActive, userId }, tx, cancellationToken: ct)) == 1;
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
     {

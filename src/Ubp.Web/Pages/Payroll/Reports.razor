@@ -52,6 +52,8 @@ else
 					<MudTd>
 						<a class="mud-button-root mud-button mud-button-text" target="_blank"
 						   href="@($"/payroll/payslip/{_runId}/{context.EmployeeId}")">طباعة/PDF</a>
+						<a class="mud-button-root mud-button mud-button-text" target="_blank"
+						   href="@($"/payroll/employee-detail?runId={_runId}&employeeId={context.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a>
 					</MudTd>
 				</RowTemplate>
 			</MudTable>

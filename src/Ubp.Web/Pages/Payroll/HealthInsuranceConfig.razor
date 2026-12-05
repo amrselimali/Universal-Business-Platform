@@ -3,12 +3,12 @@
 @inherits SecurePageBase
 @inject IPayrollStatutoryRepository Statutory
 
-<PageTitle>التأمين الصحي الشامل</PageTitle>
+<PageTitle>التأمين الصحي</PageTitle>
 @if (Denied) { <ForbiddenView /> }
 else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
 else
 {
-	<PageHeader Title="إعدادات التأمين الصحي الشامل" Subtitle="محرك مستقل عن الضريبة والتأمينات، ووعاؤه معادلة قابلة للإعداد" />
+	<PageHeader Title="إعدادات التأمين الصحي" Subtitle="محرك مستقل عن الضريبة والتأمينات، ووعاؤه معادلة قابلة للإعداد" />
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudGrid>
 			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود القاعدة" Variant="Variant.Outlined" /></MudItem>

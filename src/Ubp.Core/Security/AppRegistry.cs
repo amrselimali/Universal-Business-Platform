@@ -33,6 +33,9 @@ public static partial class AppRegistry
     public const string GroupAccounting = "group.accounting";
     public const string GroupSales = "group.sales";
     public const string GroupEmployeeManagement = "group.employee_management";
+    public const string GroupPayrollEntries = "group.payroll_entries";
+    public const string GroupPayrollReports = "group.payroll_reports";
+    public const string GroupPayrollSettings = "group.payroll_settings";
 
     private static ScreenAction A(string code) => new(code, $"action.{code.ToLowerInvariant()}");
 
@@ -192,9 +195,6 @@ public static partial class AppRegistry
         new(ScreenCodes.Taxes, "/settings/taxes", "Percent", "screen.taxes", GroupDefinitions,
             new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Edit),
                     A(ActionCodes.ToggleActive), A(ActionCodes.Delete) }, "settings.taxes"),
-
-        new(ScreenCodes.PayrollItems, "/payroll/items", "RequestQuote", "screen.payroll_items", GroupEmployeeManagement,
-            new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Edit) }, "payroll.items"),
 
         new(ScreenCodes.PaymentTerms, "/settings/payment-terms", "Schedule", "screen.payment_terms",
             GroupDefinitions,

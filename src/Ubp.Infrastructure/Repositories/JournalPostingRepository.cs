@@ -1,4 +1,5 @@
 using Dapper;
+using Npgsql;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -6,8 +7,14 @@ namespace Ubp.Infrastructure.Repositories;
 public interface IJournalPostingRepository
 {
     Task<Guid> PostAsync(Guid entryId, Guid userId, CancellationToken ct = default);
+    /// <summary>ترحيل قيد داخل اتصال/معاملة خارجية — ليتحد ترحيل الدورة كاملاً في معاملة واحدة (البند 2).</summary>
+    Task<Guid> PostAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid entryId,
+        Guid userId, CancellationToken ct = default);
     Task<Guid> ReverseAsync(Guid entryId, Guid userId, DateTime reversalDate,
         CancellationToken ct = default);
+    /// <summary>عكس قيد داخل اتصال/معاملة خارجية — ليعكس إعادة الفتح قيود الدورة مع تغيير حالتها ذرياً (البند 2).</summary>
+    Task<Guid> ReverseAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Guid entryId,
+        Guid userId, DateTime reversalDate, CancellationToken ct = default);
     Task<decimal> GetOpeningBalanceAsync(Guid accountId, Guid? branchId, DateTime before,
         bool includeChildren, CancellationToken ct = default);
     Task<DateTime?> GetStartDateAsync(CancellationToken ct = default);
@@ -27,10 +34,17 @@ public sealed class JournalPostingRepository : IJournalPostingRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
+        await PostAsync(connection, tx, entryId, userId, ct);
+        await tx.CommitAsync(ct);
+        return entryId;
+    }
+
+    public async Task<Guid> PostAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid entryId, Guid userId, CancellationToken ct = default)
+    {
         await connection.ExecuteAsync(new CommandDefinition(
             "SELECT fn_gl_post_entry(@entryId, @userId)", new { entryId, userId }, tx,
             cancellationToken: ct));
-        await tx.CommitAsync(ct);
         return entryId;
     }
 
@@ -39,12 +53,16 @@ public sealed class JournalPostingRepository : IJournalPostingRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
-        var newId = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
-            "SELECT fn_gl_reverse_entry(@entryId, @userId, @reversalDate::date)",
-            new { entryId, userId, reversalDate }, tx, cancellationToken: ct));
+        var newId = await ReverseAsync(connection, tx, entryId, userId, reversalDate, ct);
         await tx.CommitAsync(ct);
         return newId;
     }
+
+    public async Task<Guid> ReverseAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid entryId, Guid userId, DateTime reversalDate, CancellationToken ct = default) =>
+        await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
+            "SELECT fn_gl_reverse_entry(@entryId, @userId, @reversalDate::date)",
+            new { entryId, userId, reversalDate }, tx, cancellationToken: ct));
 
     public async Task<decimal> GetOpeningBalanceAsync(Guid accountId, Guid? branchId, DateTime before,
         bool includeChildren, CancellationToken ct = default)

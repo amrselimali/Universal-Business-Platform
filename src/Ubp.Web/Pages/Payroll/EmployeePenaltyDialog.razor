@@ -33,6 +33,8 @@
             <MudNumericField T="decimal" @bind-Value="_amount"
                              Label="@T.T("payroll.loans.penalty_amount")"
                              Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true" />
+            <MudDatePicker @bind-Date="_docDate" Label="@T.T("payroll.loans.doc_date")"
+                           Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
             <MudSelect T="string" @bind-Value="_kind" Label="@T.T("payroll.loans.penalty_kind")"
                        Variant="Variant.Outlined" Required="true">
                 <MudSelectItem T="string" Value="@("complaint")">@T.T("payroll.loans.penalty_kind_complaint")</MudSelectItem>
@@ -64,6 +66,7 @@
     private Guid? _branchId;
     private Guid _employeeId;
     private decimal _amount;
+    private DateTime? _docDate = DateTime.Today;
     private string _kind = "manual";
     private string? _notes;
     private bool _busy;
@@ -82,7 +85,9 @@
         {
             var actor = await UserContext.RequireAsync();
             _branches = await Branching.OptionsAsync(actor);
-            _branchId = BranchId ?? _branches.FirstOrDefault()?.Id;
+            // الفرع الافتراضي فرع الشاشة المختار في الفلتر إن وُجد، وإلا فارغ
+            // (البند 8 — بلا اختيار تلقائي).
+            _branchId = BranchId;
             await ReloadAsync();
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
@@ -92,7 +97,8 @@
     {
         var actor = await UserContext.RequireAsync();
         _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId);
-        _employeeId = _employees.FirstOrDefault()?.Id ?? Guid.Empty;
+        // بلا اختيار تلقائي (البند 8): الموظف يبدأ فارغاً ويجب اختياره صراحةً.
+        _employeeId = Guid.Empty;
     }
 
     private async Task OnBranchChanged(Guid? branchId)
@@ -118,7 +124,7 @@
             var result = await Advances.CreatePenaltyAsync(actor, new EmployeePenaltyInput
             {
                 BranchId = _branchId.Value, EmployeeId = _employeeId, Amount = _amount,
-                Kind = _kind, DocDate = DateTime.Today, Notes = _notes
+                Kind = _kind, DocDate = _docDate ?? DateTime.Today, Notes = _notes
             });
             Snackbar.Add(T.T("payroll.loans.penalty_saved", result.DocNo,
                 result.Amount.ToString("N2")), Severity.Success);

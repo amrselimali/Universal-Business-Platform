@@ -15,9 +15,18 @@ public interface IPayrollFoundationRepository
     Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListProfilesAsync(string? status, string? search,
         CancellationToken ct = default);
     Task<PayrollEmployeeProfileRow?> GetProfileRowAsync(Guid employeeId, CancellationToken ct = default);
+    /// <summary>عدد موظفي المرتبات في كل مجموعة (البند 6: عضوية المجموعة في جدول
+    /// المجموعات) — مفتاحها معرّف المجموعة، والمجموعات بلا أعضاء غائبة منها.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> ListGroupMemberCountsAsync(CancellationToken ct = default);
     /// <summary>ينشئ ملف مرتب بحالة مبدئي إن لم يكن موجوداً (تسجيل مبدئي بلا قيود إضافية).</summary>
     Task EnsureProfileAsync(Guid employeeId, CancellationToken ct = default);
     Task<bool> UpdateProfileStatusAsync(Guid employeeId, string status, CancellationToken ct = default);
+    /// <summary>تحديث حالة ملف المرتب داخل اتصال/معاملة خارجية — ليتحد إنهاء الخدمة
+    /// مع اعتماد التسوية في معاملة واحدة (البند 5)؛ upsert ينشئ الملف إن لم يكن
+    /// موجوداً، ويثبّت تاريخ انتهاء الخدمة على الملف عند تمريره.</summary>
+    Task<bool> UpdateProfileStatusAsync(Npgsql.NpgsqlConnection connection,
+        Npgsql.NpgsqlTransaction tx, Guid employeeId, string status, DateOnly? serviceEndDate,
+        CancellationToken ct = default);
     /// <summary>توزيعات مراكز التكلفة للموظف (employee_cost_centers).</summary>
     Task<IReadOnlyList<PayrollCostCenterAllocation>> ListCostCenterAllocationsAsync(Guid employeeId,
         CancellationToken ct = default);
@@ -43,7 +52,8 @@ public sealed class PayrollFoundationRepository : IPayrollFoundationRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<PayrollEmployeeProfile>(new CommandDefinition("""
-            SELECT employee_id AS EmployeeId, status AS Status, national_id AS NationalId,
+            SELECT employee_id AS EmployeeId, status AS Status, payroll_group_id AS PayrollGroupId,
+                national_id AS NationalId,
                 passport_number AS PassportNumber, insurance_number AS InsuranceNumber,
                 tax_treatment_code AS TaxTreatmentCode, insurance_status_code AS InsuranceStatusCode,
                 nationality_code AS NationalityCode, work_permit_status AS WorkPermitStatus,
@@ -66,16 +76,17 @@ public sealed class PayrollFoundationRepository : IPayrollFoundationRepository
         await using var connection = await _factory.OpenAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO payroll_employee_profiles
-                (employee_id, status, national_id, passport_number, insurance_number,
+                (employee_id, status, payroll_group_id, national_id, passport_number, insurance_number,
                  tax_treatment_code, insurance_status_code, nationality_code, work_permit_status,
                  service_end_date, working_hours_per_month, time_management_enabled,
                  salary_suspended, non_working_wives, dependents)
-            VALUES (@employeeId, @Status, @NationalId, @PassportNumber, @InsuranceNumber,
+            VALUES (@employeeId, @Status, @PayrollGroupId, @NationalId, @PassportNumber, @InsuranceNumber,
                 @TaxTreatmentCode, @InsuranceStatusCode, @NationalityCode, @WorkPermitStatus,
                 @ServiceEndDate, @WorkingHoursPerMonth, @TimeManagementEnabled,
                 @SalarySuspended, @NonWorkingWives, @Dependents)
             ON CONFLICT (employee_id) DO UPDATE SET
-                status = EXCLUDED.status, national_id = EXCLUDED.national_id,
+                status = EXCLUDED.status, payroll_group_id = EXCLUDED.payroll_group_id,
+                national_id = EXCLUDED.national_id,
                 passport_number = EXCLUDED.passport_number, insurance_number = EXCLUDED.insurance_number,
                 tax_treatment_code = EXCLUDED.tax_treatment_code,
                 insurance_status_code = EXCLUDED.insurance_status_code,
@@ -90,7 +101,7 @@ public sealed class PayrollFoundationRepository : IPayrollFoundationRepository
                 updated_at = now()
             """, new
             {
-                employeeId, input.Status, input.NationalId, input.PassportNumber, input.InsuranceNumber,
+                employeeId, input.Status, input.PayrollGroupId, input.NationalId, input.PassportNumber, input.InsuranceNumber,
                 input.TaxTreatmentCode, input.InsuranceStatusCode, input.NationalityCode,
                 input.WorkPermitStatus, input.ServiceEndDate, input.WorkingHoursPerMonth,
                 input.TimeManagementEnabled, input.SalarySuspended, input.NonWorkingWives,
@@ -140,6 +151,7 @@ public sealed class PayrollFoundationRepository : IPayrollFoundationRepository
         e.hire_date AS HireDate, e.branch_id AS BranchId, b.name_ar AS BranchName,
         e.is_active AS IsActive,
         COALESCE(p.status, 'draft') AS Status,
+        p.payroll_group_id AS PayrollGroupId, g.name_ar AS GroupName,
         p.national_id AS NationalId, p.passport_number AS PassportNumber,
         p.insurance_number AS InsuranceNumber, p.tax_treatment_code AS TaxTreatmentCode,
         p.insurance_status_code AS InsuranceStatusCode, p.nationality_code AS NationalityCode,
@@ -160,6 +172,7 @@ public sealed class PayrollFoundationRepository : IPayrollFoundationRepository
             FROM employees e
             LEFT JOIN payroll_employee_profiles p ON p.employee_id = e.id
             LEFT JOIN branches b ON b.id = e.branch_id
+            LEFT JOIN payroll_groups g ON g.id = p.payroll_group_id
             WHERE e.is_active
               AND (@status IS NULL OR COALESCE(p.status, 'draft') = @status)
               AND (@search IS NULL OR e.code ILIKE @like OR e.name_ar ILIKE @like
@@ -184,8 +197,22 @@ public sealed class PayrollFoundationRepository : IPayrollFoundationRepository
             FROM employees e
             LEFT JOIN payroll_employee_profiles p ON p.employee_id = e.id
             LEFT JOIN branches b ON b.id = e.branch_id
+            LEFT JOIN payroll_groups g ON g.id = p.payroll_group_id
             WHERE e.id = @employeeId
             """, new { employeeId }, cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, int>> ListGroupMemberCountsAsync(
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<(Guid GroupId, int Count)>(new CommandDefinition("""
+            SELECT payroll_group_id AS GroupId, count(*) AS Count
+            FROM payroll_employee_profiles
+            WHERE payroll_group_id IS NOT NULL
+            GROUP BY payroll_group_id
+            """, cancellationToken: ct));
+        return rows.ToDictionary(r => r.GroupId, r => r.Count);
     }
 
     public async Task EnsureProfileAsync(Guid employeeId, CancellationToken ct = default)
@@ -208,6 +235,18 @@ public sealed class PayrollFoundationRepository : IPayrollFoundationRepository
             WHERE employee_id = @employeeId
             """, new { employeeId, status }, cancellationToken: ct)) == 1;
     }
+
+    public async Task<bool> UpdateProfileStatusAsync(Npgsql.NpgsqlConnection connection,
+        Npgsql.NpgsqlTransaction tx, Guid employeeId, string status, DateOnly? serviceEndDate,
+        CancellationToken ct = default) =>
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO payroll_employee_profiles (employee_id, status, service_end_date)
+            VALUES (@employeeId, @status, @serviceEndDate)
+            ON CONFLICT (employee_id) DO UPDATE
+            SET status = @status, version = payroll_employee_profiles.version + 1,
+                updated_at = now(),
+                service_end_date = COALESCE(@serviceEndDate, payroll_employee_profiles.service_end_date)
+            """, new { employeeId, status, serviceEndDate }, tx, cancellationToken: ct)) == 1;
 
     public async Task<IReadOnlyList<PayrollEmployeeFieldSetting>> ListFieldSettingsAsync(Guid? companyId,
         CancellationToken ct = default)

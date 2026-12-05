@@ -108,8 +108,9 @@ public sealed partial class OperatingExpenseRepository
     /// <summary>
     /// لا يُسمح بالصرف إن كان رصيد الخزينة الحالي لا يغطي قيمة المصروف — مع بيان
     /// المتاح والمطلوب واسم الخزينة في الرسالة.
+    /// internal ليعيد صرفُ المرتبات (البند 1) استخدام نفس المانع — لا نسخة ثانية منه.
     /// </summary>
-    private static async Task EnsureTreasuryCoversAsync(NpgsqlConnection connection,
+    internal static async Task EnsureTreasuryCoversAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid? treasuryId, decimal total, Guid? excludeExpenseId,
         CancellationToken ct)
     {

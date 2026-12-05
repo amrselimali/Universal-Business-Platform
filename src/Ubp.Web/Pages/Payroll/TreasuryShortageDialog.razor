@@ -71,6 +71,8 @@
                              Label="@T.T("payroll.loans.shortage_amount")"
                              Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true"
                              ReadOnly="@(_source == "shift")" />
+            <MudDatePicker @bind-Date="_docDate" Label="@T.T("payroll.loans.doc_date")"
+                           Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
             @if (_source == "manual")
             {
                 <MudSelect T="Guid?" @bind-Value="_shortageAccountId" Clearable="true"
@@ -113,6 +115,7 @@
     private string _source = "shift";
     private Guid? _selectedShortageId;
     private decimal _amount;
+    private DateTime? _docDate = DateTime.Today;
     private Guid? _shortageAccountId;
     private string? _notes;
     private bool _busy;
@@ -123,7 +126,9 @@
         {
             var actor = await UserContext.RequireAsync();
             _branches = await Branching.OptionsAsync(actor);
-            _branchId = BranchId ?? _branches.FirstOrDefault()?.Id;
+            // الفرع الافتراضي فرع الشاشة المختار في الفلتر إن وُجد، وإلا فارغ
+            // (البند 8 — بلا اختيار تلقائي).
+            _branchId = BranchId;
             _accounts = await Lookup.PostableAccountsAsync(actor);
             await ReloadBranchDataAsync();
         }
@@ -135,8 +140,10 @@
         var actor = await UserContext.RequireAsync();
         _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId);
         _treasuries = await Lookup.TreasuriesAsync(actor, _branchId);
-        _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
-        _employeeId = _employees.FirstOrDefault()?.Id ?? Guid.Empty;
+        // بلا اختيار تلقائي (البند 8): الخزينة والموظف يبدآن فارغين ويجب
+        // اختيارهما صراحةً.
+        _treasuryId = Guid.Empty;
+        _employeeId = Guid.Empty;
         await ReloadShortagesAsync();
     }
 
@@ -210,7 +217,7 @@
             var result = await Advances.CreateShortageSettlementAsync(actor, new TreasuryShortageInput
             {
                 BranchId = _branchId.Value, TreasuryId = _treasuryId, EmployeeId = _employeeId,
-                Amount = _amount, DocDate = DateTime.Today, Notes = _notes,
+                Amount = _amount, DocDate = _docDate ?? DateTime.Today, Notes = _notes,
                 ShortageAccountId = _source == "manual" ? _shortageAccountId : null,
                 Source = _source,
                 ShiftCashCountId = _source == "shift" ? _selectedShortageId : null

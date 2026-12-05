@@ -561,6 +561,9 @@
   "execution.title": "تنفيذ الحجز",
   "group.accounting": "المحاسبة",
   "group.employee_management": "إدارة الموظفين",
+  "group.payroll_entries": "إدخالات وتشغيل المرتبات",
+  "group.payroll_reports": "تقارير ومتابعة المرتبات",
+  "group.payroll_settings": "إعدادات المرتبات",
   "group.definitions": "التعريفات الأساسية",
   "group.inventory": "المخزون",
   "group.main": "الرئيسية",
@@ -2356,6 +2359,15 @@
   ,"validation.advance_amount": "قيمة السلفة يجب أن تكون أكبر من صفر"
   ,"validation.advance_target_required": "حدد السلفة أو التسجيل المحاسبي المراد تسويته"
   ,"validation.advance_not_found": "السلفة غير موجودة"
+  ,"validation.advance_not_draft": "السلفة ليست في حالة طلب بانتظار الاعتماد"
+  ,"validation.advance_not_posted": "السلفة لم تُصرف بعد — لا يمكن تسويتها أو تقسيطها قبل الاعتماد والصرف"
+  ,"validation.advance_multiple_open": "للموظف سلفة قائمة — لا يُسمح بسلفة ثانية قبل تسويتها"
+  ,"validation.advance_limit_exceeded": "المبلغ يتجاوز حد السلفة: الحد {limit} والمطلوب مع القائم {requested}"
+  ,"validation.payroll_contract_not_approved": "لا يوجد عقد مرتب معتمد للموظف في تاريخ الطلب"
+  ,"validation.employee_not_found": "الموظف غير موجود"
+  ,"validation.employee_not_active": "الموظف غير نشط"
+  ,"validation.employee_payroll_suspended": "ملف مرتب الموظف موقوف أو منتهية خدمته"
+  ,"validation.loan_settings_invalid": "قيم سياسة السلف غير صالحة"
   ,"validation.line_not_found": "التسجيل المحاسبي غير موجود"
   ,"validation.advance_over_settle": "المبلغ أكبر من المتبقي للتسوية"
   ,"validation.advance_already_settled": "السلفة مسوّاة بالكامل"
@@ -2373,6 +2385,37 @@
   ,"payroll.loans.from_account": "حساب من شجرة الحسابات"
   ,"payroll.loans.credit_account": "حساب الصرف (دائن)"
   ,"payroll.loans.advance_saved": "تم صرف سلفة {0} بقيمة {1} للموظف {2}"
+  ,"payroll.loans.advance_request_saved": "تم تسجيل طلب السلفة {0} بقيمة {1} للموظف {2} — بانتظار الاعتماد والصرف"
+  ,"payroll.loans.doc_date": "تاريخ المستند"
+  ,"payroll.loans.installments_count": "عدد الأقساط"
+  ,"payroll.loans.approve_disburse": "اعتماد وصرف"
+  ,"payroll.loans.reject": "رفض"
+  ,"payroll.loans.cancel_request": "إلغاء الطلب"
+  ,"payroll.loans.advance_approved": "تم اعتماد السلفة {0} وصرفها بقيمة {1}"
+  ,"payroll.loans.advance_rejected": "تم رفض طلب السلفة {0}"
+  ,"payroll.loans.advance_cancelled": "تم إلغاء طلب السلفة {0}"
+  ,"payroll.loans.reject_title": "رفض طلب السلفة"
+  ,"payroll.loans.reject_confirm": "سيتم رفض طلب السلفة {0} — أدخل سبب الرفض الإلزامي."
+  ,"payroll.loans.reject_reason": "سبب الرفض"
+  ,"payroll.loans.flow_draft": "طلب بانتظار الاعتماد"
+  ,"payroll.loans.flow_approved": "معتمدة"
+  ,"payroll.loans.flow_posted": "مصروفة"
+  ,"payroll.loans.flow_rejected": "مرفوضة"
+  ,"payroll.loans.flow_cancelled": "ملغاة"
+  ,"payroll.loans.policy_title": "سياسة السلف"
+  ,"payroll.loans.policy_max_months": "الحد الأقصى (أشهر من الراتب)"
+  ,"payroll.loans.policy_max_amount": "السقف المطلق (اختياري)"
+  ,"payroll.loans.policy_limit_basis": "أساس الراتب"
+  ,"payroll.loans.policy_basis_gross": "الراتب الإجمالي"
+  ,"payroll.loans.policy_basis_insurable": "الراتب التأميني"
+  ,"payroll.loans.policy_allow_multiple": "السماح بسلفة ثانية قائمة"
+  ,"payroll.loans.policy_limit_scope": "نطاق الحد"
+  ,"payroll.loans.policy_scope_total": "مجموع القائم (سلف + جزاءات)"
+  ,"payroll.loans.policy_scope_advances": "السلف فقط"
+  ,"payroll.loans.policy_default_installments": "عدد الأقساط الافتراضي"
+  ,"payroll.loans.policy_default_every_months": "كل كم شهر"
+  ,"payroll.loans.policy_first_due_in_months": "أول استحقاق بعد (أشهر)"
+  ,"payroll.loans.policy_saved": "تم حفظ سياسة السلف"
   ,"payroll.loans.penalty_hint": "الجزاء يُحمَّل مدينًا على حساب العلاج المربوط بالموظف، ودائنًا لحساب إيرادات جزاءات الموظفين (مفتاح employee_penalty_revenue في إعدادات الحسابات)."
   ,"payroll.loans.penalty_amount": "قيمة الجزاء"
   ,"payroll.loans.penalty_effect": "القيد: مدين {0} / دائن إيرادات جزاءات الموظفين — {1}"
@@ -2485,23 +2528,57 @@
   "screen.payroll_distribution": "قواعد توزيع الحركات",
   "screen.payroll_tax": "إعدادات ضريبة الدخل",
   "screen.payroll_insurance": "إعدادات التأمينات",
-  "screen.payroll_health_insurance": "التأمين الصحي الشامل",
+  "screen.payroll_health_insurance": "التأمين الصحي",
   "screen.payroll_review_approval": "مراجعة واعتماد المرتبات",
   "screen.payroll_settlement": "التسوية النهائية",
+  "payroll.settlement.approve": "اعتماد التسوية",
+  "payroll.settlement.approve_note": "ملاحظة الاعتماد",
+  "payroll.settlement.approval_note_required": "ملاحظة الاعتماد مطلوبة قبل الاعتماد.",
+  "payroll.settlement.approved": "تم اعتماد التسوية وترحيل قيودها وإنهاء خدمة الموظف.",
+  "payroll.settlement.view": "عرض",
+  "payroll.settlement.pay": "صرف التسوية",
+  "payroll.settlement.pay_method": "طريقة الدفع",
+  "payroll.settlement.pay_date": "تاريخ الصرف",
+  "payroll.settlement.paid": "تم صرف التسوية.",
+  "payroll.settlement.actions": "إجراءات",
+  "payroll.settlement.employee": "الموظف",
+  "payroll.settlement.paid_at": "مصروفة",
   "screen.payroll_audit": "سجل تدقيق المرتبات",
   "screen.payroll_reports": "تقارير المرتبات",
   "screen.payroll_opening_balances": "الأرصدة الافتتاحية للمرتبات",
   "validation.payroll_dates_invalid": "تواريخ الدورة غير صحيحة.",
   "validation.payment_method_required": "وسيلة الصرف مطلوبة.",
   "validation.payroll_run_not_posted": "لا يمكن الصرف قبل ترحيل الدورة.",
-  "payroll.run.version_conflict": "تم تعديل الدورة من مستخدم آخر — أعد التحميل."
+  "payroll.run.version_conflict": "تم تعديل الدورة من مستخدم آخر — أعد التحميل.",
+  "payroll.runs.close": "إغلاق الدورة",
+  "payroll.runs.close_confirm": "الدورة المغلقة نهائية — لا رجوع منها إلا بإعادة الفتح. تأكيد إغلاق الدورة؟",
+  "payroll.runs.close_success": "تم إغلاق الدورة.",
+  "payroll.runs.cancel": "إلغاء الدورة",
+  "payroll.runs.cancel_confirm": "سيتم إلغاء الدورة نهائياً ولا يمكن التراجع عن الإلغاء.",
+  "payroll.runs.cancel_reason": "سبب الإلغاء (اختياري)",
+  "payroll.runs.cancel_success": "تم إلغاء الدورة.",
+  "payroll.runs.branch": "الفرع",
+  "payroll.runs.group": "المجموعة",
+  "payroll.runs.no_group": "بلا مجموعة",
+  "payroll.runs.expected_payment_date": "تاريخ الدفع المتوقع",
+  "payroll.runs.employee_detail": "كشف الموظف",
+  "payroll.employees.group": "المجموعة",
+  "payroll.employees.no_group": "بلا مجموعة",
+  "payroll.groups.member_count": "عدد الموظفين",
+  "validation.payroll_run_branch_required": "فرع الدورة إلزامي — اختر الفرع قبل الإنشاء.",
+  "validation.payroll_run_branch_invalid": "الفرع المختار غير موجود.",
+  "validation.payroll_run_group_invalid": "المجموعة المختارة غير موجودة.",
+  "validation.payroll_expected_payment_before_salary_to": "تاريخ الدفع المتوقع لا يمكن أن يكون قبل نهاية المرتب."
 ,
   "validation.override_reason_required": "سبب التجاوز إلزامي.",
   "validation.reopen_reason_required": "سبب إعادة الفتح إلزامي.",
   "validation.run_not_reopenable": "لا يمكن إعادة فتح الدورة في حالتها الحالية.",
+  "validation.payroll_run_has_payments": "لا يمكن إعادة فتح الدورة لوجود دفعات مسجلة لها — النقد خرج فعلاً من الخزينة.",
   "validation.payroll_result_not_found": "لا توجد نتيجة مرتب لهذا الموظف في الدورة.",
   "validation.payroll_already_paid": "تم صرف مستحقات الموظف بالكامل.",
   "validation.payment_amount_invalid": "مبلغ الصرف غير صالح.",
+  "validation.payroll_payment_method_invalid": "وسيلة الدفع «{method}» غير موجودة أو غير نشطة أو غير مرتبطة بفرع الموظف — اختر وسيلة من خزائن الفرع.",
+  "validation.payroll_employee_no_branch": "الموظف «{employee}» بلا فرع — لا يمكن إنشاء قيد صرف له.",
   "validation.issue_not_overrideable": "لا يمكن تجاوز هذه الملاحظة (معتمدة مسبقاً أو غير موجودة)."
 ,
   "screen.payroll_employees": "موظفو المرتبات",
@@ -2522,12 +2599,17 @@
   "validation.payroll_opening_insurance_base_required": "حدد وعاء التأمينات عند إدخال حصص تأمينية.",
   "validation.payroll_opening_health_base_required": "حدد وعاء التأمين الصحي عند إدخال حصص صحية.",
   "validation.payroll_opening_balance_locked": "لا يمكن تعديل الأرصدة الافتتاحية بعد بدء احتساب السنة (توجد حركات ضريبية).",
+  "validation.payroll_period_closed": "الفترة المحاسبية «{period}» مغلقة — لا يمكن ترحيل دورة المرتبات.",
+  "validation.payroll_settlement_already_approved": "توجد تسوية نهائية معتمدة لهذا الموظف — لا يمكن اعتماد تسوية ثانية.",
+  "validation.payroll_settlement_approve_invalid": "لا يمكن اعتماد هذه التسوية في حالتها الحالية.",
+  "validation.payroll_settlement_not_approved": "التسوية غير معتمدة — لا يمكن صرفها قبل الاعتماد.",
+  "validation.payroll_settlement_already_paid": "التسوية مصروفة بالفعل.",
   "validation.payroll_run_type_invalid": "نوع الدورة غير مسموح (المسموح: REGULAR أو ADJUSTMENT).",
   "validation.payroll_run_source_invalid": "لا يمكن أن تكون الدورة مصدراً لنفسها.",
   "validation.payroll_adjustment_run_empty": "لا توجد حركات تسوية صالحة في الفترة المحددة.",
   "validation.payroll_copy_same_employee": "لا يمكن نسخ إعدادات موظف إلى نفسه.",
   "validation.payroll_copy_nothing_to_copy": "لا يوجد ما يمكن نسخه — راجع خيارات النسخ أو ملف الموظف المصدر.",
-  "validation.payroll_template_unknown": "قالب النشاط غير معروف.",
+  "validation.payroll_template_unknown": "القالب غير معروف.",
   "validation.penalty_already_settled": "الجزاء مسوّى بالفعل",
   "validation.penalty_not_found": "الجزاء غير موجود",
   "validation.penalty_over_settle": "المبلغ أكبر من متبقي الجزاء",

@@ -29,6 +29,12 @@ public sealed class EmployeeAdvanceInput
     public DateTime DocDate { get; set; } = DateTime.Today;
     public string? Notes { get; set; }
     /// <summary>
+    /// عدد الأقساط المطلوب في حوار الطلب (اختياري — البند 9): إن حُدِّد استُخدم
+    /// عند توليد الخطة التلقائية عند الصرف بدل افتراضي الإعدادات؛ وإن تُرك
+    /// فارغاً استُخدم افتراضي الإعدادات.
+    /// </summary>
+    public int? RequestedInstallments { get; set; }
+    /// <summary>
     /// ترحيل فوري بلا تأجيل على الشفت — يُستخدم من شاشة **سلف وجزاءات الموظفين** فقط (0232).
     /// الافتراضي false: يبقى السلوك القديم (مسودة على الشفت المفتوح) كما من شاشة المصروفات.
     /// </summary>
@@ -125,11 +131,19 @@ public sealed class EmployeeAdvance
     public Guid ChargeAccountId { get; set; }
     public string? ChargeAccountName { get; set; }
     public decimal Amount { get; set; }
+    /// <summary>draft | approved | posted | rejected | cancelled — سير الاعتماد (0248).</summary>
     public string Status { get; set; } = "posted";
     public Guid? JournalEntryId { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? PostedAt { get; set; }
+    /// <summary>منشئ الطلب — لفصل المهام عند الاعتماد (المعتمِد ≠ المنشئ إلا سوبر أدمن).</summary>
+    public Guid? CreatedBy { get; set; }
+    /// <summary>المعتمِد عند الاعتماد والصرف (0248).</summary>
+    public Guid? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
+    /// <summary>عدد الأقساط المطلوب في حوار الطلب (البند 9) — null = افتراضي الإعدادات.</summary>
+    public int? RequestedInstallments { get; set; }
 }
 
 /// <summary>جزاء مسجَّل على موظف — مصدر ثانٍ للخصم من المرتب بجانب السلف (البند 5 — 0240).</summary>

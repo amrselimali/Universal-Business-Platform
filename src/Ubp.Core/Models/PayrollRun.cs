@@ -24,6 +24,16 @@ public sealed class PayrollRun
     public string RunType { get; set; } = PayrollRunTypes.Regular;
     /// <summary>الدورة الأصلية عند إنشاء دورة تسوية تصحيحية.</summary>
     public Guid? SourceRunId { get; set; }
+    /// <summary>فرع الدورة (البند 7): إلزامي للدورات الجديدة؛ NULL للدورات القديمة
+    /// التي تحتفظ بسلوك «كل فروع المستخدم».</summary>
+    public Guid? BranchId { get; set; }
+    /// <summary>مجموعة الدورة (البندان 6+7): اختيارية؛ إن حُددت تُحسب الدورة
+    /// لأعضاء المجموعة فقط داخل فرع الدورة.</summary>
+    public Guid? GroupId { get; set; }
+    /// <summary>اسم الفرع للعرض فقط — يُملأ من المستودع بضم branches (ليس عموداً).</summary>
+    public string? BranchName { get; set; }
+    /// <summary>اسم المجموعة للعرض فقط — يُملأ من المستودع بضم payroll_groups (ليس عموداً).</summary>
+    public string? GroupName { get; set; }
     public DateOnly SalaryFrom { get; set; }
     public DateOnly SalaryTo { get; set; }
     public DateOnly VariablesFrom { get; set; }

@@ -3,6 +3,7 @@
 @inherits SecurePageBase
 @inject PayrollEmployeeProfileService Profiles
 @inject PayrollEmployeeCopyService CopyService
+@inject IPayrollConfigurationRepository PayrollConfiguration
 
 <PageTitle>موظفو المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -35,7 +36,7 @@ else
 		<MudTable Items="_rows" Dense="true" Hover="true" Striped="true">
 			<HeaderContent>
 				<MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>الهاتف</MudTh><MudTh>تاريخ التعيين</MudTh>
-				<MudTh>الفرع</MudTh><MudTh>الحالة</MudTh><MudTh></MudTh>
+				<MudTh>الفرع</MudTh><MudTh>@T.T("payroll.employees.group")</MudTh><MudTh>الحالة</MudTh><MudTh></MudTh>
 			</HeaderContent>
 			<RowTemplate>
 				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
@@ -43,6 +44,7 @@ else
 				<MudTd>@context.Phone</MudTd>
 				<MudTd>@(context.HireDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
 				<MudTd>@context.BranchName</MudTd>
+				<MudTd>@(context.GroupName ?? "—")</MudTd>
 				<MudTd><MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@StatusLabel(context.Status)</MudChip></MudTd>
 				<MudTd><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => SelectAsync(context))">فتح</MudButton></MudTd>
 			</RowTemplate>
@@ -72,6 +74,13 @@ else
 			</MudStack>
 
 			<MudGrid>
+				<MudItem xs="12" md="3">
+					<MudSelect T="Guid?" Label="@T.T("payroll.employees.group")" @bind-Value="_groupId" Variant="Variant.Outlined" Clearable="true">
+						<MudSelectItem T="Guid?" Value="@((Guid?)null)">@T.T("payroll.employees.no_group")</MudSelectItem>
+						@foreach (var group in _groups)
+						{ <MudSelectItem T="Guid?" Value="@group.Id">@group.NameAr</MudSelectItem> }
+					</MudSelect>
+				</MudItem>
 				<MudItem xs="12" md="3"><MudTextField @bind-Value="_taxTreatment" Label="المعاملة الضريبية" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudTextField @bind-Value="_insuranceStatus" Label="الحالة التأمينية" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudTextField @bind-Value="_nationality" Label="الجنسية" Variant="Variant.Outlined" /></MudItem>
@@ -172,10 +181,12 @@ else
 
 @code {
 	private IReadOnlyList<PayrollEmployeeProfileRow> _rows = Array.Empty<PayrollEmployeeProfileRow>();
+	private IReadOnlyList<PayrollGroup> _groups = Array.Empty<PayrollGroup>();
 	private IReadOnlyList<string> _missing = Array.Empty<string>();
 	private PayrollEmployeeProfileRow? _selected;
 	private string _search = "";
 	private string _status = "";
+	private Guid? _groupId;
 	private string? _nationalId, _passport, _insuranceNumber, _taxTreatment, _insuranceStatus, _nationality;
 	private int? _workingHours;
 	private int _dependents, _wives;
@@ -189,7 +200,11 @@ else
 	private PayrollEmployeeCopyResult? _copyResult;
 	protected override string ScreenCode => ScreenCodes.PayrollEmployees;
 
-	protected override Task OnLoadAsync() => LoadAsync();
+	protected override async Task OnLoadAsync()
+	{
+		_groups = await PayrollConfiguration.ListGroupsAsync();
+		await LoadAsync();
+	}
 
 	private async Task LoadAsync()
 	{
@@ -206,6 +221,7 @@ else
 	private Task SelectAsync(PayrollEmployeeProfileRow row)
 	{
 		_selected = row;
+		_groupId = row.PayrollGroupId;
 		_nationalId = row.NationalId;
 		_passport = row.PassportNumber;
 		_insuranceNumber = row.InsuranceNumber;
@@ -242,6 +258,7 @@ else
 			var saved = await Profiles.SaveAsync(_selected.EmployeeId, new PayrollEmployeeProfileInput
 			{
 				Status = PayrollEmployeeStatuses.Incomplete,
+				PayrollGroupId = _groupId,
 				NationalId = _nationalId, PassportNumber = _passport, InsuranceNumber = _insuranceNumber,
 				TaxTreatmentCode = _taxTreatment, InsuranceStatusCode = _insuranceStatus,
 				NationalityCode = _nationality, WorkingHoursPerMonth = _workingHours,

@@ -1,0 +1,36 @@
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("payroll.loans.reject_title")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText>@T.T("payroll.loans.reject_confirm", DocNo ?? "")</MudText>
+        <MudTextField @bind-Value="_reason" Label="@T.T("payroll.loans.reject_reason")"
+                      Variant="Variant.Outlined" Class="mt-3" MaxLength="500" Required="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="Confirm">@T.T("payroll.loans.reject")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public string? DocNo { get; set; }
+
+    private string? _reason;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Confirm()
+    {
+        if (string.IsNullOrWhiteSpace(_reason))
+        {
+            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
+            return;
+        }
+        MudDialog.Close(DialogResult.Ok(_reason.Trim()));
+    }
+}

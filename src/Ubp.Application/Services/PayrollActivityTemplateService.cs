@@ -16,7 +16,7 @@ public sealed class PayrollTemplateApplyResult
 }
 
 /// <summary>
-/// قوالب الأنشطة: تُنشئ البنود الناقصة فقط (idempotent بمطابقة الكود)، وكل بند بإصدار غير معتمد للمراجعة.
+/// حزم البداية الاختيارية: تُنشئ البنود الناقصة فقط (idempotent بمطابقة الكود)، وكل بند بإصدار غير معتمد للمراجعة.
 /// لا تُلمس أي بنود قائمة ولا تُغيَّر خصائصها.
 /// </summary>
 public sealed class PayrollActivityTemplateService

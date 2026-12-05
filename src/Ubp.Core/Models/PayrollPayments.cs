@@ -11,6 +11,14 @@ public sealed class PayrollPayment
     public string Status { get; set; } = "pending";
     public string? ExternalReference { get; set; }
     public string IdempotencyKey { get; set; } = "";
+    /// <summary>الخزينة التي صُرف منها (0245) — null للدفعات القديمة قبل ربط الخزائن.</summary>
+    public Guid? TreasuryId { get; set; }
+    /// <summary>قيد الصرف المحاسبي (0245) — null إن لم يُنشأ بعد.</summary>
+    public Guid? JournalEntryId { get; set; }
+    /// <summary>تاريخ الصرف المختار (0245) — يُملأ من created_at للدفعات القديمة.</summary>
+    public DateTime? PaidAt { get; set; }
+    /// <summary>التسوية النهائية المصروفة (0246) — null لدفعات الدورات.</summary>
+    public Guid? SettlementId { get; set; }
 }
 
 public sealed class PayrollJournalLink
