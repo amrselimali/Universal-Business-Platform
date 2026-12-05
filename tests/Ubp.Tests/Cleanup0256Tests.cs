@@ -404,11 +404,13 @@ public sealed class Cleanup0256Fixture
     public AuditService Audit() => new(new AuditRepository(Factory));
 
     public EmployeeAdvanceService AdvanceService() =>
-        new(new EmployeeAdvanceRepository(Factory), Permissions(), Audit());
+        new(new EmployeeAdvanceRepository(Factory), Permissions(), Audit(),
+            new AccountingSettingsRepository(Factory), new PayrollConfigurationRepository(Factory));
 
     public AccountingSettingsService AccountingSettings() => new(
         new AccountingSettingsRepository(Factory), new AccountRepository(Factory),
-        new JournalRepository(Factory), AccountService(), Permissions(), Audit());
+        new JournalRepository(Factory), AccountService(), Permissions(), Audit(),
+        new PayrollConfigurationRepository(Factory));
 
     public AccountService AccountService() =>
         new(new AccountRepository(Factory), Permissions(), Audit());

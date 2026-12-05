@@ -22,13 +22,72 @@ public sealed partial class AccountingSettingsService
                 ?? throw new NotFoundAppException("validation.account_not_found");
             if (account.IsGroup || !account.IsActive)
                 throw new ValidationAppException("validation.account_not_postable");
+            // قيود المرتبات بلا طرف: قيد المرتبات لا يحمل عميلاً/مورّداً،
+            // ومحفّز الترحيل يرفض سطور asset_receivable بلا customer_id
+            // وسطور liability_payable بلا supplier_id برسالة PARTY_REQUIRED —
+            // فالحساب الطرفي مرفوض عند الربط برمز واضح بدل الفشل الخام
+            // وقت الترحيل. (البديل الصحيح: asset_current / liability_current).
+            if (IsPayrollPostingKey(settingKey)
+                && account.AccountType is AccountTypes.AssetReceivable or AccountTypes.LiabilityPayable)
+                throw new ValidationAppException("validation.offset_account_party_required");
         }
 
+        // فخ الحساب المخزّن (0260 — أ): الحساب الحي لبنود الخصم المزروعة قبل الكتابة،
+        // لتتبعها المزامنةُ بعده حيث كانت NULL أو تتبع الحي السابق.
+        IReadOnlyList<PostingDefault>? defaultsBefore = null;
+        if (IsSeededItemSyncKey(settingKey))
+            defaultsBefore = await _settings.ListDefaultsAsync(ct);
+
         await _settings.SetDefaultAsync(settingKey, accountId, actor.UserId, ct);
+
+        if (defaultsBefore is not null)
+        {
+            var defaultsAfter = await _settings.ListDefaultsAsync(ct);
+            await _payrollItems.SyncSeededItemAccountsAsync(
+                LiveDeductionAccount(defaultsBefore), LiveDeductionAccount(defaultsAfter),
+                LiveSalaryExpenseAccount(defaultsBefore), LiveSalaryExpenseAccount(defaultsAfter),
+                ct);
+        }
+
         PostingReadinessService.InvalidateAll();
         await _audit.WriteAsync(actor, "posting_defaults", settingKey, "UPDATE", null,
             new { settingKey, accountId }, ct);
     }
+
+    /// <summary>مفاتيح الترحيل التي تتبعها حسابات بنود المرتبات المزروعة (فخ 0260).</summary>
+    private static bool IsSeededItemSyncKey(string settingKey) =>
+        string.Equals(settingKey, PostingKeys.PayrollDeductionsPayable, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollPayable, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollSalaryExpense, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>مفاتيح ترحيل المرتبات: قيودها بلا طرف، فلا يُربط أي منها
+    /// بحساب أطراف (asset_receivable / liability_payable) — انظر الرفض أعلاه.</summary>
+    private static bool IsPayrollPostingKey(string settingKey) =>
+        string.Equals(settingKey, PostingKeys.EmployeeAdvances, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.EmployeePenalties, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollSalaryExpense, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollLeaveExpense, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollGratuityExpense, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollPayable, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollTaxPayable, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollInsurancePayable, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollDeductionsPayable, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollEmployerExpense, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.PayrollEmployerPayable, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>الحساب الحي لبنود الخصم المزروعة — نفس ترتيب COALESCE في 0239/0240/0253.</summary>
+    private static Guid? LiveDeductionAccount(IReadOnlyList<PostingDefault> defaults)
+    {
+        Guid? Get(string key) => defaults.FirstOrDefault(d =>
+            string.Equals(d.SettingKey, key, StringComparison.OrdinalIgnoreCase))?.AccountId;
+        return Get(PostingKeys.PayrollDeductionsPayable) ?? Get(PostingKeys.PayrollPayable);
+    }
+
+    /// <summary>الحساب الحي لبند الإضافي المزروع OVERTIME — مصروف الراتب (0253).</summary>
+    private static Guid? LiveSalaryExpenseAccount(IReadOnlyList<PostingDefault> defaults) =>
+        defaults.FirstOrDefault(d =>
+            string.Equals(d.SettingKey, PostingKeys.PayrollSalaryExpense,
+                StringComparison.OrdinalIgnoreCase))?.AccountId;
 
     public async Task<IReadOnlyList<PostingDefaultType>> ListTypesAsync(ActorContext actor,
         CancellationToken ct = default)

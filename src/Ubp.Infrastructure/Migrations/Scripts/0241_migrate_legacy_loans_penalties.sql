@@ -8,6 +8,13 @@
 -- الصفوف غير المؤهلة تُدرج في قائمة مراجعة عبر RAISE NOTICE — لا تُحذف ولا تُرحَّل.
 -- ⚠️ لا حذف لأي صف في هذا الملف إطلاقاً — الحذف لاحقاً في ميجريشن 0242 منفصل،
 --    بعد مراجعة مستر للبيانات المنقولة في الشاشة. قيود المحاسبة وسطورها لا تُمسّ أبداً.
+-- تساهل عند غياب الافتراضي (قرار مستر 2026-12-05 — التطبيق يبدأ ويعمل عادياً بلا
+-- ربط حسابات ترحيل، والرفض وقت التسجيل): إن لم يُضبط الحساب الافتراضي
+-- employee_advances وكانت هناك سلف يدوية مؤهلة، تُتخطَّى خطوة ترحيل السلف فقط
+-- (تبقى السلف كما هي بلا علامة ترحيل، وتُدرج في قائمة المراجعة) ويُستكمل باقي
+-- الميجريشن — بلا RAISE — لأن charge_account_id في employee_advances غير قابل
+-- لـ NULL فلا ترحيل بلا حساب؛ تُرحَّل السلف لاحقاً بعد الربط. فحوص العدّادات
+-- الخاصة بالسلف تُتخطَّى مع الخطوة نفسها.
 
 -- علامة الترحيل على السلفة اليدوية — مفتاح خطوة الحذف لاحقاً (0242).
 ALTER TABLE employee_loans ADD COLUMN IF NOT EXISTS migrated_advance_id uuid
@@ -16,6 +23,7 @@ ALTER TABLE employee_loans ADD COLUMN IF NOT EXISTS migrated_advance_id uuid
 DO $$
 DECLARE
     v_charge_account_id uuid;
+    v_skip_loans boolean := false; -- true: بلا افتراضي employee_advances → تُتخطَّى خطوة ترحيل السلف فقط
     v_loans_eligible integer := 0;
     v_loans_expected_installments integer := 0;
     v_adv_inserted integer := 0;
@@ -46,11 +54,19 @@ BEGIN
       AND e.branch_id IS NOT NULL
       AND el.migrated_advance_id IS NULL;
 
+    -- بلا افتراضي مضبوط وسلف مؤهلة: تُتخطَّى خطوة ترحيل السلف فقط (بلا RAISE) —
+    -- السلف تبقى كما هي بلا علامة وتُدرج في قائمة المراجعة، ويُستكمل باقي الميجريشن
+    -- حتى يبدأ التطبيق (قرار مستر 2026-12-05). charge_account_id غير قابل لـ NULL
+    -- فلا ترحيل بلا حساب؛ تُرحَّل لاحقاً بعد الربط.
     IF v_loans_eligible > 0 AND v_charge_account_id IS NULL THEN
-        RAISE EXCEPTION 'PAYROLL_FIX1_0241: لا يمكن ترحيل السلف اليدوية — لم يُضبط الحساب الافتراضي employee_advances في إعدادات الحسابات (posting_defaults). اضبطه من شاشة إعدادات الحسابات ثم أعد تشغيل التطبيق.';
+        v_skip_loans := true;
+        RAISE NOTICE 'PAYROLL_FIX1_0241 skip: % سلفة يدوية مؤهلة لم تُرحَّل — لم يُضبط الحساب الافتراضي employee_advances في إعدادات الحسابات (posting_defaults). تبقى السلف كما هي بلا علامة ترحيل وتُرحَّل لاحقاً بعد الربط.',
+            v_loans_eligible;
     END IF;
 
     -- أولاً — ترحيل السلف اليدوية المؤهلة (على نمط CreateAndPostAsync).
+    -- تُتخطَّى الخطوة كلها إن كان الافتراضي غائباً (v_skip_loans).
+    IF NOT v_skip_loans THEN
     FOR r IN
         SELECT el.id AS loan_id, el.employee_id, el.outstanding_balance,
                el.installments, el.created_at, e.branch_id
@@ -93,6 +109,7 @@ BEGIN
             v_inst_inserted := v_inst_inserted + 1;
         END LOOP;
     END LOOP;
+    END IF; -- NOT v_skip_loans
 
     -- ثانياً — السطور المؤهلة للترحيل إلى employee_penalties (المصادر الثلاثة).
     -- سطور قيد posted فقط، debit > 0، وبلا صف جزاء يشير إلى source_line_id نفسه.
@@ -202,7 +219,12 @@ BEGIN
     -- (أ) سلف يدوية غير مؤهلة.
     FOR r IN
         SELECT el.id AS loan_id,
-               CASE WHEN el.status NOT IN ('approved', 'active')
+               CASE WHEN v_skip_loans
+                         AND el.status IN ('approved', 'active')
+                         AND el.outstanding_balance > 0
+                         AND e.branch_id IS NOT NULL
+                         THEN 'بلا حساب شحن مضبوط (employee_advances) — لم تُرحَّل؛ تُرحَّل لاحقاً بعد الربط'
+                    WHEN el.status NOT IN ('approved', 'active')
                          THEN 'الحالة ' || el.status || ' (ليست approved/active)'
                     WHEN el.outstanding_balance <= 0
                          THEN 'الرصيد صفر أو سالب (' || el.outstanding_balance::text || ')'
@@ -212,9 +234,10 @@ BEGIN
         FROM employee_loans el
         JOIN employees e ON e.id = el.employee_id
         WHERE el.migrated_advance_id IS NULL
-          AND NOT (el.status IN ('approved', 'active')
+          AND (NOT (el.status IN ('approved', 'active')
                    AND el.outstanding_balance > 0
                    AND e.branch_id IS NOT NULL)
+               OR v_skip_loans)
         ORDER BY el.created_at, el.id
     LOOP
         RAISE NOTICE 'PAYROLL_FIX1_0241 review: السلفة اليدوية % لم تُرحَّل — % (تبقى كما هي ولا تُحذف)',
@@ -312,7 +335,10 @@ BEGIN
     END LOOP;
 
     -- التحقق الصاخب قبل الحذف (داخل نفس المعاملة — أي اختلاف يتراجع بكل شيء):
+    -- فحوص السلف (1) و(2) و(4) و(5) تُتخطَّى عند تخطّي خطوة ترحيل السلف (v_skip_loans)؛
+    -- فحص (3) يمرّ تلقائياً حينها (لا سلف معلَّمة). فحوص الجزاءات (6)–(8) تسري دائماً.
     -- (1) عدد السلف المنقولة = عدد السلف المؤهلة.
+    IF NOT v_skip_loans THEN
     IF v_adv_inserted <> v_loans_eligible THEN
         RAISE EXCEPTION 'PAYROLL_FIX1_0241: عدد السلف المنقولة (%) <> عدد السلف اليدوية المؤهلة (%) — تراجعت المعاملة كلها.',
             v_adv_inserted, v_loans_eligible;
@@ -322,6 +348,7 @@ BEGIN
         RAISE EXCEPTION 'PAYROLL_FIX1_0241: عدد الأقساط المنقولة (%) <> مجموع أقساط السلف المؤهلة (%) — تراجعت المعاملة كلها.',
             v_inst_inserted, v_loans_expected_installments;
     END IF;
+    END IF; -- NOT v_skip_loans
     -- (3) كل سلفة معلَّمة يطابقها صف جديد بنفس الموظف والمبلغ.
     SELECT COUNT(*) INTO v_mismatch
     FROM employee_loans el
@@ -335,6 +362,7 @@ BEGIN
         RAISE EXCEPTION 'PAYROLL_FIX1_0241: % سلفة معلَّمة بلا صف جديد مطابق (نفس الموظف والمبلغ) — تراجعت المعاملة كلها.', v_mismatch;
     END IF;
     -- (4) لا صف مؤهل بلا مقابل (NOT EXISTS).
+    IF NOT v_skip_loans THEN
     SELECT COUNT(*) INTO v_mismatch
     FROM employee_loans el
     JOIN employees e ON e.id = el.employee_id
@@ -355,6 +383,7 @@ BEGIN
         RAISE EXCEPTION 'PAYROLL_FIX1_0241: عدد أقساط السلف الجديدة (%) <> مجموع أقساط السلف المؤهلة (%) — تراجعت المعاملة كلها.',
             v_mismatch, v_loans_expected_installments;
     END IF;
+    END IF; -- NOT v_skip_loans
     -- (6) عدد صفوف الجزاءات المنقولة = عدد السطور المؤهلة.
     IF v_pen_inserted <> v_pen_eligible THEN
         RAISE EXCEPTION 'PAYROLL_FIX1_0241: عدد صفوف الجزاءات المنقولة (%) <> عدد السطور المؤهلة (%) — تراجعت المعاملة كلها.',

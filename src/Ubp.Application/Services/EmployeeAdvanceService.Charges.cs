@@ -10,12 +10,19 @@ namespace Ubp.Application.Services;
 /// </summary>
 public sealed partial class EmployeeAdvanceService
 {
-    /// <summary>جزاء موظف: مدين الافتراضي employee_penalties / دائن إيرادات الجزاءات — مع صف جزاء في نفس المعاملة (البند 7).</summary>
+    /// <summary>جزاء موظف: مدين الافتراضي employee_penalties / دائن إيرادات الجزاءات — مع صف جزاء في نفس المعاملة (البند 7).
+    /// حارس دخول: المدين الافتراضي مطلوب مربوطاً قبل أي كتابة؛ والدائن — إن لم
+    /// يُحدَّد صراحة في الطلب — يلزم أحد افتراضييه (employee_penalty_revenue ثم
+    /// sales_revenue، نفس سلسلة المستودع) وإلا رُفض الجزاء برسالة تسمّي المفتاح.</summary>
     public async Task<EmployeeChargeResult> CreatePenaltyAsync(ActorContext actor,
         EmployeePenaltyInput input, CancellationToken ct = default)
     {
         await RequireChargePermissionAsync(actor, ct);
         BranchScope.Ensure(actor, input.BranchId);
+        await RequireDefaultAsync(PostingKeys.EmployeePenalties, "expenses", ct);
+        if (input.RevenueAccountId is not { } revenue || revenue == Guid.Empty)
+            await RequireAnyDefaultAsync(PostingKeys.EmployeePenaltyRevenue,
+                PostingKeys.SalesRevenue, "expenses", ct);
         var result = await _repo.CreatePenaltyAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "journal_entries", result.JournalEntryId.ToString(),
             "INSERT", null,
@@ -37,12 +44,17 @@ public sealed partial class EmployeeAdvanceService
         return await _repo.ListOpenShiftShortagesAsync(branchId, treasuryId, ct);
     }
 
-    /// <summary>تسوية عجز خزينة: مدين الافتراضي employee_penalties / دائن حساب عجز الخزينة — أو إسناد عجز شفت معتمَد لموظف بلا قيد جديد (البند 12.3).</summary>
+    /// <summary>تسوية عجز خزينة: مدين الافتراضي employee_penalties / دائن حساب عجز الخزينة — أو إسناد عجز شفت معتمَد لموظف بلا قيد جديد (البند 12.3).
+    /// حارس دخول: المدين الافتراضي employee_penalties مطلوب في المسارين معاً
+    /// (اليدوي وإسناد عجز الشفت) قبل أي كتابة؛ ودائن العجز اليدوي يفحصه
+    /// المستودع (حساب مطلوب في الطلب، أو مربوط بالخزينة، أو الافتراضي
+    /// cash_over_short) لأنه يعتمد على الخزينة نفسها.</summary>
     public async Task<EmployeeChargeResult> CreateShortageSettlementAsync(ActorContext actor,
         TreasuryShortageInput input, CancellationToken ct = default)
     {
         await RequireChargePermissionAsync(actor, ct);
         BranchScope.Ensure(actor, input.BranchId);
+        await RequireDefaultAsync(PostingKeys.EmployeePenalties, "expenses", ct);
         var result = await _repo.CreateShortageSettlementAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "journal_entries", result.JournalEntryId.ToString(),
             "INSERT", null,

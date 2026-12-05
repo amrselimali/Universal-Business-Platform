@@ -173,11 +173,19 @@ else
 	private async Task SaveEditAsync()
 	{
 		if (_editingId is not { } itemId) return;
-		// بلا فحص مسبق للحساب الفارغ هنا: القرار للمستودع — بند الخصم
-		// مرفوض مسحه (الفجوة 1أ) وبند غير الخصم يُمسح كما قبل؛ والخطأ
-		// المترجم يصل للمستخدم عبر ShowError لا كرمز خام.
+		// حارس واجهة لتعديل البند: مسح حساب بند خصم (أي بند طبيعته خصم، لا
+		// الأكواد الأربعة فقط التي يحرسها المستودع) مرفوض هنا قبل الاستدعاء،
+		// برسالة تسمّي كود البند؛ وبند غير الخصم يُمسح كما قبل. المستودع يبقى
+		// خط الدفاع الثاني للأكواد الأربعة.
 		try
 		{
+			if (string.Equals(_editNature, PayrollItemNatures.Deduction,
+					StringComparison.OrdinalIgnoreCase) && _editAccountId is null)
+			{
+				var code = _items.FirstOrDefault(x => x.Id == itemId)?.Code ?? itemId.ToString();
+				throw new ValidationAppException("validation.payroll_item_account_required",
+					new Dictionary<string, string> { ["item"] = code });
+			}
 			await PayrollConfiguration.UpdateItemAccountingAsync(itemId, _editNature,
 				_editAccountId);
 			_items = await PayrollConfiguration.ListItemsAsync(false);

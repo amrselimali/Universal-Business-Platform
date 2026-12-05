@@ -136,7 +136,7 @@ public sealed partial class TestDb
 
     public AccountingSettingsService AccountingSettings() => new(
         AccountingSettingsRepo, AccountRepo, JournalRepo, AccountService(), Permissions(),
-        new AuditService(AuditRepo));
+        new AuditService(AuditRepo), new PayrollConfigurationRepository(Factory));
 
     public OpeningBalanceService OpeningBalanceService() => new(
         JournalEntryRepo, JournalPostingRepo, JournalRepo, AccountRepo, CostCenterRepo,

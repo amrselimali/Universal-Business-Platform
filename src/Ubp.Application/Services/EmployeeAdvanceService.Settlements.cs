@@ -74,6 +74,12 @@ public sealed partial class EmployeeAdvanceService
     private async Task<EmployeeAdvance> CreateDraftAndMaybeDisburseAsync(ActorContext actor,
         EmployeeAdvanceInput input, CancellationToken ct)
     {
+        // حارس دخول (مسارا المسودة والفوري معاً — كلاهما يحسم حساب الصرف عند
+        // الإنشاء): بلا حساب صرف صريح في الطلب يلزم الافتراضي employee_advances
+        // مربوطاً، وإلا رُفض الإنشاء قبل أي كتابة برسالة تسمّي المفتاح.
+        if (input.ChargeAccountId is not { } charge || charge == Guid.Empty)
+            await RequireDefaultAsync(PostingKeys.EmployeeAdvances, "expenses", ct);
+
         var settings = await _repo.GetLoanSettingsAsync(ct);
         if (settings.ApprovalMode != PayrollLoanApprovalModes.Immediate)
         {
@@ -106,6 +112,10 @@ public sealed partial class EmployeeAdvanceService
         BranchScope.Ensure(actor, current.BranchId);
         if (current.CreatedBy == actor.UserId && !actor.IsSuperAdmin)
             throw new ForbiddenException();
+        // حارس دخول: مسودة بلا حساب صرف مخزّن (صف قديم/بلا حلّ) يلزمها الافتراضي
+        // employee_advances مربوطاً قبل الصرف، وإلا رُفض الصرف برسالة تسمّي المفتاح.
+        if (current.ChargeAccountId == Guid.Empty)
+            await RequireDefaultAsync(PostingKeys.EmployeeAdvances, "expenses", ct);
         var advance = await _repo.ApproveAndDisburseAsync(advanceId, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "UPDATE", null,
             new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.Status,
@@ -165,11 +175,39 @@ public sealed partial class EmployeeAdvanceService
         return saved;
     }
 
-    /// <summary>تسوية سلفة/تسجيل موظف: نقدًا من الخزينة أو على حساب محدد أو ضمن المرتب.</summary>
+    /// <summary>تسوية سلفة/تسجيل موظف: نقدًا من الخزينة أو على حساب محدد أو ضمن المرتب.
+    /// حارس دخول لطريقة «ضمن المرتب»: حساب البند مطلوب قبل إنشاء صف التسوية —
+    /// فصفٌ بلا حساب بند لا يمكن ترحيله أبداً عند ترحيل الدورة؛ وإن كان البند
+    /// خصماً لزم أيضاً الافتراضي payroll_deductions_payable (الطرف المقابل الحي
+    /// عند الترحيل) قبل إنشاء الصف، لا وقت الترحيل. الطريقتان الأخريان بلا
+    /// افتراضي ترحيل (خزينة/حساب يُحدَّد في الطلب) فيفحصهما المستودع.
+    /// استثناء واحد يعكس آلية الحل الحي (فخ 0260): بند خصم مزروع بلا حساب مخزّن
+    /// (LOAN/PENALTY/ABSENCE_DEDUCTION) يُحلّ حياً في المستودع من الافتراضيات
+    /// ويُشفى مخزنه — فيُسمح به هنا إن وُجد الحساب الحي، ويُرفض فقط عند غياب
+    /// الافتراضيات نفسها.</summary>
     public async Task<EmployeeAdvanceSettlement> SettleAsync(ActorContext actor,
         EmployeeAdvanceSettlementInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
+        if (string.Equals(input.Method, EmployeeAdvanceSettlementMethods.Payroll,
+                StringComparison.OrdinalIgnoreCase)
+            && input.PayrollItemId is { } itemId && itemId != Guid.Empty)
+        {
+            var item = (await _configuration.ListItemsAsync(false, ct))
+                .FirstOrDefault(x => x.Id == itemId)
+                ?? throw new ValidationAppException("validation.payroll_item_required");
+            if (item.AccountId is null || item.AccountId == Guid.Empty)
+            {
+                var liveResolvable = PayrollLiveDeductionItemCodes.Codes.Contains(item.Code)
+                    && await HasLiveDeductionAccountAsync(ct);
+                if (!liveResolvable)
+                    throw new ValidationAppException("validation.payroll_settlement_item_account",
+                        new Dictionary<string, string> { ["item"] = item.Code });
+            }
+            if (string.Equals(item.Nature, PayrollItemNatures.Deduction,
+                    StringComparison.OrdinalIgnoreCase))
+                await RequireDefaultAsync(PostingKeys.PayrollDeductionsPayable, "payroll", ct);
+        }
         var settlement = await _repo.SettleAsync(input, actor.UserId, ct);
         BranchScope.Ensure(actor, settlement.BranchId);
         await _audit.WriteAsync(actor, "employee_advance_settlements", settlement.Id.ToString(),
@@ -237,5 +275,22 @@ public sealed partial class EmployeeAdvanceService
     {
         if (branchId is { } selected && selected != Guid.Empty)
             BranchScope.Ensure(actor, selected);
+    }
+
+    /// <summary>
+    /// بنود الخصم المزروعة القابلة للحل الحي — انظر
+    /// <c>PayrollLiveDeductionItemCodes</c> (مصدر حقيقة واحد) ونفس ترتيب
+    /// COALESCE في 0239/0240/0253: payroll_deductions_payable وإلا payroll_payable.
+    /// </summary>
+
+    /// <summary>هل يوجد حساب حي لبنود الخصم المزروعة (أحد الافتراضيين مربوط)؟</summary>
+    private async Task<bool> HasLiveDeductionAccountAsync(CancellationToken ct)
+    {
+        var defaults = await _settings.ListDefaultsAsync(ct);
+        return defaults.Any(d => d.AccountId.HasValue &&
+            (string.Equals(d.SettingKey, PostingKeys.PayrollDeductionsPayable,
+                 StringComparison.OrdinalIgnoreCase)
+             || string.Equals(d.SettingKey, PostingKeys.PayrollPayable,
+                 StringComparison.OrdinalIgnoreCase)));
     }
 }

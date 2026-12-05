@@ -8,6 +8,17 @@ public static class PayrollItemNatures
     public static bool IsValid(string? value) => value is Addition or Deduction;
 }
 
+/// <summary>بنود الخصم المزروعة التي يُحلّ حسابها حياً من افتراضيات الترحيل
+/// عند غياب المخزّن (فخ 0260) — مصدر حقيقة واحد بدل مجموعتين مكررتين
+/// يجب أن تبقيا متطابقتين. OVERTIME إضافة لا خصم فلا يدخل هنا.</summary>
+public static class PayrollLiveDeductionItemCodes
+{
+    public static readonly HashSet<string> Codes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "LOAN_DEDUCTION", "PENALTY_DEDUCTION", "ABSENCE_DEDUCTION"
+    };
+}
+
 public sealed class PayrollItem
 {
     public Guid Id { get; set; }

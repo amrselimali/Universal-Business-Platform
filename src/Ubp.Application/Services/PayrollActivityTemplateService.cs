@@ -64,6 +64,19 @@ public sealed class PayrollActivityTemplateService
             .Select(x => x.Code)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
+        // حارس إنشاء: بند خصم من القالب بلا حساب مربوط مرفوض مقدماً — القالب لا
+        // يحمل حسابات، فإنشاؤه صامتاً يترك بند خصم بلا حساب يفشل عنده الحساب
+        // والتسوية لاحقاً. يُنشأ البند أولاً من شاشة البنود بحسابه المربوط، ثم
+        // يُعاد تطبيق القالب فيتخطاه كموجود. الفحص قبل أي إنشاء فلا يُنشأ شيء.
+        var unlinkedDeduction = template.Items
+            .Where(x => !existing.Contains(x.Code)
+                && string.Equals(x.CategoryCode, "deduction", StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.Code)
+            .FirstOrDefault();
+        if (unlinkedDeduction is not null)
+            throw new ValidationAppException("validation.payroll_item_account_required",
+                new Dictionary<string, string> { ["item"] = unlinkedDeduction });
+
         var created = new List<string>();
         var skipped = new List<string>();
         foreach (var item in template.Items)

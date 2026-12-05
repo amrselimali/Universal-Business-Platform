@@ -11,11 +11,42 @@ public sealed partial class EmployeeAdvanceService
     private readonly IEmployeeAdvanceRepository _repo;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly IAccountingSettingsRepository _settings;
+    private readonly IPayrollConfigurationRepository _configuration;
 
     public EmployeeAdvanceService(IEmployeeAdvanceRepository repo, PermissionService permissions,
-        AuditService audit)
+        AuditService audit, IAccountingSettingsRepository settings,
+        IPayrollConfigurationRepository configuration)
     {
         _repo = repo; _permissions = permissions; _audit = audit;
+        _settings = settings; _configuration = configuration;
+    }
+
+    /// <summary>
+    /// حارس دخول: مفتاح ترحيل مطلوب مربوط بحساب — غيابه رفض صريح برمز التحقق
+    /// المسمى <c>validation.posting_account_missing</c> الذي يسمّي المفتاح
+    /// ({key}) قبل أي كتابة، بلا احتياطي صامت على حساب آخر.
+    /// </summary>
+    private async Task RequireDefaultAsync(string key, string module, CancellationToken ct)
+    {
+        var defaults = await _settings.ListDefaultsAsync(ct);
+        if (!defaults.Any(d => string.Equals(d.SettingKey, key, StringComparison.OrdinalIgnoreCase)
+                               && d.AccountId.HasValue))
+            throw new ValidationAppException("validation.posting_account_missing",
+                new Dictionary<string, string> { ["key"] = key, ["module"] = module });
+    }
+
+    /// <summary>حارس دخول: أحد مفتاحي ترحيل على الأقل مربوط — وإلا رفض يسمّي الأول.</summary>
+    private async Task RequireAnyDefaultAsync(string firstKey, string secondKey, string module,
+        CancellationToken ct)
+    {
+        var defaults = await _settings.ListDefaultsAsync(ct);
+        var has = defaults.Any(d => d.AccountId.HasValue &&
+            (string.Equals(d.SettingKey, firstKey, StringComparison.OrdinalIgnoreCase)
+             || string.Equals(d.SettingKey, secondKey, StringComparison.OrdinalIgnoreCase)));
+        if (!has)
+            throw new ValidationAppException("validation.posting_account_missing",
+                new Dictionary<string, string> { ["key"] = firstKey, ["module"] = module });
     }
 
     /// <summary>

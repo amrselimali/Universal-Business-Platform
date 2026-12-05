@@ -351,16 +351,34 @@ public sealed partial class EmployeeAdvanceRepository
                 throw new ValidationAppException("validation.payroll_run_posted");
             if (input.PayrollItemId is not { } requestedItem || requestedItem == Guid.Empty)
                 throw new ValidationAppException("validation.payroll_item_required");
-            var item = await connection.QuerySingleOrDefaultAsync<(Guid? AccountId, Guid Id)>(
+            var item = await connection.QuerySingleOrDefaultAsync<(Guid? AccountId, Guid Id, string? Code)>(
                 new CommandDefinition("""
-                    SELECT account_id AS AccountId, id AS Id
+                    SELECT account_id AS AccountId, id AS Id, code AS Code
                     FROM payroll_items WHERE id = @id AND is_active
                     """, new { id = requestedItem }, tx, cancellationToken: ct));
             if (item.Id == Guid.Empty)
                 throw new ValidationAppException("validation.payroll_item_required");
             if (item.AccountId is null || item.AccountId == Guid.Empty)
-                throw new ValidationAppException("validation.payroll_item_account_missing");
-            offsetAccount = item.AccountId.Value;
+            {
+                // الحل الحي (ب — فخ 0260): بند خصم مزروع بلا حساب (بذر 0239/0240 بلا
+                // افتراضيات) يُحلّ حياً من posting_defaults بنفس ترتيب COALESCE في
+                // الميجريشنات، ويُشفى حسابه المخزّن؛ أما بند غير بنود الخصم المزروعة
+                // فيبقى رفضه الصريح كما قبل — حسابه هو الطرف المقابل ولا افتراضي له.
+                if (item.Code is not null && PayrollLiveDeductionItemCodes.Codes.Contains(item.Code)
+                    && await ResolveLiveDeductionAccountAsync(connection, tx, ct) is { } live)
+                {
+                    await HealItemAccountAsync(connection, tx, item.Id, live, ct);
+                    offsetAccount = live;
+                }
+                else
+                    throw new ValidationAppException("validation.payroll_item_account_missing",
+                        new Dictionary<string, string>
+                        {
+                            ["item"] = item.Code ?? "", ["module"] = "payroll"
+                        });
+            }
+            else
+                offsetAccount = item.AccountId.Value;
             payrollItemId = requestedItem;
         }
         else
@@ -545,23 +563,23 @@ public sealed partial class EmployeeAdvanceRepository
     /// التصفية للخصم يُحلّ مدينه وقت الترحيل من <c>posting_defaults</c> نفسه لا من
     /// حساب البند المخزّن وقت البذر/الإنشاء — فلا ينجرف الرصيد بين حسابين إن غُيّر
     /// الإعداد لاحقاً، ويُحدَّث <c>offset_account_id</c> المخزّن على الصف بالحساب
-    /// المرحّل فعلاً. حساب البند ما زال مطلوباً غير NULL (فشل صريح أدناه) لأن
-    /// الاستهلاك والتحقق من البند يعتمدان عليه، ولأن بنود الإضافة يبقى حسابها
-    /// هو الطرف المقابل في قيدها (لا سطر مستقل لها في قيد الاستحقاق).
-    /// تسوية بندها بلا حساب فشل صريح لا استبعاد صامت (الحرجة §1، البند ب) —
-    /// ويشمل ذلك بنود بذور 0253 ذات الحساب NULL (ABSENCE_DEDUCTION / OVERTIME).
+    /// المرحّل فعلاً. حساب بند الخصم المخزّن بلا قيمة لا يوقف الترحيل بعد الآن
+    /// (فخ 0260 — الحل الحي ب): يُحلّ حياً من الافتراضيات ويُشفى مخزنه؛ أما
+    /// بنود الإضافة فيبقى حسابها مطلوباً غير NULL لأنه الطرف المقابل في قيدها
+    /// (لا سطر مستقل لها في قيد الاستحقاق) — تسوية بند إضافة بلا حساب فشل
+    /// صريح لا استبعاد صامت (الحرجة §1، البند ب).
     /// </summary>
     public async Task<int> PostPendingPayrollSettlementsAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid payrollRunId, Guid userId, CancellationToken ct = default)
     {
         var rows = (await connection.QueryAsync<(Guid SettlementId, Guid BranchId,
             decimal Amount, DateTime SettleDate, string? DocNo, Guid CreditAccountId,
-            Guid? ItemAccountId, string Nature, string ItemCode)>(new CommandDefinition("""
+            Guid? ItemAccountId, string Nature, string ItemCode, Guid ItemId)>(new CommandDefinition("""
                 SELECT s.id AS SettlementId, s.branch_id AS BranchId, s.amount AS Amount,
                        s.settle_date AS SettleDate, s.doc_no AS DocNo,
                        s.credit_account_id AS CreditAccountId,
                        pi.account_id AS ItemAccountId, pi.nature AS Nature,
-                       pi.code AS ItemCode
+                       pi.code AS ItemCode, pi.id AS ItemId
                 FROM employee_advance_settlements s
                 JOIN payroll_items pi ON pi.id = s.payroll_item_id
                 WHERE s.payroll_run_id = @payrollRunId AND s.journal_entry_id IS NULL
@@ -569,18 +587,9 @@ public sealed partial class EmployeeAdvanceRepository
                 FOR UPDATE OF s
                 """, new { payrollRunId }, tx, cancellationToken: ct))).ToList();
 
-        // تسوية بندها بلا حساب: فشل صريح يوقف ترحيل الدورة كلها (فتُضبط من شاشة
-        // البنود ثم يُعاد الترحيل) بدل استبعادها بصمت وبقاء رصيدها مستحقاً.
-        var missingAccount = rows.FirstOrDefault(r => r.ItemAccountId is null);
-        if (missingAccount.SettlementId != Guid.Empty)
-            throw new ValidationAppException("validation.payroll_item_account_missing",
-                new Dictionary<string, string>
-                {
-                    ["item"] = missingAccount.ItemCode, ["module"] = "payroll"
-                });
-
         // حساب الخصومات المستحقة الحي من الإعدادات — مصدر الحقيقة الواحد مع قيد
         // الاستحقاق؛ يُحلّ مرة واحدة لأنه ثابت داخل ترحيل الدورة الواحدة.
+        // يُحلّ قبل فحص الحسابات أدناه لأن فحص الخصم يعتمد عليه (فخ 0260).
         Guid? deductionsPayable = null;
         if (rows.Any(r => string.Equals(r.Nature, PayrollItemNatures.Deduction,
                 StringComparison.OrdinalIgnoreCase)))
@@ -594,6 +603,22 @@ public sealed partial class EmployeeAdvanceRepository
                     new Dictionary<string, string>
                     {
                         ["key"] = PostingKeys.PayrollDeductionsPayable, ["module"] = "payroll"
+                    });
+        }
+
+        // بند بلا حساب مخزّن: الخصم يُشفى حياً من حساب الخصومات المستحقة (فخ 0260 —
+        // قيد التصفية نفسه لا يستخدم حساب البند إطلاقاً)؛ أما بند الإضافة بلا حساب
+        // ففشل صريح يوقف ترحيل الدورة كلها بدل استبعادها بصمت وبقاء رصيدها مستحقاً.
+        foreach (var row in rows.Where(r => r.ItemAccountId is null))
+        {
+            if (string.Equals(row.Nature, PayrollItemNatures.Deduction,
+                    StringComparison.OrdinalIgnoreCase))
+                await HealItemAccountAsync(connection, tx, row.ItemId, deductionsPayable!.Value, ct);
+            else
+                throw new ValidationAppException("validation.payroll_item_account_missing",
+                    new Dictionary<string, string>
+                    {
+                        ["item"] = row.ItemCode, ["module"] = "payroll"
                     });
         }
 
@@ -822,25 +847,8 @@ public sealed partial class EmployeeAdvanceRepository
                     throw new ValidationAppException("validation.required_fields");
                 return (await RequirePartyFreeAccountAsync(connection, tx, requestedOffset, ct), null);
             }
-            case EmployeeAdvanceSettlementMethods.Payroll:
-            {
-                if (input.OffsetAccountId is { } payrollOffset && payrollOffset != Guid.Empty)
-                    return (await RequirePartyFreeAccountAsync(connection, tx, payrollOffset, ct), null);
-                var payrollAccount = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
-                    SELECT account_id FROM posting_defaults
-                    WHERE account_id IS NOT NULL
-                      AND setting_key IN ('payroll_deductions_payable', 'payroll_payable')
-                    ORDER BY CASE setting_key WHEN 'payroll_deductions_payable' THEN 0 ELSE 1 END
-                    LIMIT 1
-                    """, transaction: tx, cancellationToken: ct));
-                if (payrollAccount is null || payrollAccount == Guid.Empty)
-                    throw new ValidationAppException("validation.posting_account_missing",
-                        new Dictionary<string, string>
-                        {
-                            ["key"] = PostingKeys.PayrollDeductionsPayable, ["module"] = "payroll"
-                        });
-                return (await RequirePartyFreeAccountAsync(connection, tx, payrollAccount.Value, ct), null);
-            }
+            // لا فرع Payroll هنا: طريقة «ضمن المرتب» يحلّها المتصل من حساب
+            // البند (حلّ حيّ عند غياب المخزّن) ولا تصل إلى هذا المحوّل أبداً.
             default:
                 throw new ValidationAppException("validation.required_fields");
         }
@@ -1043,39 +1051,84 @@ public sealed partial class EmployeeAdvanceRepository
     }
 
     /// <summary>
+    /// الحساب الحي لبنود خصم المرتبات من posting_defaults — مصدر الحقيقة الواحد مع قيد الاستحقاق.
+    /// أكواد البنود القابلة للحل الحي: <c>PayrollLiveDeductionItemCodes</c>.
+    /// </summary>
+    private static async Task<Guid?> ResolveLiveDeductionAccountAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, CancellationToken ct) =>
+        await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT COALESCE(
+                (SELECT account_id FROM posting_defaults
+                 WHERE setting_key = 'payroll_deductions_payable' AND account_id IS NOT NULL),
+                (SELECT account_id FROM posting_defaults
+                 WHERE setting_key = 'payroll_payable' AND account_id IS NOT NULL))
+            """, tx, cancellationToken: ct));
+
+    /// <summary>شفاء الحساب المخزّن لبند: يملأ NULL فقط — ربط يدوي مقصود لا يُمسّ.</summary>
+    private static async Task HealItemAccountAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid itemId, Guid accountId, CancellationToken ct) =>
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_items SET account_id = @accountId
+            WHERE id = @itemId AND account_id IS NULL
+            """, new { itemId, accountId }, tx, cancellationToken: ct));
+
+    /// <summary>
     /// استهلاك المحرك (الإصلاح 1، البندان 2 و8): لكل قسط سلفة وجزاء مخصوم فعلاً في الدورة،
     /// صف تسوية origin='engine' بصيغة upsert على المفتاح الطبيعي (دورة، قسط) أو
     /// (دورة، سطر) للجزاء بلا خطة — الصف الموجود يُحدَّث في مكانه (نفس id) مع تعديل
     /// paid_amount بالفرق فقط، والجديد يُدرج، ولا يُحذف صف. القيد يُرحَّل مع ترحيل
     /// الدورة عبر PostPendingPayrollSettlementsAsync (journal_entry_id = NULL هنا).
     /// الاستهلاك مغطّى بالمبلغ المخصوم فعلاً في نتيجة الدورة (فلا استهلاك بلا خصم).
-    /// حساب بند مفقود مع خصم فعلي فشل صريح (الحرجة §1): لا تصفير صامت للميزانية —
-    /// الاستثناء يتحول في حساب الدورة إلى ملاحظة مانعة والدورة needs_correction،
-    /// فيُضبط الحساب من شاشة البنود ثم تُعاد الدورة.
+    /// حساب بند مفقود مع خصم فعلي: يُحلّ حياً من posting_defaults (فخ 0260 — ب)
+    /// ويُشفى المخزّن؛ والفشل الصريح (الحرجة §1) يبقى فقط عند غياب الافتراضيات
+    /// نفسها — الاستثناء يتحول في حساب الدورة إلى ملاحظة مانعة والدورة
+    /// needs_correction، فيُضبط الحساب من شاشة البنود ثم تُعاد الدورة.
     /// </summary>
     public async Task<int> ConsumePayrollDeductionsAsync(PayrollEngineConsumptionInput input,
         Guid? userId, CancellationToken ct = default)
     {
-        if (input.LoanDeducted > 0 && input.LoanItemAccountId is null)
-            throw new ValidationAppException("validation.payroll_item_account_missing",
-                new Dictionary<string, string>
-                {
-                    ["item"] = "LOAN_DEDUCTION", ["module"] = "payroll"
-                });
-        if (input.PenaltyDeducted > 0 && input.PenaltyItemAccountId is null)
-            throw new ValidationAppException("validation.payroll_item_account_missing",
-                new Dictionary<string, string>
-                {
-                    ["item"] = "PENALTY_DEDUCTION", ["module"] = "payroll"
-                });
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+
+        // الحل الحي (ب): حساب البند المخزّن قد يكون NULL (بذر 0239/0240 بلا
+        // افتراضيات) — يُحلّ حياً من posting_defaults بنفس ترتيب COALESCE في
+        // الميجريشنات، ويُشفى المخزّن؛ والرفض الصريح يبقى فقط عند غياب الافتراضيات.
+        var loanAccount = input.LoanItemAccountId;
+        if (input.LoanDeducted > 0 && loanAccount is null)
+        {
+            loanAccount = await ResolveLiveDeductionAccountAsync(connection, tx, ct);
+            if (loanAccount is null)
+                throw new ValidationAppException("validation.payroll_item_account_missing",
+                    new Dictionary<string, string>
+                    {
+                        ["item"] = "LOAN_DEDUCTION", ["module"] = "payroll"
+                    });
+            if (input.LoanItemId is { } loanItemId)
+                await HealItemAccountAsync(connection, tx, loanItemId, loanAccount.Value, ct);
+        }
+        var penaltyAccount = input.PenaltyItemAccountId;
+        if (input.PenaltyDeducted > 0 && penaltyAccount is null)
+        {
+            penaltyAccount = await ResolveLiveDeductionAccountAsync(connection, tx, ct);
+            if (penaltyAccount is null)
+                throw new ValidationAppException("validation.payroll_item_account_missing",
+                    new Dictionary<string, string>
+                    {
+                        ["item"] = "PENALTY_DEDUCTION", ["module"] = "payroll"
+                    });
+            if (input.PenaltyItemId is { } penaltyItemId)
+                await HealItemAccountAsync(connection, tx, penaltyItemId, penaltyAccount.Value, ct);
+        }
+
         var loanBudget = input.LoanDeducted;
         var penaltyBudget = input.PenaltyDeducted;
         if ((input.AdvanceInstallments.Count == 0 || loanBudget <= 0)
             && (input.Penalties.Count == 0 || penaltyBudget <= 0))
+        {
+            await tx.CommitAsync(ct);
             return 0;
+        }
 
-        await using var connection = await _factory.OpenAsync(ct);
-        await using var tx = await connection.BeginTransactionAsync(ct);
         var touched = 0;
 
         foreach (var installment in input.AdvanceInstallments)
@@ -1087,7 +1140,7 @@ public sealed partial class EmployeeAdvanceRepository
                 advanceId: installment.AdvanceId, sourceLineId: null,
                 installmentId: installment.InstallmentId, amount: take,
                 branchId: installment.BranchId, creditAccountId: installment.ChargeAccountId,
-                payrollItemId: input.LoanItemId, offsetAccountId: input.LoanItemAccountId!.Value,
+                payrollItemId: input.LoanItemId, offsetAccountId: loanAccount!.Value,
                 ct);
         }
 
@@ -1100,7 +1153,7 @@ public sealed partial class EmployeeAdvanceRepository
                 advanceId: null, sourceLineId: penalty.SourceLineId,
                 installmentId: penalty.InstallmentId, amount: take,
                 branchId: penalty.BranchId, creditAccountId: penalty.DebitAccountId,
-                payrollItemId: input.PenaltyItemId, offsetAccountId: input.PenaltyItemAccountId!.Value,
+                payrollItemId: input.PenaltyItemId, offsetAccountId: penaltyAccount!.Value,
                 ct);
         }
 

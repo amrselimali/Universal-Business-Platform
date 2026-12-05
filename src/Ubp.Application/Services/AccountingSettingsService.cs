@@ -13,13 +13,16 @@ public sealed partial class AccountingSettingsService
     private readonly AccountService _accountService;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly IPayrollConfigurationRepository _payrollItems;
 
     public AccountingSettingsService(IAccountingSettingsRepository settings,
         IAccountRepository accounts, IJournalRepository journals, AccountService accountService,
-        PermissionService permissions, AuditService audit)
+        PermissionService permissions, AuditService audit,
+        IPayrollConfigurationRepository payrollItems)
     {
         _settings = settings; _accounts = accounts; _journals = journals;
         _accountService = accountService; _permissions = permissions; _audit = audit;
+        _payrollItems = payrollItems;
     }
 
     public async Task<AccountingSettings> GetAsync(ActorContext actor, CancellationToken ct = default)

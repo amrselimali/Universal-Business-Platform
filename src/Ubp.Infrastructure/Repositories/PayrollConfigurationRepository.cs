@@ -23,6 +23,16 @@ public interface IPayrollConfigurationRepository
     /// <summary>تعديل طبيعة البند وحسابه المربوط من شجرة الحسابات — 0236.</summary>
     Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,
         CancellationToken ct = default);
+    /// <summary>
+    /// مزامنة حسابات بنود المرتبات المزروعة مع افتراضيات الترحيل الحية عند ضبطها
+    /// من شاشة الإعدادات (فخ 0260: بذر 0239/0240 بلا افتراضيات يترك الحساب NULL
+    /// إلى الأبد). تتبع البنودُ الحسابَ الحي: بنود الخصم المزروعة (LOAN / PENALTY /
+    /// ABSENCE) تتبع COALESCE(payroll_deductions_payable, payroll_payable)،
+    /// وOVERTIME يتبع payroll_salary_expense — لكن فقط حيث كان المخزّن NULL أو
+    /// مساوياً للحساب الحي السابق، فربط يدوي مختلف لا يُمسّ. تعيد عدد الصفوف المحدَّثة.
+    /// </summary>
+    Task<int> SyncSeededItemAccountsAsync(Guid? previousLiveDeduction, Guid? liveDeduction,
+        Guid? previousSalaryExpense, Guid? salaryExpense, CancellationToken ct = default);
     Task<Guid> AddItemVersionAsync(PayrollItemVersion version, CancellationToken ct = default);
 
     Task<IReadOnlyList<PayrollGroup>> ListGroupsAsync(CancellationToken ct = default);
@@ -205,6 +215,12 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
             throw new ArgumentException("Payroll item code and Arabic name are required.", nameof(item));
         if (!PayrollItemNatures.IsValid(item.Nature))
             item.Nature = PayrollItemNatures.Addition;
+        // بند خصم بلا حساب مرفوض من المستودع نفسه — لا من الشاشة/القالب فقط
+        // (الفجوة 1أ ممتدة إلى الإنشاء: مسار مباشر كان ينشئ بند خصم بـ NULL).
+        if (string.Equals(item.Nature, PayrollItemNatures.Deduction, StringComparison.OrdinalIgnoreCase)
+            && (item.AccountId is null || item.AccountId == Guid.Empty))
+            throw new ValidationAppException("validation.payroll_item_account_required",
+                new Dictionary<string, string> { ["item"] = item.Code });
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_items
@@ -235,13 +251,21 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
             // الفجوة 1أ — حارس منع مسح حساب بند الخصم: الحساب الفارغ مرفوض
             // لبنود الخصم الأربعة (الفشل الصريح وقت الحساب 1ب والتوحيد 1ج لا
             // يغنيان عن المنع من المصدر)؛ وبند غير الخصم يُمسح كما قبل.
-            // بند غير موجود يُترك لتحديث الصفر أدناه ليرمي not_found كقبل.
-            var code = await connection.ExecuteScalarAsync<string?>(new CommandDefinition("""
-                SELECT code FROM payroll_items WHERE id = @itemId
-                """, new { itemId }, cancellationToken: ct));
-            if (code is not null && DeductionAccountRequiredCodes.Contains(code))
+            // ويمتد الحارس إلى أي بند خصم آخر (طبيعته الحالية أو الجديدة
+            // خصم)، لا الأكواد الأربعة فقط. بند غير موجود يُترك لتحديث
+            // الصفر أدناه ليرمي not_found كقبل.
+            var row = await connection.QuerySingleOrDefaultAsync<(string? Code, string? Nature)>(
+                new CommandDefinition("""
+                    SELECT code AS Code, nature AS Nature FROM payroll_items WHERE id = @itemId
+                    """, new { itemId }, cancellationToken: ct));
+            if (row.Code is not null
+                && (DeductionAccountRequiredCodes.Contains(row.Code)
+                    || string.Equals(row.Nature, PayrollItemNatures.Deduction,
+                        StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(nature, PayrollItemNatures.Deduction,
+                        StringComparison.OrdinalIgnoreCase)))
                 throw new ValidationAppException("validation.payroll_item_account_required",
-                    new Dictionary<string, string> { ["item"] = code });
+                    new Dictionary<string, string> { ["item"] = row.Code });
         }
         var rows = await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE payroll_items SET nature = @nature, account_id = @accountId
@@ -249,6 +273,27 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
             """, new { itemId, nature, accountId }, cancellationToken: ct));
         if (rows == 0)
             throw new ValidationAppException("validation.not_found");
+    }
+
+    public async Task<int> SyncSeededItemAccountsAsync(Guid? previousLiveDeduction,
+        Guid? liveDeduction, Guid? previousSalaryExpense, Guid? salaryExpense,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var updated = 0;
+        if (liveDeduction is not null)
+            updated += await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE payroll_items SET account_id = @liveDeduction
+                WHERE code IN ('LOAN_DEDUCTION', 'PENALTY_DEDUCTION', 'ABSENCE_DEDUCTION')
+                  AND (account_id IS NULL OR account_id = @previousLiveDeduction)
+                """, new { liveDeduction, previousLiveDeduction }, cancellationToken: ct));
+        if (salaryExpense is not null)
+            updated += await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE payroll_items SET account_id = @salaryExpense
+                WHERE code = 'OVERTIME'
+                  AND (account_id IS NULL OR account_id = @previousSalaryExpense)
+                """, new { salaryExpense, previousSalaryExpense }, cancellationToken: ct));
+        return updated;
     }
 
     public async Task<Guid> AddItemVersionAsync(PayrollItemVersion version, CancellationToken ct = default)

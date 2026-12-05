@@ -9,7 +9,11 @@
 --     استهلاك المحرك (المفتاح الطبيعي payroll_run_id + installment_id / source_line_id).
 -- (5) بند PENALTY_DEDUCTION بنفس نمط البند 3: الحساب المربوط
 --     payroll_deductions_payable (?? payroll_payable) — التصحيح 12.5، القرار 11 —
---     ويفشل الميجريشن صراحةً إن كانا فارغين معاً.
+--     وإن كانا فارغين معاً يُبذر البند بحساب NULL (بلا RAISE) — قرار مستر 2026-12-05:
+--     التطبيق يبدأ ويعمل عادياً بلا ربط حسابات ترحيل، والرفض يكون وقت التسجيل
+--     برسالة واضحة لا وقت التشغيل؛ ويُربط الحساب لاحقاً من شاشة البنود بعد ضبط
+--     الافتراضي. عند إعادة التشغيل لا يستبدل NULL حساباً مخزّناً غير NULL
+--     (COALESCE على المخزّن في ON CONFLICT).
 
 -- (1) جدول الجزاءات — 0240
 CREATE TABLE IF NOT EXISTS employee_penalties (
@@ -114,9 +118,9 @@ BEGIN
                 WHERE setting_key = 'payroll_payable' AND account_id IS NOT NULL))
       INTO v_account_id;
 
-    IF v_account_id IS NULL THEN
-        RAISE EXCEPTION 'PAYROLL_FIX1_0240: لا يمكن بذر بند PENALTY_DEDUCTION — لم يُضبط الحساب الافتراضي payroll_deductions_payable ولا payroll_payable في إعدادات الحسابات (posting_defaults). اضبط أحدهما من شاشة إعدادات الحسابات ثم أعد تشغيل التطبيق.';
-    END IF;
+    -- إن كان الحساب NULL (لا افتراضي مضبوط) يُبذر البند بلا حساب — بلا RAISE —
+    -- حتى لا يُسقط الميجريشن بدء التطبيق على قاعدة لم تُربط حسابات ترحيلها بعد
+    -- (قرار مستر 2026-12-05). الرفض يكون وقت التسجيل لا وقت التشغيل.
 
     INSERT INTO payroll_formulas (code, name_ar, expression)
     VALUES ('PENALTY_DEDUCTION_F', 'خصم الجزاء', 'PENALTY_DEDUCTION')
@@ -135,7 +139,8 @@ BEGIN
             name_en = EXCLUDED.name_en,
             category_code = EXCLUDED.category_code,
             nature = EXCLUDED.nature,
-            account_id = EXCLUDED.account_id,
+            -- لا يستبدل NULL حساباً مخزّناً: إعادة التشغيل بلا افتراضي مضبوط تُبقي الربط القديم.
+            account_id = COALESCE(EXCLUDED.account_id, payroll_items.account_id),
             is_variable = EXCLUDED.is_variable,
             affects_net_salary = EXCLUDED.affects_net_salary,
             is_taxable = EXCLUDED.is_taxable,
