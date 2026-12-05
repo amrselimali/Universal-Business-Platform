@@ -174,7 +174,22 @@ public sealed partial class AccountingSettingsService
             [PostingKeys.ExternalDoctor] = "1110",
             [PostingKeys.PaymentFees] = "5200",
             [PostingKeys.CashOverShort] = "5490",
-            [PostingKeys.InterBranchClearing] = "1130"
+            [PostingKeys.InterBranchClearing] = "1130",
+            // حسابات المرتبات القياسية (غير طرفية — قيود المرتبات بلا عميل/مورّد):
+            // بدونها يبقى فحص الاكتمال ناقصاً ويُرفض الترحيل/الجزاءات برسالة حساب مفقود.
+            [PostingKeys.PayrollSalaryExpense] = "5210",
+            [PostingKeys.PayrollLeaveExpense] = "5220",
+            [PostingKeys.PayrollGratuityExpense] = "5230",
+            [PostingKeys.PayrollEmployerExpense] = "5240",
+            [PostingKeys.PayrollEmployerPayable] = "2290",
+            [PostingKeys.PayrollPayable] = "2250",
+            [PostingKeys.PayrollTaxPayable] = "2260",
+            [PostingKeys.PayrollInsurancePayable] = "2270",
+            [PostingKeys.PayrollDeductionsPayable] = "2280",
+            [PostingKeys.EmployeeAdvances] = "1150",
+            [PostingKeys.EmployeePenalties] = "1150",
+            [PostingKeys.EmployeePenaltyRevenue] = "4910",
+            [PostingKeys.MeterAdjustmentRevenue] = "4920"
         };
 
         var existing = (await _settings.ListDefaultsAsync(ct))
