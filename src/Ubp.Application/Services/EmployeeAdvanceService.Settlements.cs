@@ -48,18 +48,47 @@ public sealed partial class EmployeeAdvanceService
     /// <summary>
     /// طلب سلفة جديد من شاشة السلف (مسودة — البند 8، بدون اشتراط صلاحية شاشة
     /// المصروفات): يُنشأ الطلب بلا قيد، ويُعتمد ويُصرف لاحقاً عبر
-    /// <c>ApproveAndDisburseAsync</c>.
+    /// <c>ApproveAndDisburseAsync</c> — إلا إن كان وضع الاعتماد في السياسة
+    /// 'immediate' (البند (أ)) فيُعتمد ويُصرف فوراً في نفس الخطوة.
     /// </summary>
     public async Task<EmployeeAdvance> CreateFromLoansAsync(ActorContext actor,
         EmployeeAdvanceInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        return await CreateDraftAndMaybeDisburseAsync(actor, input, ct);
+    }
+
+    /// <summary>
+    /// إنشاء مسودة سلفة، ثم صرفها فوراً إن كان وضع الاعتماد في سياسة السلف
+    /// 'immediate' (البند (أ)) — من شاشتي السلف والمصروفات معاً.
+    /// الصرف الفوري يعيد استخدام <c>ApproveAndDisburseAsync</c> في المستودع
+    /// (نفس فحوصات لحظة الصرف — الحد والأهلية ورصيد الخزينة — ونفس القيد
+    /// والخطة التلقائية) بدل مسار <c>CreateAndPostAsync</c> القديم الذي
+    /// يفتقد تلك الفحوصات والخطة؛ والنتيجة الظاهرة مطابقة لمسار ما قبل
+    /// البند 8 (سلفة 'posted' بقيدها وحركة خزينتها).
+    /// فصل المهام لا ينطبق هنا عمداً: لا توجد خطوة اعتماد منفصلة — السياسة
+    /// نفسها (ويضبطها من يملك صلاحية التعديل على شاشة السلف) هي الاعتماد،
+    /// كما كان الإنشاء قبل البند 8 بلا اعتماد أصلاً؛ لذا يُستدعى المستودع
+    /// مباشرة متجاوزاً فحص «المعتمِد ≠ المنشئ» الخاص بخطوة الاعتماد المنفصلة.
+    /// وإن فشل الصرف (رصيد خزينة مثلاً) تبقى المسودة قائمة بلا قيد ليعتمدها
+    /// مستخدم آخر لاحقاً — لا يُحذف شيء.
+    /// </summary>
+    private async Task<EmployeeAdvance> CreateDraftAndMaybeDisburseAsync(ActorContext actor,
+        EmployeeAdvanceInput input, CancellationToken ct)
+    {
+        var settings = await _repo.GetLoanSettingsAsync(ct);
         var advance = await _repo.CreateDraftAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "INSERT", null,
             new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.ChargeAccountId,
                 advance.Status }, ct);
-        return advance;
+        if (settings.ApprovalMode != PayrollLoanApprovalModes.Immediate)
+            return advance;
+        var disbursed = await _repo.ApproveAndDisburseAsync(advance.Id, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "employee_advances", disbursed.Id.ToString(), "UPDATE", null,
+            new { disbursed.DocNo, disbursed.EmployeeId, disbursed.Amount, disbursed.Status,
+                disbursed.JournalEntryId }, ct);
+        return disbursed;
     }
 
     /// <summary>
@@ -133,7 +162,7 @@ public sealed partial class EmployeeAdvanceService
         await _audit.WriteAsync(actor, "payroll_loan_settings", "singleton", "UPDATE", null,
             new { saved.MaxMonths, saved.MaxAmount, saved.LimitBasis, saved.AllowMultipleOpen,
                 saved.LimitScope, saved.DefaultInstallments, saved.DefaultEveryMonths,
-                saved.FirstDueInMonths }, ct);
+                saved.FirstDueInMonths, saved.ApprovalMode }, ct);
         return saved;
     }
 

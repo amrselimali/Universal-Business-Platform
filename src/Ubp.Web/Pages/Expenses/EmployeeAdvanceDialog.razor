@@ -186,8 +186,12 @@
             var advance = FromLoans
                 ? await Advances.CreateFromLoansAsync(actor, input)
                 : await Advances.CreateAsync(actor, input);
-            Snackbar.Add(T.T("payroll.loans.advance_request_saved", advance.DocNo ?? "",
-                advance.Amount.ToString("N2"), advance.EmployeeName ?? ""), Severity.Success);
+            if (advance.Status == "posted")
+                Snackbar.Add(T.T("payroll.loans.advance_approved", advance.DocNo ?? "",
+                    advance.Amount.ToString("N2")), Severity.Success);
+            else
+                Snackbar.Add(T.T("payroll.loans.advance_request_saved", advance.DocNo ?? "",
+                    advance.Amount.ToString("N2"), advance.EmployeeName ?? ""), Severity.Success);
             MudDialog.Close(DialogResult.Ok(advance));
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }

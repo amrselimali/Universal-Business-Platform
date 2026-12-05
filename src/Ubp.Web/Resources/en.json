@@ -2417,6 +2417,9 @@
   ,"payroll.loans.policy_default_installments": "Default installments"
   ,"payroll.loans.policy_default_every_months": "Every how many months"
   ,"payroll.loans.policy_first_due_in_months": "First due after (months)"
+  ,"payroll.loans.policy_approval_mode": "Approval mode on creation"
+  ,"payroll.loans.policy_approval_draft": "Draft — awaiting approval and disbursement"
+  ,"payroll.loans.policy_approval_immediate": "Immediate approval and disbursement"
   ,"payroll.loans.policy_saved": "Advance policy saved"
   ,"payroll.loans.penalty_hint": "The penalty debits the employee treatment account and credits the employee penalties revenue account (key employee_penalty_revenue in accounting settings)."
   ,"payroll.loans.penalty_amount": "Penalty amount"
@@ -2531,6 +2534,7 @@
   "screen.payroll_tax": "Income tax configuration",
   "screen.payroll_insurance": "Social insurance configuration",
   "screen.payroll_health_insurance": "Health insurance",
+  "screen.payroll_posting_accounts": "Payroll posting accounts",
   "screen.payroll_review_approval": "Payroll review & approval",
   "screen.payroll_settlement": "Final settlement",
   "payroll.settlement.approve": "Approve settlement",

@@ -26,6 +26,20 @@ public static class PayrollLoanLimitScopes
 }
 
 /// <summary>
+/// وضع اعتماد السلفة عند الإنشاء — 'draft' (مسودة بانتظار الاعتماد والصرف)
+/// أو 'immediate' (اعتماد وصرف فوري في نفس الخطوة). الافتراضي 'draft'
+/// (البند (أ)) فيُحفظ السلوك الحالي كما هو بلا تغيير صامت.
+/// </summary>
+public static class PayrollLoanApprovalModes
+{
+    public const string Draft = "draft";
+    public const string Immediate = "immediate";
+
+    public static bool IsValid(string? value) => value is Draft or Immediate;
+    public static string Normalize(string? value) => IsValid(value) ? value! : Draft;
+}
+
+/// <summary>
 /// سياسة السلف — صف واحد على مستوى الشركة (جدول payroll_loan_settings، 0249).
 /// كل القيم يضبطها المستخدم من قسم «سياسة السلف» في شاشة السلف — لا ثوابت
 /// سلوك في الكود؛ والقيم أدناه هي افتراضيات القراءة عند غياب الصف فقط
@@ -49,6 +63,11 @@ public sealed class PayrollLoanSettings
     public int DefaultEveryMonths { get; set; } = 1;
     /// <summary>أول استحقاق بعد كم شهر من تاريخ المستند (الافتراضي 1) — البند 9.</summary>
     public int FirstDueInMonths { get; set; } = 1;
+    /// <summary>
+    /// وضع الاعتماد عند الإنشاء — 'draft' (مسودة بانتظار الاعتماد والصرف،
+    /// الافتراضي) أو 'immediate' (اعتماد وصرف فوري) — البند (أ).
+    /// </summary>
+    public string ApprovalMode { get; set; } = PayrollLoanApprovalModes.Draft;
     public Guid? UpdatedBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 

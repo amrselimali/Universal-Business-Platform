@@ -215,6 +215,7 @@ public sealed partial class EmployeeAdvanceRepository
                 limit_scope = @LimitScope, default_installments = @DefaultInstallments,
                 default_every_months = @DefaultEveryMonths,
                 first_due_in_months = @FirstDueInMonths,
+                approval_mode = @ApprovalMode,
                 updated_by = @userId, updated_at = now()
             WHERE id = (SELECT id FROM payroll_loan_settings ORDER BY updated_at, id LIMIT 1)
             """, new
@@ -222,24 +223,24 @@ public sealed partial class EmployeeAdvanceRepository
             settings.MaxMonths, settings.MaxAmount,
             settings.LimitBasis, settings.AllowMultipleOpen, settings.LimitScope,
             settings.DefaultInstallments, settings.DefaultEveryMonths,
-            settings.FirstDueInMonths, userId
+            settings.FirstDueInMonths, settings.ApprovalMode, userId
         }, tx, cancellationToken: ct));
         if (updated == 0)
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO payroll_loan_settings
                     (id, max_months, max_amount, limit_basis, allow_multiple_open,
                      limit_scope, default_installments, default_every_months,
-                     first_due_in_months, updated_by)
+                     first_due_in_months, approval_mode, updated_by)
                 VALUES (@id, @MaxMonths, @MaxAmount, @LimitBasis, @AllowMultipleOpen,
                         @LimitScope, @DefaultInstallments, @DefaultEveryMonths,
-                        @FirstDueInMonths, @userId)
+                        @FirstDueInMonths, @ApprovalMode, @userId)
                 """, new
             {
                 id = Guid.CreateVersion7(),
                 settings.MaxMonths, settings.MaxAmount,
                 settings.LimitBasis, settings.AllowMultipleOpen, settings.LimitScope,
                 settings.DefaultInstallments, settings.DefaultEveryMonths,
-                settings.FirstDueInMonths, userId
+                settings.FirstDueInMonths, settings.ApprovalMode, userId
             }, tx, cancellationToken: ct));
 
         var saved = await GetLoanSettingsCoreAsync(connection, tx, ct);
@@ -455,6 +456,7 @@ public sealed partial class EmployeeAdvanceRepository
                        default_installments AS DefaultInstallments,
                        default_every_months AS DefaultEveryMonths,
                        first_due_in_months AS FirstDueInMonths,
+                       approval_mode AS ApprovalMode,
                        updated_by AS UpdatedBy, updated_at AS UpdatedAt
                 FROM payroll_loan_settings LIMIT 1
                 """, transaction: tx, cancellationToken: ct));
@@ -469,7 +471,8 @@ public sealed partial class EmployeeAdvanceRepository
             || !PayrollLoanLimitScopes.IsValid(settings.LimitScope)
             || settings.DefaultInstallments is < 1 or > 120
             || settings.DefaultEveryMonths is < 1 or > 12
-            || settings.FirstDueInMonths is < 0 or > 12)
+            || settings.FirstDueInMonths is < 0 or > 12
+            || !PayrollLoanApprovalModes.IsValid(settings.ApprovalMode))
             throw new ValidationAppException("validation.loan_settings_invalid");
     }
 }

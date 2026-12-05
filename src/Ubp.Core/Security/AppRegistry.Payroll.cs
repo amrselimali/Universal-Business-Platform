@@ -95,4 +95,14 @@ public static partial class AppRegistry
             "screen.payroll_health_insurance", GroupPayrollSettings,
             new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.health_insurance")
     };
+
+    /// <summary>
+    /// روابط قائمة المرتبات (أسماء مستعارة لشاشات مسجلة — بلا شاشات أو صلاحيات جديدة):
+    /// «حسابات ترحيل المرتبات» في قسم إعدادات المرتبات يشير إلى شاشة إعدادات المحاسبة.
+    /// </summary>
+    public static IReadOnlyList<MenuLinkDefinition> MenuLinks => new List<MenuLinkDefinition>
+    {
+        new("screen.payroll_posting_accounts", "Tune", GroupPayrollSettings,
+            ScreenCodes.AccountingSettings)
+    };
 }

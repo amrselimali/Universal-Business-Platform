@@ -42,6 +42,7 @@ public partial class Loans
     private int _setDefaultInstallments = 3;
     private int _setDefaultEveryMonths = 1;
     private int _setFirstDueInMonths = 1;
+    private string _setApprovalMode = PayrollLoanApprovalModes.Draft;
 
     protected override string ScreenCode => ScreenCodes.PayrollLoans;
 
@@ -70,6 +71,7 @@ public partial class Loans
         _setDefaultInstallments = settings.DefaultInstallments;
         _setDefaultEveryMonths = settings.DefaultEveryMonths;
         _setFirstDueInMonths = settings.FirstDueInMonths;
+        _setApprovalMode = PayrollLoanApprovalModes.Normalize(settings.ApprovalMode);
     });
 
     private async Task SavePolicyAsync() => await RunAsync(async () =>
@@ -87,7 +89,8 @@ public partial class Loans
                     LimitScope = _setLimitScope,
                     DefaultInstallments = _setDefaultInstallments,
                     DefaultEveryMonths = _setDefaultEveryMonths,
-                    FirstDueInMonths = _setFirstDueInMonths
+                    FirstDueInMonths = _setFirstDueInMonths,
+                    ApprovalMode = _setApprovalMode
                 });
             _setMaxMonths = saved.MaxMonths;
             _setMaxAmount = saved.MaxAmount;
@@ -97,6 +100,7 @@ public partial class Loans
             _setDefaultInstallments = saved.DefaultInstallments;
             _setDefaultEveryMonths = saved.DefaultEveryMonths;
             _setFirstDueInMonths = saved.FirstDueInMonths;
+            _setApprovalMode = saved.ApprovalMode;
             ShowSuccess("payroll.loans.policy_saved");
         }
         finally { _busy = false; }

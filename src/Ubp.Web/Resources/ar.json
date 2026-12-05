@@ -2415,6 +2415,9 @@
   ,"payroll.loans.policy_default_installments": "عدد الأقساط الافتراضي"
   ,"payroll.loans.policy_default_every_months": "كل كم شهر"
   ,"payroll.loans.policy_first_due_in_months": "أول استحقاق بعد (أشهر)"
+  ,"payroll.loans.policy_approval_mode": "وضع الاعتماد عند الإنشاء"
+  ,"payroll.loans.policy_approval_draft": "مسودة بانتظار الاعتماد والصرف"
+  ,"payroll.loans.policy_approval_immediate": "اعتماد وصرف فوري"
   ,"payroll.loans.policy_saved": "تم حفظ سياسة السلف"
   ,"payroll.loans.penalty_hint": "الجزاء يُحمَّل مدينًا على حساب العلاج المربوط بالموظف، ودائنًا لحساب إيرادات جزاءات الموظفين (مفتاح employee_penalty_revenue في إعدادات الحسابات)."
   ,"payroll.loans.penalty_amount": "قيمة الجزاء"
@@ -2529,6 +2532,7 @@
   "screen.payroll_tax": "إعدادات ضريبة الدخل",
   "screen.payroll_insurance": "إعدادات التأمينات",
   "screen.payroll_health_insurance": "التأمين الصحي",
+  "screen.payroll_posting_accounts": "حسابات ترحيل المرتبات",
   "screen.payroll_review_approval": "مراجعة واعتماد المرتبات",
   "screen.payroll_settlement": "التسوية النهائية",
   "payroll.settlement.approve": "اعتماد التسوية",

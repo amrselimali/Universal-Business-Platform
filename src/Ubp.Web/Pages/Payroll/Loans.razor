@@ -105,6 +105,12 @@ else
             <MudNumericField T="int" @bind-Value="_setFirstDueInMonths"
                              Label="@T.T("payroll.loans.policy_first_due_in_months")"
                              Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Max="12" />
+            <MudSelect T="string" @bind-Value="_setApprovalMode"
+                       Label="@T.T("payroll.loans.policy_approval_mode")"
+                       Variant="Variant.Outlined" Margin="Margin.Dense">
+                <MudSelectItem T="string" Value="@PayrollLoanApprovalModes.Draft">@T.T("payroll.loans.policy_approval_draft")</MudSelectItem>
+                <MudSelectItem T="string" Value="@PayrollLoanApprovalModes.Immediate">@T.T("payroll.loans.policy_approval_immediate")</MudSelectItem>
+            </MudSelect>
             <MudCheckBox T="bool" @bind-Value="_setAllowMultiple"
                          Label="@T.T("payroll.loans.policy_allow_multiple")" />
         </div>

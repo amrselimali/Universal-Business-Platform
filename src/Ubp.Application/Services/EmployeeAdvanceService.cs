@@ -21,7 +21,8 @@ public sealed partial class EmployeeAdvanceService
     /// <summary>
     /// طلب سلفة جديد من المصروفات التشغيلية (مسودة — البند 8): يُنشأ الطلب
     /// بلا قيد، ويُعتمد ويُصرف لاحقاً من شاشة السلف عبر
-    /// <c>ApproveAndDisburseAsync</c>.
+    /// <c>ApproveAndDisburseAsync</c> — إلا إن كان وضع الاعتماد في السياسة
+    /// 'immediate' (البند (أ)) فيُعتمد ويُصرف فوراً في نفس الخطوة.
     /// </summary>
     public async Task<EmployeeAdvance> CreateAsync(ActorContext actor, EmployeeAdvanceInput input,
         CancellationToken ct = default)
@@ -29,11 +30,7 @@ public sealed partial class EmployeeAdvanceService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
-        var advance = await _repo.CreateDraftAsync(input, actor.UserId, ct);
-        await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "INSERT", null,
-            new { advance.DocNo, advance.EmployeeId, advance.Amount, advance.ChargeAccountId,
-                advance.Status }, ct);
-        return advance;
+        return await CreateDraftAndMaybeDisburseAsync(actor, input, ct);
     }
 
     public async Task<IReadOnlyList<EmployeeAdvance>> ListAsync(ActorContext actor, Guid branchId,

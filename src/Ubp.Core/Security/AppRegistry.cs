@@ -21,6 +21,27 @@ public sealed record ScreenDefinition(
             : $"{PermissionGroup}.{actionCode.ToLowerInvariant()}";
 }
 
+/// <summary>
+/// إدخال قائمة «رابط/اسم مستعار»: يظهر في القائمة باسم وأيقونة ومجموعة خاصة به،
+/// لكنه يشير إلى شاشة مسجلة أصلاً (TargetCode) دون تسجيل شاشة أو صلاحية جديدة؛
+/// فظهوره محكوم بصلاحية عرض الشاشة الهدف نفسها، ولا يراه مستخدم بلا تلك الصلاحية.
+/// </summary>
+public sealed record MenuLinkDefinition(
+    string TitleKey,
+    string Icon,
+    string GroupKey,
+    string TargetCode)
+{
+    /// <summary>مسار الشاشة الهدف إن كانت ظاهرة للمستخدم ولها مسار ثابت (بلا ‎{...}‎)، وإلا null.</summary>
+    public string? ResolveRoute(IReadOnlySet<string> visibleScreenCodes)
+    {
+        if (!visibleScreenCodes.Contains(TargetCode)) return null;
+        return AppRegistry.ByCode.TryGetValue(TargetCode, out var target) && !target.Route.Contains('{')
+            ? target.Route
+            : null;
+    }
+}
+
 public static partial class AppRegistry
 {
     public const string GroupMain = "group.main";

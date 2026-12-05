@@ -4,18 +4,18 @@
 <MudNavMenu Class="ubp-nav">
     @foreach (var group in Groups)
     {
-        if (group.Screens.Count == 0) continue;
+        if (group.Entries.Count == 0) continue;
         <div class="ubp-nav-group">
             <div class="ubp-nav-group-title">@T.T(group.TitleKey)</div>
-            @foreach (var screen in group.Screens)
+            @foreach (var entry in group.Entries)
             {
-                <MudTooltip Text="@T.T(screen.TitleKey)" Placement="Placement.End"
+                <MudTooltip Text="@T.T(entry.TitleKey)" Placement="Placement.End"
                             Arrow="true" Delay="300" RootStyle="display:block">
-                    <MudNavLink Href="@screen.Route"
-                                Icon="@AppIcons.Resolve(screen.Icon)"
-                                Match="@(screen.Route == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)"
+                    <MudNavLink Href="@entry.Route"
+                                Icon="@AppIcons.Resolve(entry.Icon)"
+                                Match="@(entry.Route == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)"
                                 Class="ubp-nav-link">
-                        @T.T(screen.TitleKey)
+                        @T.T(entry.TitleKey)
                     </MudNavLink>
                 </MudTooltip>
             }
@@ -26,7 +26,8 @@
 @code {
     [Parameter] public IReadOnlyList<string> VisibleScreens { get; set; } = Array.Empty<string>();
 
-    private sealed record Group(string TitleKey, List<ScreenDefinition> Screens);
+    private sealed record NavEntry(string TitleKey, string Icon, string Route);
+    private sealed record Group(string TitleKey, List<NavEntry> Entries);
 
     private List<Group> Groups
     {
@@ -49,15 +50,25 @@
                 new("group.reports", new()),
                 new("group.system", new())
             };
-            foreach (var screen in AppRegistry.Screens.Where(s =>
-                         visible.Contains(s.Code) && !s.Route.Contains('{')))
+            var screensByGroup = AppRegistry.Screens
+                .Where(s => visible.Contains(s.Code) && !s.Route.Contains('{'))
+                .GroupBy(s => s.GroupKey)
+                .ToDictionary(g => g.Key, g => NavOrder.Apply(g.ToList()));
+            foreach (var group in groups)
             {
-                var group = groups.FirstOrDefault(g => g.TitleKey == screen.GroupKey);
-                group?.Screens.Add(screen);
+                if (screensByGroup.TryGetValue(group.TitleKey, out var screens))
+                    group.Entries.AddRange(screens.Select(s =>
+                        new NavEntry(s.TitleKey, s.Icon, s.Route)));
+                // روابط الأسماء المستعارة: تُحلّ إلى مسار الشاشة الهدف، وتظهر فقط
+                // لمن لديه صلاحية عرض تلك الشاشة (بلا صلاحية جديدة) — آخر قسمها.
+                foreach (var link in AppRegistry.MenuLinks.Where(l => l.GroupKey == group.TitleKey))
+                {
+                    var route = link.ResolveRoute(visible);
+                    if (route is not null)
+                        group.Entries.Add(new NavEntry(link.TitleKey, link.Icon, route));
+                }
             }
-            return groups
-                .Select(g => g with { Screens = NavOrder.Apply(g.Screens).ToList() })
-                .ToList();
+            return groups;
         }
     }
 }
