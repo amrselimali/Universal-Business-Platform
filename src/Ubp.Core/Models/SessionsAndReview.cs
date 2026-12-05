@@ -111,6 +111,8 @@ public sealed class EmployeeChargeResult
     public decimal Amount { get; set; }
     public Guid DebitAccountId { get; set; }
     public Guid CreditAccountId { get; set; }
+    /// <summary>معرّف صف الجزاء المنشأ في employee_penalties (0256 — لكتابة التدقيق)؛ كل المسارات الثلاثة تنشئ صفاً.</summary>
+    public Guid? PenaltyId { get; set; }
 }
 
 public sealed class EmployeeAdvance

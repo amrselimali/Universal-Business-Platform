@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ubp.Core.Models;
 
 namespace Ubp.Application.Services;
@@ -47,6 +48,114 @@ public sealed class PayrollConfigurationValidationService
                 errors.Add($"Cost-center allocation for employee '{group.Key.EmployeeId}' at {group.Key.EffectiveFrom} must equal 100%; actual {total}%." );
         }
         return errors;
+    }
+
+    public IReadOnlyList<string> ValidateDistributionRule(PayrollDistributionRule rule)
+    {
+        var errors = new List<string>();
+        if (string.IsNullOrWhiteSpace(rule.Code))
+            errors.Add("Distribution rule code is required.");
+        if (string.IsNullOrWhiteSpace(rule.NameAr))
+            errors.Add("Distribution rule Arabic name is required.");
+        if (!PayrollDistributionMethods.IsValid(rule.Method))
+        {
+            errors.Add($"Distribution rule method '{rule.Method}' is not one of: " +
+                string.Join(", ", PayrollDistributionMethods.All) + ".");
+            return errors;
+        }
+
+        JsonElement paramsJson;
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(rule.Params) ? "{}" : rule.Params);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add("Distribution rule params must be a JSON object.");
+                return errors;
+            }
+            paramsJson = doc.RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            errors.Add("Distribution rule params must be valid JSON.");
+            return errors;
+        }
+
+        switch (rule.Method)
+        {
+            case PayrollDistributionMethods.Percentage:
+                if (!TryGetDecimal(paramsJson, "percent", out var percent))
+                    errors.Add("Percentage rule requires a numeric 'percent' parameter.");
+                else if (percent < 0m || percent > 100m)
+                    errors.Add($"Percentage rule 'percent' must be between 0 and 100; actual {percent}.");
+                break;
+            case PayrollDistributionMethods.Fixed:
+                if (!TryGetDecimal(paramsJson, "amount", out var amount))
+                    errors.Add("Fixed rule requires a numeric 'amount' parameter.");
+                else if (amount <= 0m)
+                    errors.Add($"Fixed rule 'amount' must be positive; actual {amount}.");
+                break;
+            case PayrollDistributionMethods.Formula:
+                if (!paramsJson.TryGetProperty("expression", out var expressionElement) ||
+                    expressionElement.ValueKind != JsonValueKind.String ||
+                    string.IsNullOrWhiteSpace(expressionElement.GetString()))
+                {
+                    errors.Add("Formula rule requires a non-empty 'expression' parameter.");
+                }
+                else
+                {
+                    errors.AddRange(ValidateDistributionFormula(expressionElement.GetString()!));
+                }
+                break;
+            default:
+                // direct / equal / ignore: لا بارامترات مطلوبة.
+                break;
+        }
+        return errors;
+    }
+
+    /// <summary>تحقق معادلة قاعدة توزيع بالمدقق القائم: المتغير المعروف الوحيد
+    /// SOURCE_VALUE (قيمة الحركة الأصلية) + إثبات قابلية تحليل النص بالمقيّم.</summary>
+    private static IReadOnlyList<string> ValidateDistributionFormula(string expression)
+    {
+        var errors = new List<string>();
+        var formulaService = new PayrollFormulaService();
+        var result = formulaService.Validate(
+            new[] { new PayrollFormula { Code = "DISTRIBUTION_RULE", Expression = expression } },
+            new[] { "SOURCE_VALUE" });
+        errors.AddRange(result.Errors);
+        if (errors.Count > 0)
+            return errors;
+
+        // إثبات التحليل النحوي فقط: قيم استكشافية مختلفة؛ قسمة على صفر مع قيمة
+        // استكشافية لا تعني خطأ نحوياً (قد تكون صحيحة لقيم تشغيل أخرى) فتُقبل.
+        var evaluator = new PayrollExpressionEvaluator();
+        var parsed = false;
+        foreach (var probe in new[] { 1m, 100m, 0.5m })
+        {
+            try
+            {
+                evaluator.Evaluate(expression,
+                    new Dictionary<string, decimal> { ["SOURCE_VALUE"] = probe });
+                parsed = true;
+                break;
+            }
+            catch (DivideByZeroException) { parsed = true; break; }
+            catch (Exception ex) when (ex is FormatException or KeyNotFoundException or ArgumentException)
+            {
+                // جرّب القيمة الاستكشافية التالية قبل الحكم.
+            }
+        }
+        if (!parsed)
+            errors.Add("Formula rule 'expression' cannot be parsed.");
+        return errors;
+    }
+
+    private static bool TryGetDecimal(JsonElement obj, string property, out decimal value)
+    {
+        value = 0m;
+        return obj.TryGetProperty(property, out var element) &&
+            element.ValueKind == JsonValueKind.Number && element.TryGetDecimal(out value);
     }
 
     public IReadOnlyList<string> ValidatePaymentSettings(

@@ -68,6 +68,23 @@ else
 		</MudTable>
 	</MudPaper>
 
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudText Typo="Typo.h6" Class="mb-3">قاعدة خصم الغياب والإضافي</MudText>
+		<MudText Typo="Typo.body2" Class="mb-3">الأجر اليومي = راتب الأساس المنسَّب ÷ أيام الفترة التقويمية؛ والأجر الساعي = الأجر اليومي ÷ ساعات يوم العمل. خصم الغياب = ساعات الغياب × الأجر الساعي (بحد أقصى الراتب الإجمالي المنسَّب)، ومبلغ الإضافي = ساعات الإضافي × الأجر الساعي × معامل الإضافي — وتغلب قيمة يدوية مدخلة لبند الإضافي إن وُجدت.</MudText>
+		<MudGrid>
+			<MudItem xs="12" md="2" Class="d-flex align-center"><MudCheckBox T="bool" @bind-Value="_setAbsenceEnabled" Label="تفعيل خصم الغياب" /></MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="string" Label="أساس الاحتساب" @bind-Value="_setAbsenceBasis" Variant="Variant.Outlined">
+					<MudSelectItem T="string" Value="@PayrollAttendanceBases.Gross">الراتب الإجمالي</MudSelectItem>
+					<MudSelectItem T="string" Value="@PayrollAttendanceBases.Insurable">الراتب التأميني</MudSelectItem>
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="2"><MudNumericField @bind-Value="_setHoursPerDay" Label="ساعات يوم العمل" Min="0" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudNumericField @bind-Value="_setOvertimeMultiplier" Label="معامل الإضافي" Min="0" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3" Class="d-flex align-center"><MudButton OnClick="SaveAttendanceSettingsAsync" Color="Color.Primary" Variant="Variant.Filled">حفظ القاعدة</MudButton></MudItem>
+		</MudGrid>
+	</MudPaper>
+
 	<MudPaper Elevation="0" Class="ubp-card">
 		<MudTable Items="_rows" Dense="true" Hover="true" Striped="true">
 			<HeaderContent><MudTh>الموظف</MudTh><MudTh>التاريخ</MudTh><MudTh>العمل</MudTh><MudTh>الإضافي</MudTh><MudTh>الغياب</MudTh><MudTh>الحالة</MudTh></HeaderContent>
@@ -99,6 +116,11 @@ else
 	private string _assignEmp = "";
 	private Guid? _assignShiftId;
 	private DateTime? _assignFrom = DateTime.Today;
+	// قاعدة خصم الغياب والإضافي (0253) — قيم الحقول تُحمَّل من الصف الواحد وتُحفظ منه.
+	private bool _setAbsenceEnabled = true;
+	private string _setAbsenceBasis = PayrollAttendanceBases.Gross;
+	private decimal _setHoursPerDay = 8m;
+	private decimal _setOvertimeMultiplier = 1m;
 	protected override string ScreenCode => ScreenCodes.PayrollAttendance;
 	protected override async Task OnLoadAsync() => await LoadAsync();
 
@@ -107,6 +129,37 @@ else
 		var date = DateOnly.FromDateTime(DateTime.Today);
 		_rows = await Operations.ListAttendanceAsync(date.AddDays(-31), date);
 		_shifts = await Shifts.ListAsync();
+		await LoadAttendanceSettingsAsync();
+	}
+
+	private async Task LoadAttendanceSettingsAsync()
+	{
+		var settings = await Shifts.GetAttendanceSettingsAsync();
+		_setAbsenceEnabled = settings.AbsenceDeductionEnabled;
+		_setAbsenceBasis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis);
+		_setHoursPerDay = settings.HoursPerDay;
+		_setOvertimeMultiplier = settings.OvertimeMultiplier;
+	}
+
+	private async Task SaveAttendanceSettingsAsync()
+	{
+		if (Actor is null) return;
+		try
+		{
+			var saved = await Shifts.SaveAttendanceSettingsAsync(new PayrollAttendanceSettings
+			{
+				AbsenceDeductionEnabled = _setAbsenceEnabled,
+				AbsenceBasis = _setAbsenceBasis,
+				HoursPerDay = _setHoursPerDay,
+				OvertimeMultiplier = _setOvertimeMultiplier
+			}, Actor);
+			_setAbsenceEnabled = saved.AbsenceDeductionEnabled;
+			_setAbsenceBasis = saved.AbsenceBasis;
+			_setHoursPerDay = saved.HoursPerDay;
+			_setOvertimeMultiplier = saved.OvertimeMultiplier;
+			Snackbar.Add("تم حفظ قاعدة خصم الغياب والإضافي.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
 	private async Task SaveAsync()

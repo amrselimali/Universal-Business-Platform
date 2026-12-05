@@ -81,6 +81,8 @@ app.MapSystemEndpoints();
 app.MapDatabaseExportEndpoints();
 app.MapManualScreenshotEndpoints();
 app.MapWhatsAppWebhookEndpoints();
+app.MapAttendanceWebhookEndpoints();
+app.MapAttendanceDeviceImportEndpoints();
 app.MapPayrollReportEndpoints();
 app.MapMobileEndpoints();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();

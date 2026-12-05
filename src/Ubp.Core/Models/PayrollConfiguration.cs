@@ -56,6 +56,18 @@ public sealed class PayrollDataSource
     public int Version { get; set; }
 }
 
+public sealed class PayrollSourceSnapshot
+{
+    public Guid Id { get; set; }
+    public Guid DataSourceId { get; set; }
+    public DateTime CutoffAt { get; set; }
+    public DateOnly PeriodFrom { get; set; }
+    public DateOnly PeriodTo { get; set; }
+    /// <summary>مرجع المصدر — معرّف دورة المرتبات التي قرأت المصدر (لإعادة الحساب دون تكرار).</summary>
+    public string? SourceReference { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
 public sealed class PayrollSourceAllocation
 {
     public Guid Id { get; set; }
@@ -78,4 +90,39 @@ public sealed class PayrollGroup
     public string? NameEn { get; set; }
     public bool IsActive { get; set; } = true;
     public int Version { get; set; }
+}
+
+/// <summary>طرق توزيع الحركة المشتركة — نفس الست في قيد CHECK على payroll_source_allocations (0116).</summary>
+public static class PayrollDistributionMethods
+{
+    public const string Direct = "direct";
+    public const string Percentage = "percentage";
+    public const string Fixed = "fixed";
+    public const string Equal = "equal";
+    public const string Formula = "formula";
+    public const string Ignore = "ignore";
+    public static IReadOnlyList<string> All { get; } =
+        new[] { Direct, Percentage, Fixed, Equal, Formula, Ignore };
+    public static bool IsValid(string? value) => value is not null && All.Contains(value);
+}
+
+/// <summary>قاعدة توزيع مخزَّنة (payroll_distribution_rules — 0254): تعريف فقط،
+/// لا يقرأها محرك الحساب بعد؛ تطبيقها أثناء الدورة خطوة منفصلة بانتظار القرار.</summary>
+public sealed class PayrollDistributionRule
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public string? NameEn { get; set; }
+    /// <summary>إحدى الطرق الست — PayrollDistributionMethods.</summary>
+    public string Method { get; set; } = PayrollDistributionMethods.Direct;
+    /// <summary>بارامترات الطريقة JSON: percentage → {"percent": n}، fixed → {"amount": n}،
+    /// formula → {"expression": "..."}، وباقي الطرق {}.</summary>
+    public string Params { get; set; } = "{}";
+    public bool IsActive { get; set; } = true;
+    public int Version { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public Guid? UpdatedBy { get; set; }
+    public DateTime UpdatedAt { get; set; }
 }

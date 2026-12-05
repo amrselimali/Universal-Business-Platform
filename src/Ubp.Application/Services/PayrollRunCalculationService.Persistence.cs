@@ -108,37 +108,6 @@ public sealed partial class PayrollRunCalculationService
             }, ct);
     }
 
-    /// <summary>مدخلات البنود: الأساس + الحضور + التسويات (مرتبطة بالبند إن وُجد) + قسط السلفة + الجزاء.</summary>
-    private static Dictionary<string, decimal> BuildInputs(decimal gross, IReadOnlyList<PayrollItem> items,
-        IReadOnlyList<PayrollAttendanceDaily> attendance, IReadOnlyList<PayrollAdjustment> adjustments,
-        IReadOnlyList<DueAdvanceInstallmentRow> dueAdvanceInstallments,
-        IReadOnlyList<DuePenaltyRow> duePenalties)
-    {
-        var inputs = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["BASE"] = gross,
-            ["GROSS"] = gross,
-            ["CONTRACT_GROSS"] = gross,
-            ["WORKED_HOURS"] = attendance.Sum(x => x.WorkedHours),
-            ["OVERTIME_HOURS"] = attendance.Sum(x => x.OvertimeHours),
-            ["ABSENCE_HOURS"] = attendance.Sum(x => x.AbsenceHours),
-            ["ADJUSTMENTS"] = adjustments.Where(x => x.Amount > 0).Sum(x => x.Amount),
-            ["DEDUCTIONS"] = adjustments.Where(x => x.Amount < 0).Sum(x => -x.Amount),
-            // قسط السلفة = مجموع أقساط السلف الحية المستحقة في شهر الدورة — الإصلاح 1.
-            ["LOAN_DEDUCTION"] = dueAdvanceInstallments.Sum(x => x.DueAmount),
-            // الجزاء المستحق = المتبقي كاملاً بلا خطة، أو أقساط الفترة بخطة — الإصلاح 1.
-            ["PENALTY_DEDUCTION"] = duePenalties.Sum(x => x.DueAmount)
-        };
-
-        foreach (var adjustment in adjustments.Where(x => x.PayrollItemId is not null))
-        {
-            var item = items.FirstOrDefault(x => x.Id == adjustment.PayrollItemId!.Value);
-            if (item is null) continue;
-            inputs[item.Code] = inputs.GetValueOrDefault(item.Code) + adjustment.Amount;
-        }
-        return inputs;
-    }
-
     /// <summary>
     /// خضوع التأمين الصحي: لا يوجد عمود مستقل في ملف الموظف، لذلك يُستنتج من الحالة التأمينية:
     /// الموظف خاضع إلا إذا كانت حالته صريحة (NOT_INSURED/EXEMPT/NONE/NO).

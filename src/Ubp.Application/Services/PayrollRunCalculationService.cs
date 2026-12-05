@@ -28,6 +28,10 @@ public sealed partial class PayrollRunCalculationService
     private readonly PayrollAuditWriter _audit;
     // استهلاك أقساط السلف والجزاءات المخصومة في الدورة — الإصلاح 1.
     private readonly IEmployeeAdvanceRepository _advances;
+    // حلّ سياسات payroll_policies المعتمدة والسارية لكل موظف — البند (ج).
+    private readonly PayrollPolicyResolver _policyResolver;
+    // حلّ مصادر بيانات المرتبات إلى المزودين (حجوزات/تنفيذ/سطور/عدّاد) + لقطات التوزيع.
+    private readonly PayrollDataProviderService _providers;
 
     public PayrollRunCalculationService(IPayrollRunRepository runs,
         IPayrollFoundationRepository foundation,
@@ -39,7 +43,9 @@ public sealed partial class PayrollRunCalculationService
         PayrollEmployeeCalculator calculator,
         PayrollAllocationService allocations,
         PayrollAuditWriter audit,
-        IEmployeeAdvanceRepository advances)
+        IEmployeeAdvanceRepository advances,
+        PayrollPolicyResolver policyResolver,
+        PayrollDataProviderService providers)
     {
         _runs = runs;
         _foundation = foundation;
@@ -52,6 +58,8 @@ public sealed partial class PayrollRunCalculationService
         _allocations = allocations;
         _audit = audit;
         _advances = advances;
+        _policyResolver = policyResolver;
+        _providers = providers;
     }
 
     public async Task<PayrollRunCalculationSummary> CalculateRunAsync(Guid runId,
@@ -70,13 +78,17 @@ public sealed partial class PayrollRunCalculationService
 
         var scope = actor is null ? (branchIds ?? Array.Empty<Guid>()) : BranchScope.Resolve(actor, branchIds);
         var allBranches = actor is null ? scope.Count == 0 : actor.IsSuperAdmin && scope.Count == 0;
-        var employees = await _employees.ListActiveOptionsAsync(scope, allBranches, ct);
+        // مرشحو الدورة: النشطون + المنتهية خدمتهم (البند 5) ليدخلوا SkipReasonAsync فيُسجَّل تخطيهم.
+        var employees = await _employees.ListRunCandidatesAsync(scope, allBranches, ct);
 
         var companyId = await _statutory.GetCompanyIdAsync(ct);
         var items = await _configuration.ListItemsAsync(false, ct);
         var versions = new List<PayrollItemVersion>();
         foreach (var item in items) versions.AddRange(await _configuration.ListItemVersionsAsync(item.Id, ct));
         var formulas = await _configuration.ListFormulasAsync(ct);
+        // قاعدة الغياب/الإضافي والسياسات تُقرآن مرة واحدة للدورة كلها — البندان (أ) و(ج).
+        var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
+        var policies = await _configuration.ListPoliciesAsync(ct);
         var taxPolicy = await _statutory.GetTaxPolicyAsync(run.SalaryTo, ct);
         var exemptions = await _statutory.ListTaxExemptionsAsync(run.SalaryTo, ct);
         var healthRule = await _statutory.GetHealthInsuranceRuleAsync(run.SalaryTo, ct);
@@ -86,6 +98,24 @@ public sealed partial class PayrollRunCalculationService
             .GroupBy(x => x.PayrollItemId).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EffectiveFrom).First());
         // نافذة القراءة تُقصّ عند لحظة القطع ولا تُنشئ نافذة مقلوبة (PayrollWindow).
         var cutoffDate = PayrollWindow.ClampTo(run.VariablesFrom, run.VariablesTo, run.CutoffAt);
+
+        // مزودو بيانات المرتبات (دورات عادية فقط — دورة التسوية بلا معادلات):
+        // مصدر بمزود مجهول/مكرر أو تجميع غير معروف يمنع الدورة كلها بملاحظات
+        // مانعة (لا صفر صامت)، قبل حساب أي موظف.
+        PayrollDataProviderService.ProviderContext? providerContext = null;
+        if (!PayrollRunTypes.IsAdjustment(run.RunType))
+        {
+            providerContext = await _providers.LoadAsync(ct);
+            if (providerContext.BlockingProblems.Count > 0)
+            {
+                foreach (var problem in providerContext.BlockingProblems)
+                    await AddIssueAsync(runId, PayrollIssueSeverities.Blocking,
+                        problem.Split(':')[0], problem, ct);
+                var blocked = await TransitionAsync(calculating, PayrollRunStatuses.NeedsCorrection, ct);
+                return new PayrollRunCalculationSummary(runId, employees.Count, 0, 0, 0,
+                    providerContext.BlockingProblems.Count, blocked.Status);
+            }
+        }
 
         var calculated = 0;
         var skipped = 0;
@@ -125,7 +155,7 @@ public sealed partial class PayrollRunCalculationService
                 {
                     await CalculateEmployeeAsync(run, employee, companyId, items, versions, formulas,
                         taxPolicy, exemptions, healthRule, taxSettings, grossUpRules, cutoffDate,
-                        calculationVersion, actor, ct);
+                        calculationVersion, actor, attendanceSettings, policies, providerContext, ct);
                     calculated++;
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Calculated, employee.BranchId, null,
@@ -141,6 +171,26 @@ public sealed partial class PayrollRunCalculationService
                         "PAYROLL_EMPLOYEE_CALCULATION_FAILED",
                         $"Employee {employee.Code}: {ex.Message}", ct);
                 }
+            }
+        }
+
+        // لقطات مصادر البيانات بعد الحساب (سجل تدقيق — فشلها لا يُسقط الدورة).
+        if (providerContext is not null)
+        {
+            try
+            {
+                var snapshotWarnings = await _providers.WriteSnapshotsAsync(providerContext,
+                    run.Id, run.VariablesFrom, cutoffDate, run.CutoffAt, ct);
+                foreach (var warning in snapshotWarnings)
+                    await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
+                        warning.Split(':')[0], warning, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
+                    PayrollDataProviderService.SnapshotFailedCode,
+                    $"{PayrollDataProviderService.SnapshotFailedCode}: " +
+                    $"provider snapshots were not written: {ex.Message}", ct);
             }
         }
 

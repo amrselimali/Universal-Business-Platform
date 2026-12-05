@@ -87,9 +87,12 @@ public sealed class PayrollSettlementService
         CancellationToken ct = default)
     {
         if (terminationDate == default) terminationDate = DateOnly.FromDateTime(DateTime.UtcNow);
+        // محاكاة شهر الإنهاء منسَّبة إلى تاريخ الإنهاء نفسه (تجاوز نهاية الخدمة)،
+        // فيمثل صافيها أجر الشهر الجزئي الفعلي — لا شهراً كاملاً.
         var simulation = await _netCalculation.SimulateAsync(new PayrollSimulationRequest
         {
-            EmployeeId = employeeId, Mode = "historical", AsOfDate = terminationDate
+            EmployeeId = employeeId, Mode = "historical", AsOfDate = terminationDate,
+            ServiceEndDateOverride = terminationDate
         }, ct);
 
         var breakdown = simulation.Breakdown;
@@ -99,8 +102,16 @@ public sealed class PayrollSettlementService
         var loansOutstanding = outstandingAdvances.Sum(x => x.RemainingAmount)
             + outstandingPenalties.Sum(x => x.RemainingAmount);
 
-        var daysInMonth = DateTime.DaysInMonth(terminationDate.Year, terminationDate.Month);
-        var dailyRate = daysInMonth == 0 ? 0m : breakdown.NetAmount / daysInMonth;
+        // الأجر اليومي بقاسم أيام الفترة التي يغطيها الصافي المحاكى (الأيام القابلة
+        // للاحتساب في شهر الإنهاء حتى تاريخه)، لا بأيام شهر الإنهاء كاملةً —
+        // وإلا قُسّم صافي شهر جزئي على شهر كامل فانخفض بدل الإجازات دون وجه حق.
+        var employee = await _employees.GetAsync(employeeId, ct);
+        var hireDate = employee?.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
+        var monthFrom = new DateOnly(terminationDate.Year, terminationDate.Month, 1);
+        var monthTo = monthFrom.AddMonths(1).AddDays(-1);
+        var proration = PayrollProration.Calculate(monthFrom, monthTo, hireDate, terminationDate);
+        var denominatorDays = proration.ApplicableDays > 0 ? proration.ApplicableDays : proration.PeriodDays;
+        var dailyRate = denominatorDays == 0 ? 0m : breakdown.NetAmount / denominatorDays;
         var leavePayment = decimal.Round(dailyRate * Math.Max(0, leaveDays), 2);
         // الصافي المحاكى خصم أقساط الشهر والجزاءات أصلاً، والتسوية تخصم القائم
         // كاملاً مرة واحدة أدناه — فتُعاد مبالغ بندَي الخصم في المحاكاة إلى
@@ -128,7 +139,7 @@ public sealed class PayrollSettlementService
                 {
                     Code = "LEAVE_PAYMENT", NameAr = "بدل رصيد الإجازات",
                     Kind = PayrollLineKinds.Earning, Amount = leavePayment,
-                    Explanation = $"days:{leaveDays};daily:{dailyRate:0.00}"
+                    Explanation = $"days:{leaveDays};daily:{dailyRate:0.00};period_days:{denominatorDays}"
                 },
                 new PayrollCalculationLine
                 {

@@ -20,6 +20,11 @@ public sealed partial class EmployeeAdvanceService
         await _audit.WriteAsync(actor, "journal_entries", result.JournalEntryId.ToString(),
             "INSERT", null,
             new { result.DocNo, result.Amount, Kind = "employee_penalty" }, ct);
+        // صف الجزاء نفسه كان بلا كتابة تدقيق (0256 — الفلتر الموسع كان سيبقى أعمى بدونه).
+        if (result.PenaltyId is { } penaltyId)
+            await _audit.WriteAsync(actor, "employee_penalties", penaltyId.ToString(),
+                "INSERT", null,
+                new { result.DocNo, input.EmployeeId, Kind = input.Kind, result.Amount }, ct);
         return result;
     }
 
@@ -42,6 +47,11 @@ public sealed partial class EmployeeAdvanceService
         await _audit.WriteAsync(actor, "journal_entries", result.JournalEntryId.ToString(),
             "INSERT", null,
             new { result.DocNo, result.Amount, Kind = "treasury_shortage" }, ct);
+        // صف الجزاء نفسه كان بلا كتابة تدقيق (0256 — يشمل مساري العجز: اليدوي وعجز الشفت).
+        if (result.PenaltyId is { } penaltyId)
+            await _audit.WriteAsync(actor, "employee_penalties", penaltyId.ToString(),
+                "INSERT", null,
+                new { result.DocNo, input.EmployeeId, Kind = "shortage", result.Amount }, ct);
         return result;
     }
 

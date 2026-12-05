@@ -84,11 +84,24 @@ public sealed class PayrollEmployeeCalculator
                         });
                     }
                 }
-                else if (kind == PayrollLineKinds.Earning) gross += line.Amount;
-                else deductions += line.Amount;
+                else if (item.AffectsNetSalary && kind == PayrollLineKinds.Earning) gross += line.Amount;
+                else if (item.AffectsNetSalary) deductions += line.Amount;
 
-                var taxableAmount = item.IsTaxable && !item.EmployerBorne ? line.Amount : 0m;
-                var insurableAmount = item.IsInsurable && !item.EmployerBorne ? line.Amount : 0m;
+                // الوعاء الضريبي/التأميني: الاستحقاقات فقط — الخصم لا يزيد الوعاء أبداً،
+                // والبند غير المؤثر في الصافي لا يؤثر فيه إطلاقاً (وإلا عاد إلى الصافي عبر الضريبة)،
+                // والمتحمَّل من الشركة خارج الوعاء كما هو؛ ومبالغ التسويات الموجبة غير الخاضعة
+                // تُخصم من وعاء سطر بندها (PayrollAdjustment.IsTaxable/IsInsurable).
+                var taxableAmount = 0m;
+                var insurableAmount = 0m;
+                if (!item.EmployerBorne && item.AffectsNetSalary && kind == PayrollLineKinds.Earning)
+                {
+                    taxableAmount = item.IsTaxable
+                        ? Math.Max(0, line.Amount - input.NonTaxableAdjustments.GetValueOrDefault(item.Code))
+                        : 0m;
+                    insurableAmount = item.IsInsurable
+                        ? Math.Max(0, line.Amount - input.NonInsurableAdjustments.GetValueOrDefault(item.Code))
+                        : 0m;
+                }
                 taxable += taxableAmount;
                 insurable += insurableAmount;
 

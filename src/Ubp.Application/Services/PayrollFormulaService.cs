@@ -10,6 +10,17 @@ public sealed class PayrollFormulaService
     private static readonly HashSet<string> Functions = new(StringComparer.OrdinalIgnoreCase)
         { "IF", "AND", "OR", "NOT", "ROUND", "CEILING", "FLOOR", "ABS", "COALESCE", "NULLIF", "MIN", "MAX" };
 
+    /// <summary>معرّفات الصيغة (متغيرات/دوال مستثناة) — تُستخدم في التحقق وفي ترتيب تقييم البنود.</summary>
+    public static IReadOnlyList<string> ReferencedNames(string? expression)
+    {
+        if (string.IsNullOrWhiteSpace(expression)) return Array.Empty<string>();
+        return Identifier.Matches(expression).Select(x => x.Value)
+            .Where(x => !decimal.TryParse(x, NumberStyles.Any, CultureInfo.InvariantCulture, out _)
+                && !Functions.Contains(x) && !string.Equals(x, "true", StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(x, "false", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     public PayrollFormulaValidationResult Validate(IReadOnlyCollection<PayrollFormula> formulas,
         IReadOnlyCollection<string>? externalVariables = null)
     {
@@ -28,11 +39,7 @@ public sealed class PayrollFormulaService
                 continue;
             }
 
-            var names = Identifier.Matches(formula.Expression).Select(x => x.Value)
-                .Where(x => !decimal.TryParse(x, NumberStyles.Any, CultureInfo.InvariantCulture, out _)
-                    && !Functions.Contains(x) && !string.Equals(x, "true", StringComparison.OrdinalIgnoreCase)
-                    && !string.Equals(x, "false", StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var names = ReferencedNames(formula.Expression);
             dependencies[formula.Code] = names;
             foreach (var dependency in names)
                 if (!byCode.ContainsKey(dependency) && !external.Contains(dependency))

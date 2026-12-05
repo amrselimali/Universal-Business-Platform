@@ -11,6 +11,13 @@ public interface IPayrollConfigurationRepository
     Task<IReadOnlyList<PayrollItemVersion>> ListItemVersionsAsync(Guid itemId, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollDataSource>> ListDataSourcesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<PayrollFormula>> ListFormulasAsync(CancellationToken ct = default);
+    /// <summary>سياسات المرتبات (payroll_policies) كلها — يحلّها PayrollPolicyResolver لكل موظف أثناء الحساب.</summary>
+    Task<IReadOnlyList<PayrollPolicy>> ListPoliciesAsync(CancellationToken ct = default);
+    /// <summary>قاعدة خصم الغياب والإضافي — الصف الواحد، أو الافتراضيات عند غيابه.</summary>
+    Task<PayrollAttendanceSettings> GetAttendanceSettingsAsync(CancellationToken ct = default);
+    /// <summary>حفظ قاعدة خصم الغياب والإضافي (الصف الواحد: تحديث أو إدراج).</summary>
+    Task<PayrollAttendanceSettings> SaveAttendanceSettingsAsync(PayrollAttendanceSettings settings,
+        Guid userId, CancellationToken ct = default);
     Task<Guid> CreateItemAsync(PayrollItem item, CancellationToken ct = default);
     /// <summary>تعديل طبيعة البند وحسابه المربوط من شجرة الحسابات — 0236.</summary>
     Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,
@@ -22,6 +29,25 @@ public interface IPayrollConfigurationRepository
     Task<Guid> CreateDataSourceAsync(PayrollDataSource source, CancellationToken ct = default);
     Task<Guid> CreateFormulaAsync(PayrollFormula formula, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollSourceAllocation>> ListSourceAllocationsAsync(Guid? snapshotId = null,
+        CancellationToken ct = default);
+
+    /// <summary>لقطة مصدر موجودة لدورة وفترة (لإعادة الحساب دون تكرار اللقطة).</summary>
+    Task<PayrollSourceSnapshot?> FindSourceSnapshotAsync(Guid dataSourceId, DateOnly periodFrom,
+        DateOnly periodTo, string? sourceReference, CancellationToken ct = default);
+    /// <summary>إنشاء لقطة مصدر جديدة.</summary>
+    Task<Guid> CreateSourceSnapshotAsync(PayrollSourceSnapshot snapshot, CancellationToken ct = default);
+    /// <summary>عدد صفوف التوزيع على لقطة (لحماية إعادة الحساب من التكرار).</summary>
+    Task<int> CountSourceAllocationsAsync(Guid snapshotId, CancellationToken ct = default);
+    /// <summary>إدراج صفوف توزيع لقطة دفعة واحدة (بلا حذف).</summary>
+    Task CreateSourceAllocationsAsync(Guid snapshotId,
+        IReadOnlyList<PayrollSourceAllocation> allocations, CancellationToken ct = default);
+
+    Task<IReadOnlyList<PayrollDistributionRule>> ListDistributionRulesAsync(CancellationToken ct = default);
+    Task<Guid> CreateDistributionRuleAsync(PayrollDistributionRule rule, CancellationToken ct = default);
+    /// <summary>تعديل قاعدة (الاسم/الطريقة/البارامترات/الحالة) مع رفع الإصدار +1 — الكود ثابت بعد الإنشاء.</summary>
+    Task UpdateDistributionRuleAsync(PayrollDistributionRule rule, CancellationToken ct = default);
+    /// <summary>تعطيل/تفعيل قاعدة بدل حذفها (لا DELETE إطلاقاً) مع رفع الإصدار +1.</summary>
+    Task SetDistributionRuleActiveAsync(Guid ruleId, bool isActive, Guid? updatedBy = null,
         CancellationToken ct = default);
 }
 
@@ -57,6 +83,83 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
             FROM payroll_formulas WHERE is_active ORDER BY code
             """, cancellationToken: ct));
         return rows.ToList();
+    }
+
+    public async Task<IReadOnlyList<PayrollPolicy>> ListPoliciesAsync(CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollPolicy>(new CommandDefinition("""
+            SELECT id AS Id, code AS Code, scope_type AS ScopeType, scope_id AS ScopeId,
+                priority AS Priority, effective_from AS EffectiveFrom, effective_to AS EffectiveTo,
+                effect_type AS EffectType, value_expression AS ValueExpression,
+                is_approved AS IsApproved, version AS Version
+            FROM payroll_policies ORDER BY code, effective_from DESC
+            """, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<PayrollAttendanceSettings> GetAttendanceSettingsAsync(CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await GetAttendanceSettingsCoreAsync(connection, null, ct)
+            ?? PayrollAttendanceSettings.Defaults();
+    }
+
+    private static async Task<PayrollAttendanceSettings?> GetAttendanceSettingsCoreAsync(
+        Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction? tx, CancellationToken ct) =>
+        await connection.QuerySingleOrDefaultAsync<PayrollAttendanceSettings>(new CommandDefinition("""
+            SELECT absence_enabled AS AbsenceDeductionEnabled, absence_basis AS AbsenceBasis,
+                hours_per_day AS HoursPerDay, overtime_multiplier AS OvertimeMultiplier,
+                updated_by AS UpdatedBy, updated_at AS UpdatedAt
+            FROM payroll_attendance_settings ORDER BY updated_at, id LIMIT 1
+            """, tx, cancellationToken: ct));
+
+    public async Task<PayrollAttendanceSettings> SaveAttendanceSettingsAsync(
+        PayrollAttendanceSettings settings, Guid userId, CancellationToken ct = default)
+    {
+        ValidateAttendanceSettings(settings);
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+
+        // الصف الواحد: تحديثه إن وُجد، وإلا إدراجه.
+        var updated = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_attendance_settings
+            SET absence_enabled = @AbsenceDeductionEnabled, absence_basis = @AbsenceBasis,
+                hours_per_day = @HoursPerDay, overtime_multiplier = @OvertimeMultiplier,
+                updated_by = @userId, updated_at = now()
+            WHERE id = (SELECT id FROM payroll_attendance_settings ORDER BY updated_at, id LIMIT 1)
+            """, new
+        {
+            settings.AbsenceDeductionEnabled,
+            AbsenceBasis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis),
+            settings.HoursPerDay, settings.OvertimeMultiplier, userId
+        }, tx, cancellationToken: ct));
+        if (updated == 0)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO payroll_attendance_settings
+                    (id, absence_enabled, absence_basis, hours_per_day, overtime_multiplier, updated_by)
+                VALUES (@id, @AbsenceDeductionEnabled, @AbsenceBasis, @HoursPerDay,
+                    @OvertimeMultiplier, @userId)
+                """, new
+            {
+                id = Guid.CreateVersion7(),
+                settings.AbsenceDeductionEnabled,
+                AbsenceBasis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis),
+                settings.HoursPerDay, settings.OvertimeMultiplier, userId
+            }, tx, cancellationToken: ct));
+
+        var saved = await GetAttendanceSettingsCoreAsync(connection, tx, ct)
+            ?? PayrollAttendanceSettings.Defaults();
+        await tx.CommitAsync(ct);
+        return saved;
+    }
+
+    private static void ValidateAttendanceSettings(PayrollAttendanceSettings settings)
+    {
+        if (settings.HoursPerDay <= 0 || settings.HoursPerDay > 24)
+            throw new ValidationAppException("validation.payroll_attendance_hours_per_day");
+        if (settings.OvertimeMultiplier < 0 || settings.OvertimeMultiplier > 10)
+            throw new ValidationAppException("validation.payroll_attendance_overtime_multiplier");
     }
 
     public async Task<IReadOnlyList<PayrollItemVersion>> ListItemVersionsAsync(Guid itemId,
@@ -197,6 +300,151 @@ public sealed class PayrollConfigurationRepository : IPayrollConfigurationReposi
             Id = formula.Id == Guid.Empty ? Guid.NewGuid() : formula.Id,
             formula.Code, formula.NameAr, formula.Expression
         }, cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyList<PayrollDistributionRule>> ListDistributionRulesAsync(
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollDistributionRule>(new CommandDefinition("""
+            SELECT id AS Id, code AS Code, name_ar AS NameAr, name_en AS NameEn,
+                   method AS Method, params::text AS Params, is_active AS IsActive,
+                   version AS Version, created_by AS CreatedBy, created_at AS CreatedAt,
+                   updated_by AS UpdatedBy, updated_at AS UpdatedAt
+            FROM payroll_distribution_rules ORDER BY code
+            """, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<Guid> CreateDistributionRuleAsync(PayrollDistributionRule rule,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(rule.Code) || string.IsNullOrWhiteSpace(rule.NameAr))
+            throw new ArgumentException("Distribution rule code and Arabic name are required.", nameof(rule));
+        if (!PayrollDistributionMethods.IsValid(rule.Method))
+            throw new ArgumentException($"Distribution rule method '{rule.Method}' is not valid.", nameof(rule));
+        await using var connection = await _factory.OpenAsync(ct);
+        var existing = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*) FROM payroll_distribution_rules WHERE code = @Code
+            """, new { rule.Code }, cancellationToken: ct));
+        if (existing > 0)
+            throw new ArgumentException($"Distribution rule code '{rule.Code}' already exists.", nameof(rule));
+        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
+            INSERT INTO payroll_distribution_rules
+                (id, code, name_ar, name_en, method, params, is_active, created_by, updated_by)
+            VALUES (@Id, @Code, @NameAr, @NameEn, @Method, CAST(@Params AS jsonb), @IsActive,
+                @CreatedBy, @CreatedBy)
+            RETURNING id
+            """, new
+        {
+            Id = rule.Id == Guid.Empty ? Guid.NewGuid() : rule.Id, rule.Code, rule.NameAr,
+            rule.NameEn, rule.Method,
+            Params = string.IsNullOrWhiteSpace(rule.Params) ? "{}" : rule.Params,
+            rule.IsActive, rule.CreatedBy
+        }, cancellationToken: ct));
+    }
+
+    public async Task UpdateDistributionRuleAsync(PayrollDistributionRule rule, CancellationToken ct = default)
+    {
+        if (rule.Id == Guid.Empty)
+            throw new ArgumentException("Distribution rule id is required.", nameof(rule));
+        if (string.IsNullOrWhiteSpace(rule.NameAr))
+            throw new ArgumentException("Distribution rule Arabic name is required.", nameof(rule));
+        if (!PayrollDistributionMethods.IsValid(rule.Method))
+            throw new ArgumentException($"Distribution rule method '{rule.Method}' is not valid.", nameof(rule));
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_distribution_rules
+            SET name_ar = @NameAr, name_en = @NameEn, method = @Method,
+                params = CAST(@Params AS jsonb), is_active = @IsActive,
+                version = version + 1, updated_by = @UpdatedBy, updated_at = now()
+            WHERE id = @Id
+            """, new
+        {
+            rule.Id, rule.NameAr, rule.NameEn, rule.Method,
+            Params = string.IsNullOrWhiteSpace(rule.Params) ? "{}" : rule.Params,
+            rule.IsActive, rule.UpdatedBy
+        }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
+    }
+
+    public async Task SetDistributionRuleActiveAsync(Guid ruleId, bool isActive, Guid? updatedBy = null,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_distribution_rules
+            SET is_active = @isActive, version = version + 1,
+                updated_by = @updatedBy, updated_at = now()
+            WHERE id = @ruleId
+            """, new { ruleId, isActive, updatedBy }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
+    }
+
+    public async Task<PayrollSourceSnapshot?> FindSourceSnapshotAsync(Guid dataSourceId,
+        DateOnly periodFrom, DateOnly periodTo, string? sourceReference, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<PayrollSourceSnapshot>(new CommandDefinition("""
+            SELECT id AS Id, data_source_id AS DataSourceId, cutoff_at AS CutoffAt,
+                   period_from AS PeriodFrom, period_to AS PeriodTo,
+                   source_reference AS SourceReference, created_at AS CreatedAt
+            FROM payroll_source_snapshots
+            WHERE data_source_id = @dataSourceId AND period_from = @periodFrom
+              AND period_to = @periodTo
+              AND (@sourceReference IS NULL OR source_reference = @sourceReference)
+            ORDER BY created_at DESC LIMIT 1
+            """, new { dataSourceId, periodFrom, periodTo, sourceReference }, cancellationToken: ct));
+    }
+
+    public async Task<Guid> CreateSourceSnapshotAsync(PayrollSourceSnapshot snapshot,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
+            INSERT INTO payroll_source_snapshots
+                (id, data_source_id, cutoff_at, period_from, period_to, source_reference)
+            VALUES (@Id, @DataSourceId, @CutoffAt, @PeriodFrom, @PeriodTo, @SourceReference)
+            RETURNING id
+            """, new
+        {
+            Id = snapshot.Id == Guid.Empty ? Guid.NewGuid() : snapshot.Id, snapshot.DataSourceId,
+            snapshot.CutoffAt, snapshot.PeriodFrom, snapshot.PeriodTo, snapshot.SourceReference
+        }, cancellationToken: ct));
+    }
+
+    public async Task<int> CountSourceAllocationsAsync(Guid snapshotId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT COUNT(*) FROM payroll_source_allocations WHERE source_snapshot_id = @snapshotId
+            """, new { snapshotId }, cancellationToken: ct));
+    }
+
+    public async Task CreateSourceAllocationsAsync(Guid snapshotId,
+        IReadOnlyList<PayrollSourceAllocation> allocations, CancellationToken ct = default)
+    {
+        if (allocations.Count == 0) return;
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        foreach (var allocation in allocations)
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO payroll_source_allocations
+                    (id, source_snapshot_id, employee_id, allocation_method, source_value,
+                     allocated_value, allocation_percent, rule_version)
+                VALUES (@Id, @snapshotId, @EmployeeId, @AllocationMethod, @SourceValue,
+                    @AllocatedValue, @AllocationPercent, @RuleVersion)
+                """, new
+            {
+                Id = allocation.Id == Guid.Empty ? Guid.NewGuid() : allocation.Id, snapshotId,
+                allocation.EmployeeId, allocation.AllocationMethod, allocation.SourceValue,
+                allocation.AllocatedValue, allocation.AllocationPercent, allocation.RuleVersion
+            }, tx, cancellationToken: ct));
+        }
+        await tx.CommitAsync(ct);
     }
 
     public async Task<IReadOnlyList<PayrollSourceAllocation>> ListSourceAllocationsAsync(Guid? snapshotId = null,

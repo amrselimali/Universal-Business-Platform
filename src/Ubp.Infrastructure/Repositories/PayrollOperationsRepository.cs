@@ -40,7 +40,8 @@ public interface IPayrollOperationsRepository
     Task<Guid> CreateLoanAsync(EmployeeLoan loan, CancellationToken ct = default);
     /// <summary>أقساط سلف مستحقة في فترة (posted، غير مسواة بالكامل، superseded_at فارغ) — الإصلاح 1.
     /// عند تمرير payrollRunId تُضاف الأقساط التي استهلكتها هذه الدورة نفسها (صف تسوية
-    /// origin='engine' عليها) بمبلغ الاستهلاك السابق، فيعيد حساب الدورة نفس الخصم بدل 0.</summary>
+    /// origin='engine' عليها) بمبلغ الاستهلاك السابق، فيعيد حساب الدورة نفس الخصم بدل 0.
+    /// الدمج نفسه يستبعد السلفة الملغاة (0256) فلا يُعاد خصمها عند إعادة حساب الدورة.</summary>
     Task<IReadOnlyList<DueAdvanceInstallmentRow>> ListDueAdvanceInstallmentsAsync(Guid employeeId,
         DateOnly from, DateOnly to, Guid? payrollRunId = null, CancellationToken ct = default);
     /// <summary>جزاءات مستحقة في فترة (بلا خطة: المتبقي كاملاً؛ وبخطة: الأقساط المستحقة) — الإصلاح 1.
@@ -243,6 +244,8 @@ public sealed class PayrollOperationsRepository : IPayrollOperationsRepository
             FROM employee_advance_settlements s
             WHERE s.payroll_run_id = @runId AND s.origin = 'engine'
               AND s.employee_id = @employeeId AND s.installment_id IS NOT NULL
+              AND EXISTS (SELECT 1 FROM employee_advances a
+                          WHERE a.id = s.advance_id AND a.status = 'posted')
             """, new { runId, employeeId }, cancellationToken: ct));
         var byInstallment = due.ToDictionary(x => x.InstallmentId);
         foreach (var row in consumed)

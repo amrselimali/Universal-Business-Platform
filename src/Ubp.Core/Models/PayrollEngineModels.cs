@@ -179,6 +179,12 @@ public sealed class PayrollEmployeeCalculationInput
     public IReadOnlyCollection<PayrollItemVersion> Versions { get; init; } = Array.Empty<PayrollItemVersion>();
     public IReadOnlyCollection<PayrollFormula> Formulas { get; init; } = Array.Empty<PayrollFormula>();
     public IReadOnlyDictionary<string, decimal> Inputs { get; init; } = new Dictionary<string, decimal>();
+    /// <summary>مبالغ تسويات موجبة غير خاضعة للضريبة لكل بند (بكود البند) — تُخصم من الوعاء الضريبي للسطر.</summary>
+    public IReadOnlyDictionary<string, decimal> NonTaxableAdjustments { get; init; } =
+        new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>مبالغ تسويات موجبة غير خاضعة للتأمين لكل بند (بكود البند) — تُخصم من الوعاء التأميني للسطر.</summary>
+    public IReadOnlyDictionary<string, decimal> NonInsurableAdjustments { get; init; } =
+        new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
 
     public PayrollTaxPolicy? TaxPolicy { get; init; }
     public IReadOnlyCollection<PayrollTaxExemption> TaxExemptions { get; init; } = Array.Empty<PayrollTaxExemption>();

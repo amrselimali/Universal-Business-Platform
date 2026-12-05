@@ -50,7 +50,7 @@ public sealed partial class EmployeeAdvanceRepository
             input.EmployeeId, ct);
 
         // صف الجزاء في نفس المعاملة — القيد أولاً ثم الصف (البند 7).
-        await InsertPenaltyRowAsync(connection, tx, input.BranchId, docNo, input.DocDate,
+        var penaltyId = await InsertPenaltyRowAsync(connection, tx, input.BranchId, docNo, input.DocDate,
             input.EmployeeId, EmployeePenaltyKinds.Normalize(input.Kind), "employee_penalty",
             debitLineId, entryId, debitAccount, creditAccount, input.Amount, input.Notes,
             userId, ct);
@@ -63,7 +63,8 @@ public sealed partial class EmployeeAdvanceRepository
         return new EmployeeChargeResult
         {
             DocNo = docNo, JournalEntryId = entryId, Amount = input.Amount,
-            DebitAccountId = debitAccount, CreditAccountId = creditAccount
+            DebitAccountId = debitAccount, CreditAccountId = creditAccount,
+            PenaltyId = penaltyId
         };
     }
 
@@ -151,7 +152,7 @@ public sealed partial class EmployeeAdvanceRepository
             debitAccount, creditAccount, input.Amount, description, input.EmployeeId, ct);
 
         // صف الجزاء في نفس المعاملة — القيد أولاً ثم الصف (البند 7).
-        await InsertPenaltyRowAsync(connection, tx, input.BranchId, docNo, input.DocDate,
+        var penaltyId = await InsertPenaltyRowAsync(connection, tx, input.BranchId, docNo, input.DocDate,
             input.EmployeeId, EmployeePenaltyKinds.Shortage, "treasury_shortage",
             debitLineId, entryId, debitAccount, creditAccount, input.Amount, input.Notes,
             userId, ct);
@@ -164,7 +165,8 @@ public sealed partial class EmployeeAdvanceRepository
         return new EmployeeChargeResult
         {
             DocNo = docNo, JournalEntryId = entryId, Amount = input.Amount,
-            DebitAccountId = debitAccount, CreditAccountId = creditAccount
+            DebitAccountId = debitAccount, CreditAccountId = creditAccount,
+            PenaltyId = penaltyId
         };
     }
 
@@ -236,7 +238,7 @@ public sealed partial class EmployeeAdvanceRepository
                 { ["key"] = PostingKeys.EmployeePenalties, ["module"] = "expenses" });
         var creditAccount = creditLine.AccountId;
 
-        await InsertPenaltyRowAsync(connection, tx, input.BranchId, count.EntryReference,
+        var penaltyId = await InsertPenaltyRowAsync(connection, tx, input.BranchId, count.EntryReference,
             count.EntryDate, input.EmployeeId, EmployeePenaltyKinds.Shortage, "treasury_shortage",
             debitLine.Id, approvalEntryId, debitAccount, creditAccount, shortage, input.Notes,
             userId, ct);
@@ -244,7 +246,8 @@ public sealed partial class EmployeeAdvanceRepository
         return new EmployeeChargeResult
         {
             DocNo = count.EntryReference, JournalEntryId = approvalEntryId, Amount = shortage,
-            DebitAccountId = debitAccount, CreditAccountId = creditAccount
+            DebitAccountId = debitAccount, CreditAccountId = creditAccount,
+            PenaltyId = penaltyId
         };
     }
 

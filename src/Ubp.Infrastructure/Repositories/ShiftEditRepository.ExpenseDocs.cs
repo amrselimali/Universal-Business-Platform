@@ -8,7 +8,9 @@ namespace Ubp.Infrastructure.Repositories;
 /// <summary>
 /// تعديل/حذف مستندات المصروفات المصروفة فورًا من شاشة المصروفات التشغيلية
 /// (سلفة موظف وتسليم نقدية): التعديل يُنشئ **قيد فرق** لقيمة الفرق، والحذف يعكس
-/// القيد المُرحَّل ويحذف المستند — فتبقى القيود سليمة والمصروف يختفي من الشفت.
+/// القيد المُرحَّل — وتسليم النقدية يُحذف مستنده، أما السلفة فتُلغى بحالة
+/// 'cancelled' بلا حذف للصف (0256) فتبقى أقساطها وتسوياتها — فتبقى القيود
+/// سليمة والمصروف يختفي من الشفت.
 /// </summary>
 public sealed partial class ShiftEditRepository
 {
@@ -234,7 +236,16 @@ public sealed partial class ShiftEditRepository
         }
     }
 
-    /// <summary>حذف سلفة موظف: عكس قيدها المُرحَّل ثم حذف المستند فيختفي من الشفت.</summary>
+    /// <summary>
+    /// إلغاء سلفة موظف (0256 — بلا حذف): عكس قيدها المُرحَّل كما كان، ثم تُحفظ
+    /// بحالة 'cancelled' (موجودة في قيد الحالة منذ 0248) بدل حذف الصف — فتبقى
+    /// الأقساط والتسويات والروابط كما هي. قائمتا التعديل والتقرير تستبعدان
+    /// غير 'posted' أصلاً فتختفي الملغاة منهما تلقائياً، ومحرك المرتب يستبعدها
+    /// من LOAN_DEDUCTION بفلتر status = 'posted' نفسه.
+    /// حارس: إن استُهلك أي قسط في دورة مرتبات مرّحلة (تسوية origin='engine'
+    /// على دورة بحالة posted/partially_paid/paid/closed) يُرفض الإلغاء —
+    /// عكس الاستهلاك يتم من دورة المرتبات لا من مراجعة الشفت.
+    /// </summary>
     private static async Task<ShiftLineDeleteResult> DeleteEmployeeAdvanceAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, ShiftLineDeleteInput input,
         Guid userId, CancellationToken ct)
@@ -249,14 +260,26 @@ public sealed partial class ShiftEditRepository
         if (doc.Status != "posted")
             throw new ValidationAppException("validation.shift_edit_locked");
 
+        var consumedInPostedRun = await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition("""
+            SELECT EXISTS (
+                SELECT 1 FROM employee_advance_settlements s
+                JOIN payroll_runs pr ON pr.id = s.payroll_run_id
+                WHERE s.advance_id = @id AND s.origin = 'engine'
+                  AND s.payroll_run_id IS NOT NULL
+                  AND pr.status IN ('posted', 'partially_paid', 'paid', 'closed'))
+            """, new { id = doc.Id }, tx, cancellationToken: ct));
+        if (consumedInPostedRun)
+            throw new ValidationAppException("validation.advance_consumed_in_posted_run");
+
         await ReversePostedEntryAsync(connection, tx, doc.EntryId, doc.BranchId, doc.DocNo,
             "إلغاء سلفة موظف " + (doc.DocNo ?? ""), doc.Id, userId, ct);
         await ReverseSourceEntriesAsync(connection, tx, doc.Id, doc.BranchId, doc.DocNo,
             "إلغاء سلفة موظف " + (doc.DocNo ?? ""), userId, ct);
         await connection.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM employee_advances WHERE id = @id", new { id = doc.Id }, tx,
-            cancellationToken: ct));
-        return new ShiftLineDeleteResult { Deleted = true, DocumentDeleted = true };
+            "UPDATE employee_advances SET status = 'cancelled' WHERE id = @id",
+            new { id = doc.Id }, tx, cancellationToken: ct));
+        return new ShiftLineDeleteResult { Deleted = true, DocumentDeleted = false };
     }
 
     /// <summary>حذف تسليم نقدية: عكس قيده المُرحَّل (شاملًا العمولة) ثم حذف المستند.</summary>

@@ -187,6 +187,13 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
         return rows.ToList();
     }
 
+    /// <summary>
+    /// سجل تدقيق المرتبات: كل ما يبدأ بـ payroll% + جداول السلف والجزاءات الستة
+    /// (0256 — كانت مستبعدة رغم وجود كتابات تدقيق عليها). صفوف journal_entries
+    /// الخاصة بقيود السلف/الجزاءات لا تُضمَّن عمداً: journal_entries جدول أستاذ
+    /// عام لكل الوحدات، وضمّه كان سيغرق شاشة المرتبات بكل قيود النظام؛ القيد
+    /// نفسه يبقى ظاهراً في سجل التدقيق العام باسم journal_entries.
+    /// </summary>
     public async Task<IReadOnlyList<PayrollAuditRow>> AuditAsync(DateTime fromUtc, DateTime toUtc,
         int limit = 200, CancellationToken ct = default)
     {
@@ -197,7 +204,10 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
                    a.new_data::text AS NewData, a.created_at AS CreatedAt
             FROM audit_log a
             LEFT JOIN users u ON u.id = a.user_id
-            WHERE a.table_name LIKE 'payroll%'
+            WHERE (a.table_name LIKE 'payroll%'
+                   OR a.table_name IN ('employee_advances', 'employee_advance_installments',
+                       'employee_advance_settlements', 'employee_advance_linked_accounts',
+                       'employee_penalties', 'employee_penalty_installments'))
               AND a.created_at >= @fromUtc AND a.created_at <= @toUtc
             ORDER BY a.id DESC
             LIMIT @limit

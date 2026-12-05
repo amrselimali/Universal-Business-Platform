@@ -21,6 +21,16 @@ public sealed partial class PayrollRunCalculationService
         Employee employee, DateOnly cutoffDate, string calculationVersion, ActorContext? actor,
         Guid runId, CancellationToken ct)
     {
+        // المنتهية خدمته في مسار التسوية أيضاً: يدخل من مرشحي الدورة (البند 5)
+        // فيُسجَّل PAYROLL_EMPLOYEE_TERMINATED ولا يُحسب — تسوية نهايته عالجت
+        // قائمه أصلاً، ودورة التسوية لحركات موظفين أحياء داخل النافذة.
+        var profile = await _foundation.GetProfileAsync(employee.Id, ct);
+        if (profile?.Status == PayrollEmployeeStatuses.Terminated)
+        {
+            await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1, PayrollRunEmployeeStatuses.Skipped,
+                employee.BranchId, null, calculationVersion, "PAYROLL_EMPLOYEE_TERMINATED", ct);
+            return PayrollAdjustmentOutcome.Skipped;
+        }
         if (!employee.IsActive)
         {
             await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1, PayrollRunEmployeeStatuses.Skipped,

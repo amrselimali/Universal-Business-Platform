@@ -9,7 +9,8 @@ namespace Ubp.Tests;
 
 /// <summary>
 /// مستندات المصروفات المصروفة فورًا (سلفة موظف وتسليم نقدية): تظهر في تعديل الشفت،
-/// تُعدَّل بقيد فرق، وتُحذف بعكس قيدها ثم حذف المستند — فتبقى القيود سليمة.
+/// تُعدَّل بقيد فرق؛ السلفة تُلغى بعكس قيدها مع بقاء صفها بحالة cancelled (بلا حذف)،
+/// والتسليم يُحذف بعكس قيده ثم حذف المستند — فتبقى القيود سليمة.
 /// </summary>
 public sealed class ShiftEditExpenseDocsTests : IClassFixture<TestDb>
 {
@@ -144,7 +145,7 @@ public sealed class ShiftEditExpenseDocsTests : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task Deleting_an_advance_reverses_its_entry_and_removes_it_from_the_shift()
+    public async Task Deleting_an_advance_reverses_its_entry_and_cancels_it()
     {
         var actor = await _db.AdminActorAsync();
         var f = await SetupAsync("3");
@@ -155,9 +156,13 @@ public sealed class ShiftEditExpenseDocsTests : IClassFixture<TestDb>
         var result = await _db.ShiftEdit().DeleteAsync(actor, new ShiftLineDeleteInput
         { ShiftId = f.ShiftId, EntityType = "employee_advance", DocId = advanceId });
 
-        Assert.True(result.DocumentDeleted);
-        Assert.Equal(0, await ScalarAsync<int>(
+        // إلغاء لا حذف: يبقى الصف بحالة cancelled ولا يُحذف مستند.
+        Assert.True(result.Deleted);
+        Assert.False(result.DocumentDeleted);
+        Assert.Equal(1, await ScalarAsync<int>(
             "SELECT count(*)::int FROM employee_advances WHERE id = @id", new { id = advanceId }));
+        Assert.Equal("cancelled", await ScalarAsync<string>(
+            "SELECT status FROM employee_advances WHERE id = @id", new { id = advanceId }));
         // القيد كان مسودة مؤجّلة على الشفت ⇒ يُحذف بلا قيد عكسي (0220).
         Assert.Equal(0, await ScalarAsync<int>(
             "SELECT count(*)::int FROM journal_entries WHERE source_id = @id",

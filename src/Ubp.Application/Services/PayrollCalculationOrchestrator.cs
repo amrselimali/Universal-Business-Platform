@@ -46,20 +46,30 @@ public sealed class PayrollCalculationOrchestrator
     {
         if (string.IsNullOrWhiteSpace(request.CurrencyCode))
             throw new ArgumentException("Payroll currency is required.", nameof(request));
-        var validation = _formulaService.Validate(request.Formulas.ToArray(), request.Inputs.Keys.ToArray());
+        // أكواد البنود متغيرات خارجية معروفة (تُحسب أثناء التقييم) فيجوز لصيغة أن تشير إلى بند لاحق؛
+        // والدوري بين المعادلات يرفضه Validate، والدوري بين البنود يكشفه ترتيب التقييم أدناه.
+        var validation = _formulaService.Validate(request.Formulas.ToArray(),
+            request.Inputs.Keys.Concat(request.Items.Select(x => x.Code)).ToArray());
         if (!validation.IsValid)
             throw new InvalidOperationException(string.Join(" ", validation.Errors));
 
         var values = request.Inputs.ToDictionary(x => x.Key, x => x.Value, StringComparer.OrdinalIgnoreCase);
         var formulas = request.Formulas.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
-        var lines = new List<PayrollCalculatedLine>();
-        foreach (var item in request.Items)
-        {
-            var version = request.Versions.Where(x => x.PayrollItemId == item.Id &&
-                    x.EffectiveFrom <= request.AsOfDate && (x.EffectiveTo is null || x.EffectiveTo >= request.AsOfDate))
-                .OrderByDescending(x => x.EffectiveFrom).FirstOrDefault();
-            if (version is null) continue;
+        var orderIndex = validation.EvaluationOrder
+            .Select((code, index) => (code, index))
+            .ToDictionary(x => x.code, x => x.index, StringComparer.OrdinalIgnoreCase);
 
+        var effective = request.Items.Select(item => (Item: item, Version: request.Versions
+                .Where(x => x.PayrollItemId == item.Id &&
+                    x.EffectiveFrom <= request.AsOfDate && (x.EffectiveTo is null || x.EffectiveTo >= request.AsOfDate))
+                .OrderByDescending(x => x.EffectiveFrom).FirstOrDefault()))
+            .Where(x => x.Version is not null)
+            .Select(x => (x.Item, Version: x.Version!))
+            .ToList();
+
+        var amounts = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (item, version) in OrderForEvaluation(effective, formulas, orderIndex))
+        {
             var amount = values.TryGetValue(item.Code, out var input) ? input : 0m;
             if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
             {
@@ -72,8 +82,18 @@ public sealed class PayrollCalculationOrchestrator
             if (version.MaximumValue is not null) amount = Math.Min(amount, version.MaximumValue.Value);
             amount = ApplyRounding(amount, version.RoundingMode);
             values[item.Code] = amount;
-            lines.Add(new PayrollCalculatedLine { ItemCode = item.Code, Amount = amount, FormulaCode = version.FormulaCode });
+            // تُنشر النتيجة باسم كود المعادلة أيضاً فتُحلّ إشارات أكواد المعادلات في صيغ لاحقة.
+            if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(version.FormulaCode))
+                values[version.FormulaCode] = amount;
+            amounts[item.Code] = amount;
         }
+
+        // السطور بترتيب البنود الأصلي (بالكود) كما قبل — ترتيب التقييم الجديد لا يغيّر العرض.
+        var lines = effective.Select(x => new PayrollCalculatedLine
+        {
+            ItemCode = x.Item.Code, Amount = amounts[x.Item.Code], FormulaCode = x.Version.FormulaCode
+        }).ToList();
 
         var gross = lines.Where(x => request.Items.First(i => i.Code == x.ItemCode).AffectsNetSalary &&
                 request.Items.First(i => i.Code == x.ItemCode).CategoryCode.Equals("earning", StringComparison.OrdinalIgnoreCase))
@@ -86,6 +106,79 @@ public sealed class PayrollCalculationOrchestrator
             EmployeeId = request.EmployeeId, CurrencyCode = request.CurrencyCode,
             GrossAmount = gross, DeductionsAmount = deductions, NetAmount = gross - deductions, Lines = lines
         };
+    }
+
+    /// <summary>
+    /// ترتيب تقييم البنود: غير المعادلات أولاً بالكود (قيمها مدخلات لا تعتمد على بند)،
+    /// ثم بنود المعادلات بترتيب طوبولوجي على تبعياتها (أكواد بنود أو أكواد معادلات)،
+    /// وكاسر التعادل هو موضع المعادلة في EvaluationOrder الطوبولوجي من Validate ثم الكود.
+    /// دوري بين البنود (لا يكشفه Validate لأن أكواد البنود خارجية) يُرفض هنا صراحةً.
+    /// </summary>
+    private static IReadOnlyList<(PayrollItem Item, PayrollItemVersion Version)> OrderForEvaluation(
+        IReadOnlyList<(PayrollItem Item, PayrollItemVersion Version)> effective,
+        IReadOnlyDictionary<string, PayrollFormula> formulas,
+        IReadOnlyDictionary<string, int> orderIndex)
+    {
+        var byCode = effective.ToDictionary(x => x.Item.Code, StringComparer.OrdinalIgnoreCase);
+        // كود معادلة واحد قد تشترك فيه بنود عدة — الأول يفوز في خريطة التبعيات،
+        // وقيمة كود المعادلة المنشورة هي مبلغ آخر بند يُقيَّم بها.
+        var formulaToItem = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var x in effective.Where(x =>
+                     x.Version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase)
+                     && !string.IsNullOrWhiteSpace(x.Version.FormulaCode)))
+            formulaToItem.TryAdd(x.Version.FormulaCode!, x.Item.Code);
+        var dependencies = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (item, version) in effective)
+        {
+            var deps = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(version.FormulaCode)
+                && formulas.TryGetValue(version.FormulaCode, out var formula))
+            {
+                foreach (var name in PayrollFormulaService.ReferencedNames(formula.Expression))
+                {
+                    if (byCode.TryGetValue(name, out var dep) &&
+                        !string.Equals(dep.Item.Code, item.Code, StringComparison.OrdinalIgnoreCase))
+                        deps.Add(dep.Item.Code);
+                    else if (formulaToItem.TryGetValue(name, out var depCode) &&
+                        !string.Equals(depCode, item.Code, StringComparison.OrdinalIgnoreCase))
+                        deps.Add(depCode);
+                }
+            }
+            dependencies[item.Code] = deps;
+        }
+
+        var ordered = effective
+            .Where(x => !x.Version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(x => x.Item.Code, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var done = new HashSet<string>(ordered.Select(x => x.Item.Code), StringComparer.OrdinalIgnoreCase);
+        var remaining = effective
+            .Where(x => x.Version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(x => x.Item.Code, StringComparer.OrdinalIgnoreCase);
+        int OrderKey((PayrollItem Item, PayrollItemVersion Version) x) =>
+            x.Version.FormulaCode is not null && orderIndex.TryGetValue(x.Version.FormulaCode, out var i)
+                ? i : int.MaxValue;
+        while (remaining.Count > 0)
+        {
+            var ready = remaining.Values
+                .Where(x => dependencies[x.Item.Code].All(d => done.Contains(d)))
+                .OrderBy(OrderKey).ThenBy(x => x.Item.Code, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (ready.Count == 0)
+            {
+                var cycle = string.Join(", ", remaining.Keys.OrderBy(x => x, StringComparer.OrdinalIgnoreCase));
+                throw new InvalidOperationException(
+                    $"Circular payroll item dependency detected among: {cycle}.");
+            }
+            foreach (var next in ready)
+            {
+                ordered.Add(next);
+                done.Add(next.Item.Code);
+                remaining.Remove(next.Item.Code);
+            }
+        }
+        return ordered;
     }
 
     private static decimal ApplyRounding(decimal value, string mode) => mode.ToLowerInvariant() switch

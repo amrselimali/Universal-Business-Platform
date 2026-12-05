@@ -1,0 +1,170 @@
+using Ubp.Core.Models;
+using Ubp.Infrastructure.Repositories;
+
+namespace Ubp.Application.Services;
+
+/// <summary>
+/// حلّ تعريفات مصادر بيانات المرتبات (payroll_data_sources) إلى المزودين المنفذين
+/// عند بناء مدخلات الدورة (تشغيل + محاكاة)، وكتابة لقطات التوزيع بعد التشغيل.
+/// قواعد ملزمة:
+/// - مزود مجهول/مكرر أو تجميع غير معروف → مشكلة مانعة (لا صفر صامت)؛
+/// - مصدر غير مفعّل لا يصل هنا أصلاً (ListDataSourcesAsync يصفّي is_active) فيُتخطى بصمت؛
+/// - المحاكاة قراءة فقط: بلا لقطات ولا توزيعات؛
+/// - اللقطات سجل تدقيق: كتابتها لا تُسقط الدورة أبداً (الفشل يُعاد كملاحظة تحذير).
+/// </summary>
+public sealed class PayrollDataProviderService
+{
+    public const string ProviderMissingCode = "PAYROLL_SOURCE_PROVIDER_MISSING";
+    public const string ProviderDuplicateCode = "PAYROLL_SOURCE_PROVIDER_DUPLICATE";
+    public const string AggregationUnknownCode = "PAYROLL_SOURCE_AGGREGATION_UNKNOWN";
+    public const string RuleNotAppliedCode = "PAYROLL_SOURCE_RULE_NOT_APPLIED";
+    public const string SnapshotFailedCode = "PAYROLL_SOURCE_SNAPSHOT_FAILED";
+
+    private static readonly HashSet<string> KnownAggregations = new(StringComparer.OrdinalIgnoreCase)
+        { "sum", "count", "count_distinct", "avg", "min", "max" };
+
+    private readonly IEnumerable<IPayrollDataProvider> _providers;
+    private readonly IPayrollConfigurationRepository _configuration;
+
+    public PayrollDataProviderService(IEnumerable<IPayrollDataProvider> providers,
+        IPayrollConfigurationRepository configuration)
+    {
+        _providers = providers;
+        _configuration = configuration;
+    }
+
+    /// <summary>مصادر الدورة المحملة مرة واحدة + مشاكلها المانعة + القيم المسجلة للقطات.</summary>
+    public sealed class ProviderContext
+    {
+        public required IReadOnlyList<PayrollDataSource> Sources { get; init; }
+        public required IReadOnlyList<string> BlockingProblems { get; init; }
+        public required IReadOnlyDictionary<string, IPayrollDataProvider> ByCode { get; init; }
+        public required IReadOnlyList<PayrollDistributionRule> Rules { get; init; }
+        /// <summary>قيم المزودين المقروءة أثناء الدورة: (كود المصدر، الموظف، القيمة) — أساس اللقطات.</summary>
+        public List<(string SourceCode, Guid EmployeeId, decimal Value)> ReadValues { get; } = new();
+    }
+
+    /// <summary>
+    /// تحميل المصادر المفعّلة وقواعد التوزيع والتحقق منها قبل أي حساب.
+    /// المشاكل المانعة: مزود غير مسجل، أو مصدران مفعّلان بنفس كود المزود
+    /// (متغير واحد لا يحمل قيمتين)، أو كود تجميع خارج الستة المعتمدة.
+    /// </summary>
+    public async Task<ProviderContext> LoadAsync(CancellationToken ct = default)
+    {
+        var sources = await _configuration.ListDataSourcesAsync(ct);
+        var rules = await _configuration.ListDistributionRulesAsync(ct);
+        var byCode = _providers
+            .GroupBy(p => p.Code, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var problems = new List<string>();
+        var seenProviders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in sources)
+        {
+            if (!byCode.ContainsKey(source.ProviderCode))
+            {
+                problems.Add($"{ProviderMissingCode}: source '{source.Code}' " +
+                    $"references unknown provider '{source.ProviderCode}' — " +
+                    "no provider is registered for this module.");
+                continue;
+            }
+            if (!seenProviders.Add(source.ProviderCode))
+                problems.Add($"{ProviderDuplicateCode}: provider '{source.ProviderCode}' " +
+                    $"is used by more than one active source (including '{source.Code}') — " +
+                    "one formula variable cannot hold two values.");
+            if (!KnownAggregations.Contains(source.AggregationCode ?? ""))
+                problems.Add($"{AggregationUnknownCode}: source '{source.Code}' " +
+                    $"has unsupported aggregation '{source.AggregationCode}'.");
+        }
+        return new ProviderContext
+        {
+            Sources = sources, BlockingProblems = problems, ByCode = byCode, Rules = rules
+        };
+    }
+
+    /// <summary>
+    /// حلّ كل المصادر لموظف واحد داخل نافذة المتغيرات: اسم متغير المعادلة ← القيمة.
+    /// تُستدعى بعد BuildInputs وقبل تقييم البنود، فتدخل القيم في Inputs مباشرة
+    /// (ومدقق المعادلات يقبلها لأنها من مفاتيح Inputs — كما يفعل POLICY_*).
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, decimal>> ResolveForEmployeeAsync(
+        ProviderContext context, Guid employeeId, Guid? branchId,
+        DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        var values = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in context.Sources)
+        {
+            if (!context.ByCode.TryGetValue(source.ProviderCode, out var provider)) continue;
+            var value = await provider.ReadAsync(new PayrollProviderQuery(
+                employeeId, branchId, from, to, source), ct);
+            values[provider.VariableName] = value;
+            context.ReadValues.Add((source.Code, employeeId, value));
+        }
+        return values;
+    }
+
+    /// <summary>
+    /// كتابة اللقطات والتوزيعات بعد حساب الدورة (تشغيل فقط — لا تُستدعى في المحاكاة).
+    /// لكل مصدر قُرئ في الدورة: لقطة واحدة (data_source_id + الفترة + مرجع الدورة)
+    /// + صف توزيع واحد لكل موظف بقيمته. التوزيع مباشر دائماً (direct) لأن قيمة
+    /// المزود منسوبة أصلاً لموظف بعينه — لا حركة مشتركة هنا توزَّع.
+    /// مطابقة القاعدة: قاعدة مفعّلة كودها يساوي كود المصدر (جدول القواعد بلا
+    /// رابط مصدر — هذه المطابقة الوحيدة الحتمية المتاحة بلا ميجريشن).
+    /// - قاعدة مطابقة بطريقة direct ← rule_version = "v{version}"؛
+    /// - بلا قاعدة مطابقة ← rule_version فارغ وتوزيع مباشر؛
+    /// - قاعدة مطابقة بطريقة غير مباشرة ← لا تُطبَّق (لا حركة مشتركة لتوزّعها)
+    ///   وتُعاد كتحذير في القائمة (المتصل يسجله ملاحظة PAYROLL_SOURCE_RULE_NOT_APPLIED).
+    /// إعادة حساب الدورة نفسها لا تكرر شيئاً: لقطة موجودة بنفس المرجع تُعاد
+    /// استخدامها، وصفوف توزيع موجودة عليها تمنع إعادة الإدراج — بلا DELETE.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> WriteSnapshotsAsync(ProviderContext context,
+        Guid runId, DateOnly periodFrom, DateOnly periodTo, DateTime? cutoffAt,
+        CancellationToken ct = default)
+    {
+        var warnings = new List<string>();
+        var reference = runId.ToString();
+        var cutoff = cutoffAt ?? DateTime.UtcNow;
+        foreach (var source in context.Sources)
+        {
+            var read = context.ReadValues.Where(x =>
+                string.Equals(x.SourceCode, source.Code, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (read.Count == 0) continue;
+            var snapshot = await _configuration.FindSourceSnapshotAsync(
+                source.Id, periodFrom, periodTo, reference, ct)
+                ?? await CreateSnapshotAsync(source, periodFrom, periodTo, cutoff, reference, ct);
+            if (await _configuration.CountSourceAllocationsAsync(snapshot.Id, ct) > 0) continue;
+
+            string? ruleVersion = null;
+            var rule = context.Rules.FirstOrDefault(r => r.IsActive &&
+                string.Equals(r.Code, source.Code, StringComparison.OrdinalIgnoreCase));
+            if (rule is not null && string.Equals(rule.Method, PayrollDistributionMethods.Direct,
+                    StringComparison.OrdinalIgnoreCase))
+                ruleVersion = "v" + rule.Version;
+            else if (rule is not null)
+                warnings.Add($"{RuleNotAppliedCode}: source '{source.Code}' has matching rule " +
+                    $"'{rule.Code}' with method '{rule.Method}', which is not applied — " +
+                    "provider values are already attributed to one employee each (direct distribution).");
+
+            var allocations = read.Select(x => new PayrollSourceAllocation
+            {
+                Id = Guid.NewGuid(), SourceSnapshotId = snapshot.Id, EmployeeId = x.EmployeeId,
+                AllocationMethod = PayrollDistributionMethods.Direct, SourceValue = x.Value,
+                AllocatedValue = x.Value, AllocationPercent = null, RuleVersion = ruleVersion
+            }).ToList();
+            await _configuration.CreateSourceAllocationsAsync(snapshot.Id, allocations, ct);
+        }
+        return warnings;
+    }
+
+    private async Task<PayrollSourceSnapshot> CreateSnapshotAsync(PayrollDataSource source,
+        DateOnly periodFrom, DateOnly periodTo, DateTime cutoff, string reference,
+        CancellationToken ct)
+    {
+        var snapshot = new PayrollSourceSnapshot
+        {
+            Id = Guid.NewGuid(), DataSourceId = source.Id, CutoffAt = cutoff,
+            PeriodFrom = periodFrom, PeriodTo = periodTo, SourceReference = reference
+        };
+        snapshot.Id = await _configuration.CreateSourceSnapshotAsync(snapshot, ct);
+        return snapshot;
+    }
+}

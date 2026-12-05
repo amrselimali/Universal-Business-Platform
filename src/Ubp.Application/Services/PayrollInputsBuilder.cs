@@ -1,0 +1,108 @@
+using Ubp.Core.Models;
+using Ubp.Infrastructure.Repositories;
+
+namespace Ubp.Application.Services;
+
+/// <summary>نتيجة بناء مدخلات البنود: قاموس المتغيرات + مبالغ التسويات غير الخاضعة للضريبة/التأمين لكل بند.</summary>
+public sealed record PayrollCalculationInputs(
+    Dictionary<string, decimal> Values,
+    IReadOnlyDictionary<string, decimal> NonTaxableAdjustments,
+    IReadOnlyDictionary<string, decimal> NonInsurableAdjustments);
+
+/// <summary>
+/// بناء مدخلات البنود — مسار واحد مشترك بين التشغيل والمحاكاة حتى لا يختلفا.
+/// الأساس (BASE/GROSS/CONTRACT_GROSS) هو الراتب المنسَّب دائماً (أيام تقويمية)،
+/// وقسط السلفة والجزاء كمبالغ مستحقة (الإصلاح 1)، وخصم الغياب والإضافي بالقاعدة
+/// الموثقة في <see cref="PayrollAttendanceSettings"/>.
+/// </summary>
+public static class PayrollInputsBuilder
+{
+    public const string OvertimeItemCode = "OVERTIME";
+    public const string AbsenceDeductionItemCode = "ABSENCE_DEDUCTION";
+
+    /// <summary>
+    /// مدخلات البنود: الأساس المنسَّب + الحضور + التسويات (مرتبطة بالبند إن وُجد)
+    /// + قسط السلفة + الجزاء + خصم الغياب + الإضافي.
+    /// قاعدة الغياب/الإضافي (أيام تقويمية):
+    /// الأجر اليومي = راتب الأساس المنسَّب ÷ أيام الفترة؛ الأجر الساعي = اليومي ÷ ساعات يوم العمل؛
+    /// خصم الغياب = ساعات الغياب × الأجر الساعي مقفولاً بالراتب الإجمالي المنسَّب،
+    /// ومبلغ الإضافي = ساعات الإضافي × الأجر الساعي × معامل الإضافي.
+    /// قيمة يدوية مدخلة لبند الإضافي (تسوية مرتبطة بالبند) تغلب على المحسوب.
+    /// </summary>
+    public static PayrollCalculationInputs BuildInputs(
+        decimal proratedGross, decimal? proratedInsurable, int periodDays,
+        PayrollAttendanceSettings settings,
+        IReadOnlyList<PayrollItem> items,
+        IReadOnlyList<PayrollAttendanceDaily> attendance,
+        IReadOnlyList<PayrollAdjustment> adjustments,
+        IReadOnlyList<DueAdvanceInstallmentRow> dueAdvanceInstallments,
+        IReadOnlyList<DuePenaltyRow> duePenalties)
+    {
+        var days = Math.Max(1, periodDays);
+        var basis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis);
+        var basisSalary = string.Equals(basis, PayrollAttendanceBases.Insurable, StringComparison.OrdinalIgnoreCase)
+            && proratedInsurable is { } insurable
+                ? insurable
+                : proratedGross;
+        var hoursPerDay = settings.HoursPerDay > 0 ? settings.HoursPerDay : 8m;
+        var hourlyRate = basisSalary / days / hoursPerDay;
+        var overtimeMultiplier = Math.Max(0, settings.OvertimeMultiplier);
+
+        // خصم الغياب — يُحسب فقط عند التفعيل، ومقفول بالراتب الإجمالي المنسَّب كحد أقصى.
+        var absenceDeduction = 0m;
+        if (settings.AbsenceDeductionEnabled)
+        {
+            var computed = decimal.Round(attendance.Sum(x => x.AbsenceHours) * hourlyRate, 2);
+            absenceDeduction = Math.Min(computed, Math.Max(0, proratedGross));
+        }
+
+        // الإضافي — قيمة يدوية مدخلة لبند الإضافي تغلب على المحسوب (لا تُكسر سلوك الإدخال اليدوي).
+        var overtimeAmount = 0m;
+        var overtimeItem = items.FirstOrDefault(x =>
+            string.Equals(x.Code, OvertimeItemCode, StringComparison.OrdinalIgnoreCase));
+        var manualOvertime = overtimeItem is null
+            ? 0m
+            : adjustments.Where(x => x.PayrollItemId == overtimeItem.Id).Sum(x => x.Amount);
+        if (manualOvertime != 0m)
+            overtimeAmount = manualOvertime;
+        else
+            overtimeAmount = decimal.Round(
+                attendance.Sum(x => x.OvertimeHours) * hourlyRate * overtimeMultiplier, 2);
+
+        var inputs = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["BASE"] = proratedGross,
+            ["GROSS"] = proratedGross,
+            ["CONTRACT_GROSS"] = proratedGross,
+            ["WORKED_HOURS"] = attendance.Sum(x => x.WorkedHours),
+            ["OVERTIME_HOURS"] = attendance.Sum(x => x.OvertimeHours),
+            ["ABSENCE_HOURS"] = attendance.Sum(x => x.AbsenceHours),
+            ["ADJUSTMENTS"] = adjustments.Where(x => x.Amount > 0).Sum(x => x.Amount),
+            ["DEDUCTIONS"] = adjustments.Where(x => x.Amount < 0).Sum(x => -x.Amount),
+            // قسط السلفة = مجموع أقساط السلف الحية المستحقة في شهر الدورة — الإصلاح 1.
+            ["LOAN_DEDUCTION"] = dueAdvanceInstallments.Sum(x => x.DueAmount),
+            // الجزاء المستحق = المتبقي كاملاً بلا خطة، أو أقساط الفترة بخطة — الإصلاح 1.
+            ["PENALTY_DEDUCTION"] = duePenalties.Sum(x => x.DueAmount),
+            ["ABSENCE_DEDUCTION"] = absenceDeduction,
+            ["OVERTIME_AMOUNT"] = overtimeAmount
+        };
+
+        // مبالغ التسويات الموجبة غير الخاضعة للضريبة/التأمين لكل بند — تُخصم من وعاء سطر البند
+        // في الحاسبة (PayrollAdjustment.IsTaxable/IsInsurable)؛ والسالبة خفّضت السطر والوعاء معاً أصلاً.
+        var nonTaxable = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var nonInsurable = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        foreach (var adjustment in adjustments.Where(x => x.PayrollItemId is not null))
+        {
+            var item = items.FirstOrDefault(x => x.Id == adjustment.PayrollItemId!.Value);
+            if (item is null) continue;
+            inputs[item.Code] = inputs.GetValueOrDefault(item.Code) + adjustment.Amount;
+            if (adjustment.Amount <= 0) continue;
+            if (!adjustment.IsTaxable)
+                nonTaxable[item.Code] = nonTaxable.GetValueOrDefault(item.Code) + adjustment.Amount;
+            if (!adjustment.IsInsurable)
+                nonInsurable[item.Code] = nonInsurable.GetValueOrDefault(item.Code) + adjustment.Amount;
+        }
+
+        return new PayrollCalculationInputs(inputs, nonTaxable, nonInsurable);
+    }
+}

@@ -45,6 +45,8 @@ public static class ServiceRegistration
         services.Configure<OutboxOptions>(configuration.GetSection("Outbox"));
         services.Configure<WhatsAppOptions>(configuration.GetSection("WhatsApp"));
         services.AddHttpClient("whatsapp");
+        services.AddHttpClient(AttendanceSyncService.HttpClientName);
+        services.AddHostedService<AttendanceSyncWorker>();
         services.AddHostedService<OutboxDispatcher>();
         services.Configure<BiOptions>(configuration.GetSection("Bi"));
         services.AddHostedService<BiRefreshWorker>();
@@ -154,6 +156,13 @@ public static class ServiceRegistration
         services.AddScoped<IPayrollRunRepository, PayrollRunRepository>();
         services.AddScoped<IPayrollPaymentPostingRepository, PayrollPaymentPostingRepository>();
         services.AddScoped<IPayrollOperationsRepository, PayrollOperationsRepository>();
+        services.AddScoped<IAttendanceDeviceRepository, AttendanceDeviceRepository>();
+        services.AddScoped<AttendanceIngestService>();
+        services.AddScoped<AttendanceSyncService>();
+        services.AddScoped<AttendanceFileImportService>();
+        services.AddSingleton<GenericHttpJsonAttendanceAdapter>();
+        services.AddSingleton<IAttendanceDeviceAdapter>(sp =>
+            sp.GetRequiredService<GenericHttpJsonAttendanceAdapter>());
         services.AddScoped<IPayrollStatutoryRepository, PayrollStatutoryRepository>();
         services.AddScoped<IPayrollReportingRepository, PayrollReportingRepository>();
         services.AddScoped<IPayrollSimulationRepository, PayrollSimulationRepository>();
@@ -193,6 +202,11 @@ public static class ServiceRegistration
     {
         services.AddScoped<PayrollFormulaService>();
         services.AddScoped<PayrollPolicyResolver>();
+        services.AddScoped<PayrollDataProviderService>();
+        services.AddScoped<IPayrollDataProvider, BookingsPayrollDataProvider>();
+        services.AddScoped<IPayrollDataProvider, BookingLinesPayrollDataProvider>();
+        services.AddScoped<IPayrollDataProvider, ExecutionPayrollDataProvider>();
+        services.AddScoped<IPayrollDataProvider, MeterAdjustmentPayrollDataProvider>();
         services.AddScoped<PayrollExpressionEvaluator>();
         services.AddScoped<PayrollCalculationOrchestrator>();
         services.AddScoped<PayrollCalculationEngines>();

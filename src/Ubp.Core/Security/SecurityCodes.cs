@@ -91,6 +91,7 @@ public static class ScreenCodes
     public const string PayrollDashboard = "PAYROLL_DASHBOARD";
     public const string PayrollCalendars = "PAYROLL_CALENDARS";
     public const string PayrollGroups = "PAYROLL_GROUPS";
+    public const string PayrollAttendanceDevices = "PAYROLL_ATTENDANCE_DEVICES";
     public const string PayrollEmployees = "PAYROLL_EMPLOYEES";
     public const string PayrollComponents = "PAYROLL_COMPONENTS";
     public const string PayrollFormulaRules = "PAYROLL_FORMULA_RULES";

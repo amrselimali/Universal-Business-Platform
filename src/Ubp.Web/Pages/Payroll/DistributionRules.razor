@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollConfigurationRepository Configuration
+@inject PayrollConfigurationValidationService Validator
 
 <PageTitle>قواعد توزيع الحركات</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -13,7 +14,70 @@ else
 		تُحفظ قيمة الحركة الأصلية وتفاصيل كل جزء موزع وقاعدة التوزيع وإصدارها وتاريخ التنفيذ.
 		مجموع النسب يجب أن يساوي 100%، وكسور التقريب تُسند لقاعدة حتمية حتى يطابق مجموع الأجزاء الإجمالي.
 	</MudAlert>
+	<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-4">@T.T("payroll.distribution.not_applied_note")</MudAlert>
 
+	<MudText Typo="Typo.h6" Class="mb-2">@T.T("payroll.distribution.rules_title")</MudText>
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudGrid>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="الكود" Variant="Variant.Outlined" Disabled="_editingId is not null" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم العربي" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم الإنجليزي" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2">
+				<MudSelect T="string" @bind-Value="_method" Label="@T.T("payroll.distribution.method")" Variant="Variant.Outlined">
+					@foreach (var method in PayrollDistributionMethods.All)
+					{
+						<MudSelectItem Value="@method">@T.T("payroll.distribution.method_" + method)</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="2" Class="d-flex align-center"><MudCheckBox T="bool" @bind-Value="_active" Label="@T.T("payroll.distribution.active")" /></MudItem>
+			@if (_method == PayrollDistributionMethods.Percentage)
+			{
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_percent" Label="@T.T("payroll.distribution.percent")" Variant="Variant.Outlined" Min="0" Max="100" /></MudItem>
+			}
+			else if (_method == PayrollDistributionMethods.Fixed)
+			{
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_amount" Label="@T.T("payroll.distribution.amount")" Variant="Variant.Outlined" Min="0" /></MudItem>
+			}
+			else if (_method == PayrollDistributionMethods.Formula)
+			{
+				<MudItem xs="12" md="6"><MudTextField @bind-Value="_expression" Label="@T.T("payroll.distribution.expression")" Variant="Variant.Outlined" HelperText="@T.T("payroll.distribution.expression_hint")" /></MudItem>
+			}
+		</MudGrid>
+		<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" Class="mt-3">@T.T("payroll.distribution.save_rule")</MudButton>
+		@if (_editingId is not null)
+		{
+			<MudButton OnClick="ResetForm" Color="Color.Default" Variant="Variant.Outlined" Class="mt-3 ml-2">@T.T("payroll.distribution.new_rule")</MudButton>
+		}
+	</MudPaper>
+
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudTable Items="_rules" Dense="true" Hover="true" Striped="true">
+			<HeaderContent>
+				<MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>@T.T("payroll.distribution.method")</MudTh>
+				<MudTh>البارامترات</MudTh><MudTh>الحالة</MudTh><MudTh>الإصدار</MudTh><MudTh></MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
+				<MudTd>@context.NameAr</MudTd>
+				<MudTd>@T.T("payroll.distribution.method_" + context.Method)</MudTd>
+				<MudTd><span class="ubp-code">@context.Params</span></MudTd>
+				<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">@(context.IsActive ? "نشطة" : "معطلة")</MudChip></MudTd>
+				<MudTd>@context.Version</MudTd>
+				<MudTd>
+					<MudButton OnClick="@(() => Edit(context))" Size="Size.Small" Variant="Variant.Text">@T.T("payroll.distribution.edit")</MudButton>
+					<MudButton OnClick="@(() => ToggleActiveAsync(context))" Size="Size.Small" Variant="Variant.Text">
+						@(context.IsActive ? T.T("payroll.distribution.deactivate") : T.T("payroll.distribution.activate"))
+					</MudButton>
+				</MudTd>
+			</RowTemplate>
+			<NoRecordsContent>
+				<MudText Class="pa-4">@T.T("payroll.distribution.no_rules")</MudText>
+			</NoRecordsContent>
+		</MudTable>
+	</MudPaper>
+
+	<MudText Typo="Typo.h6" Class="mb-2">@T.T("payroll.distribution.executed_title")</MudText>
 	<MudPaper Elevation="0" Class="ubp-card">
 		<MudTable Items="_allocations" Dense="true" Hover="true" Striped="true">
 			<HeaderContent>
@@ -40,8 +104,118 @@ else
 
 @code {
 	private IReadOnlyList<PayrollSourceAllocation> _allocations = Array.Empty<PayrollSourceAllocation>();
+	private IReadOnlyList<PayrollDistributionRule> _rules = Array.Empty<PayrollDistributionRule>();
+	private Guid? _editingId;
+	private string _code = "";
+	private string _nameAr = "";
+	private string _nameEn = "";
+	private string _method = PayrollDistributionMethods.Direct;
+	private decimal? _percent;
+	private decimal? _amount;
+	private string _expression = "";
+	private bool _active = true;
 	protected override string ScreenCode => ScreenCodes.PayrollDistributionRules;
 
-	protected override async Task OnLoadAsync() =>
+	protected override async Task OnLoadAsync()
+	{
+		_rules = await Configuration.ListDistributionRulesAsync();
 		_allocations = await Configuration.ListSourceAllocationsAsync();
+	}
+
+	private string BuildParams() => _method switch
+	{
+		PayrollDistributionMethods.Percentage =>
+			System.Text.Json.JsonSerializer.Serialize(new { percent = _percent ?? 0m }),
+		PayrollDistributionMethods.Fixed =>
+			System.Text.Json.JsonSerializer.Serialize(new { amount = _amount ?? 0m }),
+		PayrollDistributionMethods.Formula =>
+			System.Text.Json.JsonSerializer.Serialize(new { expression = _expression.Trim() }),
+		_ => "{}"
+	};
+
+	private async Task SaveAsync()
+	{
+		var rule = new PayrollDistributionRule
+		{
+			Id = _editingId ?? Guid.NewGuid(),
+			Code = _code.Trim(),
+			NameAr = _nameAr.Trim(),
+			NameEn = string.IsNullOrWhiteSpace(_nameEn) ? null : _nameEn.Trim(),
+			Method = _method,
+			Params = BuildParams(),
+			IsActive = _active,
+			CreatedBy = Actor?.UserId,
+			UpdatedBy = Actor?.UserId
+		};
+		var errors = Validator.ValidateDistributionRule(rule);
+		if (errors.Count > 0)
+		{
+			foreach (var error in errors) Snackbar.Add(error, Severity.Warning);
+			return;
+		}
+		try
+		{
+			if (_editingId is null)
+			{
+				await Configuration.CreateDistributionRuleAsync(rule);
+				Snackbar.Add(T.T("payroll.distribution.saved"), Severity.Success);
+			}
+			else
+			{
+				await Configuration.UpdateDistributionRuleAsync(rule);
+				Snackbar.Add(T.T("payroll.distribution.updated"), Severity.Success);
+			}
+			_rules = await Configuration.ListDistributionRulesAsync();
+			ResetForm();
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private void Edit(PayrollDistributionRule rule)
+	{
+		_editingId = rule.Id;
+		_code = rule.Code;
+		_nameAr = rule.NameAr;
+		_nameEn = rule.NameEn ?? "";
+		_method = rule.Method;
+		_active = rule.IsActive;
+		_percent = null;
+		_amount = null;
+		_expression = "";
+		try
+		{
+			using var doc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(rule.Params) ? "{}" : rule.Params);
+			if (doc.RootElement.TryGetProperty("percent", out var percent) && percent.ValueKind == System.Text.Json.JsonValueKind.Number)
+				_percent = percent.GetDecimal();
+			if (doc.RootElement.TryGetProperty("amount", out var amount) && amount.ValueKind == System.Text.Json.JsonValueKind.Number)
+				_amount = amount.GetDecimal();
+			if (doc.RootElement.TryGetProperty("expression", out var expression) && expression.ValueKind == System.Text.Json.JsonValueKind.String)
+				_expression = expression.GetString() ?? "";
+		}
+		catch (System.Text.Json.JsonException) { }
+	}
+
+	private async Task ToggleActiveAsync(PayrollDistributionRule rule)
+	{
+		try
+		{
+			await Configuration.SetDistributionRuleActiveAsync(rule.Id, !rule.IsActive, Actor?.UserId);
+			_rules = await Configuration.ListDistributionRulesAsync();
+			Snackbar.Add(T.T("payroll.distribution.updated"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private void ResetForm()
+	{
+		_editingId = null;
+		_code = "";
+		_nameAr = "";
+		_nameEn = "";
+		_method = PayrollDistributionMethods.Direct;
+		_percent = null;
+		_amount = null;
+		_expression = "";
+		_active = true;
+	}
 }

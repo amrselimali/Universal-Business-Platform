@@ -15,14 +15,36 @@ public sealed class PayrollShiftService
     private readonly IPayrollOperationsRepository _operations;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly IPayrollConfigurationRepository _configuration;
 
     public PayrollShiftService(IPayrollShiftRepository shifts, IPayrollOperationsRepository operations,
-        PermissionService permissions, PayrollAuditWriter audit)
+        PermissionService permissions, PayrollAuditWriter audit,
+        IPayrollConfigurationRepository configuration)
     {
         _shifts = shifts;
         _operations = operations;
         _permissions = permissions;
         _audit = audit;
+        _configuration = configuration;
+    }
+
+    /// <summary>قاعدة خصم الغياب والإضافي (الصف الواحد) — تُقرأ لقسم الإعدادات في شاشة الحضور.</summary>
+    public Task<PayrollAttendanceSettings> GetAttendanceSettingsAsync(CancellationToken ct = default) =>
+        _configuration.GetAttendanceSettingsAsync(ct);
+
+    /// <summary>حفظ قاعدة خصم الغياب والإضافي — صلاحية تعديل على شاشة الحضور.</summary>
+    public async Task<PayrollAttendanceSettings> SaveAttendanceSettingsAsync(
+        PayrollAttendanceSettings settings, ActorContext actor, CancellationToken ct = default)
+    {
+        await EnsureAsync(actor, ActionCodes.Edit, ct);
+        var saved = await _configuration.SaveAttendanceSettingsAsync(settings, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "payroll_attendance_settings", "singleton", "UPDATE", null,
+            new
+            {
+                settings.AbsenceDeductionEnabled, settings.AbsenceBasis,
+                settings.HoursPerDay, settings.OvertimeMultiplier
+            }, ct);
+        return saved;
     }
 
     public Task<IReadOnlyList<AttendanceShift>> ListAsync(CancellationToken ct = default) =>

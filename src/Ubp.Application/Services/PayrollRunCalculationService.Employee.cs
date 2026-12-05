@@ -8,6 +8,10 @@ public sealed partial class PayrollRunCalculationService
 {
     private async Task<string?> SkipReasonAsync(Employee employee, PayrollRun run, CancellationToken ct)
     {
+        // المنتهية خدمته أولاً: ملف Terminated (ومعه IsActive=false بعد اعتماد تسوية)
+        // يُسجَّل PAYROLL_EMPLOYEE_TERMINATED لا NOT_ACTIVE — البند (5).
+        var profile = await _foundation.GetProfileAsync(employee.Id, ct);
+        if (profile?.Status == PayrollEmployeeStatuses.Terminated) return "PAYROLL_EMPLOYEE_TERMINATED";
         if (!employee.IsActive) return "PAYROLL_EMPLOYEE_NOT_ACTIVE";
         // نطاق الدورة (البند 7): موظف فرع آخر يُستبعد ويُسجَّل في سجل التخطي —
         // والموظف بلا فرع يبقى داخل النطاق (نفس دلالة ListActiveOptionsAsync
@@ -16,10 +20,8 @@ public sealed partial class PayrollRunCalculationService
         if (run.BranchId is { } runBranch && employee.BranchId is { } employeeBranch
             && employeeBranch != runBranch)
             return "PAYROLL_EMPLOYEE_OUT_OF_RUN_BRANCH";
-        var profile = await _foundation.GetProfileAsync(employee.Id, ct);
         if (profile is null) return "PAYROLL_EMPLOYEE_PROFILE_MISSING";
         if (profile.Status == PayrollEmployeeStatuses.Suspended) return "PAYROLL_EMPLOYEE_SUSPENDED";
-        if (profile.Status == PayrollEmployeeStatuses.Terminated) return "PAYROLL_EMPLOYEE_TERMINATED";
         if (profile.ServiceEndDate is { } end && end < run.SalaryFrom) return "PAYROLL_EMPLOYEE_SERVICE_ENDED";
         if (profile.Status != PayrollEmployeeStatuses.Approved) return "PAYROLL_EMPLOYEE_NOT_APPROVED";
         // نطاق المجموعة (البندان 6+7): الدورة المحددة بمجموعة تُحسب لأعضاء
@@ -51,7 +53,10 @@ public sealed partial class PayrollRunCalculationService
         IReadOnlyList<PayrollTaxExemption> exemptions, PayrollHealthInsuranceRule? healthRule,
         PayrollTaxSettings? taxSettings, IReadOnlyDictionary<Guid, PayrollGrossUpItemRule> grossUpRules,
         DateOnly cutoffDate,
-        string calculationVersion, ActorContext? actor, CancellationToken ct)
+        string calculationVersion, ActorContext? actor,
+        PayrollAttendanceSettings attendanceSettings, IReadOnlyList<PayrollPolicy> policies,
+        PayrollDataProviderService.ProviderContext? providerContext,
+        CancellationToken ct)
     {
         var contract = (await _foundation.ListContractsAsync(employee.Id, ct))
             .Where(x => x.EffectiveFrom <= run.SalaryTo &&
@@ -99,6 +104,30 @@ public sealed partial class PayrollRunCalculationService
             ? decimal.Round(insurable * proration.Factor, 2)
             : (decimal?)null;
 
+        // مدخلات البنود بالراتب المنسَّب (أيام تقويمية) + خصم الغياب والإضافي — البندان (أ) و(1)؛
+        // وسياسات payroll_policies المحلولة كمتغيرات POLICY_<CODE> — البند (ج).
+        var periodDays = run.SalaryTo.DayNumber - run.SalaryFrom.DayNumber + 1;
+        var built = PayrollInputsBuilder.BuildInputs(proratedGross, proratedInsurable, periodDays,
+            attendanceSettings, items, attendance, adjustments, dueAdvanceInstallments, duePenalties);
+        var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
+            new PayrollPolicyResolutionContext
+            {
+                CompanyId = companyId, BranchId = employee.BranchId,
+                DepartmentId = null, JobId = null,
+                PayrollGroupId = profile?.PayrollGroupId, EmployeeId = employee.Id
+            },
+            run.SalaryTo, built.Values);
+        var mergedInputs = new Dictionary<string, decimal>(built.Values, StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in policyInputs) mergedInputs[pair.Key] = pair.Value;
+        // قيم مزودي بيانات المرتبات (حجوزات/تنفيذ/سطور/عدّاد) كمتغيرات معادلات
+        // بنفس آلية POLICY_* — تُقرأ داخل نافذة المتغيرات المقصوصة عند القطع.
+        if (providerContext is not null)
+        {
+            var providerValues = await _providers.ResolveForEmployeeAsync(providerContext,
+                employee.Id, employee.BranchId, run.VariablesFrom, variablesTo, ct);
+            foreach (var pair in providerValues) mergedInputs[pair.Key] = pair.Value;
+        }
+
         var breakdown = _calculator.Calculate(new PayrollEmployeeCalculationInput
         {
             EmployeeId = employee.Id, EmployeeName = employee.NameAr, BranchId = employee.BranchId,
@@ -112,8 +141,9 @@ public sealed partial class PayrollRunCalculationService
             NonWorkingWives = profile?.NonWorkingWives ?? 0, Dependents = profile?.Dependents ?? 0,
             HealthInsuranceApplicable = healthApplicable,
             Items = items, Versions = versions, Formulas = formulas,
-            Inputs = BuildInputs(contract.GrossSalary, items, attendance, adjustments,
-                dueAdvanceInstallments, duePenalties),
+            Inputs = mergedInputs,
+            NonTaxableAdjustments = built.NonTaxableAdjustments,
+            NonInsurableAdjustments = built.NonInsurableAdjustments,
             TaxPolicy = taxPolicy, TaxExemptions = exemptions,
             TaxableIncomeYtd = openingTotals.Taxable,
             TaxWithheldYtd = openingTotals.Withheld,

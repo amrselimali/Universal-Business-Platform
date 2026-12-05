@@ -18,6 +18,12 @@ public interface IEmployeeRepository
     /// <summary>كل الموظفين النشطين في الفروع المحددة (بلا شرط منفّذ الخدمة) — 0093.</summary>
     Task<IReadOnlyList<Employee>> ListActiveOptionsAsync(IReadOnlyCollection<Guid> branchIds,
         bool allBranches, CancellationToken ct = default);
+    /// <summary>
+    /// مرشحو دورة المرتبات: النشطون + المنتهية خدمتهم (ملف Terminated) ليدخلوا
+    /// SkipReasonAsync فيُسجَّل تخطيهم PAYROLL_EMPLOYEE_TERMINATED — بلا تغيير لباقي المرشحين.
+    /// </summary>
+    Task<IReadOnlyList<Employee>> ListRunCandidatesAsync(IReadOnlyCollection<Guid> branchIds,
+        bool allBranches, CancellationToken ct = default);
     Task<IReadOnlyList<Employee>> ListAllActiveAsync(CancellationToken ct = default);
     Task<Employee?> GetAsync(Guid id, CancellationToken ct = default);
     Task<Employee?> GetByCodeAsync(string code, CancellationToken ct = default);
@@ -119,6 +125,22 @@ public sealed class EmployeeRepository : IEmployeeRepository
         var rows = await connection.QueryAsync<Employee>(new CommandDefinition(
             $"SELECT {Columns} FROM employees e " +
             "WHERE e.is_active " +
+            "AND (@allBranches OR e.branch_id IS NULL OR e.branch_id = ANY(@branchIds)) " +
+            "ORDER BY e.name_ar",
+            new { allBranches, branchIds = branchIds.ToArray() }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<IReadOnlyList<Employee>> ListRunCandidatesAsync(
+        IReadOnlyCollection<Guid> branchIds, bool allBranches, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<Employee>(new CommandDefinition(
+            $"SELECT {Columns} FROM employees e " +
+            // النشطون + المنتهية خدمتهم (ملف Terminated — ومنه من أُنهيت خدمته باعتماد
+            // تسوية: IsActive=false معاً)؛ غير النشط لغير إنهاء الخدمة يبقى خارج المرشحين.
+            "WHERE (e.is_active OR EXISTS (SELECT 1 FROM payroll_employee_profiles p " +
+            "WHERE p.employee_id = e.id AND p.status = 'terminated')) " +
             "AND (@allBranches OR e.branch_id IS NULL OR e.branch_id = ANY(@branchIds)) " +
             "ORDER BY e.name_ar",
             new { allBranches, branchIds = branchIds.ToArray() }, cancellationToken: ct));

@@ -13,6 +13,11 @@ public sealed class PayrollSimulationRequest
     public decimal? ContractGrossOverride { get; init; }
     public decimal? DeductionOverride { get; init; }
     public IReadOnlyDictionary<string, decimal>? ItemOverrides { get; init; }
+    /// <summary>
+    /// نهاية خدمة مفروضة للتنسيب (تستخدمها التسوية النهائية: تاريخ الإنهاء هو نهاية
+    /// الخدمة الفعلية قبل أن تُثبَّت على الملف عند الاعتماد) — وإلا تاريخ نهاية الخدمة في الملف.
+    /// </summary>
+    public DateOnly? ServiceEndDateOverride { get; init; }
 }
 
 public sealed class PayrollSimulationDifference
@@ -47,12 +52,15 @@ public sealed partial class PayrollNetCalculationService
     private readonly IEmployeeRepository _employees;
     private readonly PayrollEmployeeCalculator _calculator;
     private readonly IPayrollSimulationRepository _simulations;
+    private readonly PayrollPolicyResolver _policyResolver;
+    private readonly PayrollDataProviderService _providers;
 
     public PayrollNetCalculationService(IPayrollFoundationRepository foundation,
         IPayrollConfigurationRepository configuration, IPayrollOperationsRepository operations,
         IPayrollStatutoryRepository statutory, IPayrollRunRepository runs,
         IEmployeeRepository employees, PayrollEmployeeCalculator calculator,
-        IPayrollSimulationRepository simulations)
+        IPayrollSimulationRepository simulations, PayrollPolicyResolver policyResolver,
+        PayrollDataProviderService providers)
     {
         _foundation = foundation;
         _configuration = configuration;
@@ -62,6 +70,8 @@ public sealed partial class PayrollNetCalculationService
         _employees = employees;
         _calculator = calculator;
         _simulations = simulations;
+        _policyResolver = policyResolver;
+        _providers = providers;
     }
 
     public async Task<PayrollSimulationResult> SimulateAsync(PayrollSimulationRequest request,
@@ -108,9 +118,39 @@ public sealed partial class PayrollNetCalculationService
         var balance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
             scopeType, taxBranchId, ct);
 
-        var grossBase = request.ContractGrossOverride ?? contract.GrossSalary;
-        var inputs = BuildInputs(grossBase, items, attendance, adjustments,
+        // التنسيب في المحاكاة مثل التشغيل (أيام تقويمية): التعيين داخل الشهر أو انتهاء
+        // الخدمة وسطه ينسبان الراتب — وتجاوز نهاية الخدمة (من التسوية النهائية) يغلب.
+        var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
+        var effectiveServiceEnd = request.ServiceEndDateOverride ?? profile?.ServiceEndDate;
+        var proration = PayrollProration.Calculate(from, to, hireDate, effectiveServiceEnd);
+        var grossBase = decimal.Round(
+            (request.ContractGrossOverride ?? contract.GrossSalary) * proration.Factor, 2);
+        var insurableBase = contract.InsurableSalary is { } insurable
+            ? decimal.Round(insurable * proration.Factor, 2)
+            : (decimal?)null;
+        var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
+        var policies = await _configuration.ListPoliciesAsync(ct);
+        var built = PayrollInputsBuilder.BuildInputs(grossBase, insurableBase,
+            to.DayNumber - from.DayNumber + 1, attendanceSettings, items, attendance, adjustments,
             dueAdvanceInstallments, duePenalties);
+        var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
+            new PayrollPolicyResolutionContext
+            {
+                CompanyId = companyId, BranchId = employee.BranchId,
+                DepartmentId = null, JobId = null,
+                PayrollGroupId = profile?.PayrollGroupId, EmployeeId = employee.Id
+            },
+            asOf, built.Values);
+        var inputs = new Dictionary<string, decimal>(built.Values, StringComparer.OrdinalIgnoreCase);
+        foreach (var pair in policyInputs) inputs[pair.Key] = pair.Value;
+        // مزودو بيانات المرتبات في المحاكاة أيضاً (قراءة فقط — بلا لقطات):
+        // مصدر بمزود مجهول يرفع خطأ صريحاً بدل صفر صامت.
+        var providerContext = await _providers.LoadAsync(ct);
+        if (providerContext.BlockingProblems.Count > 0)
+            throw new InvalidOperationException(providerContext.BlockingProblems[0]);
+        var providerValues = await _providers.ResolveForEmployeeAsync(providerContext,
+            employee.Id, employee.BranchId, from, to, ct);
+        foreach (var pair in providerValues) inputs[pair.Key] = pair.Value;
         if (request.DeductionOverride is { } extraDeduction && extraDeduction > 0)
             inputs["DEDUCTIONS"] = inputs.GetValueOrDefault("DEDUCTIONS") + extraDeduction;
         if (request.ItemOverrides is not null)
@@ -122,12 +162,15 @@ public sealed partial class PayrollNetCalculationService
             EmployeeId = employee.Id, EmployeeName = employee.NameAr, BranchId = employee.BranchId,
             CurrencyCode = contract.CurrencyCode, PeriodFrom = from, PeriodTo = to, AsOfDate = asOf,
             CalculationVersion = "simulation", ContractGross = grossBase,
-            ContractInsurable = contract.InsurableSalary,
+            ContractInsurable = insurableBase,
             SalarySuspended = profile?.SalarySuspended ?? false,
             InsuranceStatusCode = profile?.InsuranceStatusCode, NationalityCode = profile?.NationalityCode,
             NonWorkingWives = profile?.NonWorkingWives ?? 0, Dependents = profile?.Dependents ?? 0,
             HealthInsuranceApplicable = healthApplicable, Items = items, Versions = versions,
-            Formulas = formulas, Inputs = inputs, TaxPolicy = taxPolicy, TaxExemptions = exemptions,
+            Formulas = formulas, Inputs = inputs,
+            NonTaxableAdjustments = built.NonTaxableAdjustments,
+            NonInsurableAdjustments = built.NonInsurableAdjustments,
+            TaxPolicy = taxPolicy, TaxExemptions = exemptions,
             TaxableIncomeYtd = balance?.TaxableIncomeYtd ?? 0m,
             TaxWithheldYtd = balance?.TaxWithheldYtd ?? 0m,
             TaxCreditBalance = balance?.CreditBalance ?? 0m,
