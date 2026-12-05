@@ -25,3 +25,8 @@ TestResults/
 .pgdeb/
 .pgroot/
 
+
+# Sandbox toolchain logs & local PostgreSQL data (agent runs)
+pg/
+.dotnet-install-run.log
+.*.log
