@@ -105,19 +105,6 @@ public sealed partial class PayrollPostingService
             .Distinct())
             await _runs.AssertPeriodOpenAsync(run.SalaryTo, branchId, ct);
 
-        // حارس الدفع المزدوج (0260 — الحرجة 2): دورة *مرحّلة* أخرى بنفس الفرع/المجموعة
-        // على فترة متداخلة تعني أن مرتب الشهر نفسه سبق ترحيله وقابلاً للصرف مرتين.
-        // الفهرس الفريد الجزئي في 0260 يمنع الحالة الجديدة على مستوى القاعدة، وهذا
-        // الفحص يغطي قاعدة فيها تكرار تاريخي أُنشئ قبل الفهرس (فلم يُنشأ عليها).
-        if (run.BranchId is { } runBranch)
-        {
-            var overlappingRun = await _runs.FindOverlappingPostedRunIdAsync(runBranch, run.GroupId,
-                run.SalaryFrom, run.SalaryTo, run.Id, ct);
-            if (overlappingRun is { } postedRunId)
-                throw new ValidationAppException("validation.payroll_period_overlap_posted",
-                    new Dictionary<string, string> { ["run"] = postedRunId.ToString() });
-        }
-
         // الترحيل الذري (البند 2): معاملة واحدة باتصال واحد للدورة كلها — إنشاء كل قيد
         // مسودة + ترحيله + حفظ رابطه، ثم ترحيل تسويات «ضمن المرتب»، ثم تحديث حالة
         // الدورة إلى Posted، ثم Commit مرة واحدة. أي فشل يتراجع بكل شيء: لا قيود
@@ -127,6 +114,26 @@ public sealed partial class PayrollPostingService
         await using var tx = await connection.BeginTransactionAsync(ct);
         try
         {
+            // حارس الدفع المزدوج (0260 — الحرجة 2) **داخل** المعاملة: قفل استشاري على
+            // الفرع يمنع ترحيلين متزامنين لدورتين متداخلتين من اجتياز الفحص معاً —
+            // الفحص السابق خارج المعاملة كان سباقاً (فحص ثم كتابة باتصالين منفصلين).
+            // الفهرس الفريد الجزئي في 0260 مساواة فقط فلا يمنع التداخل الجزئي.
+            // دورة *مرحّلة* أخرى بنفس الفرع/المجموعة على فترة متداخلة تعني أن مرتب
+            // الشهر نفسه سبق ترحيله وقابلاً للصرف مرتين. الفحص يغطي قاعدة فيها
+            // تكرار تاريخي أُنشئ قبل الفهرس (فلم يُنشأ عليها). دورات بلا فرع
+            // (قديمة) بلا فحص كما كان.
+            if (run.BranchId is { } runBranch)
+            {
+                await connection.ExecuteAsync(new CommandDefinition(
+                    "SELECT pg_advisory_xact_lock(hashtext('ubp_payroll_overlap:' || @branchId::text))",
+                    new { branchId = runBranch }, tx, cancellationToken: ct));
+                var overlappingRun = await _runs.FindOverlappingPostedRunIdAsync(connection, tx,
+                    runBranch, run.GroupId, run.SalaryFrom, run.SalaryTo, run.Id, ct);
+                if (overlappingRun is { } postedRunId)
+                    throw new ValidationAppException("validation.payroll_period_overlap_posted",
+                        new Dictionary<string, string> { ["run"] = postedRunId.ToString() });
+            }
+
             foreach (var result in toPost)
             {
                 var employee = employeesById[result.EmployeeId];

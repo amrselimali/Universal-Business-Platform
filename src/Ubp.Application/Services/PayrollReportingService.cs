@@ -1,5 +1,6 @@
 using System.Text;
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
@@ -143,9 +144,17 @@ public sealed class PayrollReportingService
     /// ملف الدفع البنكي (بند 20/13.2): صافي **المتبقي** لكل موظف لم يُصرف بعد في
     /// الدورة، بكوده واسمه ومرجع تحويل حتمي — ملف فقط بلا أي تحويل بنكي مباشر
     /// (خارج النطاق). الدفعات المسجَّلة تُخصم، والصافي غير الموجب لا يظهر.
+    /// يُشترط ترحيل الدورة أولاً (posted/partially_paid/paid): ملف مسودة أو محسوبة
+    /// غير مرحّلة يمكن دفعه خارج القيد المحاسبي فيُدفع المرتب مرتين.
     /// </summary>
     public async Task<string> ExportBankFileCsvAsync(Guid runId, CancellationToken ct = default)
     {
+        var run = await _runs.GetAsync(runId, ct)
+            ?? throw new KeyNotFoundException("Payroll run was not found.");
+        if (run.Status is not (PayrollRunStatuses.Posted or PayrollRunStatuses.PartiallyPaid
+                or PayrollRunStatuses.Paid))
+            throw new ValidationAppException("validation.payroll_bank_file_run_not_posted",
+                new Dictionary<string, string> { ["status"] = run.Status });
         var results = await _runs.ListResultsAsync(runId, ct);
         var payments = await _runs.ListPaymentsAsync(runId, ct);
         var paidByEmployee = payments

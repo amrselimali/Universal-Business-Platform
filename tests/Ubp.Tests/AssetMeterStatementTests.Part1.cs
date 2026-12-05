@@ -143,12 +143,13 @@ public sealed partial class AssetMeterStatementTests
     }
 
     /// <summary>
-    /// تحميل فرق تسوية العدّاد: على حساب من الشجرة أو على موظف عبر **حساب العلاج** المربوط به،
-    /// بسعر وحدة (الإجمالي = |الوحدات| × السعر) وإنشاء قيد «meter_adjustment» مرحّلًا:
-    /// مدين حساب التحميل / دائن الإيرادات — 0230.
+    /// تحميل فرق تسوية العدّاد: على حساب من الشجرة أو على موظف عبر **الافتراضي
+    /// employee_penalties (12.2)** لا عبر حساب علاجه — بسعر وحدة (الإجمالي =
+    /// |الوحدات| × السعر) وإنشاء قيد «meter_adjustment» مرحّلًا: مدين حساب التحميل /
+    /// دائن الإيرادات — 0230.
     /// </summary>
     [Fact]
-    public async Task Adjustment_can_be_charged_to_a_chart_account_or_an_employee_treatment_account()
+    public async Task Adjustment_can_be_charged_to_a_chart_account_or_to_employee_penalties()
     {
         var actor = await _db.AdminActorAsync();
         var chart = await _db.SeedAccountingAsync();
@@ -168,7 +169,9 @@ public sealed partial class AssetMeterStatementTests
         Assert.Equal(30m, toAccount.TotalAmount);
         Assert.NotNull(toAccount.JournalEntryId);
 
-        // حساب العلاج لا بد أن يكون بلا طرف (كحساب سلف/عهد) — حسابات الذمم تتطلب عميلًا/موردًا.
+        // حساب العلاج المربوط بالموظف لا يُستخدم في التحميل (12.2) — التحميل على موظف
+        // يرحَّل دائمًا على الافتراضي employee_penalties (1150)؛ وحساب العلاج لا بد أن
+        // يكون بلا طرف (كحساب سلف/عهد) — حسابات الذمم تتطلب عميلًا/موردًا.
         var treatmentAccount = chart.Values.First(a => !a.IsGroup &&
             a.AccountType != AccountTypes.AssetReceivable &&
             a.AccountType != AccountTypes.LiabilityPayable).Id;
@@ -196,17 +199,19 @@ public sealed partial class AssetMeterStatementTests
             "ORDER BY line_no", new { id = toAccount.JournalEntryId })).ToList();
         Assert.Equal(chargeAccount, lines[0].AccountId);
         Assert.Equal(30m, lines[0].Debit);
-        Assert.Equal(chart["4100"].Id, lines[1].AccountId);
+        // دائن إيرادات تسويات العدادات (4920 — مربوطة من الشجرة القياسية) لا إيراد المبيعات.
+        Assert.Equal(chart["4920"].Id, lines[1].AccountId);
         Assert.Equal(30m, lines[1].Credit);
 
-        // الوحدات سالبة ⇒ اتجاه القيد ثابت: مدين حساب العلاج / دائن الإيرادات (0231).
+        // الوحدات سالبة ⇒ اتجاه القيد ثابت: مدين الافتراضي employee_penalties /
+        // دائن الإيرادات (0231) — لا حساب العلاج.
         var employeeLines = (await connection.QueryAsync<(Guid AccountId, decimal Debit,
             decimal Credit)>(
             "SELECT account_id, debit, credit FROM journal_entry_lines WHERE entry_id = @id " +
             "ORDER BY line_no", new { id = toEmployee.JournalEntryId })).ToList();
-        Assert.Equal(treatmentAccount, employeeLines[0].AccountId);
+        Assert.Equal(chart["1150"].Id, employeeLines[0].AccountId);
         Assert.Equal(20m, employeeLines[0].Debit);
-        Assert.Equal(chart["4100"].Id, employeeLines[1].AccountId);
+        Assert.Equal(chart["4920"].Id, employeeLines[1].AccountId);
         Assert.Equal(20m, employeeLines[1].Credit);
 
         var status = await connection.ExecuteScalarAsync<string>(
@@ -215,25 +220,37 @@ public sealed partial class AssetMeterStatementTests
     }
 
     /// <summary>تحميل الفرق على موظف بلا حساب علاج أو بسعر صفر يُرفض برسالة واضحة — 0230.</summary>
+    /// <summary>
+    /// تحميل فرق العدّاد على موظف (12.2): لا يشترط حساب علاج للموظف — التحميل يرحَّل
+    /// على الافتراضي employee_penalties (1150)؛ أما سعر الوحدة فإلزامي (صفر ⇒ رفض).
+    /// </summary>
     [Fact]
-    public async Task Charged_adjustment_requires_treatment_account_and_unit_price()
+    public async Task Charged_adjustment_without_treatment_account_uses_penalties_default_and_requires_unit_price()
     {
         var actor = await _db.AdminActorAsync();
-        await _db.SeedAccountingAsync();
-        var asset = await CreateAssetAsync("MC-6");
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("MC-B-6", "فرع تحميل بلا حساب علاج");
+        var asset = await CreateAssetAsync("MC-6", branch);
 
         var employeeId = Guid.CreateVersion7();
         await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
-        { Code = "MC-E-6", NameAr = "موظف بلا حساب علاج" }, actor.UserId);
+        { Code = "MC-E-6", NameAr = "موظف بلا حساب علاج", BranchId = branch }, actor.UserId);
 
-        var noAccount = await Assert.ThrowsAsync<ValidationAppException>(() =>
-            _db.Assets().AddMeterAdjustmentAsync(actor, new AssetMeterAdjustmentInput
+        // بلا حساب علاج: التسوية تنجح وتُحمَّل على الافتراضي employee_penalties (12.2).
+        var charged = await _db.Assets().AddMeterAdjustmentAsync(actor,
+            new AssetMeterAdjustmentInput
             {
                 AssetId = asset.Id, Units = 2, UnitPrice = 3m,
                 ChargeType = MeterAdjustmentChargeTypes.Employee, EmployeeId = employeeId,
                 Note = "بلا حساب علاج"
-            }));
-        Assert.Equal("validation.employee_treatment_account_missing", noAccount.Code);
+            });
+        Assert.Equal(6m, charged.TotalAmount);
+        Assert.NotNull(charged.JournalEntryId);
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        Assert.Equal(chart["1150"].Id, await connection.ExecuteScalarAsync<Guid>(
+            "SELECT account_id FROM journal_entry_lines WHERE entry_id = @id AND line_no = 1",
+            new { id = charged.JournalEntryId }));
 
         var noPrice = await Assert.ThrowsAsync<ValidationAppException>(() =>
             _db.Assets().AddMeterAdjustmentAsync(actor, new AssetMeterAdjustmentInput

@@ -9,15 +9,29 @@ namespace Ubp.Infrastructure.Repositories;
 public interface IPayrollRunRepository
 {
     Task<Guid> CreateAsync(PayrollRun run, Guid? userId, CancellationToken ct = default);
+    /// <summary>إدراج الدورة داخل اتصال/معاملة خارجية — ليتحد فحص التداخل والإدراج
+    /// ذرياً عند الإنشاء (حارس 0260).</summary>
+    Task<Guid> CreateAsync(NpgsqlConnection connection, NpgsqlTransaction? tx, PayrollRun run,
+        Guid? userId, CancellationToken ct = default);
     /// <summary>حارس تكرار الفترة (0260): معرّف دورة REGULAR غير ملغاة بنفس الفرع/المجموعة
     /// وفترة مرتب متداخلة — أو null. يُستخدم عند الإنشاء لمنع دورتين لنفس الشهر.</summary>
     Task<Guid?> FindOverlappingRunIdAsync(Guid branchId, Guid? groupId, DateOnly salaryFrom,
         DateOnly salaryTo, Guid? excludeRunId, CancellationToken ct = default);
+    /// <summary>حارس تكرار الفترة (0260) داخل اتصال/معاملة خارجية — ليتحد الفحص
+    /// والإدراج ذرياً عند الإنشاء.</summary>
+    Task<Guid?> FindOverlappingRunIdAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid branchId, Guid? groupId, DateOnly salaryFrom, DateOnly salaryTo, Guid? excludeRunId,
+        CancellationToken ct = default);
     /// <summary>حارس الدفع المزدوج (0260): معرّف دورة *مرحّلة* (posted/partially_paid/
     /// paid/closed) بنفس الفرع/المجموعة وفترة متداخلة — أو null. يُفحص قبل الترحيل
     /// فيغطي قواعد قديمة أُنشئ فيها تكرار تاريخي قبل الفهرس الفريد الجزئي.</summary>
     Task<Guid?> FindOverlappingPostedRunIdAsync(Guid branchId, Guid? groupId, DateOnly salaryFrom,
         DateOnly salaryTo, Guid excludeRunId, CancellationToken ct = default);
+    /// <summary>حارس الدفع المزدوج (0260) داخل اتصال/معاملة خارجية — ليُفحص التداخل
+    /// بعد القفل الاستشاري داخل معاملة الترحيل نفسها.</summary>
+    Task<Guid?> FindOverlappingPostedRunIdAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid branchId, Guid? groupId, DateOnly salaryFrom, DateOnly salaryTo, Guid excludeRunId,
+        CancellationToken ct = default);
     /// <summary>قفل نتائج الدورة وإرجاع صافي كل موظف داخل معاملة الصرف (المشكلة 5):
     /// يمنع دفعتين متزامنتين من تجاوز صافي الموظف لأن كل معاملة ترى الأخرى.</summary>
     Task<IReadOnlyDictionary<Guid, decimal>> LockPaymentBalancesAsync(NpgsqlConnection connection,
@@ -123,22 +137,45 @@ public sealed partial class PayrollRunRepository : IPayrollRunRepository
     {
         ValidateDates(run);
         await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
+        return await CreateAsync(connection, null, run, userId, ct);
+    }
+
+    /// <summary>إدراج الدورة داخل اتصال/معاملة خارجية — ليتحد فحص التداخل والإدراج
+    /// ذرياً عند الإنشاء (حارس 0260): نفس SQL الإدراج، بلا اتصال جديد.</summary>
+    public Task<Guid> CreateAsync(NpgsqlConnection connection, NpgsqlTransaction? tx,
+        PayrollRun run, Guid? userId, CancellationToken ct = default)
+    {
+        ValidateDates(run);
+        return connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_runs
                 (id, status, run_type, source_run_id, branch_id, group_id, salary_from, salary_to, variables_from, variables_to, expected_payment_date, cutoff_at, created_by)
             VALUES (@Id, @Status, @RunType, @SourceRunId, @BranchId, @GroupId, @SalaryFrom, @SalaryTo, @VariablesFrom, @VariablesTo, @ExpectedPaymentDate, @CutoffAt, @userId)
             RETURNING id
             """, new { run.Id, run.Status, run.SalaryFrom, run.SalaryTo, run.VariablesFrom,
-                run.VariablesTo, run.ExpectedPaymentDate, run.CutoffAt, userId, run.RunType, run.SourceRunId, run.BranchId, run.GroupId }, cancellationToken: ct));
+                run.VariablesTo, run.ExpectedPaymentDate, run.CutoffAt, userId, run.RunType, run.SourceRunId, run.BranchId, run.GroupId }, tx, cancellationToken: ct));
     }
 
     public Task<Guid?> FindOverlappingRunIdAsync(Guid branchId, Guid? groupId, DateOnly salaryFrom,
         DateOnly salaryTo, Guid? excludeRunId, CancellationToken ct = default) =>
         FindOverlappingAsync(branchId, groupId, salaryFrom, salaryTo, excludeRunId, false, ct);
 
+    /// <summary>حارس تكرار الفترة (0260) داخل اتصال/معاملة خارجية — ليتحد الفحص
+    /// والإدراج ذرياً عند الإنشاء: نفس SQL، بلا اتصال جديد.</summary>
+    public Task<Guid?> FindOverlappingRunIdAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid branchId, Guid? groupId, DateOnly salaryFrom, DateOnly salaryTo, Guid? excludeRunId,
+        CancellationToken ct = default) =>
+        FindOverlappingAsync(connection, tx, branchId, groupId, salaryFrom, salaryTo, excludeRunId, false, ct);
+
     public Task<Guid?> FindOverlappingPostedRunIdAsync(Guid branchId, Guid? groupId, DateOnly salaryFrom,
         DateOnly salaryTo, Guid excludeRunId, CancellationToken ct = default) =>
         FindOverlappingAsync(branchId, groupId, salaryFrom, salaryTo, excludeRunId, true, ct);
+
+    /// <summary>حارس الدفع المزدوج (0260) داخل اتصال/معاملة خارجية — ليُفحص التداخل
+    /// بعد القفل الاستشاري داخل معاملة الترحيل نفسها: نفس SQL، بلا اتصال جديد.</summary>
+    public Task<Guid?> FindOverlappingPostedRunIdAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid branchId, Guid? groupId, DateOnly salaryFrom, DateOnly salaryTo, Guid excludeRunId,
+        CancellationToken ct = default) =>
+        FindOverlappingAsync(connection, tx, branchId, groupId, salaryFrom, salaryTo, excludeRunId, true, ct);
 
     /// <summary>دورة REGULAR واحدة لكل (فرع، مجموعة، فترة): التداخل = تقاطع نطاقي
     /// المرتب. دورة بلا مجموعة تغطي الفرع كله فتتعارض مع أي دورة فيه؛ ومجموعتان
@@ -148,7 +185,14 @@ public sealed partial class PayrollRunRepository : IPayrollRunRepository
         DateOnly salaryTo, Guid? excludeRunId, bool postedOnly, CancellationToken ct)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+        return await FindOverlappingAsync(connection, null, branchId, groupId, salaryFrom,
+            salaryTo, excludeRunId, postedOnly, ct);
+    }
+
+    private static Task<Guid?> FindOverlappingAsync(NpgsqlConnection connection, NpgsqlTransaction? tx,
+        Guid branchId, Guid? groupId, DateOnly salaryFrom, DateOnly salaryTo, Guid? excludeRunId,
+        bool postedOnly, CancellationToken ct) =>
+        connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
             SELECT r.id
             FROM payroll_runs r
             WHERE r.branch_id = @branchId
@@ -162,9 +206,8 @@ public sealed partial class PayrollRunRepository : IPayrollRunRepository
               AND (@excludeRunId::uuid IS NULL OR r.id <> @excludeRunId::uuid)
             ORDER BY r.created_at
             LIMIT 1
-            """, new { branchId, groupId, salaryFrom, salaryTo, excludeRunId, postedOnly },
+            """, new { branchId, groupId, salaryFrom, salaryTo, excludeRunId, postedOnly }, tx,
             cancellationToken: ct));
-    }
 
     public async Task<IReadOnlyDictionary<Guid, decimal>> LockPaymentBalancesAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, Guid payrollRunId,

@@ -2642,6 +2642,7 @@
   "validation.payroll_expected_payment_before_salary_to": "تاريخ الدفع المتوقع لا يمكن أن يكون قبل نهاية المرتب.",
   "validation.payroll_period_overlap": "توجد دورة مرتبات أخرى لنفس الفرع/المجموعة على فترة متداخلة ({from} — {to}). ألغِ الدورة القائمة أولاً أو عدّل فترة المرتب.",
   "validation.payroll_period_overlap_posted": "توجد دورة مرتبات مرحّلة على فترة متداخلة لنفس الفرع/المجموعة ({run}). لا يمكن ترحيل مرتب الشهر نفسه مرتين.",
+  "validation.payroll_bank_file_run_not_posted": "لا يمكن تنزيل ملف الدفع البنكي لدورة بحالة ({status}) — يجب ترحيل الدورة أولاً حتى لا يُدفع المرتب خارج القيد المحاسبي.",
   "validation.payroll_run_multi_currency": "دورة المرتبات تحمل أكثر من عملة ({currencies}). المواصفة تعتمد عملة واحدة لكل دورة — افصل الموظفين في دورات حسب العملة."
 ,
   "validation.override_reason_required": "سبب التجاوز إلزامي.",

@@ -134,7 +134,9 @@ public sealed partial class AssetMeterStatementTests
             WHERE l.entry_id = @id ORDER BY l.line_no
             """, new { id = adjustment.JournalEntryId })).ToList();
         Assert.Equal(2, lines.Count);
-        Assert.Equal(treatmentAccount,
+        // 12.2: التحميل على موظف يرحَّل على الافتراضي employee_penalties (1150)
+        // لا على حساب علاجه المربوط به.
+        Assert.Equal(chart["1150"].Id,
             await connection.ExecuteScalarAsync<Guid>(
                 "SELECT account_id FROM journal_entry_lines WHERE entry_id = @id AND line_no = 1",
                 new { id = adjustment.JournalEntryId }));

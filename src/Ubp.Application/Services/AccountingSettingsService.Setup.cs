@@ -20,16 +20,7 @@ public sealed partial class AccountingSettingsService
         {
             var account = await _accounts.GetAsync(accountId.Value, ct)
                 ?? throw new NotFoundAppException("validation.account_not_found");
-            if (account.IsGroup || !account.IsActive)
-                throw new ValidationAppException("validation.account_not_postable");
-            // قيود المرتبات بلا طرف: قيد المرتبات لا يحمل عميلاً/مورّداً،
-            // ومحفّز الترحيل يرفض سطور asset_receivable بلا customer_id
-            // وسطور liability_payable بلا supplier_id برسالة PARTY_REQUIRED —
-            // فالحساب الطرفي مرفوض عند الربط برمز واضح بدل الفشل الخام
-            // وقت الترحيل. (البديل الصحيح: asset_current / liability_current).
-            if (IsPayrollPostingKey(settingKey)
-                && account.AccountType is AccountTypes.AssetReceivable or AccountTypes.LiabilityPayable)
-                throw new ValidationAppException("validation.offset_account_party_required");
+            AssertAccountLinkable(settingKey, account);
         }
 
         // فخ الحساب المخزّن (0260 — أ): الحساب الحي لبنود الخصم المزروعة قبل الكتابة،
@@ -59,6 +50,23 @@ public sealed partial class AccountingSettingsService
         string.Equals(settingKey, PostingKeys.PayrollDeductionsPayable, StringComparison.OrdinalIgnoreCase)
         || string.Equals(settingKey, PostingKeys.PayrollPayable, StringComparison.OrdinalIgnoreCase)
         || string.Equals(settingKey, PostingKeys.PayrollSalaryExpense, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>بوابة ربط حساب بمفتاح ترحيل — مشتركة بين الربط اليدوي
+    /// (SetDefaultAsync) والربط الجماعي من تحميل الشجرة (LoadDefaultTreeAsync):
+    /// مجموعة/غير نشط مرفوضان لكل المفاتيح؛ والحساب الطرفي مرفوض لمفاتيح
+    /// المرتبات فقط — قيود المرتبات بلا طرف (لا تحمل عميلاً/مورّداً)، ومحفّز
+    /// الترحيل يرفض سطور asset_receivable بلا customer_id وسطور
+    /// liability_payable بلا supplier_id برسالة PARTY_REQUIRED — فالحساب الطرفي
+    /// مرفوض عند الربط برمز واضح بدل الفشل الخام وقت الترحيل.
+    /// (البديل الصحيح: asset_current / liability_current).</summary>
+    private static void AssertAccountLinkable(string settingKey, Account account)
+    {
+        if (account.IsGroup || !account.IsActive)
+            throw new ValidationAppException("validation.account_not_postable");
+        if (IsPayrollPostingKey(settingKey)
+            && account.AccountType is AccountTypes.AssetReceivable or AccountTypes.LiabilityPayable)
+            throw new ValidationAppException("validation.offset_account_party_required");
+    }
 
     /// <summary>مفاتيح ترحيل المرتبات: قيودها بلا طرف، فلا يُربط أي منها
     /// بحساب أطراف (asset_receivable / liability_payable) — انظر الرفض أعلاه.</summary>
@@ -201,7 +209,27 @@ public sealed partial class AccountingSettingsService
         {
             if (existing.Contains(key)) continue;
             var account = await _accounts.GetByCodeAsync(code, ct);
-            if (account is null || account.IsGroup) continue;
+            if (account is null)
+            {
+                // الحساب غير موجود أصلاً (الشجرة لم تنشئه): تخطٍّ مسجَّل بالسبب، لا ربط صامت.
+                await _audit.WriteAsync(actor, "posting_defaults", key, "SKIP", null,
+                    new { settingKey = key, code, reason = "validation.account_not_found" }, ct);
+                continue;
+            }
+            try
+            {
+                // الربط يمر من نفس بوابة الربط اليدوي (SetDefaultAsync):
+                // طرفي/مجموعة/غير نشط يُرفض هنا أيضاً، لا عبر المستودع مباشرة.
+                AssertAccountLinkable(key, account);
+            }
+            catch (ValidationAppException ex)
+            {
+                // تخطٍّ مسجَّل بالسبب (يظهر في سجل التدقيق) ويستمر ربط باقي المفاتيح،
+                // بدل إفشال تحميل الشجرة كله أو ربط حساب سيفشل أول ترحيل.
+                await _audit.WriteAsync(actor, "posting_defaults", key, "SKIP", null,
+                    new { settingKey = key, code, reason = ex.Code }, ct);
+                continue;
+            }
             await _settings.SetDefaultAsync(key, account.Id, actor.UserId, ct);
         }
 

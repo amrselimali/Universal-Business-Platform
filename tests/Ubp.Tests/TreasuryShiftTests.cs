@@ -116,8 +116,13 @@ public sealed class TreasuryShiftTests : IClassFixture<TestDb>
         Assert.Equal(ShiftStatuses.Closed, closed.Status);
     }
 
+    /// <summary>
+    /// عجز العدّ (−10) عند اعتماد المراجعة: مدين الافتراضي employee_penalties (12.3)
+    /// لا حساب العجز/الزيادة (5490) — ذاك للزيادة فقط؛ ودائن حساب الخزينة. وقبل الاعتماد
+    /// لا يُرحَّل أي فرق (العدّ مسودة).
+    /// </summary>
     [Fact]
-    public async Task Close_shift_posts_cash_variance_to_over_short_account()
+    public async Task Close_shift_posts_cash_shortage_to_employee_penalties()
     {
         var actor = await _db.AdminActorAsync();
         var service = _db.TreasuryService();
@@ -169,7 +174,7 @@ public sealed class TreasuryShiftTests : IClassFixture<TestDb>
             SELECT a.code, l.debit, l.credit FROM journal_entry_lines l
             JOIN accounts a ON a.id = l.account_id WHERE l.entry_id = @id ORDER BY a.code
             """, new { id = entryId })).ToList();
-        Assert.Equal(10m, lines.Single(x => x.Code == "5490").Debit);
+        Assert.Equal(10m, lines.Single(x => x.Code == "1150").Debit);
         Assert.Equal(10m, lines.Single(x => x.Code == "1101").Credit);
     }
 

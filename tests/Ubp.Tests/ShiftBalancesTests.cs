@@ -123,14 +123,19 @@ public sealed class ShiftBalancesTests : IClassFixture<TestDb>
     }
 
 
+    /// <summary>
+    /// عجز العدّ (−10) عند اعتماد المراجعة: مدين الافتراضي employee_penalties (12.3)
+    /// لا حساب العجز/الزيادة المخصص للخزينة (5200) — ذاك للزيادة فقط؛ ودائن حساب الخزينة.
+    /// </summary>
     [Fact]
-    public async Task Review_posts_variance_to_the_treasury_over_short_account()
+    public async Task Review_posts_cash_shortage_to_employee_penalties()
     {
         var actor = await _db.AdminActorAsync();
         var service = _db.TreasuryService();
         var f = await SetupAsync("10");
 
-        // حساب زيادة/عجز مخصص للخزينة (بديل الافتراضي 5490) = حساب مصاريف التحصيل 5200.
+        // حساب زيادة/عجز مخصص للخزينة (بديل الافتراضي 5490) = حساب مصاريف التحصيل 5200 —
+        // يُستخدم للزيادة فقط؛ العجز يرحَّل على الافتراضي employee_penalties (12.3).
         await service.SetTreasuryOverShortAccountAsync(actor, f.TreasuryId, f.Chart["5200"].Id);
 
         var shift = await service.OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = f.Branch });
@@ -150,7 +155,7 @@ public sealed class ShiftBalancesTests : IClassFixture<TestDb>
             "SELECT a.code, l.debit, l.credit FROM journal_entry_lines l " +
             "JOIN accounts a ON a.id = l.account_id WHERE l.entry_id = @id ORDER BY a.code",
             new { id = entryId })).ToList();
-        Assert.Equal(10m, lines.Single(x => x.Code == "5200").Debit);
+        Assert.Equal(10m, lines.Single(x => x.Code == "1150").Debit);
         Assert.Equal(10m, lines.Single(x => x.Code == "1101").Credit);
     }
 

@@ -1,3 +1,5 @@
+using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
@@ -83,10 +85,17 @@ public sealed partial class PayrollRunService
         // واعتمادهما وترحيلهما وصرفهما، فيُدفع المرتب مرتين ويُضاعف المصروف.
         // الملغاة لا تُحسب (إعادة المحاولة بعد الإلغاء مشروعة)، ودورات التسوية
         // (ADJUSTMENT) مستثناة لأنها تغطي نفس الفترة عمداً.
+        // الفحص+الإدراج في معاملة واحدة بقفل استشاري على الفرع — الفحص السابق
+        // خارج المعاملة كان سباقاً (إنشاءان متزامنان يجتازان الفحص معاً).
         if (!PayrollRunTypes.IsAdjustment(run.RunType))
         {
-            var overlap = await _repository.FindOverlappingRunIdAsync(run.BranchId.Value,
-                run.GroupId, run.SalaryFrom, run.SalaryTo, run.Id, ct);
+            await using var connection = await _factory.OpenAsync(ct);
+            await using var tx = await connection.BeginTransactionAsync(ct);
+            await connection.ExecuteAsync(new CommandDefinition(
+                "SELECT pg_advisory_xact_lock(hashtext('ubp_payroll_overlap:' || @branchId::text))",
+                new { branchId = run.BranchId.Value }, tx, cancellationToken: ct));
+            var overlap = await _repository.FindOverlappingRunIdAsync(connection, tx,
+                run.BranchId.Value, run.GroupId, run.SalaryFrom, run.SalaryTo, run.Id, ct);
             if (overlap is { } existingRunId)
                 throw new ValidationAppException("validation.payroll_period_overlap",
                     new Dictionary<string, string>
@@ -95,6 +104,10 @@ public sealed partial class PayrollRunService
                         ["from"] = run.SalaryFrom.ToString("yyyy-MM-dd"),
                         ["to"] = run.SalaryTo.ToString("yyyy-MM-dd")
                     });
+            run.CreatedBy ??= actor?.UserId;
+            var id = await _repository.CreateAsync(connection, tx, run, run.CreatedBy, ct);
+            await tx.CommitAsync(ct);
+            return id;
         }
         run.CreatedBy ??= actor?.UserId;
         return await _repository.CreateAsync(run, run.CreatedBy, ct);
