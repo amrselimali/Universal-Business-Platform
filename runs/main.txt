@@ -1,2 +1,62 @@
-branch: main  sha: 277711e  run: 92
-build: success  test: cancelled
+branch: main  sha: 675f8b1  run: 93
+build: success  test: failure
+
+tests: total=903 passed=894 failed=9
+
+FAILED Ubp.Tests.TreasuryShiftTests.Close_shift_posts_cash_variance_to_over_short_account
+  System.InvalidOperationException : Sequence contains no matching element
+  at at System.Linq.ThrowHelper.ThrowNoMatchException()
+  at at System.Linq.Enumerable.Single[TSource](IEnumerable`1 source, Func`2 predicate)
+
+FAILED Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources
+  Assert.Contains() Failure: Filter not matched in collection
+  Collection: [QaTestRunRow { Category = "Database", Code = "AR_NORMALIZATION", Criticality = "high", DurationMs = 13, Message = "42883: function normalize_search(unknown) does not"···, ··· }, QaTestRunRow { Category = "Database", Code = "BASE_CURRENCY_SINGLE", Criticality = "high", DurationMs = 0, Message = "42P01: relation \"currencies\" does not exist\n\nP"···, ··· }, QaTestRunRow { Category = "Database", Code = "SETTINGS_SINGLETON", Criticality = "medium", DurationMs = 0, Message = "42P01: relation \"app_settings\" does not exist\n\"···, ··· }, QaTestRunRow { Category = "Database", Code = "VERSION_CONCURRENCY", Criticality = "high", DurationMs = 1, Message = "42P01: relation \"branches\" does not exist\n\nPOS"···, ··· }, QaTestRunRow { Category = "Security", Code = "AUDIT_IMMUTABLE", Criticality = "critical", DurationMs = 0, Message = "42P01: relation \"audit_log\" does not exist\n\nPO"···, ··· }, ···]
+  at at Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 76
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting
+  Assert.Null() Failure: Value is not null
+  Expected: null
+  Actual:   "RCV-2026-000001"
+  at at Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PosDraftTests.cs:line 57
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.AssetMeterStatementTests.Adjustment_can_be_charged_to_a_chart_account_or_an_employee_treatment_account
+  Assert.Equal() Failure: Values differ
+  Expected: 01a24710-5d16-79d3-b701-64464c1f70cd
+  Actual:   01a24710-5d1f-7c7d-9837-43bfc5ff01f4
+  at at Ubp.Tests.AssetMeterStatementTests.Adjustment_can_be_charged_to_a_chart_account_or_an_employee_treatment_account() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part1.cs:line 207
+  at at Ubp.Tests.AssetMeterStatementTests.Adjustment_can_be_charged_to_a_chart_account_or_an_employee_treatment_account() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part1.cs:line 214
+
+FAILED Ubp.Tests.ShiftBalancesTests.Review_posts_variance_to_the_treasury_over_short_account
+  System.InvalidOperationException : Sequence contains no matching element
+  at at System.Linq.ThrowHelper.ThrowNoMatchException()
+  at at System.Linq.Enumerable.Single[TSource](IEnumerable`1 source, Func`2 predicate)
+
+FAILED Ubp.Tests.AssetMeterStatementTests.Shift_meter_adjustment_charges_employee_and_posts_with_shift_review
+  Assert.Equal() Failure: Values differ
+  Expected: 01a24710-5d16-79d3-b701-64464c1f70cd
+  Actual:   01a24710-5d1f-7c7d-9837-43bfc5ff01f4
+  at at Ubp.Tests.AssetMeterStatementTests.Shift_meter_adjustment_charges_employee_and_posts_with_shift_review() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part2.cs:line 137
+  at at Ubp.Tests.AssetMeterStatementTests.Shift_meter_adjustment_charges_employee_and_posts_with_shift_review() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part2.cs:line 175
+
+FAILED Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes
+  Assert.DoesNotContain() Failure: Item found in set
+  Set:   ["SEC_SSL", "SEC_SENSITIVE_COLUMNS", "FK_WITHOUT_INDEX", "WORKFLOW_OPEN", "ACC_CHECK_FAILED", ···]
+  Found: "FK_WITHOUT_INDEX"
+  at at Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 56
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.AssetMeterStatementTests.Charged_adjustment_requires_treatment_account_and_unit_price
+  Assert.Equal() Failure: Strings differ
+                        ↓ (pos 11)
+  Expected: "validation.employee_treatment_account_mis"···
+  Actual:   "validation.branch_required"
+                        ↑ (pos 11)
+  at at Ubp.Tests.AssetMeterStatementTests.Charged_adjustment_requires_treatment_account_and_unit_price() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part1.cs:line 236
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap
+  Files over 300 lines: src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Report.cs (567), src/Ubp.Web/Pages/Payroll/Loans.razor (363), src/Ubp.Web/Pages/Pos/Terminal.razor (311)
+  at at Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 82
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
