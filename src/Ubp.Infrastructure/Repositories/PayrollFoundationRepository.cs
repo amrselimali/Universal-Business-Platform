@@ -58,6 +58,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
                 national_id AS NationalId,
                 passport_number AS PassportNumber, insurance_number AS InsuranceNumber,
                 tax_treatment_code AS TaxTreatmentCode, insurance_status_code AS InsuranceStatusCode,
+                tax_treatment_effective_from AS TaxTreatmentEffectiveFrom,
                 nationality_code AS NationalityCode, work_permit_status AS WorkPermitStatus,
                 service_end_date AS ServiceEndDate, working_hours_per_month AS WorkingHoursPerMonth,
                 time_management_enabled AS TimeManagementEnabled, salary_suspended AS SalarySuspended,
@@ -79,11 +80,13 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO payroll_employee_profiles
                 (employee_id, status, payroll_group_id, national_id, passport_number, insurance_number,
-                 tax_treatment_code, insurance_status_code, nationality_code, work_permit_status,
+                 tax_treatment_code, tax_treatment_effective_from, insurance_status_code,
+                 nationality_code, work_permit_status,
                  service_end_date, working_hours_per_month, time_management_enabled,
                  salary_suspended, non_working_wives, dependents)
             VALUES (@employeeId, @Status, @PayrollGroupId, @NationalId, @PassportNumber, @InsuranceNumber,
-                @TaxTreatmentCode, @InsuranceStatusCode, @NationalityCode, @WorkPermitStatus,
+                @TaxTreatmentCode, @TaxTreatmentEffectiveFrom, @InsuranceStatusCode, @NationalityCode,
+                @WorkPermitStatus,
                 @ServiceEndDate, @WorkingHoursPerMonth, @TimeManagementEnabled,
                 @SalarySuspended, @NonWorkingWives, @Dependents)
             ON CONFLICT (employee_id) DO UPDATE SET
@@ -91,6 +94,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
                 national_id = EXCLUDED.national_id,
                 passport_number = EXCLUDED.passport_number, insurance_number = EXCLUDED.insurance_number,
                 tax_treatment_code = EXCLUDED.tax_treatment_code,
+                tax_treatment_effective_from = EXCLUDED.tax_treatment_effective_from,
                 insurance_status_code = EXCLUDED.insurance_status_code,
                 nationality_code = EXCLUDED.nationality_code,
                 work_permit_status = EXCLUDED.work_permit_status,
@@ -104,7 +108,8 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
             """, new
             {
                 employeeId, input.Status, input.PayrollGroupId, input.NationalId, input.PassportNumber, input.InsuranceNumber,
-                input.TaxTreatmentCode, input.InsuranceStatusCode, input.NationalityCode,
+                input.TaxTreatmentCode, input.TaxTreatmentEffectiveFrom, input.InsuranceStatusCode,
+                input.NationalityCode,
                 input.WorkPermitStatus, input.ServiceEndDate, input.WorkingHoursPerMonth,
                 input.TimeManagementEnabled, input.SalarySuspended, input.NonWorkingWives,
                 input.Dependents
@@ -156,6 +161,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
         p.payroll_group_id AS PayrollGroupId, g.name_ar AS GroupName,
         p.national_id AS NationalId, p.passport_number AS PassportNumber,
         p.insurance_number AS InsuranceNumber, p.tax_treatment_code AS TaxTreatmentCode,
+        p.tax_treatment_effective_from AS TaxTreatmentEffectiveFrom,
         p.insurance_status_code AS InsuranceStatusCode, p.nationality_code AS NationalityCode,
         p.work_permit_status AS WorkPermitStatus, p.service_end_date AS ServiceEndDate,
         p.working_hours_per_month AS WorkingHoursPerMonth,

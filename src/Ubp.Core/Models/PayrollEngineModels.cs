@@ -20,6 +20,11 @@ public sealed class PayrollTaxBracket
     public decimal UpperLimit { get; set; }
     public decimal Rate { get; set; }
     public int BracketOrder { get; set; }
+    /// <summary>
+    /// عمود المادة 8 متعدد الأعمدة: الحد الأعلى لإجمالي الوعاء الذي تنتمي إليه الشريحة.
+    /// NULL = الشريحة تنطبق على كل الأعمدة (سلوك الصفوف القائمة دون تغيير).
+    /// </summary>
+    public decimal? IncomeBandUpperLimit { get; set; }
 }
 
 /// <summary>إعفاء ضريبي (payroll_tax_exemptions): مبلغ أو نسبة أو إعفاء كامل بشرط اختياري.</summary>
@@ -37,6 +42,8 @@ public sealed class PayrollTaxExemption
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly? EffectiveTo { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>صف إعفاء شخصي — يمنعه المحرك عن معاملة «لا يستحق الإعفاء الشخصي».</summary>
+    public bool IsPersonalExemption { get; set; }
 }
 
 /// <summary>الرصيد التراكمي للضريبة (payroll_tax_balances) — مفتاحه المنطقي الموظف + الفترة الضريبية + النطاق.</summary>
@@ -48,6 +55,10 @@ public sealed class PayrollTaxBalance
     public Guid EmployeeId { get; set; }
     public string ScopeType { get; set; } = PayrollTaxScopes.Company;
     public Guid? BranchId { get; set; }
+    /// <summary>السياسة التي تراكم عليها الرصيد — NULL = الرصيد القديم قبل ربط السياسة.</summary>
+    public Guid? PolicyId { get; set; }
+    /// <summary>المعاملة التي تراكم عليها الرصيد — NULL = بلا معاملة (سياسة الشركة).</summary>
+    public Guid? TreatmentId { get; set; }
     public decimal TaxableIncomeYtd { get; set; }
     public decimal TaxDueYtd { get; set; }
     public decimal TaxWithheldYtd { get; set; }
@@ -175,6 +186,9 @@ public sealed class PayrollEmployeeCalculationInput
     public int Dependents { get; init; }
     public bool HealthInsuranceApplicable { get; init; }
 
+    /// <summary>معاملة الموظف الضريبية المحلولة (null = سياسة الشركة السارية كما قبل).</summary>
+    public PayrollTaxTreatment? TaxTreatment { get; init; }
+
     public IReadOnlyCollection<PayrollItem> Items { get; init; } = Array.Empty<PayrollItem>();
     public IReadOnlyCollection<PayrollItemVersion> Versions { get; init; } = Array.Empty<PayrollItemVersion>();
     public IReadOnlyCollection<PayrollFormula> Formulas { get; init; } = Array.Empty<PayrollFormula>();
@@ -225,6 +239,7 @@ public sealed class PayrollCalculationBreakdown
     public decimal EmployerHealthInsurance { get; init; }
 
     public string? TaxPolicyCode { get; init; }
+    public string? TaxTreatmentCode { get; init; }
     public string? InsurancePolicyCode { get; init; }
     public string? HealthRuleCode { get; init; }
     public IReadOnlyList<PayrollCalculationLine> Lines { get; init; } = Array.Empty<PayrollCalculationLine>();

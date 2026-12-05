@@ -6,6 +6,35 @@ namespace Ubp.Application.Services;
 
 public sealed partial class PayrollRunCalculationService
 {
+    /// <summary>
+    /// حلّ ضريبة موظف واحد من معاملته: المعاملة ← سياستها؛ والرصيد يُربط بالسياسة
+    /// والمعاملة حتى لا يُرحَّل رصيد سياسة قديمة عند تغيير السياسة.
+    /// كود معاملة غير موجود أو سياسة معاملة مفقودة ← رفض صريح باسم الموظف
+    /// (يتحول في الدورة إلى موظف فاشل + ملاحظة مانعة باسمه)؛ كود فارغ ← سياسة الشركة.
+    /// </summary>
+    private async Task<(PayrollTaxTreatment? Treatment, PayrollTaxPolicy? Policy,
+        Guid? PolicyId, Guid? TreatmentId)> ResolveEmployeeTaxAsync(Employee employee,
+        PayrollEmployeeProfile? profile, PayrollTaxPolicy? companyTaxPolicy, DateOnly asOf,
+        CancellationToken ct)
+    {
+        var code = profile?.TaxTreatmentCode?.Trim();
+        if (string.IsNullOrWhiteSpace(code)) return (null, companyTaxPolicy, null, null);
+        var treatment = await _statutory.GetTaxTreatmentAsync(code, ct)
+            ?? throw new InvalidOperationException(
+                $"PAYROLL_TAX_TREATMENT_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
+                $"has unknown tax treatment '{code}'.");
+        if (treatment.CalculationMethod == PayrollTaxTreatmentMethods.Brackets)
+        {
+            var policy = await _statutory.GetTaxPolicyByCodeAsync(
+                    treatment.TaxPolicyCode!.Trim(), asOf, ct)
+                ?? throw new InvalidOperationException(
+                    $"PAYROLL_TAX_POLICY_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
+                    $"treatment '{code}' points to missing tax policy '{treatment.TaxPolicyCode}'.");
+            return (treatment, policy, policy.Id, treatment.Id);
+        }
+        return (treatment, null, null, treatment.Id);
+    }
+
     private async Task<string?> SkipReasonAsync(Employee employee, PayrollRun run, CancellationToken ct)
     {
         // المنتهية خدمته أولاً: ملف Terminated (ومعه IsActive=false بعد اعتماد تسوية)
@@ -49,7 +78,7 @@ public sealed partial class PayrollRunCalculationService
     /// <summary>يحسب موظفاً واحداً ويحفظ نتيجته وأرصدته وحركاته — بلا أي تأثير على بقية الموظفين.</summary>
     private async Task CalculateEmployeeAsync(PayrollRun run, Employee employee, Guid companyId,
         IReadOnlyList<PayrollItem> items, IReadOnlyList<PayrollItemVersion> versions,
-        IReadOnlyList<PayrollFormula> formulas, PayrollTaxPolicy? taxPolicy,
+        IReadOnlyList<PayrollFormula> formulas, PayrollTaxPolicy? companyTaxPolicy,
         IReadOnlyList<PayrollTaxExemption> exemptions, PayrollHealthInsuranceRule? healthRule,
         PayrollTaxSettings? taxSettings, IReadOnlyDictionary<Guid, PayrollGrossUpItemRule> grossUpRules,
         DateOnly cutoffDate,
@@ -82,11 +111,14 @@ public sealed partial class PayrollRunCalculationService
         var taxBranchId = scopeType == PayrollTaxScopes.Branch ? employee.BranchId : null;
         var period = PayrollStatutoryRepository.PeriodKey(companyId, run.SalaryTo);
 
+        // حلّ ضريبة الموظف من معاملته (سياستها + رصيدها) أو وقوعاً على سياسة الشركة.
+        var (treatment, taxPolicy, policyId, treatmentId) =
+            await ResolveEmployeeTaxAsync(employee, profile, companyTaxPolicy, run.SalaryTo, ct);
         var previousBalance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
-            scopeType, taxBranchId, ct);
+            scopeType, taxBranchId, policyId, treatmentId, ct);
         await _statutory.DeleteTaxTransactionsAsync(run.Id, employee.Id, ct);
         var ytd = await _statutory.GetTaxYearToDateAsync(employee.Id, period.TaxPeriodId,
-            scopeType, taxBranchId, ct);
+            scopeType, taxBranchId, policyId, treatmentId, ct);
         // الرصيد الافتتاحي (بند 7.4): يُضاف مرة واحدة على أساس السنة، ولا يُخزَّن في حركات (لا تكرار).
         var opening = await _openingBalances.GetAsync(employee.Id, period.TaxYearCode, ct);
         var openingTotals = PayrollOpeningBalanceRules.ApplyToYearToDate(ytd.Taxable, ytd.Withheld, opening);
@@ -95,7 +127,8 @@ public sealed partial class PayrollRunCalculationService
             ? await _statutory.GetBranchCodeAsync(branchId, ct)
             : null;
         var insurancePolicy = await _statutory.GetInsurancePolicyAsync(branchCode, run.SalaryTo, ct);
-        var healthApplicable = healthRule is not null && IsHealthSubject(profile);
+        var healthApplicable = healthRule is not null
+            && await _statutory.IsHealthSubjectAsync(profile, ct);
         var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var proration = PayrollProration.Calculate(run.SalaryFrom, run.SalaryTo, hireDate,
             profile?.ServiceEndDate);
@@ -145,6 +178,7 @@ public sealed partial class PayrollRunCalculationService
             NonTaxableAdjustments = built.NonTaxableAdjustments,
             NonInsurableAdjustments = built.NonInsurableAdjustments,
             TaxPolicy = taxPolicy, TaxExemptions = exemptions,
+            TaxTreatment = treatment,
             TaxableIncomeYtd = openingTotals.Taxable,
             TaxWithheldYtd = openingTotals.Withheld,
             TaxCreditBalance = previousBalance?.CreditBalance ?? 0m,
@@ -170,7 +204,8 @@ public sealed partial class PayrollRunCalculationService
                 .Sum(x => x.Amount)),
             actor?.UserId, ct);
         await PersistStatutoryAsync(run, employee, companyId, period, scopeType, taxBranchId,
-            insurancePolicy, healthRule, healthApplicable, breakdown, previousBalance, ct);
+            insurancePolicy, healthRule, healthApplicable, breakdown, previousBalance,
+            policyId, treatmentId, ct);
         await _allocations.SaveForEmployeeAsync(run.Id, companyId, employee.Id, employee.BranchId,
             run.SalaryFrom, run.SalaryTo,
             attendance.Where(x => x.WorkedHours > 0).Select(x => x.WorkDate).Distinct().ToArray(),

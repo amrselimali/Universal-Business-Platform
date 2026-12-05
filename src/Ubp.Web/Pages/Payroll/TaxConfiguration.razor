@@ -46,53 +46,95 @@ else
 			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_cumulative" Label="تراكمي" /></MudItem>
 			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمد" /></MudItem>
 			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal" @bind-Value="_limit1" Label="حد 1" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal" @bind-Value="_rate1" Label="نسبة 1" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal" @bind-Value="_limit2" Label="حد 2" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal" @bind-Value="_rate2" Label="نسبة 2" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal" @bind-Value="_limit3" Label="حد 3" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal" @bind-Value="_rate3" Label="نسبة 3" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
 		</MudGrid>
+
+		<MudText Typo="Typo.subtitle2" Class="mt-3 mb-2">صفوف الشرائح (ديناميكية — أضف أو احذف صفوفاً)</MudText>
+		<MudTable Items="_brackets" Dense="true" Hover="true">
+			<HeaderContent>
+				<MudTh>من (وعاء)</MudTh><MudTh>إلى (حد الشريحة)</MudTh><MudTh>النسبة</MudTh>
+				<MudTh>حد العمود (إجمالي الوعاء)</MudTh><MudTh></MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@RowFrom(_brackets.IndexOf(context))</MudTd>
+				<MudTd><MudNumericField T="decimal?" @bind-Value="context.UpperLimit" Min="0" Variant="Variant.Outlined" /></MudTd>
+				<MudTd><MudNumericField T="decimal?" @bind-Value="context.Rate" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudTd>
+				<MudTd><MudNumericField T="decimal?" @bind-Value="context.BandUpper" Min="0" Variant="Variant.Outlined" /></MudTd>
+				<MudTd>
+					<MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+								   Disabled="_brackets.Count <= 1" OnClick="@(() => _brackets.Remove(context))" />
+				</MudTd>
+			</RowTemplate>
+		</MudTable>
+		<MudButton OnClick="@(() => _brackets.Add(new BracketRow()))" Color="Color.Secondary"
+				   Variant="Variant.Outlined" Class="mt-2">إضافة صف شريحة</MudButton>
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+			«من» = حد الصف السابق (أول صف يبدأ من صفر). «حد العمود» اختياري: اتركه فارغاً لشريحة تنطبق
+			على كل الأعمدة؛ وإن ملأته فالصف ينتمي لعمود المادة 8 الذي ينتهي عنده إجمالي الوعاء
+			(مثال: 600,000 لعمود الدخل حتى 600 ألف) — والمحرك يختار العمود حسب إجمالي الوعاء.
+		</MudAlert>
 	</MudPaper>
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudText Typo="Typo.h6" Class="mb-3">السياسات والشرائح</MudText>
 		<MudTable Items="_policies" Dense="true" Hover="true">
-			<HeaderContent><MudTh>الكود</MudTh><MudTh>من</MudTh><MudTh>إلى</MudTh><MudTh>تراكمي</MudTh><MudTh>معتمد</MudTh><MudTh>الشرائح</MudTh></HeaderContent>
+			<HeaderContent>
+				<MudTh>الكود</MudTh><MudTh>من</MudTh><MudTh>إلى</MudTh><MudTh>تراكمي</MudTh>
+				<MudTh>معتمد</MudTh><MudTh>الشرائح</MudTh><MudTh>المعاملات التي تستخدمها</MudTh>
+			</HeaderContent>
 			<RowTemplate>
 				<MudTd>@context.Code</MudTd><MudTd>@context.EffectiveFrom</MudTd><MudTd>@context.EffectiveTo</MudTd>
 				<MudTd>@(context.Cumulative ? "نعم" : "لا")</MudTd><MudTd>@(context.IsApproved ? "نعم" : "لا")</MudTd>
-				<MudTd>@string.Join(" | ", context.Brackets.Select(b => $"{b.UpperLimit:N0}@{b.Rate:P2}"))</MudTd>
+				<MudTd>@string.Join(" | ", context.Brackets.Select(b => $"{(b.IncomeBandUpperLimit is null ? "" : $"≤{b.IncomeBandUpperLimit:N0}: ")}{b.UpperLimit:N0}@{b.Rate:P2}"))</MudTd>
+				<MudTd>@TreatmentsUsing(context.Code)</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد سياسات ضريبية.</MudText></NoRecordsContent>
 		</MudTable>
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+			عمود «المعاملات التي تستخدمها» عرض فقط: الربط يُعدَّل من شاشة المعاملات الضريبية،
+			والمعاملة ← سياستها ← شرائحها (ولا تُستخدم شرائح سياسة أخرى أبداً).
+		</MudAlert>
 	</MudPaper>
 
 	<MudPaper Elevation="0" Class="ubp-card">
 		<MudText Typo="Typo.h6" Class="mb-3">الإعفاءات السارية (@_exemptions.Count)</MudText>
 		<MudTable Items="_exemptions" Dense="true" Hover="true">
-			<HeaderContent><MudTh>الكود</MudTh><MudTh>النوع</MudTh><MudTh>قيمة/نسبة</MudTh><MudTh>شرط</MudTh><MudTh>من</MudTh></HeaderContent>
+			<HeaderContent><MudTh>الكود</MudTh><MudTh>النوع</MudTh><MudTh>قيمة/نسبة</MudTh><MudTh>شرط</MudTh><MudTh>من</MudTh><MudTh>إعفاء شخصي</MudTh></HeaderContent>
 			<RowTemplate>
 				<MudTd>@context.Code</MudTd><MudTd>@context.ExemptionType</MudTd>
 				<MudTd>@(context.ExemptionType == "percentage" ? context.Percentage?.ToString("P2") : context.Amount?.ToString("N2"))</MudTd>
 				<MudTd>@context.ConditionExpression</MudTd><MudTd>@context.EffectiveFrom</MudTd>
+				<MudTd>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => TogglePersonalAsync(context))">
+						@(context.IsPersonalExemption ? "نعم — إلغاء التمييز" : "لا — تمييز كشخصي")
+					</MudButton>
+				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد إعفاءات مسجلة.</MudText></NoRecordsContent>
 		</MudTable>
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+			ميّز صف الإعفاء الشخصي من هنا حتى يمنعه المحرك عن معاملة «لا يستحق الإعفاء الشخصي»؛
+			باقي الإعفاءات لا تتأثر.
+		</MudAlert>
 	</MudPaper>
 }
 
 @code {
+	private sealed class BracketRow
+	{
+		public decimal? UpperLimit { get; set; }
+		public decimal? Rate { get; set; }
+		public decimal? BandUpper { get; set; }
+	}
+
 	private IReadOnlyList<PayrollTaxPolicy> _policies = Array.Empty<PayrollTaxPolicy>();
 	private IReadOnlyList<PayrollTaxExemption> _exemptions = Array.Empty<PayrollTaxExemption>();
+	private IReadOnlyList<PayrollTaxTreatment> _treatments = Array.Empty<PayrollTaxTreatment>();
+	private List<BracketRow> _brackets = new() { new BracketRow() };
 	private string _code = "";
 	private DateTime? _from = DateTime.Today;
 	private DateTime? _to;
 	private bool _cumulative = true;
 	private bool _approved;
-	private decimal _limit1 = 30000m, _rate1 = 0m;
-	private decimal _limit2 = 45000m, _rate2 = 0.10m;
-	private decimal _limit3 = 60000m, _rate3 = 0.15m;
 	private Guid _companyId;
 	private string _taxYear = DateTime.Today.Year.ToString("D4");
 	private string _scope = PayrollTaxScopes.Company;
@@ -102,17 +144,48 @@ else
 
 	protected override async Task OnLoadAsync() => await ReloadAsync();
 
+	private string RowFrom(int index)
+	{
+		// «من» = حد الصف السابق داخل العمود نفسه (كل عمود يبدأ من صفر).
+		if (index <= 0) return "0";
+		var band = _brackets[index].BandUpper;
+		var previous = _brackets.Take(index)
+			.Where(b => b.BandUpper == band)
+			.Select(b => b.UpperLimit).LastOrDefault(u => u is > 0);
+		return previous?.ToString("N0") ?? "0";
+	}
+
+	private string TreatmentsUsing(string policyCode)
+	{
+		var names = _treatments
+			.Where(t => string.Equals(t.TaxPolicyCode, policyCode, StringComparison.OrdinalIgnoreCase))
+			.Select(t => $"{t.Code} ({t.NameAr})").ToArray();
+		return names.Length == 0 ? "—" : string.Join("، ", names);
+	}
+
 	private async Task ReloadAsync()
 	{
 		_companyId = await Statutory.GetCompanyIdAsync();
 		_policies = await Statutory.ListTaxPoliciesAsync();
 		_exemptions = await Statutory.ListTaxExemptionsAsync(DateOnly.FromDateTime(DateTime.Today));
+		_treatments = await Statutory.ListTaxTreatmentsAsync(true);
 		_settings = await TaxSettings.GetAsync(_companyId, _taxYear, DateOnly.FromDateTime(DateTime.Today));
 		if (_settings is not null)
 		{
 			_scope = _settings.ScopeType;
 			_carry = _settings.BranchCarryPolicy;
 		}
+	}
+
+	private async Task TogglePersonalAsync(PayrollTaxExemption exemption)
+	{
+		try
+		{
+			await Statutory.SetTaxExemptionPersonalAsync(exemption.Id, !exemption.IsPersonalExemption);
+			await ReloadAsync();
+			Snackbar.Add("تم تحديث تمييز الإعفاء.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
 	private async Task SaveSettingsAsync()
@@ -137,14 +210,23 @@ else
 	{
 		if (string.IsNullOrWhiteSpace(_code)) { Snackbar.Add("أدخل كود السياسة.", Severity.Warning); return; }
 		if (_from is null) { Snackbar.Add("أدخل تاريخ السريان.", Severity.Warning); return; }
+		var rows = _brackets.Where(b => b.UpperLimit is not null || b.Rate is not null).ToList();
+		if (rows.Count == 0) { Snackbar.Add("أضف صف شريحة واحداً على الأقل.", Severity.Warning); return; }
+		if (rows.Any(b => b.UpperLimit is null or <= 0 || b.Rate is null or < 0 or > 1))
+		{ Snackbar.Add("كل صف شريحة يحتاج حداً أعلى أكبر من صفر ونسبة بين 0 و 1.", Severity.Warning); return; }
+		if (rows.Any(b => b.BandUpper is <= 0))
+		{ Snackbar.Add("حد العمود — إن أُدخل — يجب أن يكون أكبر من صفر.", Severity.Warning); return; }
+		var increasing = rows.GroupBy(b => b.BandUpper)
+			.All(g => g.Select(b => b.UpperLimit!.Value)
+				.Zip(g.Select(b => b.UpperLimit!.Value).Skip(1), (a, b) => b > a).All(x => x));
+		if (!increasing) { Snackbar.Add("حدود الشرائح يجب أن تتزايد داخل كل عمود.", Severity.Warning); return; }
 		try
 		{
-			var brackets = new List<PayrollTaxBracket>
+			var brackets = rows.Select((b, i) => new PayrollTaxBracket
 			{
-				new() { UpperLimit = _limit1, Rate = _rate1, BracketOrder = 1 },
-				new() { UpperLimit = _limit2, Rate = _rate2, BracketOrder = 2 },
-				new() { UpperLimit = _limit3, Rate = _rate3, BracketOrder = 3 }
-			}.Where(x => x.UpperLimit > 0).ToList();
+				UpperLimit = b.UpperLimit!.Value, Rate = b.Rate!.Value,
+				BracketOrder = i + 1, IncomeBandUpperLimit = b.BandUpper
+			}).ToList();
 			await Statutory.CreateTaxPolicyAsync(new PayrollTaxPolicy
 			{
 				Id = Guid.NewGuid(), Code = _code.Trim(),
@@ -152,6 +234,7 @@ else
 				EffectiveTo = _to is null ? null : DateOnly.FromDateTime(_to.Value),
 				Cumulative = _cumulative, IsApproved = _approved
 			}, brackets);
+			_brackets = new List<BracketRow> { new BracketRow() };
 			await ReloadAsync();
 			Snackbar.Add("تم حفظ سياسة الضريبة.", Severity.Success);
 		}

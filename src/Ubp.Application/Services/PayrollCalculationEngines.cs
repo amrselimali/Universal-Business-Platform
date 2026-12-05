@@ -10,7 +10,7 @@ public sealed record InsuranceCalculation(decimal EmployeeShare, decimal Employe
 /// التأمين الصحي الشامل، وGross-up / Net-to-Gross. كل الدوال نقية (Pure) بلا أي كتابة،
 /// ولا تحتوي نسباً أو حدوداً قانونية ثابتة — كل القيم تأتي من إعدادات مؤرخة.
 /// </summary>
-public sealed class PayrollCalculationEngines
+public sealed partial class PayrollCalculationEngines
 {
     private readonly PayrollExpressionEvaluator _evaluator = new();
 
@@ -199,10 +199,19 @@ public sealed class PayrollCalculationEngines
         throw new InvalidOperationException("Gross-up solver did not converge within the configured limit.");
     }
 
+    /// <summary>
+    /// ضريبة تصاعدية بشرائح المادة 8 متعددة الأعمدة (قانون 7 لسنة 2024):
+    /// مجموعة الشرائح تُختار حسب إجمالي الوعاء التراكمي — كلما زاد الوعاء تسقط الشرائح
+    /// الدنيا تدريجياً. كل شريحة تحمل حد عمودها (IncomeBandUpperLimit): يُختار أصغر عمود
+    /// يغطي الوعاء؛ وإن تجاوز الوعاء كل الأعمدة يُستخدم عمود بلا حد (الأخير) أو أكبر عمود.
+    /// صفوف بلا عمود إطلاقاً (السياسات القائمة) تُحسب كما قبل دون أي تغيير.
+    /// ملاحظة المقياس: الاختيار على نفس مقياس الوعاء التراكمي الذي تُدخل به حدود
+    /// الشرائح — المحرك لا يحوّل شهرياً إلى سنوي (معادلة المادة 10 غير مبرمجة أصلاً).
+    /// </summary>
     private static decimal ProgressiveTax(decimal taxable, IReadOnlyList<PayrollTaxBracket> brackets)
     {
         if (taxable <= 0 || brackets.Count == 0) return 0m;
-        var ordered = brackets.OrderBy(x => x.UpperLimit).ToArray();
+        var ordered = SelectBand(brackets, taxable).OrderBy(x => x.UpperLimit).ToArray();
         var due = 0m;
         var lower = 0m;
         foreach (var bracket in ordered)
@@ -214,6 +223,21 @@ public sealed class PayrollCalculationEngines
         }
         if (taxable > lower) due += (taxable - lower) * ordered[^1].Rate;
         return decimal.Round(due, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private static IReadOnlyList<PayrollTaxBracket> SelectBand(
+        IReadOnlyList<PayrollTaxBracket> brackets, decimal taxable)
+    {
+        var banded = brackets.Where(b => b.IncomeBandUpperLimit is not null).ToArray();
+        if (banded.Length == 0) return brackets;
+        var bands = banded.Select(b => b.IncomeBandUpperLimit!.Value)
+            .Distinct().OrderBy(x => x).ToArray();
+        foreach (var band in bands)
+            if (taxable <= band)
+                return banded.Where(b => b.IncomeBandUpperLimit == band).ToArray();
+        var unlimited = brackets.Where(b => b.IncomeBandUpperLimit is null).ToArray();
+        if (unlimited.Length > 0) return unlimited;
+        return banded.Where(b => b.IncomeBandUpperLimit == bands[^1]).ToArray();
     }
 
     private bool ConditionMet(string? expression, IReadOnlyDictionary<string, decimal> variables)

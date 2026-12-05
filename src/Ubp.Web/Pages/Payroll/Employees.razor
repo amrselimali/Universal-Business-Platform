@@ -4,6 +4,7 @@
 @inject PayrollEmployeeProfileService Profiles
 @inject PayrollEmployeeCopyService CopyService
 @inject IPayrollConfigurationRepository PayrollConfiguration
+@inject IPayrollStatutoryRepository Statutory
 
 <PageTitle>موظفو المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -81,9 +82,31 @@ else
 						{ <MudSelectItem T="Guid?" Value="@group.Id">@group.NameAr</MudSelectItem> }
 					</MudSelect>
 				</MudItem>
-				<MudItem xs="12" md="3"><MudTextField @bind-Value="_taxTreatment" Label="المعاملة الضريبية" Variant="Variant.Outlined" /></MudItem>
-				<MudItem xs="12" md="3"><MudTextField @bind-Value="_insuranceStatus" Label="الحالة التأمينية" Variant="Variant.Outlined" /></MudItem>
-				<MudItem xs="12" md="3"><MudTextField @bind-Value="_nationality" Label="الجنسية" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="3">
+					<MudSelect T="string" Label="المعاملة الضريبية" @bind-Value="_taxTreatment" Variant="Variant.Outlined" Clearable="true">
+						@foreach (var treatment in _treatments)
+						{ <MudSelectItem T="string" Value="@treatment.Code">@treatment.Code — @treatment.NameAr</MudSelectItem> }
+						@if (!string.IsNullOrWhiteSpace(_taxTreatment) && _treatments.All(t => t.Code != _taxTreatment))
+						{ <MudSelectItem T="string" Value="@_taxTreatment">@_taxTreatment (غير موجودة — اختر معاملة صحيحة قبل الحفظ)</MudSelectItem> }
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="3"><MudDatePicker T="DateTime?" Label="سريان المعاملة من" @bind-Date="_treatmentEffectiveFrom" DateFormat="yyyy-MM-dd" /></MudItem>
+				<MudItem xs="12" md="3">
+					<MudSelect T="string" Label="الحالة التأمينية" @bind-Value="_insuranceStatus" Variant="Variant.Outlined" Clearable="true">
+						@foreach (var status in _statuses)
+						{ <MudSelectItem T="string" Value="@status.Code">@status.Code — @status.NameAr</MudSelectItem> }
+						@if (!string.IsNullOrWhiteSpace(_insuranceStatus) && _statuses.All(s => s.Code != _insuranceStatus))
+						{ <MudSelectItem T="string" Value="@_insuranceStatus">@_insuranceStatus (غير موجودة — اختر حالة صحيحة قبل الحفظ)</MudSelectItem> }
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="3">
+					<MudSelect T="string" Label="الجنسية" @bind-Value="_nationality" Variant="Variant.Outlined" Clearable="true">
+						<MudSelectItem T="string" Value="@(PayrollNationalityCodes.Egyptian)">مصري</MudSelectItem>
+						<MudSelectItem T="string" Value="@(PayrollNationalityCodes.NonEgyptian)">غير مصري</MudSelectItem>
+						@if (!string.IsNullOrWhiteSpace(_nationality) && !PayrollNationalityCodes.IsValid(_nationality))
+						{ <MudSelectItem T="string" Value="@_nationality">@_nationality (غير معتمدة — اختر مصري أو غير مصري)</MudSelectItem> }
+					</MudSelect>
+				</MudItem>
 				<MudItem xs="12" md="3"><MudNumericField T="int?" @bind-Value="_workingHours" Label="ساعات العمل/شهر" Min="0" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudNumericField T="int" @bind-Value="_dependents" Label="عدد المعالين" Min="0" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudNumericField T="int" @bind-Value="_wives" Label="زوجات غير عاملات" Min="0" Variant="Variant.Outlined" /></MudItem>
@@ -106,6 +129,13 @@ else
 			{
 				<MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
 					حقول مطلوبة ناقصة تمنع الاعتماد: @string.Join("، ", _missing)
+				</MudAlert>
+			}
+			@if (!string.Equals(_taxTreatment, _selected.TaxTreatmentCode, StringComparison.Ordinal))
+			{
+				<MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
+					تغيير المعاملة الضريبية: الرصيد الضريبي التراكمي سيبدأ من جديد تحت المعاملة الجديدة
+					من تاريخ السريان، ولا يُرحَّل رصيد المعاملة القديمة. نتائج الفترات السابقة لا تتغير.
 				</MudAlert>
 			}
 		</MudPaper>

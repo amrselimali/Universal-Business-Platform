@@ -16,12 +16,15 @@ public partial class Employees
 {
 	private IReadOnlyList<PayrollEmployeeProfileRow> _rows = Array.Empty<PayrollEmployeeProfileRow>();
 	private IReadOnlyList<PayrollGroup> _groups = Array.Empty<PayrollGroup>();
+	private IReadOnlyList<PayrollTaxTreatment> _treatments = Array.Empty<PayrollTaxTreatment>();
+	private IReadOnlyList<PayrollInsuranceStatus> _statuses = Array.Empty<PayrollInsuranceStatus>();
 	private IReadOnlyList<string> _missing = Array.Empty<string>();
 	private PayrollEmployeeProfileRow? _selected;
 	private string _search = "";
 	private string _status = "";
 	private Guid? _groupId;
 	private string? _nationalId, _passport, _insuranceNumber, _taxTreatment, _insuranceStatus, _nationality;
+	private DateTime? _treatmentEffectiveFrom;
 	private int? _workingHours;
 	private int _dependents, _wives;
 	private bool _salarySuspended, _timeManagement;
@@ -37,6 +40,8 @@ public partial class Employees
 	protected override async Task OnLoadAsync()
 	{
 		_groups = await PayrollConfiguration.ListGroupsAsync();
+		_treatments = await Statutory.ListTaxTreatmentsAsync();
+		_statuses = await Statutory.ListInsuranceStatusesAsync();
 		await LoadAsync();
 	}
 
@@ -60,6 +65,8 @@ public partial class Employees
 		_passport = row.PassportNumber;
 		_insuranceNumber = row.InsuranceNumber;
 		_taxTreatment = row.TaxTreatmentCode;
+		_treatmentEffectiveFrom = row.TaxTreatmentEffectiveFrom is { } effective
+			? effective.ToDateTime(TimeOnly.MinValue) : null;
 		_insuranceStatus = row.InsuranceStatusCode;
 		_nationality = row.NationalityCode;
 		_workingHours = row.WorkingHoursPerMonth;
@@ -94,7 +101,10 @@ public partial class Employees
 				Status = PayrollEmployeeStatuses.Incomplete,
 				PayrollGroupId = _groupId,
 				NationalId = _nationalId, PassportNumber = _passport, InsuranceNumber = _insuranceNumber,
-				TaxTreatmentCode = _taxTreatment, InsuranceStatusCode = _insuranceStatus,
+				TaxTreatmentCode = _taxTreatment,
+				TaxTreatmentEffectiveFrom = _treatmentEffectiveFrom is null
+					? null : DateOnly.FromDateTime(_treatmentEffectiveFrom.Value),
+				InsuranceStatusCode = _insuranceStatus,
 				NationalityCode = _nationality, WorkingHoursPerMonth = _workingHours,
 				Dependents = Math.Max(0, _dependents), NonWorkingWives = Math.Max(0, _wives),
 				SalarySuspended = _salarySuspended, TimeManagementEnabled = _timeManagement
@@ -103,6 +113,7 @@ public partial class Employees
 			await LoadAsync();
 			Snackbar.Add("تم حفظ بيانات ملف المرتب.", Severity.Success);
 		}
+		catch (AppException ex) { ShowError(ex); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 

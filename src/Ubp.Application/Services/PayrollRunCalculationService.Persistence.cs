@@ -57,7 +57,8 @@ public sealed partial class PayrollRunCalculationService
     private async Task PersistStatutoryAsync(PayrollRun run, Employee employee, Guid companyId,
         PayrollTaxPeriodKey period, string scopeType, Guid? taxBranchId,
         PayrollInsurancePolicy? insurancePolicy, PayrollHealthInsuranceRule? healthRule,
-        bool healthApplicable, PayrollCalculationBreakdown breakdown, PayrollTaxBalance? previous, CancellationToken ct)
+        bool healthApplicable, PayrollCalculationBreakdown breakdown, PayrollTaxBalance? previous,
+        Guid? policyId, Guid? treatmentId, CancellationToken ct)
     {
         var balance = new PayrollTaxBalance
         {
@@ -66,6 +67,8 @@ public sealed partial class PayrollRunCalculationService
             EmployeeId = employee.Id,
             ScopeType = scopeType,
             BranchId = taxBranchId,
+            PolicyId = policyId,
+            TreatmentId = treatmentId,
             TaxableIncomeYtd = breakdown.TaxableIncomeYtd,
             TaxDueYtd = breakdown.TaxCumulativeDue,
             TaxWithheldYtd = breakdown.TaxPreviouslyWithheld + breakdown.TaxCurrent,
@@ -76,7 +79,7 @@ public sealed partial class PayrollRunCalculationService
         await _statutory.SaveTaxBalanceAsync(balance, ct);
         await _statutory.ReplaceTaxTransactionsAsync(run.Id, employee.Id, period.TaxPeriodId,
             scopeType, taxBranchId, breakdown.TaxableIncome, breakdown.TaxCumulativeDue,
-            breakdown.TaxCurrent, period.TaxYearCode, ct);
+            breakdown.TaxCurrent, period.TaxYearCode, policyId, treatmentId, ct);
 
         var social = new InsuranceContributions(breakdown.InsurableBase,
             breakdown.EmployeeInsurance, breakdown.EmployerInsurance);
@@ -102,20 +105,10 @@ public sealed partial class PayrollRunCalculationService
                 health = breakdown.EmployeeHealthInsurance,
                 employer_cost = breakdown.EmployerCost,
                 tax_policy = breakdown.TaxPolicyCode,
+                tax_treatment = breakdown.TaxTreatmentCode,
                 insurance_policy = breakdown.InsurancePolicyCode,
                 health_rule = breakdown.HealthRuleCode,
                 version = calculationVersion
             }, ct);
-    }
-
-    /// <summary>
-    /// خضوع التأمين الصحي: لا يوجد عمود مستقل في ملف الموظف، لذلك يُستنتج من الحالة التأمينية:
-    /// الموظف خاضع إلا إذا كانت حالته صريحة (NOT_INSURED/EXEMPT/NONE/NO).
-    /// </summary>
-    private static bool IsHealthSubject(PayrollEmployeeProfile? profile)
-    {
-        if (profile is null) return false;
-        var code = profile.InsuranceStatusCode?.Trim().ToUpperInvariant();
-        return code is not ("NOT_INSURED" or "EXEMPT" or "NONE" or "NO");
     }
 }

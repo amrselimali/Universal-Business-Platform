@@ -105,6 +105,8 @@ public static class PayrollEmployeeCopyPlanner
         Add("passport_number", source.PassportNumber, options.CopyPersonalIdentifiers, sensitive: true);
         Add("insurance_number", source.InsuranceNumber, options.CopyPersonalIdentifiers, sensitive: true);
         Add("tax_treatment_code", source.TaxTreatmentCode, options.CopyClassification);
+        Add("tax_treatment_effective_from",
+            source.TaxTreatmentEffectiveFrom?.ToString("yyyy-MM-dd"), options.CopyClassification);
         Add("insurance_status_code", source.InsuranceStatusCode, options.CopyClassification);
         Add("nationality_code", source.NationalityCode, options.CopyClassification);
         Add("work_permit_status", source.WorkPermitStatus, options.CopyClassification);
@@ -120,6 +122,8 @@ public static class PayrollEmployeeCopyPlanner
             PassportNumber = options.CopyPersonalIdentifiers ? source.PassportNumber : null,
             InsuranceNumber = options.CopyPersonalIdentifiers ? source.InsuranceNumber : null,
             TaxTreatmentCode = options.CopyClassification ? source.TaxTreatmentCode : null,
+            TaxTreatmentEffectiveFrom = options.CopyClassification
+                ? source.TaxTreatmentEffectiveFrom : null,
             InsuranceStatusCode = options.CopyClassification ? source.InsuranceStatusCode : null,
             NationalityCode = options.CopyClassification ? source.NationalityCode : null,
             WorkPermitStatus = options.CopyClassification ? source.WorkPermitStatus : null,

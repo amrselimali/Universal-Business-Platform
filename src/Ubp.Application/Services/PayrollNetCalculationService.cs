@@ -103,7 +103,8 @@ public sealed partial class PayrollNetCalculationService
             employee.Id, from, to, null, ct);
         var duePenalties = await _operations.ListDuePenaltiesAsync(employee.Id, from, to, null, ct);
 
-        var taxPolicy = await _statutory.GetTaxPolicyAsync(asOf, ct);
+        var (taxPolicy, treatment, policyId, treatmentId) =
+            await ResolveEmployeeTaxAsync(employee, profile, asOf, ct);
         var exemptions = await _statutory.ListTaxExemptionsAsync(asOf, ct);
         var healthRule = await _statutory.GetHealthInsuranceRuleAsync(asOf, ct);
         var branchCode = employee.BranchId is { } branchId
@@ -116,7 +117,7 @@ public sealed partial class PayrollNetCalculationService
         var taxBranchId = scopeType == PayrollTaxScopes.Branch ? employee.BranchId : null;
         var period = PayrollStatutoryRepository.PeriodKey(companyId, asOf);
         var balance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
-            scopeType, taxBranchId, ct);
+            scopeType, taxBranchId, policyId, treatmentId, ct);
 
         // التنسيب في المحاكاة مثل التشغيل (أيام تقويمية): التعيين داخل الشهر أو انتهاء
         // الخدمة وسطه ينسبان الراتب — وتجاوز نهاية الخدمة (من التسوية النهائية) يغلب.
@@ -156,7 +157,8 @@ public sealed partial class PayrollNetCalculationService
         if (request.ItemOverrides is not null)
             foreach (var pair in request.ItemOverrides) inputs[pair.Key] = pair.Value;
 
-        var healthApplicable = healthRule is not null && IsHealthSubject(profile);
+        var healthApplicable = healthRule is not null
+            && await _statutory.IsHealthSubjectAsync(profile, ct);
         var breakdown = _calculator.Calculate(new PayrollEmployeeCalculationInput
         {
             EmployeeId = employee.Id, EmployeeName = employee.NameAr, BranchId = employee.BranchId,
@@ -171,6 +173,7 @@ public sealed partial class PayrollNetCalculationService
             NonTaxableAdjustments = built.NonTaxableAdjustments,
             NonInsurableAdjustments = built.NonInsurableAdjustments,
             TaxPolicy = taxPolicy, TaxExemptions = exemptions,
+            TaxTreatment = treatment,
             TaxableIncomeYtd = balance?.TaxableIncomeYtd ?? 0m,
             TaxWithheldYtd = balance?.TaxWithheldYtd ?? 0m,
             TaxCreditBalance = balance?.CreditBalance ?? 0m,

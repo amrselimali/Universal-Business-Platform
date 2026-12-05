@@ -21,13 +21,15 @@ public sealed class PayrollEmployeeProfileService
         { "tax_treatment_code", "insurance_status_code" };
 
     private readonly IPayrollFoundationRepository _foundation;
+    private readonly IPayrollStatutoryRepository _statutory;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
 
     public PayrollEmployeeProfileService(IPayrollFoundationRepository foundation,
-        PermissionService permissions, PayrollAuditWriter audit)
+        IPayrollStatutoryRepository statutory, PermissionService permissions, PayrollAuditWriter audit)
     {
         _foundation = foundation;
+        _statutory = statutory;
         _permissions = permissions;
         _audit = audit;
     }
@@ -67,12 +69,48 @@ public sealed class PayrollEmployeeProfileService
             throw new ValidationAppException("validation.payroll_employee_use_approve");
         input.Status = nextStatus;
 
+        await ValidateClassificationCodesAsync(input, ct);
+
+        // تاريخ سريان المعاملة: عند تغيير المعاملة يُسجَّل (اليوم إن لم يُدخل تاريخ)؛
+        // بلا تغيير تبقى القيمة المخزنة؛ وبلا معاملة يُمسح التاريخ. الرصيد التراكمي
+        // نفسه يبدأ من صفر تحت المعاملة الجديدة بمفتاحه (موظف + فترة + معاملة/سياسة).
+        if (string.IsNullOrWhiteSpace(input.TaxTreatmentCode))
+            input.TaxTreatmentEffectiveFrom = null;
+        else if (!string.Equals(current.TaxTreatmentCode, input.TaxTreatmentCode,
+                     StringComparison.Ordinal))
+            input.TaxTreatmentEffectiveFrom ??= DateOnly.FromDateTime(DateTime.UtcNow);
+        else if (input.TaxTreatmentEffectiveFrom is null)
+            input.TaxTreatmentEffectiveFrom = current.TaxTreatmentEffectiveFrom;
+
         await _foundation.EnsureProfileAsync(employeeId, ct);
         await _foundation.SaveProfileAsync(employeeId, input, ct);
         await _audit.WriteAsync(actor, "payroll_employee_profiles", employeeId.ToString(), "UPDATE",
             new { status = current.Status }, new { status = nextStatus }, ct);
         return await _foundation.GetProfileRowAsync(employeeId, ct)
                ?? throw new ValidationAppException("validation.payroll_employee_not_registered");
+    }
+
+    /// <summary>
+    /// تحقق الأكواد المختارة عند الحفظ: المعاملة والحالة يجب أن تكونا موجودتين في
+    /// جدولهما، والجنسية مصرية (EG) أو غير مصرية (NON_EG) — رفض صريح برسالة واضحة.
+    /// الأكواد النصية الحرة القديمة المخزنة لا تُعاد كتابتها صامتاً: تُرفض هنا فيُطلب
+    /// من المستخدم اختيار قيمة صحيحة من الشاشة قبل الحفظ.
+    /// </summary>
+    private async Task ValidateClassificationCodesAsync(PayrollEmployeeProfileInput input,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(input.TaxTreatmentCode)
+            && await _statutory.GetTaxTreatmentAsync(input.TaxTreatmentCode.Trim(), ct) is null)
+            throw new ValidationAppException("validation.payroll_tax_treatment_unknown",
+                new Dictionary<string, string> { ["code"] = input.TaxTreatmentCode.Trim() });
+        if (!string.IsNullOrWhiteSpace(input.InsuranceStatusCode)
+            && await _statutory.GetInsuranceStatusAsync(input.InsuranceStatusCode.Trim(), ct) is null)
+            throw new ValidationAppException("validation.payroll_insurance_status_unknown",
+                new Dictionary<string, string> { ["code"] = input.InsuranceStatusCode.Trim() });
+        if (!string.IsNullOrWhiteSpace(input.NationalityCode)
+            && !PayrollNationalityCodes.IsValid(input.NationalityCode.Trim()))
+            throw new ValidationAppException("validation.payroll_nationality_unknown",
+                new Dictionary<string, string> { ["code"] = input.NationalityCode.Trim() });
     }
 
     private async Task<bool> TouchesSensitiveAsync(PayrollEmployeeProfileRow current,

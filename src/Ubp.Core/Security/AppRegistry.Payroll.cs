@@ -91,6 +91,14 @@ public static partial class AppRegistry
             "screen.payroll_tax", GroupPayrollSettings,
             new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.tax"),
 
+        new(ScreenCodes.PayrollTaxTreatments, "/payroll/tax-treatments", "Badge",
+            "screen.payroll_tax_treatments", GroupPayrollSettings,
+            new[] { P(View), P(Create), P(Edit) }, "payroll.tax_treatments"),
+
+        new(ScreenCodes.PayrollInsuranceStatuses, "/payroll/insurance-statuses", "Shield",
+            "screen.payroll_insurance_statuses", GroupPayrollSettings,
+            new[] { P(View), P(Create), P(Edit) }, "payroll.insurance_statuses"),
+
         new(ScreenCodes.PayrollInsuranceConfiguration, "/payroll/insurance", "Shield",
             "screen.payroll_insurance", GroupPayrollSettings,
             new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.insurance"),

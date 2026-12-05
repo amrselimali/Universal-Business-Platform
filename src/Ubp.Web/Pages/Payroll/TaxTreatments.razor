@@ -1,0 +1,178 @@
+@page "/payroll/tax-treatments"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject IPayrollStatutoryRepository Statutory
+
+<PageTitle>المعاملات الضريبية</PageTitle>
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+	<PageHeader Title="المعاملات الضريبية" Subtitle="تصنيف كل موظف ضريبياً — المعاملة ← سياستها الضريبية ← شرائح السياسة. لا توجد معاملات جاهزة؛ أضفها بنفسك من هنا." />
+
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudText Typo="Typo.subtitle1" Class="mb-3">@(_editing ? "تعديل معاملة" : "معاملة جديدة")</MudText>
+		<MudGrid>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود المعاملة" Variant="Variant.Outlined" Disabled="_editing" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2">
+				<MudSelect T="string" Label="طريقة الحساب" @bind-Value="_method" Variant="Variant.Outlined">
+					<MudSelectItem T="string" Value="@(PayrollTaxTreatmentMethods.Brackets)">شرائح</MudSelectItem>
+					<MudSelectItem T="string" Value="@(PayrollTaxTreatmentMethods.Flat)">نسبة موحدة</MudSelectItem>
+					<MudSelectItem T="string" Value="@(PayrollTaxTreatmentMethods.Exempt)">معفى</MudSelectItem>
+					<MudSelectItem T="string" Value="@(PayrollTaxTreatmentMethods.Flat10OnAccount)">10% تحت الحساب</MudSelectItem>
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exemptEligible" Label="يستحق الإعفاء الشخصي" /></MudItem>
+			@if (_method == PayrollTaxTreatmentMethods.Brackets)
+			{
+				<MudItem xs="12" md="3">
+					<MudSelect T="string" Label="كود السياسة الضريبية" @bind-Value="_policyCode" Variant="Variant.Outlined">
+						@foreach (var policyCode in _policyCodes)
+						{ <MudSelectItem T="string" Value="@policyCode">@policyCode</MudSelectItem> }
+					</MudSelect>
+				</MudItem>
+			}
+			@if (_method is PayrollTaxTreatmentMethods.Flat or PayrollTaxTreatmentMethods.Flat10OnAccount)
+			{
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_flatRate" Label="النسبة الموحدة (0.10 = 10%)" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
+			}
+			<MudItem xs="12" md="5"><MudTextField @bind-Value="_notes" Label="ملاحظات" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_active" Label="نشطة" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
+			@if (_editing)
+			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">جديد</MudButton></MudItem> }
+		</MudGrid>
+		@if (_method == PayrollTaxTreatmentMethods.Flat10OnAccount)
+		{
+			<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">10% تحت الحساب وليست قطعية — تُسوَّى عند جهة العمل الأصلية. اترك النسبة فارغة لاستخدام 10%.</MudAlert>
+		}
+	</MudPaper>
+
+	<MudPaper Elevation="0" Class="ubp-card">
+		<MudText Typo="Typo.h6" Class="mb-3">المعاملات (@_treatments.Count)</MudText>
+		<MudTable Items="_treatments" Dense="true" Hover="true">
+			<HeaderContent>
+				<MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>طريقة الحساب</MudTh>
+				<MudTh>السياسة</MudTh><MudTh>النسبة</MudTh><MudTh>إعفاء شخصي</MudTh>
+				<MudTh>نشطة</MudTh><MudTh>ملاحظات</MudTh><MudTh></MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
+				<MudTd>@context.NameAr</MudTd>
+				<MudTd>@MethodLabel(context.CalculationMethod)</MudTd>
+				<MudTd>@(context.TaxPolicyCode ?? "—")</MudTd>
+				<MudTd>@(context.FlatRate?.ToString("P2") ?? "—")</MudTd>
+				<MudTd>@(context.PersonalExemptionEligible ? "نعم" : "لا")</MudTd>
+				<MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
+				<MudTd>@(context.Notes ?? "—")</MudTd>
+				<MudTd>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))">تعديل</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+							   OnClick="@(() => ToggleActiveAsync(context))">@(context.IsActive ? "تعطيل" : "تفعيل")</MudButton>
+				</MudTd>
+			</RowTemplate>
+			<NoRecordsContent><MudText Class="pa-4">لا توجد معاملات ضريبية — أضف معاملة من النموذج أعلاه.</MudText></NoRecordsContent>
+		</MudTable>
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+			لا يوجد حذف للمعاملات: المعاملة المستخدمة من موظفين تُعطَّل فقط (تبقى في السجلات التاريخية)،
+			وتعطيلها لا يغيّر حساب فترات سابقة.
+		</MudAlert>
+	</MudPaper>
+}
+
+@code {
+	private IReadOnlyList<PayrollTaxTreatment> _treatments = Array.Empty<PayrollTaxTreatment>();
+	private IReadOnlyList<string> _policyCodes = Array.Empty<string>();
+	private string _code = "", _nameAr = "", _nameEn = "", _notes = "";
+	private string _method = PayrollTaxTreatmentMethods.Brackets;
+	private string? _policyCode;
+	private decimal? _flatRate;
+	private bool _exemptEligible = true, _active = true, _editing;
+	protected override string ScreenCode => ScreenCodes.PayrollTaxTreatments;
+
+	protected override async Task OnLoadAsync() => await ReloadAsync();
+
+	private async Task ReloadAsync()
+	{
+		_treatments = await Statutory.ListTaxTreatmentsAsync(true);
+		_policyCodes = (await Statutory.ListTaxPoliciesAsync())
+			.Select(p => p.Code).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToArray();
+	}
+
+	private void ClearForm()
+	{
+		_editing = false;
+		_code = ""; _nameAr = ""; _nameEn = ""; _notes = "";
+		_method = PayrollTaxTreatmentMethods.Brackets; _policyCode = null; _flatRate = null;
+		_exemptEligible = true; _active = true;
+	}
+
+	private void Edit(PayrollTaxTreatment row)
+	{
+		_editing = true;
+		_code = row.Code; _nameAr = row.NameAr; _nameEn = row.NameEn ?? ""; _notes = row.Notes ?? "";
+		_method = row.CalculationMethod; _policyCode = row.TaxPolicyCode; _flatRate = row.FlatRate;
+		_exemptEligible = row.PersonalExemptionEligible; _active = row.IsActive;
+	}
+
+	private static string MethodLabel(string method) => method switch
+	{
+		PayrollTaxTreatmentMethods.Brackets => "شرائح",
+		PayrollTaxTreatmentMethods.Flat => "نسبة موحدة",
+		PayrollTaxTreatmentMethods.Exempt => "معفى",
+		PayrollTaxTreatmentMethods.Flat10OnAccount => "10% تحت الحساب",
+		_ => method
+	};
+
+	private async Task SaveAsync()
+	{
+		if (string.IsNullOrWhiteSpace(_code) || string.IsNullOrWhiteSpace(_nameAr))
+		{ Snackbar.Add("أدخل كود المعاملة واسمها.", Severity.Warning); return; }
+		if (_method == PayrollTaxTreatmentMethods.Brackets && string.IsNullOrWhiteSpace(_policyCode))
+		{ Snackbar.Add("طريقة الشرائح تتطلب كود السياسة الضريبية.", Severity.Warning); return; }
+		if (_method == PayrollTaxTreatmentMethods.Flat && _flatRate is null or <= 0 or > 1)
+		{ Snackbar.Add("النسبة الموحدة تتطلب نسبة بين 0 و 1.", Severity.Warning); return; }
+		try
+		{
+			await Statutory.SaveTaxTreatmentAsync(new PayrollTaxTreatment
+			{
+				Code = _code.Trim(), NameAr = _nameAr.Trim(),
+				NameEn = string.IsNullOrWhiteSpace(_nameEn) ? null : _nameEn.Trim(),
+				CalculationMethod = _method,
+				TaxPolicyCode = _method == PayrollTaxTreatmentMethods.Brackets ? _policyCode?.Trim() : null,
+				FlatRate = _method is PayrollTaxTreatmentMethods.Flat
+					or PayrollTaxTreatmentMethods.Flat10OnAccount ? _flatRate : null,
+				PersonalExemptionEligible = _exemptEligible, IsActive = _active,
+				Notes = string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim()
+			});
+			ClearForm();
+			await ReloadAsync();
+			Snackbar.Add("تم حفظ المعاملة الضريبية.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task ToggleActiveAsync(PayrollTaxTreatment row)
+	{
+		try
+		{
+			var usedBy = row.IsActive
+				? await Statutory.CountEmployeesByTaxTreatmentAsync(row.Code)
+				: 0;
+			await Statutory.SaveTaxTreatmentAsync(new PayrollTaxTreatment
+			{
+				Id = row.Id, Code = row.Code, NameAr = row.NameAr, NameEn = row.NameEn,
+				CalculationMethod = row.CalculationMethod, TaxPolicyCode = row.TaxPolicyCode,
+				FlatRate = row.FlatRate, PersonalExemptionEligible = row.PersonalExemptionEligible,
+				IsActive = !row.IsActive, Notes = row.Notes
+			});
+			await ReloadAsync();
+			Snackbar.Add(usedBy > 0
+				? $"تم تعطيل المعاملة (مستخدمة من {usedBy} موظف — بلا حذف، وبلا أثر على فترات سابقة)."
+				: "تم تحديث حالة المعاملة.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+}

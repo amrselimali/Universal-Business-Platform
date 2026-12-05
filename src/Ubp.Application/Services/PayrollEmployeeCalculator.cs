@@ -7,7 +7,7 @@ namespace Ubp.Application.Services;
 /// وتُخرج تفصيلاً قابلاً للتفسير. لا تكتب أي شيء في قاعدة البيانات — التشغيل والمحاكاة يستخدمانها معاً
 /// حتى لا تختلف نتيجة الشاشة عن نتيجة الدورة.
 /// </summary>
-public sealed class PayrollEmployeeCalculator
+public sealed partial class PayrollEmployeeCalculator
 {
     private readonly PayrollCalculationOrchestrator _orchestrator;
     private readonly PayrollCalculationEngines _engines;
@@ -147,7 +147,23 @@ public sealed class PayrollEmployeeCalculator
 
         var conditionVariables = BuildConditionVariables(input, gross, taxable, insurable);
         PayrollTaxComputation tax;
-        if (input.TaxPolicy is null)
+        var treatment = input.TaxTreatment;
+        if (treatment is not null)
+        {
+            // معاملة الموظف تحدد طريقة الحساب وسياستها؛ كود غير موجود أو سياسة ناقصة
+            // يرفضهما محرك الحل قبل الوصول هنا — لا وقوع صامت على سياسة الشركة.
+            tax = _engines.CalculateTaxWithTreatment(taxable, treatment, input.TaxPolicy,
+                input.TaxExemptions, input.TaxableIncomeYtd, input.TaxWithheldYtd,
+                input.TaxCreditBalance, conditionVariables, input.AsOfDate);
+            notes.Add(treatment.CalculationMethod switch
+            {
+                PayrollTaxTreatmentMethods.Exempt => "PAYROLL_TAX_TREATMENT_EXEMPT",
+                PayrollTaxTreatmentMethods.Flat or PayrollTaxTreatmentMethods.Flat10OnAccount
+                    => "PAYROLL_TAX_TREATMENT_FLAT",
+                _ => "PAYROLL_TAX_TREATMENT_BRACKETS"
+            });
+        }
+        else if (input.TaxPolicy is null)
         {
             tax = new PayrollTaxComputation();
             if (taxable > 0) notes.Add("PAYROLL_TAX_POLICY_MISSING");
@@ -199,8 +215,9 @@ public sealed class PayrollEmployeeCalculator
                 Code = "INCOME_TAX", NameAr = "ضريبة الدخل",
                 Kind = PayrollLineKinds.Tax, Amount = tax.CurrentDue,
                 Explanation = input.TaxPolicy is null
-                    ? null
-                    : $"policy:{input.TaxPolicy.Code};v{input.TaxPolicy.Version};ytd:{tax.PreviouslyWithheld}"
+                    ? (treatment is null ? null : $"treatment:{treatment.Code}")
+                    : $"policy:{input.TaxPolicy.Code};v{input.TaxPolicy.Version};ytd:{tax.PreviouslyWithheld}" +
+                      (treatment is null ? "" : $";treatment:{treatment.Code}")
             });
         if (tax.CreditBalance > 0)
             lines.Add(new PayrollCalculationLine
@@ -237,53 +254,11 @@ public sealed class PayrollEmployeeCalculator
             EmployeeHealthInsurance = healthCalc.EmployeeShare,
             EmployerHealthInsurance = healthCalc.EmployerShare,
             TaxPolicyCode = input.TaxPolicy?.Code,
+            TaxTreatmentCode = treatment?.Code,
             InsurancePolicyCode = input.InsurancePolicy?.Code,
             HealthRuleCode = healthRule?.Code,
             Lines = lines,
             Notes = notes
         };
-    }
-
-    /// <summary>حصة الشركة من بند متحمَّل وفق قاعدته (كلي/نسبة/مبلغ) وبحد أقصى اختياري.</summary>
-    private static decimal ApplyShoulder(decimal amount, Guid itemId, PayrollEmployeeCalculationInput input)
-    {
-        if (input.GrossUpRules is null || !input.GrossUpRules.TryGetValue(itemId, out var rule))
-            return amount;
-        var share = rule.ShoulderType.ToUpperInvariant() switch
-        {
-            PayrollGrossUpShoulders.Percent => amount * (rule.ShoulderValue ?? 0m),
-            PayrollGrossUpShoulders.Amount => Math.Min(amount, rule.ShoulderValue ?? amount),
-            _ => amount
-        };
-        if (rule.MaxAmount is { } max) share = Math.Min(share, max);
-        return Math.Max(0, decimal.Round(share, 2, MidpointRounding.AwayFromZero));
-    }
-
-    private static Dictionary<string, decimal> BuildItemInputs(PayrollEmployeeCalculationInput input)
-    {
-        var values = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        foreach (var pair in input.Inputs) values[pair.Key] = pair.Value;
-        values["BASE"] = values.TryGetValue("BASE", out var baseValue) ? baseValue : input.ContractGross;
-        values["GROSS"] = values.TryGetValue("GROSS", out var grossValue) ? grossValue : input.ContractGross;
-        values["CONTRACT_GROSS"] = input.ContractGross;
-        values["INSURABLE"] = input.ContractInsurable ?? input.ContractGross;
-        values["DEPENDENTS"] = Math.Max(0, input.Dependents);
-        values["NON_WORKING_WIVES"] = Math.Max(0, input.NonWorkingWives);
-        values["MEMBER_COUNT"] = Math.Max(0, input.Dependents) + Math.Max(0, input.NonWorkingWives);
-        return values;
-    }
-
-    private static Dictionary<string, decimal> BuildConditionVariables(PayrollEmployeeCalculationInput input,
-        decimal gross, decimal taxable, decimal insurable)
-    {
-        var values = BuildItemInputs(input);
-        values["GROSS"] = gross;
-        values["BASIC"] = input.ContractGross;
-        values["TAXABLE"] = taxable;
-        values["INSURABLE"] = insurable;
-        values["TAXABLE_INCOME"] = taxable;
-        values["NATIONALITY_EG"] =
-            string.Equals(input.NationalityCode, "EG", StringComparison.OrdinalIgnoreCase) ? 1m : 0m;
-        return values;
     }
 }

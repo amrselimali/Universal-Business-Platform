@@ -41,16 +41,22 @@ public sealed partial class PayrollStatutoryRepository
             "DELETE FROM payroll_tax_brackets WHERE policy_id = @policyId",
             new { policyId = storedId }, transaction, cancellationToken: ct));
         var order = 0;
-        foreach (var bracket in brackets.OrderBy(x => x.UpperLimit))
+        // الترتيب داخل كل عمود (المادة 8) حسب الحد الأعلى، والأعمدة حسب حدها، وصفوف بلا
+        // عمود (تنطبق على الكل) آخراً — حتى لا تختلط صفوف الأعمدة عند إعادة القراءة.
+        foreach (var bracket in brackets
+                     .OrderBy(x => x.IncomeBandUpperLimit ?? decimal.MaxValue)
+                     .ThenBy(x => x.UpperLimit))
         {
             order++;
             await connection.ExecuteAsync(new CommandDefinition("""
-                INSERT INTO payroll_tax_brackets (id, policy_id, upper_limit, rate, bracket_order)
-                VALUES (@Id, @PolicyId, @UpperLimit, @Rate, @BracketOrder)
+                INSERT INTO payroll_tax_brackets
+                    (id, policy_id, upper_limit, rate, bracket_order, income_band_upper_limit)
+                VALUES (@Id, @PolicyId, @UpperLimit, @Rate, @BracketOrder, @IncomeBandUpperLimit)
                 """, new
             {
                 Id = Guid.NewGuid(), PolicyId = storedId, bracket.UpperLimit, bracket.Rate,
-                BracketOrder = bracket.BracketOrder > 0 ? bracket.BracketOrder : order
+                BracketOrder = bracket.BracketOrder > 0 ? bracket.BracketOrder : order,
+                bracket.IncomeBandUpperLimit
             }, transaction, cancellationToken: ct));
         }
         await transaction.CommitAsync(ct);

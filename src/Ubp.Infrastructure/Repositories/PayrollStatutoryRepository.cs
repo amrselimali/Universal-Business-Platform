@@ -67,7 +67,8 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollTaxBracket>(new CommandDefinition("""
             SELECT id AS Id, policy_id AS PolicyId, upper_limit AS UpperLimit,
-                   rate AS Rate, bracket_order AS BracketOrder
+                   rate AS Rate, bracket_order AS BracketOrder,
+                   income_band_upper_limit AS IncomeBandUpperLimit
             FROM payroll_tax_brackets WHERE policy_id = @policyId
             ORDER BY bracket_order, upper_limit
             """, new { policyId }, cancellationToken: ct));
@@ -82,7 +83,8 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
             SELECT id AS Id, code AS Code, name_ar AS NameAr, name_en AS NameEn,
                    exemption_type AS ExemptionType, amount AS Amount, percentage AS Percentage,
                    condition_expression AS ConditionExpression, effective_from AS EffectiveFrom,
-                   effective_to AS EffectiveTo, is_active AS IsActive
+                   effective_to AS EffectiveTo, is_active AS IsActive,
+                   is_personal_exemption AS IsPersonalExemption
             FROM payroll_tax_exemptions
             WHERE is_active AND effective_from <= @asOf
               AND (effective_to IS NULL OR effective_to >= @asOf)
@@ -92,20 +94,24 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
     }
 
     public async Task<PayrollTaxBalance?> GetTaxBalanceAsync(Guid employeeId, Guid taxPeriodId,
-        string scopeType, Guid? branchId, CancellationToken ct = default)
+        string scopeType, Guid? branchId, Guid? policyId = null, Guid? treatmentId = null,
+        CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<PayrollTaxBalance>(new CommandDefinition("""
             SELECT id AS Id, company_id AS CompanyId, tax_period_id AS TaxPeriodId,
                    employee_id AS EmployeeId, scope_type AS ScopeType, branch_id AS BranchId,
+                   policy_id AS PolicyId, treatment_id AS TreatmentId,
                    taxable_income_ytd AS TaxableIncomeYtd, tax_due_ytd AS TaxDueYtd,
                    tax_withheld_ytd AS TaxWithheldYtd, credit_balance AS CreditBalance,
                    last_run_id AS LastRunId, row_version AS RowVersion
             FROM payroll_tax_balances
             WHERE employee_id = @employeeId AND tax_period_id = @taxPeriodId
               AND scope_type = @scopeType AND branch_id IS NOT DISTINCT FROM @branchId
+              AND policy_id IS NOT DISTINCT FROM @policyId
+              AND treatment_id IS NOT DISTINCT FROM @treatmentId
             LIMIT 1
-            """, new { employeeId, taxPeriodId, scopeType, branchId }, cancellationToken: ct));
+            """, new { employeeId, taxPeriodId, scopeType, branchId, policyId, treatmentId }, cancellationToken: ct));
     }
 
     public async Task<PayrollTaxBalance> SaveTaxBalanceAsync(PayrollTaxBalance balance,
@@ -119,23 +125,25 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
 
         await using var connection = await _factory.OpenAsync(ct);
         var existing = await GetTaxBalanceAsync(balance.EmployeeId, balance.TaxPeriodId,
-            balance.ScopeType, balance.BranchId, ct);
+            balance.ScopeType, balance.BranchId, balance.PolicyId, balance.TreatmentId, ct);
         if (existing is null)
         {
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO payroll_tax_balances
                     (id, company_id, tax_period_id, employee_id, scope_type, branch_id,
+                     policy_id, treatment_id,
                      taxable_income_ytd, tax_due_ytd, tax_withheld_ytd, credit_balance,
                      last_run_id, row_version)
                 VALUES (@Id, @CompanyId, @TaxPeriodId, @EmployeeId, @ScopeType, @BranchId,
+                        @PolicyId, @TreatmentId,
                         @TaxableIncomeYtd, @TaxDueYtd, @TaxWithheldYtd, @CreditBalance,
                         @LastRunId, 1)
                 """, new
             {
                 Id = balance.Id == Guid.Empty ? Guid.NewGuid() : balance.Id,
                 balance.CompanyId, balance.TaxPeriodId, balance.EmployeeId, balance.ScopeType,
-                balance.BranchId, balance.TaxableIncomeYtd, balance.TaxDueYtd,
-                balance.TaxWithheldYtd, balance.CreditBalance, balance.LastRunId
+                balance.BranchId, balance.PolicyId, balance.TreatmentId, balance.TaxableIncomeYtd,
+                balance.TaxDueYtd, balance.TaxWithheldYtd, balance.CreditBalance, balance.LastRunId
             }, cancellationToken: ct));
         }
         else
@@ -161,9 +169,11 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
     /// </summary>
     public async Task ReplaceTaxTransactionsAsync(Guid runId, Guid employeeId, Guid taxPeriodId,
         string scopeType, Guid? branchId, decimal taxableIncome, decimal taxDue, decimal taxWithheld,
-        string? taxYearCode = null, CancellationToken ct = default)
+        string? taxYearCode = null, Guid? policyId = null, Guid? treatmentId = null,
+        CancellationToken ct = default)
     {
-        var balance = await GetTaxBalanceAsync(employeeId, taxPeriodId, scopeType, branchId, ct);
+        var balance = await GetTaxBalanceAsync(employeeId, taxPeriodId, scopeType, branchId,
+            policyId, treatmentId, ct);
         if (balance is null) return;
 
         await using var connection = await _factory.OpenAsync(ct);
@@ -186,7 +196,8 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
 
     /// <summary>مجموع حركات السنة الضريبية للموظف (قبل أي حركة جديدة) — أساس الحساب التراكمي.</summary>
     public async Task<(decimal Taxable, decimal Due, decimal Withheld)> GetTaxYearToDateAsync(Guid employeeId,
-        Guid taxPeriodId, string scopeType, Guid? branchId, CancellationToken ct = default)
+        Guid taxPeriodId, string scopeType, Guid? branchId, Guid? policyId = null,
+        Guid? treatmentId = null, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         var row = await connection.QuerySingleAsync<TaxYtdRow>(new CommandDefinition("""
@@ -198,7 +209,9 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
             JOIN payroll_tax_balances b ON b.id = t.tax_balance_id
             WHERE t.employee_id = @employeeId AND b.tax_period_id = @taxPeriodId
               AND b.scope_type = @scopeType AND b.branch_id IS NOT DISTINCT FROM @branchId
-            """, new { employeeId, taxPeriodId, scopeType, branchId }, cancellationToken: ct));
+              AND b.policy_id IS NOT DISTINCT FROM @policyId
+              AND b.treatment_id IS NOT DISTINCT FROM @treatmentId
+            """, new { employeeId, taxPeriodId, scopeType, branchId, policyId, treatmentId }, cancellationToken: ct));
         return (row.Taxable, row.Due, row.Withheld);
     }
 

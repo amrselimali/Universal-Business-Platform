@@ -19,6 +19,8 @@ public sealed class PayrollEmployeeProfile
     public string? PassportNumber { get; set; }
     public string? InsuranceNumber { get; set; }
     public string? TaxTreatmentCode { get; set; }
+    /// <summary>تاريخ سريان المعاملة الضريبية الحالية — يُسجَّل عند تغيير المعاملة.</summary>
+    public DateOnly? TaxTreatmentEffectiveFrom { get; set; }
     public string? InsuranceStatusCode { get; set; }
     public string? NationalityCode { get; set; }
     public string? WorkPermitStatus { get; set; }
@@ -40,6 +42,7 @@ public sealed class PayrollEmployeeProfileInput
     public string? PassportNumber { get; set; }
     public string? InsuranceNumber { get; set; }
     public string? TaxTreatmentCode { get; set; }
+    public DateOnly? TaxTreatmentEffectiveFrom { get; set; }
     public string? InsuranceStatusCode { get; set; }
     public string? NationalityCode { get; set; }
     public string? WorkPermitStatus { get; set; }
@@ -71,6 +74,7 @@ public sealed class PayrollEmployeeProfileRow
     public string? PassportNumber { get; set; }
     public string? InsuranceNumber { get; set; }
     public string? TaxTreatmentCode { get; set; }
+    public DateOnly? TaxTreatmentEffectiveFrom { get; set; }
     public string? InsuranceStatusCode { get; set; }
     public string? NationalityCode { get; set; }
     public string? WorkPermitStatus { get; set; }

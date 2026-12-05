@@ -56,10 +56,30 @@ public sealed partial class PayrollNetCalculationService
         return rows.OrderBy(x => x.Code).ToArray();
     }
 
-    private static bool IsHealthSubject(PayrollEmployeeProfile? profile)
+    /// <summary>
+    /// حلّ ضريبة موظف واحد من معاملته (نفس قواعد الدورة): كود معاملة غير موجود أو
+    /// سياسة معاملة مفقودة ← رفض صريح باسم الموظف؛ كود فارغ ← سياسة الشركة السارية.
+    /// </summary>
+    private async Task<(PayrollTaxPolicy? Policy, PayrollTaxTreatment? Treatment,
+        Guid? PolicyId, Guid? TreatmentId)> ResolveEmployeeTaxAsync(Employee employee,
+        PayrollEmployeeProfile? profile, DateOnly asOf, CancellationToken ct)
     {
-        if (profile is null) return false;
-        var code = profile.InsuranceStatusCode?.Trim().ToUpperInvariant();
-        return code is not ("NOT_INSURED" or "EXEMPT" or "NONE" or "NO");
+        var code = profile?.TaxTreatmentCode?.Trim();
+        if (string.IsNullOrWhiteSpace(code))
+            return (await _statutory.GetTaxPolicyAsync(asOf, ct), null, null, null);
+        var treatment = await _statutory.GetTaxTreatmentAsync(code, ct)
+            ?? throw new InvalidOperationException(
+                $"PAYROLL_TAX_TREATMENT_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
+                $"has unknown tax treatment '{code}'.");
+        if (treatment.CalculationMethod == PayrollTaxTreatmentMethods.Brackets)
+        {
+            var policy = await _statutory.GetTaxPolicyByCodeAsync(
+                    treatment.TaxPolicyCode!.Trim(), asOf, ct)
+                ?? throw new InvalidOperationException(
+                    $"PAYROLL_TAX_POLICY_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
+                    $"treatment '{code}' points to missing tax policy '{treatment.TaxPolicyCode}'.");
+            return (policy, treatment, policy.Id, treatment.Id);
+        }
+        return (null, treatment, null, treatment.Id);
     }
 }
