@@ -1,2 +1,38 @@
-branch: main  sha: c615e7a  run: 95
-build: success  test: cancelled
+branch: main  sha: ad43f28  run: 96
+build: success  test: failure
+
+tests: total=903 passed=898 failed=5
+
+FAILED Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting
+  Assert.Null() Failure: Value is not null
+  Expected: null
+  Actual:   "RCV-2026-000001"
+  at at Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PosDraftTests.cs:line 57
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap
+  Files over 300 lines: src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Report.cs (567), src/Ubp.Web/Pages/Pos/Terminal.razor (311), src/Ubp.Web/Pages/Payroll/Loans.razor (363)
+  at at Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 82
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes
+  Assert.DoesNotContain() Failure: Item found in set
+  Set:   ["SEC_SSL", "SEC_SENSITIVE_COLUMNS", "FK_WITHOUT_INDEX", "WORKFLOW_OPEN", "ACC_CHECK_FAILED", ···]
+  Found: "FK_WITHOUT_INDEX"
+  at at Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 56
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollMenuLinkTests.Payroll_settings_screens_unchanged
+  Assert.Equal() Failure: Collections differ
+                                                                                                            ↓ (pos 7)
+  Expected: [···, "PAYROLL_DATA_SOURCE_MAPPING", "PAYROLL_DISTRIBUTION_RULES", "PAYROLL_TAX_CONFIGURATION", "PAYROLL_INSURANCE_CONFIGURATION", "PAYROLL_HEALTH_INSURANCE"]
+  Actual:   [···, "PAYROLL_DISTRIBUTION_RULES", "PAYROLL_TAX_CONFIGURATION", "PAYROLL_TAX_TREATMENTS", "PAYROLL_INSURANCE_STATUSES", "PAYROLL_INSURANCE_CONFIGURATION", ···]
+                                                                             ↑ (pos 7)
+  at at Ubp.Tests.PayrollMenuLinkTests.Payroll_settings_screens_unchanged() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollMenuLinkTests.cs:line 69
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources
+  Assert.Contains() Failure: Filter not matched in collection
+  Collection: [QaTestRunRow { Category = "Security", Code = "SEC_LOG_CONNECTIONS", Criticality = "low", DurationMs = 0, Message = "القيمة المقاسة: off", ··· }, QaTestRunRow { Category = "Security", Code = "SEC_SSL", Criticality = "high", DurationMs = 0, Message = "القيمة المقاسة: off", ··· }, QaTestRunRow { Category = "Accounting", Code = "ACC_ALL_POSTED_HAVE_JOURNAL", Criticality = "critical", DurationMs = 0, Message = "تم فحص 14 جدولًا", ··· }, QaTestRunRow { Category = "Accounting", Code = "ACC_CATEGORY_ACCOUNTS", Criticality = "medium", DurationMs = 0, Message = "عدد الحالات: 0", ··· }, QaTestRunRow { Category = "Accounting", Code = "ACC_DRAFT_PERIODS", Criticality = "high", DurationMs = 0, Message = "عدد الحالات: 0", ··· }, ···]
+  at at Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 76
+  at --- End of stack trace from previous location ---
