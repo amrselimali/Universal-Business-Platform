@@ -8,6 +8,7 @@ namespace Ubp.Core.Contracts;
 /// قراءة وكتابة إعدادات الضريبة والتأمينات والتأمين الصحي والـ Gross-up
 /// (payroll_tax_policies/brackets/exemptions/balances/transactions،
 /// payroll_tax_treatments، payroll_insurance_statuses،
+/// payroll_comprehensive_health_statuses،
 /// payroll_insurance_policies/balances/transactions، payroll_health_insurance_rules،
 /// payroll_gross_up_policies).
 /// </summary>
@@ -56,6 +57,27 @@ public interface IPayrollStatutoryRepository
     /// الأكواد الإنجليزية القديمة (NOT_INSURED/EXEMPT/NONE/NO = غير خاضع) ثم على الخضوع.
     /// </summary>
     Task<bool> IsHealthSubjectAsync(PayrollEmployeeProfile? profile, CancellationToken ct = default);
+
+    /// <summary>حالة تأمين صحي شامل بكودها (أي حالة نشاط) — null تعني الكود غير موجود إطلاقاً.</summary>
+    Task<PayrollComprehensiveHealthStatus?> GetComprehensiveHealthStatusAsync(string code,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollComprehensiveHealthStatus>> ListComprehensiveHealthStatusesAsync(
+        bool includeInactive = false, CancellationToken ct = default);
+    Task<Guid> SaveComprehensiveHealthStatusAsync(PayrollComprehensiveHealthStatus status,
+        CancellationToken ct = default);
+    /// <summary>عدد ملفات الموظفين التي تشير إلى كود الحالة الشاملة (لمنع الحذف — التعطيل بدلاً منه).</summary>
+    Task<int> CountEmployeesByComprehensiveHealthStatusAsync(string code, CancellationToken ct = default);
+    /// <summary>قاعدة تأمين صحي شامل بكودها السارية في التاريخ.</summary>
+    Task<PayrollHealthInsuranceRule?> GetHealthInsuranceRuleByCodeAsync(string code, DateOnly asOf,
+        CancellationToken ct = default);
+    /// <summary>
+    /// حلّ قاعدة التأمين الصحي الشامل لموظف واحد: حالته الشاملة أولاً (غير خاضع ← بلا
+    /// خصم؛ كود قاعدة ← تلك القاعدة السارية في التاريخ؛ بلا كود ← قاعدة التاريخ)،
+    /// وبلا حالة شاملة يُحسب كما قبل (قاعدة التاريخ + الحالة التأمينية العامة).
+    /// </summary>
+    Task<(PayrollHealthInsuranceRule? Rule, bool Applicable)> ResolveEmployeeHealthAsync(
+        PayrollEmployeeProfile? profile, PayrollHealthInsuranceRule? defaultRule, DateOnly asOf,
+        CancellationToken ct = default);
 
     Task<PayrollInsurancePolicy?> GetInsurancePolicyAsync(string? branchCode, DateOnly asOf,
         CancellationToken ct = default);

@@ -100,6 +100,7 @@ public static class ScreenCodes
     public const string PayrollTaxConfiguration = "PAYROLL_TAX_CONFIGURATION";
     public const string PayrollTaxTreatments = "PAYROLL_TAX_TREATMENTS";
     public const string PayrollInsuranceStatuses = "PAYROLL_INSURANCE_STATUSES";
+    public const string PayrollComprehensiveHealthStatuses = "PAYROLL_COMPREHENSIVE_HEALTH_STATUSES";
     public const string PayrollInsuranceConfiguration = "PAYROLL_INSURANCE_CONFIGURATION";
     public const string PayrollHealthInsurance = "PAYROLL_HEALTH_INSURANCE";
     public const string PayrollGrossUp = "PAYROLL_GROSS_UP";

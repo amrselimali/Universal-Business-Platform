@@ -1,0 +1,142 @@
+@page "/payroll/comprehensive-health-statuses"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject IPayrollStatutoryRepository Statutory
+
+<PageTitle>حالات التأمين الصحي الشامل</PageTitle>
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+	<PageHeader Title="حالات التأمين الصحي الشامل" Subtitle="خضوع الموظف للتأمين الصحي الشامل + قاعدة التأمين الصحي الشامل المرتبطة به. لا توجد حالات جاهزة؛ أضفها بنفسك من هنا." />
+
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudText Typo="Typo.subtitle1" Class="mb-3">@(_editing ? "تعديل حالة" : "حالة جديدة")</MudText>
+		<MudGrid>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود الحالة" Variant="Variant.Outlined" Disabled="_editing" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_subject" Label="خاضع" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_active" Label="نشطة" /></MudItem>
+			<MudItem xs="12" md="5">
+				<MudSelect T="string" Label="قاعدة التأمين الصحي الشامل" @bind-Value="_ruleCode" Variant="Variant.Outlined" Clearable="true">
+					<MudSelectItem T="string" Value="@((string?)null)">بلا قاعدة محددة — قاعدة التاريخ السارية</MudSelectItem>
+					@foreach (var rule in _rules)
+					{ <MudSelectItem T="string" Value="@rule.Code">@rule.Code — @rule.EmployeeRate.ToString("P2") موظف / @rule.EmployerRate.ToString("P2") شركة</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="5"><MudTextField @bind-Value="_notes" Label="ملاحظات" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
+			@if (_editing)
+			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">جديد</MudButton></MudItem> }
+		</MudGrid>
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+			الحالة غير الخاضعة تعني: لا خصم تأمين صحي شامل من الموظف — وتغلب على الحالة التأمينية
+			العامة لأنها الإعداد المخصص لهذا التأمين. بلا قاعدة محددة تُستخدم قاعدة التاريخ السارية
+			كما قبل؛ وإن لم تسْرِ القاعدة المختارة في فترة الدورة يُستخدم قاعدة التاريخ بدلاً منها.
+		</MudAlert>
+	</MudPaper>
+
+	<MudPaper Elevation="0" Class="ubp-card">
+		<MudText Typo="Typo.h6" Class="mb-3">الحالات (@_statuses.Count)</MudText>
+		<MudTable Items="_statuses" Dense="true" Hover="true">
+			<HeaderContent>
+				<MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>خاضع</MudTh><MudTh>قاعدة التأمين الصحي</MudTh>
+				<MudTh>نشطة</MudTh><MudTh>ملاحظات</MudTh><MudTh></MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
+				<MudTd>@context.NameAr</MudTd>
+				<MudTd>@(context.IsSubject ? "خاضع" : "غير خاضع")</MudTd>
+				<MudTd>@(context.HealthRuleCode ?? "—")</MudTd>
+				<MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
+				<MudTd>@(context.Notes ?? "—")</MudTd>
+				<MudTd>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))">تعديل</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+							   OnClick="@(() => ToggleActiveAsync(context))">@(context.IsActive ? "تعطيل" : "تفعيل")</MudButton>
+				</MudTd>
+			</RowTemplate>
+			<NoRecordsContent><MudText Class="pa-4">لا توجد حالات تأمين صحي شامل — أضف حالة من النموذج أعلاه.</MudText></NoRecordsContent>
+		</MudTable>
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
+			لا يوجد حذف للحالات: الحالة المستخدمة من موظفين تُعطَّل فقط وتبقى في السجلات التاريخية.
+		</MudAlert>
+	</MudPaper>
+}
+
+@code {
+	private IReadOnlyList<PayrollComprehensiveHealthStatus> _statuses = Array.Empty<PayrollComprehensiveHealthStatus>();
+	private IReadOnlyList<PayrollHealthInsuranceRule> _rules = Array.Empty<PayrollHealthInsuranceRule>();
+	private string _code = "", _nameAr = "", _nameEn = "", _notes = "";
+	private string? _ruleCode;
+	private bool _subject = true, _active = true, _editing;
+	protected override string ScreenCode => ScreenCodes.PayrollComprehensiveHealthStatuses;
+
+	protected override async Task OnLoadAsync() => await ReloadAsync();
+
+	private async Task ReloadAsync()
+	{
+		_statuses = await Statutory.ListComprehensiveHealthStatusesAsync(true);
+		_rules = await Statutory.ListHealthInsuranceRulesAsync();
+	}
+
+	private void ClearForm()
+	{
+		_editing = false;
+		_code = ""; _nameAr = ""; _nameEn = ""; _notes = "";
+		_ruleCode = null;
+		_subject = true; _active = true;
+	}
+
+	private void Edit(PayrollComprehensiveHealthStatus row)
+	{
+		_editing = true;
+		_code = row.Code; _nameAr = row.NameAr; _nameEn = row.NameEn ?? ""; _notes = row.Notes ?? "";
+		_ruleCode = row.HealthRuleCode;
+		_subject = row.IsSubject; _active = row.IsActive;
+	}
+
+	private async Task SaveAsync()
+	{
+		if (string.IsNullOrWhiteSpace(_code) || string.IsNullOrWhiteSpace(_nameAr))
+		{ Snackbar.Add("أدخل كود الحالة واسمها.", Severity.Warning); return; }
+		try
+		{
+			await Statutory.SaveComprehensiveHealthStatusAsync(new PayrollComprehensiveHealthStatus
+			{
+				Code = _code.Trim(), NameAr = _nameAr.Trim(),
+				NameEn = string.IsNullOrWhiteSpace(_nameEn) ? null : _nameEn.Trim(),
+				IsSubject = _subject,
+				HealthRuleCode = string.IsNullOrWhiteSpace(_ruleCode) ? null : _ruleCode.Trim(),
+				IsActive = _active,
+				Notes = string.IsNullOrWhiteSpace(_notes) ? null : _notes.Trim()
+			});
+			ClearForm();
+			await ReloadAsync();
+			Snackbar.Add("تم حفظ حالة التأمين الصحي الشامل.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task ToggleActiveAsync(PayrollComprehensiveHealthStatus row)
+	{
+		try
+		{
+			var usedBy = row.IsActive
+				? await Statutory.CountEmployeesByComprehensiveHealthStatusAsync(row.Code)
+				: 0;
+			await Statutory.SaveComprehensiveHealthStatusAsync(new PayrollComprehensiveHealthStatus
+			{
+				Id = row.Id, Code = row.Code, NameAr = row.NameAr, NameEn = row.NameEn,
+				IsSubject = row.IsSubject, HealthRuleCode = row.HealthRuleCode,
+				IsActive = !row.IsActive, Notes = row.Notes
+			});
+			await ReloadAsync();
+			Snackbar.Add(usedBy > 0
+				? $"تم تعطيل الحالة (مستخدمة من {usedBy} موظف — بلا حذف)."
+				: "تم تحديث حالة السجل.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+}

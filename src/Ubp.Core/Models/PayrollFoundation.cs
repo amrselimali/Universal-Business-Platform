@@ -22,6 +22,8 @@ public sealed class PayrollEmployeeProfile
     /// <summary>تاريخ سريان المعاملة الضريبية الحالية — يُسجَّل عند تغيير المعاملة.</summary>
     public DateOnly? TaxTreatmentEffectiveFrom { get; set; }
     public string? InsuranceStatusCode { get; set; }
+    /// <summary>كود حالة التأمين الصحي الشامل (payroll_comprehensive_health_statuses) — NULL تعني بلا حالة شاملة.</summary>
+    public string? ComprehensiveHealthStatusCode { get; set; }
     public string? NationalityCode { get; set; }
     public string? WorkPermitStatus { get; set; }
     public DateOnly? ServiceEndDate { get; set; }
@@ -44,6 +46,7 @@ public sealed class PayrollEmployeeProfileInput
     public string? TaxTreatmentCode { get; set; }
     public DateOnly? TaxTreatmentEffectiveFrom { get; set; }
     public string? InsuranceStatusCode { get; set; }
+    public string? ComprehensiveHealthStatusCode { get; set; }
     public string? NationalityCode { get; set; }
     public string? WorkPermitStatus { get; set; }
     public DateOnly? ServiceEndDate { get; set; }
@@ -76,6 +79,7 @@ public sealed class PayrollEmployeeProfileRow
     public string? TaxTreatmentCode { get; set; }
     public DateOnly? TaxTreatmentEffectiveFrom { get; set; }
     public string? InsuranceStatusCode { get; set; }
+    public string? ComprehensiveHealthStatusCode { get; set; }
     public string? NationalityCode { get; set; }
     public string? WorkPermitStatus { get; set; }
     public DateOnly? ServiceEndDate { get; set; }

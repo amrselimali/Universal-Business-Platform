@@ -18,12 +18,13 @@ public partial class Employees
 	private IReadOnlyList<PayrollGroup> _groups = Array.Empty<PayrollGroup>();
 	private IReadOnlyList<PayrollTaxTreatment> _treatments = Array.Empty<PayrollTaxTreatment>();
 	private IReadOnlyList<PayrollInsuranceStatus> _statuses = Array.Empty<PayrollInsuranceStatus>();
+	private IReadOnlyList<PayrollComprehensiveHealthStatus> _comprehensiveHealthStatuses = Array.Empty<PayrollComprehensiveHealthStatus>();
 	private IReadOnlyList<string> _missing = Array.Empty<string>();
 	private PayrollEmployeeProfileRow? _selected;
 	private string _search = "";
 	private string _status = "";
 	private Guid? _groupId;
-	private string? _nationalId, _passport, _insuranceNumber, _taxTreatment, _insuranceStatus, _nationality;
+	private string? _nationalId, _passport, _insuranceNumber, _taxTreatment, _insuranceStatus, _comprehensiveHealthStatus, _nationality;
 	private DateTime? _treatmentEffectiveFrom;
 	private int? _workingHours;
 	private int _dependents, _wives;
@@ -42,6 +43,7 @@ public partial class Employees
 		_groups = await PayrollConfiguration.ListGroupsAsync();
 		_treatments = await Statutory.ListTaxTreatmentsAsync();
 		_statuses = await Statutory.ListInsuranceStatusesAsync();
+		_comprehensiveHealthStatuses = await Statutory.ListComprehensiveHealthStatusesAsync();
 		await LoadAsync();
 	}
 
@@ -68,6 +70,7 @@ public partial class Employees
 		_treatmentEffectiveFrom = row.TaxTreatmentEffectiveFrom is { } effective
 			? effective.ToDateTime(TimeOnly.MinValue) : null;
 		_insuranceStatus = row.InsuranceStatusCode;
+		_comprehensiveHealthStatus = row.ComprehensiveHealthStatusCode;
 		_nationality = row.NationalityCode;
 		_workingHours = row.WorkingHoursPerMonth;
 		_dependents = row.Dependents;
@@ -105,6 +108,7 @@ public partial class Employees
 				TaxTreatmentEffectiveFrom = _treatmentEffectiveFrom is null
 					? null : DateOnly.FromDateTime(_treatmentEffectiveFrom.Value),
 				InsuranceStatusCode = _insuranceStatus,
+				ComprehensiveHealthStatusCode = _comprehensiveHealthStatus,
 				NationalityCode = _nationality, WorkingHoursPerMonth = _workingHours,
 				Dependents = Math.Max(0, _dependents), NonWorkingWives = Math.Max(0, _wives),
 				SalarySuspended = _salarySuspended, TimeManagementEnabled = _timeManagement

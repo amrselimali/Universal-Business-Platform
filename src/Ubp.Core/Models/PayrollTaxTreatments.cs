@@ -53,6 +53,26 @@ public sealed class PayrollInsuranceStatus
     public int Version { get; set; }
 }
 
+/// <summary>
+/// حالة التأمين الصحي الشامل (payroll_comprehensive_health_statuses): خضوع الموظف
+/// للتأمين الصحي الشامل + كود قاعدة التأمين الصحي الشامل المرتبطة (اختياري — بلا
+/// كود تُستخدم قاعدة التاريخ السارية كما قبل). كل الحقول يدخلها المستخدم من الشاشة؛ لا بذرة.
+/// </summary>
+public sealed class PayrollComprehensiveHealthStatus
+{
+    public Guid Id { get; set; }
+    public string Code { get; set; } = "";
+    public string NameAr { get; set; } = "";
+    public string? NameEn { get; set; }
+    /// <summary>خاضع للتأمين الصحي الشامل — false تعني: لا خصم تأمين صحي شامل من الموظف.</summary>
+    public bool IsSubject { get; set; }
+    /// <summary>كود قاعدة التأمين الصحي الشامل (payroll_health_insurance_rules) — null تعني قاعدة التاريخ.</summary>
+    public string? HealthRuleCode { get; set; }
+    public bool IsActive { get; set; } = true;
+    public string? Notes { get; set; }
+    public int Version { get; set; }
+}
+
 /// <summary>أكواد الجنسية المعتمدة في شاشة الموظفين (مصري/غير مصري) — يقرأ المحرك EG فقط.</summary>
 public static class PayrollNationalityCodes
 {

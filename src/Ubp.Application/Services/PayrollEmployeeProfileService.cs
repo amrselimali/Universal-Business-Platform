@@ -91,8 +91,8 @@ public sealed class PayrollEmployeeProfileService
     }
 
     /// <summary>
-    /// تحقق الأكواد المختارة عند الحفظ: المعاملة والحالة يجب أن تكونا موجودتين في
-    /// جدولهما، والجنسية مصرية (EG) أو غير مصرية (NON_EG) — رفض صريح برسالة واضحة.
+    /// تحقق الأكواد المختارة عند الحفظ: المعاملة والحالة التأمينية وحالة التأمين الصحي
+    /// الشامل يجب أن تكون موجودة في جداولها، والجنسية مصرية (EG) أو غير مصرية (NON_EG) — رفض صريح برسالة واضحة.
     /// الأكواد النصية الحرة القديمة المخزنة لا تُعاد كتابتها صامتاً: تُرفض هنا فيُطلب
     /// من المستخدم اختيار قيمة صحيحة من الشاشة قبل الحفظ.
     /// </summary>
@@ -107,6 +107,11 @@ public sealed class PayrollEmployeeProfileService
             && await _statutory.GetInsuranceStatusAsync(input.InsuranceStatusCode.Trim(), ct) is null)
             throw new ValidationAppException("validation.payroll_insurance_status_unknown",
                 new Dictionary<string, string> { ["code"] = input.InsuranceStatusCode.Trim() });
+        if (!string.IsNullOrWhiteSpace(input.ComprehensiveHealthStatusCode)
+            && await _statutory.GetComprehensiveHealthStatusAsync(
+                input.ComprehensiveHealthStatusCode.Trim(), ct) is null)
+            throw new ValidationAppException("validation.payroll_comprehensive_health_status_unknown",
+                new Dictionary<string, string> { ["code"] = input.ComprehensiveHealthStatusCode.Trim() });
         if (!string.IsNullOrWhiteSpace(input.NationalityCode)
             && !PayrollNationalityCodes.IsValid(input.NationalityCode.Trim()))
             throw new ValidationAppException("validation.payroll_nationality_unknown",

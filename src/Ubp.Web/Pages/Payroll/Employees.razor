@@ -100,6 +100,14 @@ else
 					</MudSelect>
 				</MudItem>
 				<MudItem xs="12" md="3">
+					<MudSelect T="string" Label="حالة التأمين الصحي الشامل" @bind-Value="_comprehensiveHealthStatus" Variant="Variant.Outlined" Clearable="true">
+						@foreach (var status in _comprehensiveHealthStatuses)
+						{ <MudSelectItem T="string" Value="@status.Code">@status.Code — @status.NameAr</MudSelectItem> }
+						@if (!string.IsNullOrWhiteSpace(_comprehensiveHealthStatus) && _comprehensiveHealthStatuses.All(s => s.Code != _comprehensiveHealthStatus))
+						{ <MudSelectItem T="string" Value="@_comprehensiveHealthStatus">@_comprehensiveHealthStatus (غير موجودة — اختر حالة صحيحة قبل الحفظ)</MudSelectItem> }
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="3">
 					<MudSelect T="string" Label="الجنسية" @bind-Value="_nationality" Variant="Variant.Outlined" Clearable="true">
 						<MudSelectItem T="string" Value="@(PayrollNationalityCodes.Egyptian)">مصري</MudSelectItem>
 						<MudSelectItem T="string" Value="@(PayrollNationalityCodes.NonEgyptian)">غير مصري</MudSelectItem>

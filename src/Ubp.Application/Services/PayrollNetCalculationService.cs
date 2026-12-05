@@ -106,7 +106,7 @@ public sealed partial class PayrollNetCalculationService
         var (taxPolicy, treatment, policyId, treatmentId) =
             await ResolveEmployeeTaxAsync(employee, profile, asOf, ct);
         var exemptions = await _statutory.ListTaxExemptionsAsync(asOf, ct);
-        var healthRule = await _statutory.GetHealthInsuranceRuleAsync(asOf, ct);
+        var defaultHealthRule = await _statutory.GetHealthInsuranceRuleAsync(asOf, ct);
         var branchCode = employee.BranchId is { } branchId
             ? await _statutory.GetBranchCodeAsync(branchId, ct)
             : null;
@@ -157,8 +157,9 @@ public sealed partial class PayrollNetCalculationService
         if (request.ItemOverrides is not null)
             foreach (var pair in request.ItemOverrides) inputs[pair.Key] = pair.Value;
 
-        var healthApplicable = healthRule is not null
-            && await _statutory.IsHealthSubjectAsync(profile, ct);
+        // قاعدة التأمين الصحي الشامل للموظف من حالته الشاملة (أو قاعدة التاريخ كما قبل).
+        var (healthRule, healthApplicable) =
+            await _statutory.ResolveEmployeeHealthAsync(profile, defaultHealthRule, asOf, ct);
         var breakdown = _calculator.Calculate(new PayrollEmployeeCalculationInput
         {
             EmployeeId = employee.Id, EmployeeName = employee.NameAr, BranchId = employee.BranchId,

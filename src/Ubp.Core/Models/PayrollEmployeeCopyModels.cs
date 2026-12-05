@@ -108,6 +108,8 @@ public static class PayrollEmployeeCopyPlanner
         Add("tax_treatment_effective_from",
             source.TaxTreatmentEffectiveFrom?.ToString("yyyy-MM-dd"), options.CopyClassification);
         Add("insurance_status_code", source.InsuranceStatusCode, options.CopyClassification);
+        Add("comprehensive_health_status_code", source.ComprehensiveHealthStatusCode,
+            options.CopyClassification);
         Add("nationality_code", source.NationalityCode, options.CopyClassification);
         Add("work_permit_status", source.WorkPermitStatus, options.CopyClassification);
         Add("working_hours_per_month", source.WorkingHoursPerMonth?.ToString(), options.CopyEmploymentSettings);
@@ -125,6 +127,8 @@ public static class PayrollEmployeeCopyPlanner
             TaxTreatmentEffectiveFrom = options.CopyClassification
                 ? source.TaxTreatmentEffectiveFrom : null,
             InsuranceStatusCode = options.CopyClassification ? source.InsuranceStatusCode : null,
+            ComprehensiveHealthStatusCode = options.CopyClassification
+                ? source.ComprehensiveHealthStatusCode : null,
             NationalityCode = options.CopyClassification ? source.NationalityCode : null,
             WorkPermitStatus = options.CopyClassification ? source.WorkPermitStatus : null,
             WorkingHoursPerMonth = options.CopyEmploymentSettings ? source.WorkingHoursPerMonth : null,

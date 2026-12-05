@@ -105,7 +105,11 @@ public static partial class AppRegistry
 
         new(ScreenCodes.PayrollHealthInsurance, "/payroll/health-insurance", "HealthAndSafety",
             "screen.payroll_health_insurance", GroupPayrollSettings,
-            new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.health_insurance")
+            new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.health_insurance"),
+
+        new(ScreenCodes.PayrollComprehensiveHealthStatuses, "/payroll/comprehensive-health-statuses", "HealthAndSafety",
+            "screen.payroll_comprehensive_health_statuses", GroupPayrollSettings,
+            new[] { P(View), P(Create), P(Edit) }, "payroll.comprehensive_health_statuses")
     };
 
     /// <summary>

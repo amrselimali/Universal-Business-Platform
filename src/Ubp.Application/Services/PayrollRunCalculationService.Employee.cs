@@ -127,8 +127,9 @@ public sealed partial class PayrollRunCalculationService
             ? await _statutory.GetBranchCodeAsync(branchId, ct)
             : null;
         var insurancePolicy = await _statutory.GetInsurancePolicyAsync(branchCode, run.SalaryTo, ct);
-        var healthApplicable = healthRule is not null
-            && await _statutory.IsHealthSubjectAsync(profile, ct);
+        // قاعدة التأمين الصحي الشامل للموظف من حالته الشاملة (أو قاعدة التاريخ كما قبل).
+        var (employeeHealthRule, healthApplicable) =
+            await _statutory.ResolveEmployeeHealthAsync(profile, healthRule, run.SalaryTo, ct);
         var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var proration = PayrollProration.Calculate(run.SalaryFrom, run.SalaryTo, hireDate,
             profile?.ServiceEndDate);
@@ -182,7 +183,7 @@ public sealed partial class PayrollRunCalculationService
             TaxableIncomeYtd = openingTotals.Taxable,
             TaxWithheldYtd = openingTotals.Withheld,
             TaxCreditBalance = previousBalance?.CreditBalance ?? 0m,
-            InsurancePolicy = insurancePolicy, HealthRule = healthApplicable ? healthRule : null,
+            InsurancePolicy = insurancePolicy, HealthRule = healthApplicable ? employeeHealthRule : null,
             GrossUpRules = grossUpRules
         });
 
@@ -204,7 +205,7 @@ public sealed partial class PayrollRunCalculationService
                 .Sum(x => x.Amount)),
             actor?.UserId, ct);
         await PersistStatutoryAsync(run, employee, companyId, period, scopeType, taxBranchId,
-            insurancePolicy, healthRule, healthApplicable, breakdown, previousBalance,
+            insurancePolicy, employeeHealthRule, healthApplicable, breakdown, previousBalance,
             policyId, treatmentId, ct);
         await _allocations.SaveForEmployeeAsync(run.Id, companyId, employee.Id, employee.BranchId,
             run.SalaryFrom, run.SalaryTo,
