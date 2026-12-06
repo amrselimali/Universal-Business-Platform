@@ -79,6 +79,14 @@ public sealed class PayrollItemPolicy
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly? EffectiveTo { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>قاعدة الغياب لليوم بلا صف حضور (0271) — تخص طريقة absence فقط؛ false افتراضياً.</summary>
+    public bool MissingDayAsAbsence { get; set; }
+    /// <summary>القاعدة تطبق فقط على الخاضعين لإدارة الوقت (0271).</summary>
+    public bool OnlyTimeManaged { get; set; }
+    /// <summary>عطلات نهاية الأسبوع لا تُحسب غياباً (0271).</summary>
+    public bool ExcludeWeekends { get; set; }
+    /// <summary>أيام الإجازات المعتمدة لا تُحسب غياباً (0271).</summary>
+    public bool ExcludeApprovedLeaves { get; set; }
     public int Version { get; set; }
     public Guid? CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; }

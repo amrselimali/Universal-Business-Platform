@@ -125,6 +125,26 @@ public sealed partial class PayrollRunCalculationService
         var proratedGross = basis.ContractGross;
         var proratedInsurable = basis.InsurableFixed;
 
+        // قاعدة الغياب لليوم بلا صف (0271): تُحسب من نافذة المتغيرات نفسها
+        // التي تُقرأ منها صفوف الحضور — فأيام بعد القطع لا تُحسب غياباً.
+        var missingRule = PayrollManualItems.ResolveMissingAbsenceRule(
+            items, itemPolicies, run.SalaryTo);
+        var missingAbsenceHours = 0m;
+        if (missingRule.Enabled)
+        {
+            var approvedLeaves = await _operations.ListLeavesAsync(
+                run.VariablesFrom, variablesTo, employee.Id, ct);
+            var approvedLeaveDates = new HashSet<DateOnly>();
+            foreach (var leave in approvedLeaves.Where(l =>
+                         string.Equals(l.Status, "approved", StringComparison.OrdinalIgnoreCase)))
+                for (var day = leave.FromDate; day <= leave.ToDate; day = day.AddDays(1))
+                    approvedLeaveDates.Add(day);
+            missingAbsenceHours = PayrollManualItems.ComputeMissingAbsenceHours(
+                run.VariablesFrom, variablesTo, hireDate, profile?.ServiceEndDate,
+                attendance, approvedLeaveDates, effectiveAttendance,
+                profile?.TimeManagementEnabled ?? false, missingRule);
+        }
+
         var scopeType = taxSettings is not null && PayrollTaxScopes.IsValid(taxSettings.ScopeType)
             ? taxSettings.ScopeType.ToUpperInvariant()
             : (employee.BranchId is null ? PayrollTaxScopes.Company : PayrollTaxScopes.Branch);
@@ -195,7 +215,7 @@ public sealed partial class PayrollRunCalculationService
         var periodDays = run.SalaryTo.DayNumber - run.SalaryFrom.DayNumber + 1;
         var built = PayrollInputsBuilder.BuildInputs(proratedGross, proratedInsurable, periodDays,
             effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
-            dueAdvanceInstallments, duePenalties);
+            dueAdvanceInstallments, duePenalties, missingAbsenceHours);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {

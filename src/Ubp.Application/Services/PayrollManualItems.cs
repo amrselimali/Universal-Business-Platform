@@ -90,6 +90,65 @@ public static class PayrollManualItems
     }
 
     /// <summary>
+    /// قاعدة الغياب لليوم بلا صف حضور (0271) — كل مفاتيحها يدوية من سياسة بند
+    /// خصم الغياب، وكلها false افتراضياً (بلا سياسة غياب أو بلا تفعيل يبقى
+    /// السلوك كما قبل: اليوم بلا صف لا يُعامل غياباً).
+    /// </summary>
+    public sealed record MissingAbsenceRule(bool Enabled, bool OnlyTimeManaged,
+        bool ExcludeWeekends, bool ExcludeApprovedLeaves);
+
+    /// <summary>قاعدة الغياب الفعالة: من سياسة بند خصم الغياب السارية (طريقة absence)؛ وبلاها كلها false.</summary>
+    public static MissingAbsenceRule ResolveMissingAbsenceRule(IReadOnlyList<PayrollItem> items,
+        IReadOnlyList<PayrollItemPolicy> policies, DateOnly asOf)
+    {
+        var byCode = items.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
+        if (byCode.TryGetValue(PayrollSystemItemCodes.AbsenceDeduction, out var absence) &&
+            EffectivePolicy(policies, absence.Id, asOf) is { } policy &&
+            string.Equals(policy.Method, PayrollItemPolicyMethods.Absence,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return new MissingAbsenceRule(policy.MissingDayAsAbsence, policy.OnlyTimeManaged,
+                policy.ExcludeWeekends, policy.ExcludeApprovedLeaves);
+        }
+        return new MissingAbsenceRule(false, false, false, false);
+    }
+
+    /// <summary>
+    /// ساعات الغياب لأيام بلا صف يومية (0271): الأيام داخل نافذة المتغيرات
+    /// المقصوصة بالتعيين/انتهاء الخدمة (حدود التنسيب نفسها) بلا صف يومية،
+    /// مطروحاً منها العطلات والإجازات المعتمدة حسب مفاتيح القاعدة؛ كل يوم
+    /// مفقود = ساعات يوم العمل من قاعدة الحضور الفعالة. بلا تفعيل أو بلا
+    /// استيفاء الشروط (خاضع لإدارة الوقت) ترجع صفراً — بلا أي تغيير.
+    /// </summary>
+    public static decimal ComputeMissingAbsenceHours(
+        DateOnly windowFrom, DateOnly windowTo,
+        DateOnly? hireDate, DateOnly? serviceEndDate,
+        IReadOnlyList<PayrollAttendanceDaily> attendance,
+        IReadOnlyCollection<DateOnly> approvedLeaveDates,
+        PayrollAttendanceSettings effectiveAttendance,
+        bool timeManaged,
+        MissingAbsenceRule rule)
+    {
+        if (!rule.Enabled) return 0m;
+        if (rule.OnlyTimeManaged && !timeManaged) return 0m;
+        var start = hireDate is { } hire && hire > windowFrom ? hire : windowFrom;
+        var end = serviceEndDate is { } serviceEnd && serviceEnd < windowTo ? serviceEnd : windowTo;
+        if (start > end) return 0m;
+        var present = attendance.Select(x => x.WorkDate).ToHashSet();
+        var weekend = PayrollProration.ParseWeekendDays(effectiveAttendance.WeekendDays)
+            ?? new HashSet<DayOfWeek> { DayOfWeek.Friday, DayOfWeek.Saturday };
+        var missingDays = 0;
+        for (var day = start; day <= end; day = day.AddDays(1))
+        {
+            if (present.Contains(day)) continue;
+            if (rule.ExcludeWeekends && weekend.Contains(day.DayOfWeek)) continue;
+            if (rule.ExcludeApprovedLeaves && approvedLeaveDates.Contains(day)) continue;
+            missingDays++;
+        }
+        return missingDays * effectiveAttendance.HoursPerDay;
+    }
+
+    /// <summary>
     /// الإصدار الفعال لبند: السياسة تغلب على الإصدار المخزّن، والمخزّن يغلب اليدوي
     /// الافتراضي. طريقة overtime تعيد استخدام إصدار الصيغة المخزّن (OVERTIME_F)
     /// أو تصنعه إن وُجدت المعادلة، وإلا يدوي (قيمته من مدخل OVERTIME).

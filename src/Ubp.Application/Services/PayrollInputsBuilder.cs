@@ -38,6 +38,10 @@ public static class PayrollInputsBuilder
     /// يومية (إدخال يدوي أو تطبيق قواعد الوردية PayrollShiftService.ApplyAsync
     /// الذي يملأ AbsenceHours/OvertimeHours على صفوف موجودة) — واعتماد
     /// الإجازة (PayrollLeaveService.ApproveAsync) لا ينشئ صف يومية.
+    /// الاستثناء (0271): إن فعّل المستخدم قاعدة «يوم بلا صف = غياب» في سياسة
+    /// بند خصم الغياب، تُضاف ساعات الأيام المفقودة (محسوبة في
+    /// PayrollManualItems.ComputeMissingAbsenceHours) إلى ساعات الغياب هنا —
+    /// بنفس الأجر الساعي ونفس القفل بالراتب المنسَّب — وبلا تفعيل تبقى صفراً.
     /// </summary>
     public static PayrollCalculationInputs BuildInputs(
         decimal proratedGross, decimal? proratedInsurable, int periodDays,
@@ -46,7 +50,8 @@ public static class PayrollInputsBuilder
         IReadOnlyList<PayrollAttendanceDaily> attendance,
         IReadOnlyList<PayrollAdjustment> adjustments,
         IReadOnlyList<DueAdvanceInstallmentRow> dueAdvanceInstallments,
-        IReadOnlyList<DuePenaltyRow> duePenalties)
+        IReadOnlyList<DuePenaltyRow> duePenalties,
+        decimal missingAbsenceHours = 0m)
     {
         var days = Math.Max(1, periodDays);
         var basis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis);
@@ -65,10 +70,12 @@ public static class PayrollInputsBuilder
         var overtimeMultiplier = Math.Max(0, settings.OvertimeMultiplier);
 
         // خصم الغياب — يُحسب فقط عند التفعيل، ومقفول بالراتب الإجمالي المنسَّب كحد أقصى.
+        // ساعات الأيام المفقودة (0271) تُضاف إلى ساعات الغياب المسجلة — نفس الحساب والقفل.
         var absenceDeduction = 0m;
+        var totalAbsenceHours = attendance.Sum(x => x.AbsenceHours) + missingAbsenceHours;
         if (settings.AbsenceDeductionEnabled)
         {
-            var computed = decimal.Round(attendance.Sum(x => x.AbsenceHours) * hourlyRate, 2);
+            var computed = decimal.Round(totalAbsenceHours * hourlyRate, 2);
             absenceDeduction = Math.Min(computed, Math.Max(0, proratedGross));
         }
 
@@ -92,7 +99,7 @@ public static class PayrollInputsBuilder
             ["CONTRACT_GROSS"] = proratedGross,
             ["WORKED_HOURS"] = attendance.Sum(x => x.WorkedHours),
             ["OVERTIME_HOURS"] = attendance.Sum(x => x.OvertimeHours),
-            ["ABSENCE_HOURS"] = attendance.Sum(x => x.AbsenceHours),
+            ["ABSENCE_HOURS"] = totalAbsenceHours,
             ["ADJUSTMENTS"] = adjustments.Where(x => x.Amount > 0).Sum(x => x.Amount),
             ["DEDUCTIONS"] = adjustments.Where(x => x.Amount < 0).Sum(x => -x.Amount),
             // قسط السلفة = مجموع أقساط السلف الحية المستحقة في شهر الدورة — الإصلاح 1.

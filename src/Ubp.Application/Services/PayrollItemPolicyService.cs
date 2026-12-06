@@ -43,6 +43,16 @@ public sealed class PayrollItemPolicyService
         var isSystem = PayrollSystemItemCodes.IsSystemItem(item.Code);
         var @params = PayrollItemPolicyParams.Parse(policy.Parameters);
 
+        // مفاتيح قاعدة الغياب لليوم بلا صف (0271) تخص طريقة absence فقط — غيرها تُصفَّر.
+        if (!string.Equals(policy.Method, PayrollItemPolicyMethods.Absence,
+                StringComparison.OrdinalIgnoreCase))
+        {
+            policy.MissingDayAsAbsence = false;
+            policy.OnlyTimeManaged = false;
+            policy.ExcludeWeekends = false;
+            policy.ExcludeApprovedLeaves = false;
+        }
+
         switch (policy.Method)
         {
             case PayrollItemPolicyMethods.Fixed:

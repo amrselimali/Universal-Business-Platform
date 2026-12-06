@@ -26,6 +26,10 @@ public partial class ItemPolicies
 	private string? _weekendDays;
 	private bool _absenceEnabled = true;
 	private string _absenceBasis = PayrollAttendanceBases.Gross;
+	private bool _missingDayAsAbsence;
+	private bool _onlyTimeManaged;
+	private bool _excludeWeekends;
+	private bool _excludeApprovedLeaves;
 	private DateTime? _effectiveFrom = DateTime.Today;
 	private DateTime? _effectiveTo;
 	private bool _isActive = true;
@@ -98,7 +102,8 @@ public partial class ItemPolicies
 				$"×{p.OvertimeMultiplier?.ToString("0.##") ?? "—"} · {p.HoursPerDay?.ToString("0.##") ?? "—"} " +
 				T.T("payroll.policy.hours_per_day"),
 			PayrollItemPolicyMethods.Absence =>
-				$"{(p.AbsenceEnabled == true ? "✓" : "✗")} — {p.AbsenceBasis ?? "—"}",
+				$"{(p.AbsenceEnabled == true ? "✓" : "✗")} — {p.AbsenceBasis ?? "—"}" +
+				(policy.MissingDayAsAbsence ? $" · {T.T("payroll.policy.missing_day_short")}" : ""),
 			_ => "—"
 		};
 	}
@@ -118,6 +123,10 @@ public partial class ItemPolicies
 		_weekendDays = null;
 		_absenceEnabled = true;
 		_absenceBasis = PayrollAttendanceBases.Gross;
+		_missingDayAsAbsence = false;
+		_onlyTimeManaged = false;
+		_excludeWeekends = false;
+		_excludeApprovedLeaves = false;
 		_effectiveFrom = DateTime.Today;
 		_effectiveTo = null;
 		_isActive = true;
@@ -138,6 +147,10 @@ public partial class ItemPolicies
 		_weekendDays = p.WeekendDays;
 		_absenceEnabled = p.AbsenceEnabled ?? true;
 		_absenceBasis = p.AbsenceBasis ?? PayrollAttendanceBases.Gross;
+		_missingDayAsAbsence = policy.MissingDayAsAbsence;
+		_onlyTimeManaged = policy.OnlyTimeManaged;
+		_excludeWeekends = policy.ExcludeWeekends;
+		_excludeApprovedLeaves = policy.ExcludeApprovedLeaves;
 		_effectiveFrom = policy.EffectiveFrom.ToDateTime(TimeOnly.MinValue);
 		_effectiveTo = policy.EffectiveTo?.ToDateTime(TimeOnly.MinValue);
 		_isActive = policy.IsActive;
@@ -203,7 +216,11 @@ public partial class ItemPolicies
 				FormulaCode = _method == PayrollItemPolicyMethods.Formula ? _formulaCode : null,
 				EffectiveFrom = DateOnly.FromDateTime(_effectiveFrom.Value),
 				EffectiveTo = _effectiveTo is null ? null : DateOnly.FromDateTime(_effectiveTo.Value),
-				IsActive = _isActive
+				IsActive = _isActive,
+				MissingDayAsAbsence = _missingDayAsAbsence,
+				OnlyTimeManaged = _onlyTimeManaged,
+				ExcludeWeekends = _excludeWeekends,
+				ExcludeApprovedLeaves = _excludeApprovedLeaves
 			}, Actor);
 			_editing = false;
 			await LoadPoliciesAsync();

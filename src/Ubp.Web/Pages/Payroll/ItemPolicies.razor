@@ -163,6 +163,18 @@ else
 							<MudTextField @bind-Value="_weekendDays" Label="@T.T("payroll.policy.weekend_days")"
 							              Variant="Variant.Outlined" Placeholder="Friday,Saturday" />
 						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudCheckBox T="bool" @bind-Value="_missingDayAsAbsence" Label="@T.T("payroll.policy.missing_day_as_absence")" />
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudCheckBox T="bool" @bind-Value="_onlyTimeManaged" Label="@T.T("payroll.policy.only_time_managed")" />
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudCheckBox T="bool" @bind-Value="_excludeWeekends" Label="@T.T("payroll.policy.exclude_weekends")" />
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudCheckBox T="bool" @bind-Value="_excludeApprovedLeaves" Label="@T.T("payroll.policy.exclude_approved_leaves")" />
+						</MudItem>
 					}
 					@if (_method == PayrollItemPolicyMethods.Fixed)
 					{

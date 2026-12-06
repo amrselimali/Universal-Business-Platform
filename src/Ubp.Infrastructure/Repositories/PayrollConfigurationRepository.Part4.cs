@@ -111,7 +111,12 @@ public sealed partial class PayrollConfigurationRepository
                 pi.code AS ItemCode, pi.name_ar AS ItemNameAr, p.method AS Method,
                 p.parameters::text AS Parameters, p.formula_code AS FormulaCode,
                 p.effective_from AS EffectiveFrom, p.effective_to AS EffectiveTo,
-                p.is_active AS IsActive, p.version AS Version,
+                p.is_active AS IsActive,
+                p.missing_day_as_absence AS MissingDayAsAbsence,
+                p.only_time_managed AS OnlyTimeManaged,
+                p.exclude_weekends AS ExcludeWeekends,
+                p.exclude_approved_leaves AS ExcludeApprovedLeaves,
+                p.version AS Version,
                 p.created_by AS CreatedBy, p.created_at AS CreatedAt,
                 p.updated_by AS UpdatedBy, p.updated_at AS UpdatedAt
             FROM payroll_item_policies p
@@ -146,15 +151,25 @@ public sealed partial class PayrollConfigurationRepository
         var id = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_item_policies
                 (id, payroll_item_id, method, parameters, formula_code,
-                 effective_from, effective_to, is_active, created_by, updated_by)
+                 effective_from, effective_to, is_active,
+                 missing_day_as_absence, only_time_managed,
+                 exclude_weekends, exclude_approved_leaves,
+                 created_by, updated_by)
             VALUES (COALESCE(NULLIF(@Id, '00000000-0000-0000-0000-000000000000'),
                              gen_random_uuid()),
                     @PayrollItemId, @Method, CAST(@Parameters AS jsonb), @FormulaCode,
-                    @EffectiveFrom, @EffectiveTo, @IsActive, @userId, @userId)
+                    @EffectiveFrom, @EffectiveTo, @IsActive,
+                    @MissingDayAsAbsence, @OnlyTimeManaged,
+                    @ExcludeWeekends, @ExcludeApprovedLeaves,
+                    @userId, @userId)
             ON CONFLICT (payroll_item_id, effective_from) DO UPDATE
                 SET method = EXCLUDED.method, parameters = EXCLUDED.parameters,
                     formula_code = EXCLUDED.formula_code,
                     effective_to = EXCLUDED.effective_to, is_active = EXCLUDED.is_active,
+                    missing_day_as_absence = EXCLUDED.missing_day_as_absence,
+                    only_time_managed = EXCLUDED.only_time_managed,
+                    exclude_weekends = EXCLUDED.exclude_weekends,
+                    exclude_approved_leaves = EXCLUDED.exclude_approved_leaves,
                     updated_by = @userId, updated_at = now(),
                     version = payroll_item_policies.version + 1
             RETURNING id
@@ -162,7 +177,9 @@ public sealed partial class PayrollConfigurationRepository
         {
             policy.Id, policy.PayrollItemId, policy.Method,
             Parameters = string.IsNullOrWhiteSpace(policy.Parameters) ? "{}" : policy.Parameters,
-            policy.FormulaCode, policy.EffectiveFrom, policy.EffectiveTo, policy.IsActive, userId
+            policy.FormulaCode, policy.EffectiveFrom, policy.EffectiveTo, policy.IsActive,
+            policy.MissingDayAsAbsence, policy.OnlyTimeManaged,
+            policy.ExcludeWeekends, policy.ExcludeApprovedLeaves, userId
         }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
         return id;
