@@ -681,3 +681,9 @@ a { color: inherit; text-decoration: none; }
     .ubp-trial-balance .ubp-code { font-size: 10px !important; padding: 0 2px !important; }
     .ubp-trial-balance .ubp-ledger-col .mud-icon-button { display: none !important; }
 }
+
+/* سياسة السلف: سطر واحد يعرض السياسة المسجلة (نص مختصر + تلميح بالنص الكامل). */
+.ubp-loan-policy-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ubp-loan-policy-line .ubp-loan-policy-registered { white-space: nowrap; font-weight: 600; }
+.ubp-loan-policy-line .ubp-loan-policy-summary { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ubp-loan-policy-line .mud-button { flex: 0 0 auto; }

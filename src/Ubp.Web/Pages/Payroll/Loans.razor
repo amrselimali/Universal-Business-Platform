@@ -84,6 +84,21 @@ else
     @* سياسة السلف (البند 8): حد مرتبط بالراتب + افتراضيات الخطة التلقائية (البند 9) — صف واحد. *@
     <MudPaper Elevation="0" Class="ubp-card mb-4">
         <MudText Typo="Typo.subtitle1" Class="mb-2">@T.T("payroll.loans.policy_title")</MudText>
+        @if (!_editingPolicy)
+        {
+            <div class="ubp-loan-policy-line" title="@_policySummary">
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+                <MudText Typo="Typo.body2" Class="ubp-loan-policy-registered">@T.T("payroll.loans.policy_registered")</MudText>
+                <span class="ubp-loan-policy-summary">@_policySummary</span>
+                @if (Can(ActionCodes.Edit))
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                               OnClick="() => _editingPolicy = true">@T.T("common.edit")</MudButton>
+                }
+            </div>
+        }
+        else
+        {
         <div class="ubp-form-grid">
             <MudNumericField T="decimal" @bind-Value="_setMaxMonths"
                              Label="@T.T("payroll.loans.policy_max_months")"
@@ -121,10 +136,15 @@ else
             <MudCheckBox T="bool" @bind-Value="_setAllowMultiple"
                          Label="@T.T("payroll.loans.policy_allow_multiple")" />
         </div>
-        @if (Can(ActionCodes.Edit))
-        {
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SavePolicyAsync"
-                       Disabled="_busy" Class="mt-2">@T.T("common.save")</MudButton>
+            <div class="d-flex gap-2 mt-2">
+                @if (Can(ActionCodes.Edit))
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SavePolicyAsync"
+                               Disabled="_busy">@T.T("common.save")</MudButton>
+                }
+                <MudButton Variant="Variant.Outlined" OnClick="CancelPolicyEditAsync"
+                           Disabled="_busy">@T.T("common.cancel")</MudButton>
+            </div>
         }
     </MudPaper>
 

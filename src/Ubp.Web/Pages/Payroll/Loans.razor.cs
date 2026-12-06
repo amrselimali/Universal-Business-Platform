@@ -46,6 +46,9 @@ public partial class Loans
     private int _setDefaultEveryMonths = 1;
     private int _setFirstDueInMonths = 1;
     private string _setApprovalMode = PayrollLoanApprovalModes.Draft;
+    // عرض السياسة المسجلة سطرًا واحدًا؛ التعديل يفتح الحقول.
+    private bool _editingPolicy;
+    private string _policySummary = "";
 
     protected override string ScreenCode => ScreenCodes.PayrollLoans;
 
@@ -75,7 +78,27 @@ public partial class Loans
         _setDefaultEveryMonths = settings.DefaultEveryMonths;
         _setFirstDueInMonths = settings.FirstDueInMonths;
         _setApprovalMode = PayrollLoanApprovalModes.Normalize(settings.ApprovalMode);
+        BuildPolicySummary();
     });
+
+    private void BuildPolicySummary()
+    {
+        var basis = _setLimitBasis == PayrollLoanLimitBases.Insurable
+            ? T.T("payroll.loans.policy_basis_insurable")
+            : T.T("payroll.loans.policy_basis_gross");
+        var scope = _setLimitScope == PayrollLoanLimitScopes.AdvanceOnly
+            ? T.T("payroll.loans.policy_scope_advances")
+            : T.T("payroll.loans.policy_scope_total");
+        var mode = _setApprovalMode == PayrollLoanApprovalModes.Immediate
+            ? T.T("payroll.loans.policy_approval_immediate")
+            : T.T("payroll.loans.policy_approval_draft");
+        var second = _setAllowMultiple ? T.T("common.yes") : T.T("common.no");
+        var cap = _setMaxAmount is { } amount ? amount.ToString("N2") : "—";
+        _policySummary = string.Format(T.T("payroll.loans.policy_summary"),
+            _setMaxMonths, basis, scope,
+            _setDefaultInstallments, _setDefaultEveryMonths, _setFirstDueInMonths,
+            mode, second, cap);
+    }
 
     private async Task SavePolicyAsync() => await RunAsync(async () =>
     {
@@ -104,10 +127,18 @@ public partial class Loans
             _setDefaultEveryMonths = saved.DefaultEveryMonths;
             _setFirstDueInMonths = saved.FirstDueInMonths;
             _setApprovalMode = saved.ApprovalMode;
+            BuildPolicySummary();
+            _editingPolicy = false;
             ShowSuccess("payroll.loans.policy_saved");
         }
         finally { _busy = false; }
     });
+
+    private async Task CancelPolicyEditAsync()
+    {
+        await LoadPolicyAsync();
+        _editingPolicy = false;
+    }
 
     /// <summary>اعتماد طلب سلفة وصرفه (البند 8) — صلاحية Approve.</summary>
     private async Task ApproveAsync(EmployeeAdvanceRow row) => await RunAsync(async () =>

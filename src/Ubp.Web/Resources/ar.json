@@ -2444,6 +2444,8 @@
   ,"payroll.loans.policy_approval_draft": "مسودة بانتظار الاعتماد والصرف"
   ,"payroll.loans.policy_approval_immediate": "اعتماد وصرف فوري"
   ,"payroll.loans.policy_saved": "تم حفظ سياسة السلف"
+  ,"payroll.loans.policy_registered": "مسجلة"
+  ,"payroll.loans.policy_summary": "الحد {0} شهر من {1} • النطاق: {2} • الأقساط: {3} • كل {4} شهر • أول استحقاق بعد {5} شهر • الوضع: {6} • سلفة ثانية: {7} • السقف: {8}"
   ,"payroll.loans.penalty_hint": "الجزاء يُحمَّل مدينًا على حساب العلاج المربوط بالموظف، ودائنًا لحساب إيرادات جزاءات الموظفين (مفتاح employee_penalty_revenue في إعدادات الحسابات)."
   ,"payroll.loans.penalty_amount": "قيمة الجزاء"
   ,"payroll.loans.penalty_effect": "القيد: مدين {0} / دائن إيرادات جزاءات الموظفين — {1}"

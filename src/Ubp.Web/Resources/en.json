@@ -2444,6 +2444,8 @@
   ,"payroll.loans.policy_approval_draft": "Draft — awaiting approval and disbursement"
   ,"payroll.loans.policy_approval_immediate": "Immediate approval and disbursement"
   ,"payroll.loans.policy_saved": "Advance policy saved"
+  ,"payroll.loans.policy_registered": "Registered"
+  ,"payroll.loans.policy_summary": "Limit {0} months of {1} • Scope: {2} • Installments: {3} • Every {4} month(s) • First due after {5} month(s) • Mode: {6} • Second advance: {7} • Cap: {8}"
   ,"payroll.loans.penalty_hint": "The penalty debits the employee treatment account and credits the employee penalties revenue account (key employee_penalty_revenue in accounting settings)."
   ,"payroll.loans.penalty_amount": "Penalty amount"
   ,"payroll.loans.penalty_effect": "Entry: Debit {0} / Credit employee penalties revenue - {1}"
