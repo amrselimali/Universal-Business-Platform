@@ -1,9 +1,2 @@
-branch: main  sha: beb5f2a  run: 101
-build: failure  test: skipped
-
-build errors (10):
-itory, IPayrollOperationsRepository, IPayrollStatutoryRepository, IPayrollOpeningBalanceRepository, IEmployeeRepository, PayrollEmployeeCalculator, PayrollAllocationService, PayrollAuditWriter, IEmployeeAdvanceRepository, PayrollPolicyResolver, PayrollDataProviderService, ISettingsService)' [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/Ubp.Tests.csproj]
-ollConfigurationRepository, IPayrollOperationsRepository, IPayrollStatutoryRepository, IPayrollOpeningBalanceRepository, IPayrollRunRepository, IEmployeeRepository, PayrollEmployeeCalculator, IPayrollSimulationRepository, PayrollPolicyResolver, PayrollDataProviderService, ISettingsService)' [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/Ubp.Tests.csproj]
-itory, IPayrollOperationsRepository, IPayrollStatutoryRepository, IPayrollOpeningBalanceRepository, IEmployeeRepository, PayrollEmployeeCalculator, PayrollAllocationService, PayrollAuditWriter, IEmployeeAdvanceRepository, PayrollPolicyResolver, PayrollDataProviderService, ISettingsService)' [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/Ubp.Tests.csproj]
- IPayrollFoundationRepository, IAccountingSettingsRepository, IJournalRepository, IJournalEntryRepository, IJournalPostingRepository, IEmployeeAdvanceRepository, IPayrollPaymentPostingRepository, ITreasuryRepository, PermissionService, IDbConnectionFactory, IPayrollConfigurationRepository)' [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/Ubp.Tests.csproj]
-ollConfigurationRepository, IPayrollOperationsRepository, IPayrollStatutoryRepository, IPayrollOpeningBalanceRepository, IPayrollRunRepository, IEmployeeRepository, PayrollEmployeeCalculator, IPayrollSimulationRepository, PayrollPolicyResolver, PayrollDataProviderService, ISettingsService)' [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/Ubp.Tests.csproj]
+branch: main  sha: 89eaf41  run: 102
+build: skipped  test: skipped
