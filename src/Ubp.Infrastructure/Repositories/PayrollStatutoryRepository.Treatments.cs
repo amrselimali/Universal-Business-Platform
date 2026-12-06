@@ -13,7 +13,8 @@ public sealed partial class PayrollStatutoryRepository
         await using var connection = await _factory.OpenAsync(ct);
         var policy = await connection.QuerySingleOrDefaultAsync<PayrollTaxPolicy>(new CommandDefinition("""
             SELECT id AS Id, code AS Code, effective_from AS EffectiveFrom, effective_to AS EffectiveTo,
-                   cumulative AS Cumulative, is_approved AS IsApproved, version AS Version
+                   cumulative AS Cumulative, round_down_to_10 AS RoundDownTo10,
+                   is_approved AS IsApproved, version AS Version
             FROM payroll_tax_policies
             WHERE code = @code AND effective_from <= @asOf
               AND (effective_to IS NULL OR effective_to >= @asOf)

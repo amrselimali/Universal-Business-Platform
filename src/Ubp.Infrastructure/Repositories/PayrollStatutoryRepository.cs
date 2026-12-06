@@ -28,21 +28,27 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
 
     /// <summary>
     /// الفترة الضريبية ليست كياناً مستقلاً في هذا المخطط؛ لذلك يُشتق مُعرّف ثابت (Deterministic)
-    /// من السنة والشهر حتى تبقى الأرصدة قابلة للتجميع دون جدول فترات ضريبية.
+    /// من السنة الضريبية حتى تبقى الأرصدة قابلة للتجميع دون جدول فترات ضريبية.
+    /// التراكم سنوي (المادة 10؛ دليل المصلحة مارس 2026، س5): كل حركات السنة
+    /// الضريبية تتجمع تحت معرّف السنة نفسه، فيقرأ GetTaxYearToDateAsync تراكمي
+    /// السنة كلها لا شهر واحد.
+    /// توافقية: صفوف الأرصدة والحركات الشهرية القديمة (معرّفات YYYY-MM) تبقى
+    /// كما هي للتاريخ ولا تُقرأ بعد الترقية ولا تُحذف؛ والتراكم السنوي يبدأ من
+    /// أول دورة بعد الترقية.
     /// </summary>
     public static Guid TaxPeriodId(DateOnly date)
     {
-        var key = $"PAYROLL-TAX-{date.Year:D4}-{date.Month:D2}";
+        var key = $"PAYROLL-TAX-{date.Year:D4}";
         var hash = MD5.HashData(Encoding.UTF8.GetBytes(key));
         return new Guid(hash);
     }
 
     public static PayrollTaxPeriodKey PeriodKey(Guid companyId, DateOnly date)
     {
-        var from = new DateOnly(date.Year, date.Month, 1);
-        var to = from.AddMonths(1).AddDays(-1);
+        var from = new DateOnly(date.Year, 1, 1);
+        var to = new DateOnly(date.Year, 12, 31);
         return new PayrollTaxPeriodKey(companyId, TaxPeriodId(date), $"{date.Year:D4}",
-            $"{date.Year:D4}-{date.Month:D2}", from, to);
+            $"{date.Year:D4}", from, to);
     }
 
     public async Task<PayrollTaxPolicy?> GetTaxPolicyAsync(DateOnly asOf, CancellationToken ct = default)
@@ -50,7 +56,8 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
         await using var connection = await _factory.OpenAsync(ct);
         var policy = await connection.QuerySingleOrDefaultAsync<PayrollTaxPolicy>(new CommandDefinition("""
             SELECT id AS Id, code AS Code, effective_from AS EffectiveFrom, effective_to AS EffectiveTo,
-                   cumulative AS Cumulative, is_approved AS IsApproved, version AS Version
+                   cumulative AS Cumulative, round_down_to_10 AS RoundDownTo10,
+                   is_approved AS IsApproved, version AS Version
             FROM payroll_tax_policies
             WHERE effective_from <= @asOf AND (effective_to IS NULL OR effective_to >= @asOf)
             ORDER BY is_approved DESC, effective_from DESC
@@ -82,6 +89,7 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
         var rows = await connection.QueryAsync<PayrollTaxExemption>(new CommandDefinition("""
             SELECT id AS Id, code AS Code, name_ar AS NameAr, name_en AS NameEn,
                    exemption_type AS ExemptionType, amount AS Amount, percentage AS Percentage,
+                   cap_amount AS CapAmount, cap_percentage AS CapPercentage,
                    condition_expression AS ConditionExpression, effective_from AS EffectiveFrom,
                    effective_to AS EffectiveTo, is_active AS IsActive,
                    is_personal_exemption AS IsPersonalExemption
@@ -91,6 +99,225 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
             ORDER BY code
             """, new { asOf }, cancellationToken: ct));
         return rows.ToList();
+    }
+
+    /// <summary>
+    /// كل الإعفاءات بلا فلترة (نشطة وغير نشطة، سارية ومنتهية) — لجدول إدارة
+    /// الإعفاءات في الشاشة (إعادة التفعيل تتطلب رؤية الصفوف غير النشطة).
+    /// </summary>
+    public async Task<IReadOnlyList<PayrollTaxExemption>> ListTaxExemptionsAsync(
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollTaxExemption>(new CommandDefinition("""
+            SELECT id AS Id, code AS Code, name_ar AS NameAr, name_en AS NameEn,
+                   exemption_type AS ExemptionType, amount AS Amount, percentage AS Percentage,
+                   cap_amount AS CapAmount, cap_percentage AS CapPercentage,
+                   condition_expression AS ConditionExpression, effective_from AS EffectiveFrom,
+                   effective_to AS EffectiveTo, is_active AS IsActive,
+                   is_personal_exemption AS IsPersonalExemption
+            FROM payroll_tax_exemptions
+            ORDER BY code
+            """, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<PayrollTaxExemption> CreateTaxExemptionAsync(PayrollTaxExemption exemption,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(exemption.Code))
+            throw new ArgumentException("Tax exemption code is required.", nameof(exemption));
+        if (string.IsNullOrWhiteSpace(exemption.NameAr))
+            throw new ArgumentException("Tax exemption name is required.", nameof(exemption));
+        var id = exemption.Id == Guid.Empty ? Guid.NewGuid() : exemption.Id;
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO payroll_tax_exemptions
+                (id, code, name_ar, name_en, exemption_type, amount, percentage,
+                 cap_amount, cap_percentage, condition_expression,
+                 effective_from, effective_to, is_active, is_personal_exemption)
+            VALUES (@Id, @Code, @NameAr, @NameEn, @ExemptionType, @Amount, @Percentage,
+                    @CapAmount, @CapPercentage, @ConditionExpression,
+                    @EffectiveFrom, @EffectiveTo, @IsActive, @IsPersonalExemption)
+            """, new
+        {
+            Id = id, exemption.Code, exemption.NameAr, exemption.NameEn, exemption.ExemptionType,
+            exemption.Amount, exemption.Percentage, exemption.CapAmount, exemption.CapPercentage,
+            exemption.ConditionExpression, exemption.EffectiveFrom, exemption.EffectiveTo,
+            exemption.IsActive, exemption.IsPersonalExemption
+        }, cancellationToken: ct));
+        exemption.Id = id;
+        return exemption;
+    }
+
+    public async Task UpdateTaxExemptionAsync(PayrollTaxExemption exemption, CancellationToken ct = default)
+    {
+        if (exemption.Id == Guid.Empty)
+            throw new ArgumentException("Tax exemption id is required.", nameof(exemption));
+        if (string.IsNullOrWhiteSpace(exemption.Code))
+            throw new ArgumentException("Tax exemption code is required.", nameof(exemption));
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_tax_exemptions SET
+                code = @Code, name_ar = @NameAr, name_en = @NameEn,
+                exemption_type = @ExemptionType, amount = @Amount, percentage = @Percentage,
+                cap_amount = @CapAmount, cap_percentage = @CapPercentage,
+                condition_expression = @ConditionExpression,
+                effective_from = @EffectiveFrom, effective_to = @EffectiveTo,
+                is_active = @IsActive, is_personal_exemption = @IsPersonalExemption
+            WHERE id = @Id
+            """, new
+        {
+            exemption.Id, exemption.Code, exemption.NameAr, exemption.NameEn, exemption.ExemptionType,
+            exemption.Amount, exemption.Percentage, exemption.CapAmount, exemption.CapPercentage,
+            exemption.ConditionExpression, exemption.EffectiveFrom, exemption.EffectiveTo,
+            exemption.IsActive, exemption.IsPersonalExemption
+        }, cancellationToken: ct));
+    }
+
+    /// <summary>معادلة الوعاء الضريبي لسياسة (0264) بالترتيب المخزن — فارغة إن لم تُعرَّف بعد.</summary>
+    public async Task<IReadOnlyList<PayrollTaxBaseComponent>> GetTaxBaseComponentsAsync(string policyCode,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollTaxBaseComponent>(new CommandDefinition("""
+            SELECT policy_code AS PolicyCode, component_code AS ComponentCode,
+                   is_included AS IsIncluded, sign AS Sign, sort_order AS SortOrder
+            FROM payroll_tax_base_components
+            WHERE policy_code = @policyCode
+            ORDER BY sort_order, component_code
+            """, new { policyCode }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    /// <summary>
+    /// حفظ معادلة الوعاء الضريبي كاملة لسياسة: استبدال صفوف المعادلة الخاصة
+    /// بالسياسة فقط (داخل معاملة واحدة) — بلا مساس بأي بيانات مرتبات.
+    /// </summary>
+    public async Task SaveTaxBaseComponentsAsync(string policyCode,
+        IReadOnlyList<PayrollTaxBaseComponent> components, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(policyCode))
+            throw new ArgumentException("Tax policy code is required.", nameof(policyCode));
+        foreach (var component in components)
+        {
+            if (!PayrollTaxBaseComponents.IsKnown(component.ComponentCode))
+                throw new ArgumentException(
+                    $"Unknown tax base component '{component.ComponentCode}'.", nameof(components));
+            if (component.Sign is not (1 or -1))
+                throw new ArgumentException(
+                    $"Tax base component '{component.ComponentCode}' sign must be +1 or -1.",
+                    nameof(components));
+        }
+        await using var connection = await _factory.OpenAsync(ct);
+        using var transaction = await connection.BeginTransactionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM payroll_tax_base_components WHERE policy_code = @policyCode",
+            new { policyCode }, transaction, cancellationToken: ct));
+        foreach (var component in components)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO payroll_tax_base_components
+                    (policy_code, component_code, is_included, sign, sort_order)
+                VALUES (@PolicyCode, @ComponentCode, @IsIncluded, @Sign, @SortOrder)
+                """, new
+            {
+                PolicyCode = policyCode, component.ComponentCode, component.IsIncluded,
+                component.Sign, component.SortOrder
+            }, transaction, cancellationToken: ct));
+        await transaction.CommitAsync(ct);
+    }
+
+    /// <summary>شرائح التأمين المتدرجة لسياسة (0126) — فارغة إن لم تُعرَّف بعد؛ النشطة فقط إلا عند الطلب.</summary>
+    public async Task<IReadOnlyList<PayrollInsuranceBracket>> ListInsuranceBracketsAsync(Guid policyId,
+        CancellationToken ct = default, bool includeInactive = false)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollInsuranceBracket>(new CommandDefinition("""
+            SELECT id AS Id, policy_id AS PolicyId, upper_limit AS UpperLimit,
+                   lower_limit AS LowerLimit, rate AS Rate, side AS Side, version AS Version,
+                   is_active AS IsActive
+            FROM payroll_insurance_brackets
+            WHERE policy_id = @policyId AND (@includeInactive OR is_active)
+            ORDER BY side, lower_limit NULLS FIRST, upper_limit NULLS LAST
+            """, new { policyId, includeInactive }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    /// <summary>إنشاء شريحة تأمين متدرجة لسياسة (0267) — بلا حذف؛ التعطيل عبر IsActive.</summary>
+    public async Task<PayrollInsuranceBracket> CreateInsuranceBracketAsync(PayrollInsuranceBracket bracket,
+        CancellationToken ct = default)
+    {
+        ValidateInsuranceBracket(bracket);
+        await using var connection = await _factory.OpenAsync(ct);
+        var id = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
+            INSERT INTO payroll_insurance_brackets
+                (id, policy_id, lower_limit, upper_limit, rate, side, version, is_active)
+            VALUES (@Id, @PolicyId, @LowerLimit, @UpperLimit, @Rate, @Side, 1, true)
+            RETURNING id
+            """, new
+        {
+            Id = bracket.Id == Guid.Empty ? Guid.NewGuid() : bracket.Id,
+            bracket.PolicyId, bracket.LowerLimit, bracket.UpperLimit, bracket.Rate,
+            Side = bracket.Side.Trim().ToUpperInvariant()
+        }, cancellationToken: ct));
+        bracket.Id = id;
+        bracket.IsActive = true;
+        bracket.Version = 1;
+        return bracket;
+    }
+
+    /// <summary>تحديث شريحة تأمين متدرجة (بما فيها التعطيل/التفعيل عبر IsActive) — بلا حذف.</summary>
+    public async Task UpdateInsuranceBracketAsync(PayrollInsuranceBracket bracket,
+        CancellationToken ct = default)
+    {
+        ValidateInsuranceBracket(bracket);
+        if (bracket.Id == Guid.Empty)
+            throw new ArgumentException("Insurance bracket id is required.", nameof(bracket));
+        await using var connection = await _factory.OpenAsync(ct);
+        var affected = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_insurance_brackets SET
+                lower_limit = @LowerLimit, upper_limit = @UpperLimit, rate = @Rate,
+                side = @Side, is_active = @IsActive, version = version + 1
+            WHERE id = @Id
+            """, new
+        {
+            bracket.Id, bracket.LowerLimit, bracket.UpperLimit, bracket.Rate,
+            Side = bracket.Side.Trim().ToUpperInvariant(), bracket.IsActive
+        }, cancellationToken: ct));
+        if (affected == 0)
+            throw new InvalidOperationException($"Insurance bracket '{bracket.Id}' was not found.");
+    }
+
+    private static void ValidateInsuranceBracket(PayrollInsuranceBracket bracket)
+    {
+        if (bracket.PolicyId == Guid.Empty)
+            throw new ArgumentException("Insurance bracket policy is required.", nameof(bracket));
+        if (!string.Equals(bracket.Side, "EMPLOYEE", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(bracket.Side, "EMPLOYER", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Insurance bracket side must be EMPLOYEE or EMPLOYER.",
+                nameof(bracket));
+        if (bracket.Rate is null or < 0m or > 1m)
+            throw new ArgumentException("Insurance bracket rate is required and must be between 0 and 1.",
+                nameof(bracket));
+        if (bracket.LowerLimit is < 0m)
+            throw new ArgumentException("Insurance bracket lower limit cannot be negative.",
+                nameof(bracket));
+        if (bracket is { UpperLimit: not null, LowerLimit: not null }
+            && bracket.UpperLimit <= bracket.LowerLimit)
+            throw new ArgumentException("Insurance bracket upper limit must be greater than the lower limit.",
+                nameof(bracket));
+    }
+
+    /// <summary>
+    /// علم تقريب الوعاء لسياسة بالمعرف — لسياسات المعاملات (GetTaxPolicyByCodeAsync
+    /// في ملف المعاملات لا يقرأ العمود بعد) حتى يصل العلم للمحرك في كل المسارات.
+    /// </summary>
+    public async Task<bool> GetTaxPolicyRoundDownTo10Async(Guid policyId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT COALESCE(round_down_to_10, false) FROM payroll_tax_policies WHERE id = @policyId",
+            new { policyId }, cancellationToken: ct));
     }
 
     public async Task<PayrollTaxBalance?> GetTaxBalanceAsync(Guid employeeId, Guid taxPeriodId,
@@ -213,6 +440,51 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
               AND b.treatment_id IS NOT DISTINCT FROM @treatmentId
             """, new { employeeId, taxPeriodId, scopeType, branchId, policyId, treatmentId }, cancellationToken: ct));
         return (row.Taxable, row.Due, row.Withheld);
+    }
+
+    /// <summary>
+    /// مجموع حركات السنة الضريبية للموظف عبر كل النطاقات والفروع (قبل أي حركة
+    /// جديدة) — أساس سياسة نقل الرصيد CARRY_FORWARD عند الانتقال بين الفروع:
+    /// التراكمي السنوي للموظف يتبعه لا فرعه السابق.
+    /// </summary>
+    public async Task<(decimal Taxable, decimal Withheld)> GetTaxYearToDateAcrossScopesAsync(
+        Guid employeeId, Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var row = await connection.QuerySingleAsync<TaxYtdRow>(new CommandDefinition("""
+            SELECT
+                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'TAXABLE'), 0) AS Taxable,
+                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'DUE'), 0) AS Due,
+                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'WITHHELD'), 0) AS Withheld
+            FROM payroll_tax_transactions t
+            JOIN payroll_tax_balances b ON b.id = t.tax_balance_id
+            WHERE t.employee_id = @employeeId AND b.tax_period_id = @taxPeriodId
+              AND b.policy_id IS NOT DISTINCT FROM @policyId
+              AND b.treatment_id IS NOT DISTINCT FROM @treatmentId
+            """, new { employeeId, taxPeriodId, policyId, treatmentId }, cancellationToken: ct));
+        return (row.Taxable, row.Withheld);
+    }
+
+    /// <summary>كل أرصدة الموظف في السنة الضريبية (كل النطاقات والفروع) — لمصدر رصيد النقل.</summary>
+    public async Task<IReadOnlyList<PayrollTaxBalance>> ListTaxBalancesForYearAsync(Guid employeeId,
+        Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollTaxBalance>(new CommandDefinition("""
+            SELECT id AS Id, company_id AS CompanyId, tax_period_id AS TaxPeriodId,
+                   employee_id AS EmployeeId, scope_type AS ScopeType, branch_id AS BranchId,
+                   policy_id AS PolicyId, treatment_id AS TreatmentId,
+                   taxable_income_ytd AS TaxableIncomeYtd, tax_due_ytd AS TaxDueYtd,
+                   tax_withheld_ytd AS TaxWithheldYtd, credit_balance AS CreditBalance,
+                   last_run_id AS LastRunId, row_version AS RowVersion
+            FROM payroll_tax_balances
+            WHERE employee_id = @employeeId AND tax_period_id = @taxPeriodId
+              AND policy_id IS NOT DISTINCT FROM @policyId
+              AND treatment_id IS NOT DISTINCT FROM @treatmentId
+            ORDER BY scope_type, branch_id
+            """, new { employeeId, taxPeriodId, policyId, treatmentId }, cancellationToken: ct));
+        return rows.ToList();
     }
 
     private sealed class TaxYtdRow

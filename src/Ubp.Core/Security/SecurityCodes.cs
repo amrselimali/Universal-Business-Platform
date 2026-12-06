@@ -110,6 +110,7 @@ public static class ScreenCodes
     public const string PayrollPayments = "PAYROLL_PAYMENTS";
     public const string PayrollAudit = "PAYROLL_AUDIT";
     public const string PayrollReports = "PAYROLL_REPORTS";
+    public const string PayrollAnnualTaxSettlement = "PAYROLL_ANNUAL_TAX_SETTLEMENT";
     public const string PayrollOpeningBalances = "PAYROLL_OPENING_BALANCES";
 }
 

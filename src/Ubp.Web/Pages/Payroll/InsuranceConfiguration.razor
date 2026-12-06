@@ -43,6 +43,66 @@ else
 			<NoRecordsContent><MudText Class="pa-4">لا توجد سياسات تأمينات — أضف سياسة معتمدة قبل التشغيل.</MudText></NoRecordsContent>
 		</MudTable>
 	</MudPaper>
+
+	<MudPaper Elevation="0" Class="ubp-card mt-4">
+		<MudText Typo="Typo.h6" Class="mb-2">@T.T("payroll.insurance.brackets_title")</MudText>
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">@T.T("payroll.insurance.brackets_hint")</MudAlert>
+		<MudGrid>
+			<MudItem xs="12" md="4">
+				<MudSelect T="Guid?" Label="@T.T("payroll.insurance.brackets_policy_label")"
+						   Value="_selectedPolicyId" ValueChanged="OnPolicySelectedAsync" Variant="Variant.Outlined">
+					@foreach (var policy in _policies)
+					{ <MudSelectItem T="Guid?" Value="@policy.Id">@policy.Code (@policy.EffectiveFrom.ToString("yyyy-MM-dd"))</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+		</MudGrid>
+		@if (_selectedPolicyId is null)
+		{
+			<MudText Class="pa-4">@T.T("payroll.insurance.brackets_select_policy")</MudText>
+		}
+		else
+		{
+			<MudText Typo="Typo.subtitle1" Class="mt-3 mb-3">@(_editingBracketId is null ? T.T("payroll.insurance.brackets_new") : T.T("payroll.insurance.brackets_edit"))</MudText>
+			<MudGrid>
+				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brLower" Label="@T.T("payroll.insurance.brackets_lower")" Min="0" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brUpper" Label="@T.T("payroll.insurance.brackets_upper")" Min="0" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brRate" Label="@T.T("payroll.insurance.brackets_rate")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="2">
+					<MudSelect T="string" Label="@T.T("payroll.insurance.brackets_side")" @bind-Value="_brSide" Variant="Variant.Outlined">
+						<MudSelectItem T="string" Value="@("EMPLOYEE")">@T.T("payroll.insurance.brackets_side_employee")</MudSelectItem>
+						<MudSelectItem T="string" Value="@("EMPLOYER")">@T.T("payroll.insurance.brackets_side_employer")</MudSelectItem>
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="2"><MudButton OnClick="SaveBracketAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">@T.T("action.save")</MudButton></MudItem>
+				@if (_editingBracketId is not null)
+				{ <MudItem xs="12" md="2"><MudButton OnClick="ClearBracketForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">@T.T("common.cancel")</MudButton></MudItem> }
+			</MudGrid>
+
+			<MudTable Items="_brackets" Dense="true" Hover="true" Class="mt-3">
+				<HeaderContent>
+					<MudTh>@T.T("payroll.insurance.brackets_lower")</MudTh>
+					<MudTh>@T.T("payroll.insurance.brackets_upper")</MudTh>
+					<MudTh>@T.T("payroll.insurance.brackets_rate")</MudTh>
+					<MudTh>@T.T("payroll.insurance.brackets_side")</MudTh>
+					<MudTh>@T.T("payroll.insurance.brackets_active")</MudTh>
+					<MudTh></MudTh>
+				</HeaderContent>
+				<RowTemplate>
+					<MudTd>@(context.LowerLimit?.ToString("N2") ?? "0")</MudTd>
+					<MudTd>@(context.UpperLimit?.ToString("N2") ?? T.T("payroll.insurance.brackets_open_ended"))</MudTd>
+					<MudTd>@(context.Rate?.ToString("P2") ?? "—")</MudTd>
+					<MudTd>@SideLabel(context.Side)</MudTd>
+					<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
+					<MudTd>
+						<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => EditBracket(context))">@T.T("action.edit")</MudButton>
+						<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+								   OnClick="@(() => ToggleBracketActiveAsync(context))">@(context.IsActive ? T.T("payroll.insurance.brackets_deactivate") : T.T("payroll.insurance.brackets_activate"))</MudButton>
+					</MudTd>
+				</RowTemplate>
+				<NoRecordsContent><MudText Class="pa-4">@T.T("payroll.insurance.brackets_empty")</MudText></NoRecordsContent>
+			</MudTable>
+		}
+	</MudPaper>
 }
 
 @code {
@@ -55,9 +115,107 @@ else
 	private decimal _employeeRate;
 	private decimal _employerRate;
 	private bool _approved;
+
+	// الشرائح المتدرجة للسياسة المختارة (0267) — تبدأ فارغة؛ بلا قيم مخترعة.
+	private Guid? _selectedPolicyId;
+	private IReadOnlyList<PayrollInsuranceBracket> _brackets = Array.Empty<PayrollInsuranceBracket>();
+	private Guid? _editingBracketId;
+	private bool _editingBracketActive = true;
+	private decimal? _brLower;
+	private decimal? _brUpper;
+	private decimal? _brRate;
+	private string _brSide = "";
 	protected override string ScreenCode => ScreenCodes.PayrollInsuranceConfiguration;
 
 	protected override async Task OnLoadAsync() => _policies = await Statutory.ListInsurancePoliciesAsync();
+
+	private async Task OnPolicySelectedAsync(Guid? policyId)
+	{
+		_selectedPolicyId = policyId;
+		ClearBracketForm();
+		await ReloadBracketsAsync();
+	}
+
+	private async Task ReloadBracketsAsync()
+	{
+		_brackets = _selectedPolicyId is { } policyId
+			? await Statutory.ListInsuranceBracketsAsync(policyId, includeInactive: true)
+			: Array.Empty<PayrollInsuranceBracket>();
+	}
+
+	private void ClearBracketForm()
+	{
+		_editingBracketId = null;
+		_editingBracketActive = true;
+		_brLower = null; _brUpper = null; _brRate = null; _brSide = "";
+	}
+
+	private void EditBracket(PayrollInsuranceBracket row)
+	{
+		_editingBracketId = row.Id;
+		_editingBracketActive = row.IsActive;
+		_brLower = row.LowerLimit; _brUpper = row.UpperLimit; _brRate = row.Rate; _brSide = row.Side;
+	}
+
+	private string SideLabel(string side) => side switch
+	{
+		"EMPLOYEE" => T.T("payroll.insurance.brackets_side_employee"),
+		"EMPLOYER" => T.T("payroll.insurance.brackets_side_employer"),
+		_ => side
+	};
+
+	private async Task SaveBracketAsync()
+	{
+		if (_selectedPolicyId is null)
+		{ Snackbar.Add(T.T("payroll.insurance.brackets_select_policy"), Severity.Warning); return; }
+		if (string.IsNullOrWhiteSpace(_brSide))
+		{ Snackbar.Add(T.T("payroll.insurance.brackets_side_required"), Severity.Warning); return; }
+		if (_brRate is null or < 0m or > 1m)
+		{ Snackbar.Add(T.T("payroll.insurance.brackets_rate_required"), Severity.Warning); return; }
+		if (_brUpper is not null && _brLower is not null && _brUpper <= _brLower)
+		{ Snackbar.Add(T.T("payroll.insurance.brackets_range_invalid"), Severity.Warning); return; }
+		try
+		{
+			if (_editingBracketId is { } id)
+			{
+				await Statutory.UpdateInsuranceBracketAsync(new PayrollInsuranceBracket
+				{
+					Id = id, PolicyId = _selectedPolicyId.Value,
+					LowerLimit = _brLower, UpperLimit = _brUpper, Rate = _brRate,
+					Side = _brSide.Trim(), IsActive = _editingBracketActive
+				});
+			}
+			else
+			{
+				await Statutory.CreateInsuranceBracketAsync(new PayrollInsuranceBracket
+				{
+					PolicyId = _selectedPolicyId.Value,
+					LowerLimit = _brLower, UpperLimit = _brUpper, Rate = _brRate,
+					Side = _brSide.Trim(), IsActive = true
+				});
+			}
+			ClearBracketForm();
+			await ReloadBracketsAsync();
+			Snackbar.Add(T.T("payroll.insurance.brackets_saved"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task ToggleBracketActiveAsync(PayrollInsuranceBracket row)
+	{
+		try
+		{
+			await Statutory.UpdateInsuranceBracketAsync(new PayrollInsuranceBracket
+			{
+				Id = row.Id, PolicyId = row.PolicyId,
+				LowerLimit = row.LowerLimit, UpperLimit = row.UpperLimit, Rate = row.Rate,
+				Side = row.Side, IsActive = !row.IsActive
+			});
+			await ReloadBracketsAsync();
+			Snackbar.Add(T.T("payroll.insurance.brackets_status_updated"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
 
 	private async Task SaveAsync()
 	{

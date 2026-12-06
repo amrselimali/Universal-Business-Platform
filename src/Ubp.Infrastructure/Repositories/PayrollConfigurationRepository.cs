@@ -59,7 +59,9 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await GetAttendanceSettingsCoreAsync(connection, null, ct)
-            ?? PayrollAttendanceSettings.Defaults();
+            // بلا صف محفوظ: ساعات يوم العمل «غير مضبوطة» (صفر) فيفشل الحساب بصوت
+            // عالٍ بدل استعمال 8 افتراضياً — والـ 8 تظهر في الشاشة فقط كقيمة أولية للحقل.
+            ?? new PayrollAttendanceSettings { HoursPerDay = 0m };
     }
 
     private static async Task<PayrollAttendanceSettings?> GetAttendanceSettingsCoreAsync(
@@ -67,6 +69,7 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
         await connection.QuerySingleOrDefaultAsync<PayrollAttendanceSettings>(new CommandDefinition("""
             SELECT absence_enabled AS AbsenceDeductionEnabled, absence_basis AS AbsenceBasis,
                 hours_per_day AS HoursPerDay, overtime_multiplier AS OvertimeMultiplier,
+                proration_method AS ProrationMethod, weekend_days AS WeekendDays,
                 updated_by AS UpdatedBy, updated_at AS UpdatedAt
             FROM payroll_attendance_settings ORDER BY updated_at, id LIMIT 1
             """, tx, cancellationToken: ct));
@@ -83,26 +86,32 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
             UPDATE payroll_attendance_settings
             SET absence_enabled = @AbsenceDeductionEnabled, absence_basis = @AbsenceBasis,
                 hours_per_day = @HoursPerDay, overtime_multiplier = @OvertimeMultiplier,
+                proration_method = @ProrationMethod, weekend_days = @WeekendDays,
                 updated_by = @userId, updated_at = now()
             WHERE id = (SELECT id FROM payroll_attendance_settings ORDER BY updated_at, id LIMIT 1)
             """, new
         {
             settings.AbsenceDeductionEnabled,
             AbsenceBasis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis),
-            settings.HoursPerDay, settings.OvertimeMultiplier, userId
+            settings.HoursPerDay, settings.OvertimeMultiplier,
+            ProrationMethod = PayrollProrationMethods.Normalize(settings.ProrationMethod),
+            WeekendDays = NormalizeWeekendDays(settings.WeekendDays), userId
         }, tx, cancellationToken: ct));
         if (updated == 0)
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO payroll_attendance_settings
-                    (id, absence_enabled, absence_basis, hours_per_day, overtime_multiplier, updated_by)
+                    (id, absence_enabled, absence_basis, hours_per_day, overtime_multiplier,
+                     proration_method, weekend_days, updated_by)
                 VALUES (@id, @AbsenceDeductionEnabled, @AbsenceBasis, @HoursPerDay,
-                    @OvertimeMultiplier, @userId)
+                    @OvertimeMultiplier, @ProrationMethod, @WeekendDays, @userId)
                 """, new
             {
                 id = Guid.CreateVersion7(),
                 settings.AbsenceDeductionEnabled,
                 AbsenceBasis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis),
-                settings.HoursPerDay, settings.OvertimeMultiplier, userId
+                settings.HoursPerDay, settings.OvertimeMultiplier,
+                ProrationMethod = PayrollProrationMethods.Normalize(settings.ProrationMethod),
+                WeekendDays = NormalizeWeekendDays(settings.WeekendDays), userId
             }, tx, cancellationToken: ct));
 
         var saved = await GetAttendanceSettingsCoreAsync(connection, tx, ct)
@@ -117,7 +126,15 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
             throw new ValidationAppException("validation.payroll_attendance_hours_per_day");
         if (settings.OvertimeMultiplier < 0 || settings.OvertimeMultiplier > 10)
             throw new ValidationAppException("validation.payroll_attendance_overtime_multiplier");
+        if (!PayrollProrationMethods.IsValid(settings.ProrationMethod))
+            throw new ValidationAppException("validation.payroll_attendance_proration_method");
+        if (!PayrollWeekendDays.IsValid(settings.WeekendDays))
+            throw new ValidationAppException("validation.payroll_attendance_weekend_days");
     }
+
+    /// <summary>توحيد أيام العطلة إلى الصيغة القانونية ("Friday,Saturday")، أو null إن لم تُضبط.</summary>
+    private static string? NormalizeWeekendDays(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : PayrollWeekendDays.Format(PayrollWeekendDays.Parse(value));
 
     public async Task<IReadOnlyList<PayrollItemVersion>> ListItemVersionsAsync(Guid itemId,
         CancellationToken ct = default)

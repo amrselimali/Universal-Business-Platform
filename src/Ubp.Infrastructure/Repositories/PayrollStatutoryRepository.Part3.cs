@@ -22,15 +22,16 @@ public sealed partial class PayrollStatutoryRepository
         var policyId = policy.Id == Guid.Empty ? Guid.NewGuid() : policy.Id;
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO payroll_tax_policies
-                (id, code, effective_from, effective_to, cumulative, is_approved, version)
-            VALUES (@Id, @Code, @EffectiveFrom, @EffectiveTo, @Cumulative, @IsApproved, 1)
+                (id, code, effective_from, effective_to, cumulative, round_down_to_10, is_approved, version)
+            VALUES (@Id, @Code, @EffectiveFrom, @EffectiveTo, @Cumulative, @RoundDownTo10, @IsApproved, 1)
             ON CONFLICT (code, effective_from) DO UPDATE SET
                 effective_to = EXCLUDED.effective_to, cumulative = EXCLUDED.cumulative,
+                round_down_to_10 = EXCLUDED.round_down_to_10,
                 is_approved = EXCLUDED.is_approved, version = payroll_tax_policies.version + 1
             """, new
         {
             Id = policyId, policy.Code, policy.EffectiveFrom, policy.EffectiveTo,
-            policy.Cumulative, policy.IsApproved
+            policy.Cumulative, policy.RoundDownTo10, policy.IsApproved
         }, transaction, cancellationToken: ct));
 
         var storedId = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
@@ -94,8 +95,8 @@ public sealed partial class PayrollStatutoryRepository
                  employee_rate, employer_rate, is_approved)
             VALUES (@Id, @Code, @EffectiveFrom, @EffectiveTo, @MinimumBasis, @MaximumBasis,
                     @EmployeeRate, @EmployerRate, @IsApproved)
-            ON CONFLICT (code) DO UPDATE SET
-                effective_from = EXCLUDED.effective_from, effective_to = EXCLUDED.effective_to,
+            ON CONFLICT (code, effective_from) DO UPDATE SET
+                effective_to = EXCLUDED.effective_to,
                 minimum_basis = EXCLUDED.minimum_basis, maximum_basis = EXCLUDED.maximum_basis,
                 employee_rate = EXCLUDED.employee_rate, employer_rate = EXCLUDED.employer_rate,
                 is_approved = EXCLUDED.is_approved, version = payroll_insurance_policies.version + 1
@@ -136,8 +137,8 @@ public sealed partial class PayrollStatutoryRepository
                  employee_rate, employer_rate, is_approved)
             VALUES (@Id, @Code, @EffectiveFrom, @EffectiveTo, @BasisExpression,
                     @EmployeeRate, @EmployerRate, @IsApproved)
-            ON CONFLICT (code) DO UPDATE SET
-                effective_from = EXCLUDED.effective_from, effective_to = EXCLUDED.effective_to,
+            ON CONFLICT (code, effective_from) DO UPDATE SET
+                effective_to = EXCLUDED.effective_to,
                 basis_expression = EXCLUDED.basis_expression, employee_rate = EXCLUDED.employee_rate,
                 employer_rate = EXCLUDED.employer_rate, is_approved = EXCLUDED.is_approved,
                 version = payroll_health_insurance_rules.version + 1

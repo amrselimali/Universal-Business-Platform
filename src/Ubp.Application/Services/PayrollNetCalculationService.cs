@@ -111,6 +111,13 @@ public sealed partial class PayrollNetCalculationService
             ? await _statutory.GetBranchCodeAsync(branchId, ct)
             : null;
         var insurancePolicy = await _statutory.GetInsurancePolicyAsync(branchCode, asOf, ct);
+        // معادلة الوعاء الضريبي للسياسة الفعالة + شرائح التأمين المتدرجة — كما في الدورة.
+        var taxBaseComponents = taxPolicy is null
+            ? null
+            : await _statutory.GetTaxBaseComponentsAsync(taxPolicy.Code, ct);
+        var insuranceBrackets = insurancePolicy is null
+            ? null
+            : await _statutory.ListInsuranceBracketsAsync(insurancePolicy.Id, ct);
 
         var companyId = await _statutory.GetCompanyIdAsync(ct);
         var scopeType = employee.BranchId is null ? PayrollTaxScopes.Company : PayrollTaxScopes.Branch;
@@ -119,17 +126,23 @@ public sealed partial class PayrollNetCalculationService
         var balance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
             scopeType, taxBranchId, policyId, treatmentId, ct);
 
-        // التنسيب في المحاكاة مثل التشغيل (أيام تقويمية): التعيين داخل الشهر أو انتهاء
+        // التنسيب في المحاكاة مثل التشغيل: التعيين داخل الشهر أو انتهاء
         // الخدمة وسطه ينسبان الراتب — وتجاوز نهاية الخدمة (من التسوية النهائية) يغلب.
+        // الطريقة وأيام العطلة من إعدادات الحضور (A6): الغياب ← تقويمية + جمعة/سبت.
         var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var effectiveServiceEnd = request.ServiceEndDateOverride ?? profile?.ServiceEndDate;
-        var proration = PayrollProration.Calculate(from, to, hireDate, effectiveServiceEnd);
+        var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
+        var proration = PayrollProration.Calculate(from, to, hireDate, effectiveServiceEnd,
+            PayrollProration.ResolveMethod(attendanceSettings.ProrationMethod),
+            PayrollProration.ParseWeekendDays(attendanceSettings.WeekendDays));
+        // أيام العمل منذ بداية السنة الضريبية (30/360) لمعادلة السنوية — المادة 10.
+        var daysWorkedYtd = PayrollCalculationEngines.TaxYearDaysWorked(
+            new DateOnly(asOf.Year, 1, 1), hireDate, to, effectiveServiceEnd);
         var grossBase = decimal.Round(
             (request.ContractGrossOverride ?? contract.GrossSalary) * proration.Factor, 2);
         var insurableBase = contract.InsurableSalary is { } insurable
             ? decimal.Round(insurable * proration.Factor, 2)
             : (decimal?)null;
-        var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
         var policies = await _configuration.ListPoliciesAsync(ct);
         var built = PayrollInputsBuilder.BuildInputs(grossBase, insurableBase,
             to.DayNumber - from.DayNumber + 1, attendanceSettings, items, attendance, adjustments,
@@ -175,10 +188,13 @@ public sealed partial class PayrollNetCalculationService
             NonInsurableAdjustments = built.NonInsurableAdjustments,
             TaxPolicy = taxPolicy, TaxExemptions = exemptions,
             TaxTreatment = treatment,
+            TaxBaseComponents = taxBaseComponents,
+            DaysWorkedYtd = daysWorkedYtd,
             TaxableIncomeYtd = balance?.TaxableIncomeYtd ?? 0m,
             TaxWithheldYtd = balance?.TaxWithheldYtd ?? 0m,
             TaxCreditBalance = balance?.CreditBalance ?? 0m,
-            InsurancePolicy = insurancePolicy, HealthRule = healthApplicable ? healthRule : null
+            InsurancePolicy = insurancePolicy, InsuranceBrackets = insuranceBrackets,
+            HealthRule = healthApplicable ? healthRule : null
         });
 
         var notes = new List<string> { "SIMULATION_ONLY_NO_WRITE" };

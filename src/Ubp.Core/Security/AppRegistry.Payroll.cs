@@ -45,6 +45,10 @@ public static partial class AppRegistry
             "screen.payroll_net_calculation", GroupPayrollEntries,
             new[] { P(View), P(Simulate) }, "payroll.net_calculation"),
 
+        new(ScreenCodes.PayrollGrossUp, "/payroll/gross-up", "Calculate",
+            "screen.payroll_gross_up", GroupPayrollEntries,
+            new[] { P(View), P(Calculate) }, "payroll.gross_up"),
+
         new(ScreenCodes.PayrollReviewApproval, "/payroll/review-approval", "FactCheck",
             "screen.payroll_review_approval", GroupPayrollEntries,
             new[] { P(View), P(Approve), P(Override) }, "payroll.approval"),
@@ -62,6 +66,10 @@ public static partial class AppRegistry
 
         new(ScreenCodes.PayrollAudit, "/payroll/audit", "History", "screen.payroll_audit",
             GroupPayrollReports, new[] { P(View) }, "payroll.audit"),
+
+        new(ScreenCodes.PayrollAnnualTaxSettlement, "/payroll/annual-tax-settlement", "Summarize",
+            "screen.payroll_annual_tax_settlement", GroupPayrollReports,
+            new[] { P(View), P(Export) }, "payroll.annual_tax_settlement"),
 
         // القسم 3 — إعدادات المرتبات
         new(ScreenCodes.PayrollItems, "/payroll/items", "RequestQuote", "screen.payroll_items",

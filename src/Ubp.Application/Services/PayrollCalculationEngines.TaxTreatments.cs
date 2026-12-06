@@ -11,6 +11,7 @@ public sealed partial class PayrollCalculationEngines
     /// - EXEMPT: ضريبة صفر مع تثبيت الوعاء الخاضع كما هو.
     /// - FLAT / FLAT_10_ON_ACCOUNT: نسبة × الوعاء التراكمي (بلا إعفاءات — 10% تحت
     ///   الحساب تُحسب على إجمالي الاستحقاقات وتُسوَّى عند جهة العمل الأصلية).
+    ///   النسبة المخزنة إلزامية؛ غيابها يرفض الحساب باسم المعاملة (بلا افتراضي).
     /// - BRACKETS: شرائح سياسة المعاملة؛ وإن كانت المعاملة لا تستحق الإعفاء الشخصي
     ///   تُستبعد صفوف الإعفاء الشخصي المميَّزة (is_personal_exemption) فقط.
     /// </summary>
@@ -18,14 +19,17 @@ public sealed partial class PayrollCalculationEngines
         PayrollTaxTreatment? treatment, PayrollTaxPolicy? policy,
         IEnumerable<PayrollTaxExemption>? exemptions,
         decimal taxableIncomeYtd, decimal taxWithheldYtd, decimal creditBalance,
-        IReadOnlyDictionary<string, decimal>? conditionVariables = null, DateOnly? asOfDate = null)
+        IReadOnlyDictionary<string, decimal>? conditionVariables = null, DateOnly? asOfDate = null,
+        int daysWorkedYtd = 0, IReadOnlyList<PayrollTaxBaseComponent>? baseComponents = null,
+        decimal employeeInsuranceShare = 0m, decimal insurancePremiums = 0m)
     {
         if (taxableIncome < 0) throw new ArgumentOutOfRangeException(nameof(taxableIncome));
         if (taxableIncomeYtd < 0 || taxWithheldYtd < 0) throw new ArgumentOutOfRangeException(nameof(taxableIncomeYtd));
 
         if (treatment is null)
             return CalculateCumulativeTax(taxableIncome, policy, exemptions,
-                taxableIncomeYtd, taxWithheldYtd, creditBalance, conditionVariables, asOfDate);
+                taxableIncomeYtd, taxWithheldYtd, creditBalance, conditionVariables, asOfDate,
+                daysWorkedYtd, baseComponents, employeeInsuranceShare, insurancePremiums);
 
         if (treatment.CalculationMethod == PayrollTaxTreatmentMethods.Exempt)
             return new PayrollTaxComputation
@@ -40,10 +44,12 @@ public sealed partial class PayrollCalculationEngines
         if (treatment.CalculationMethod is PayrollTaxTreatmentMethods.Flat
             or PayrollTaxTreatmentMethods.Flat10OnAccount)
         {
+            // بلا نسبة مخزنة ← رفض صريح باسم المعاملة؛ لا افتراضي صامت (ولا 10%
+            // ضمنية) حتى للصفوف القديمة بلا FlatRate.
             var rate = treatment.FlatRate
-                ?? (treatment.CalculationMethod == PayrollTaxTreatmentMethods.Flat10OnAccount
-                    ? 0.10m
-                    : throw new InvalidOperationException("PAYROLL_TAX_TREATMENT_FLAT_RATE_MISSING"));
+                ?? throw new InvalidOperationException(
+                    $"PAYROLL_TAX_TREATMENT_FLAT_RATE_MISSING: tax treatment '{treatment.Code}' " +
+                    $"uses {treatment.CalculationMethod} but has no flat rate configured.");
             var cumulativeTaxable = Math.Max(0, taxableIncomeYtd + taxableIncome);
             var due = decimal.Round(cumulativeTaxable * rate, 2, MidpointRounding.AwayFromZero);
             var credit = Math.Max(0, creditBalance);
@@ -67,6 +73,7 @@ public sealed partial class PayrollCalculationEngines
                 .Where(x => !x.IsPersonalExemption);
 
         return CalculateCumulativeTax(taxableIncome, policy, exemptions,
-            taxableIncomeYtd, taxWithheldYtd, creditBalance, conditionVariables, asOfDate);
+            taxableIncomeYtd, taxWithheldYtd, creditBalance, conditionVariables, asOfDate,
+            daysWorkedYtd, baseComponents, employeeInsuranceShare, insurancePremiums);
     }
 }

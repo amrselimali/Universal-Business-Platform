@@ -26,19 +26,43 @@ public sealed partial class PayrollCalculationEngines
     }
 
     /// <summary>
-    /// ضريبة تراكمية كاملة: إعفاءات مؤرخة ومشروطة، ثم الشرائح، ثم خصم المسدد سابقاً
-    /// ورصيد دائن مرحّل. الرصيد السالب لا يُرد نقداً بل يُرحّل داخل نفس السنة الضريبية.
+    /// ضريبة تراكمية كاملة: إعفاءات مؤرخة ومشروطة (مع سقوفها)، ثم معادلة الوعاء
+    /// المعرّفة من الشاشة (أو تركيبة الإعفاءات كما قبل عند غيابها)، ثم الشرائح،
+    /// ثم خصم المسدد سابقاً ورصيد دائن مرحّل. الرصيد السالب لا يُرد نقداً بل
+    /// يُرحّل داخل نفس السنة الضريبية.
+    ///
+    /// التراكم السنوي (المادة 10؛ دليل المصلحة مارس 2026، س5):
+    /// في السياسة التراكمية يُسنَّن الوعاء التراكمي عند كل صرفية:
+    ///   الوعاء السنوي = الوعاء التراكمي × 360 ÷ أيام العمل منذ بداية السنة
+    ///   الضريبة السنوية = الشرائح على الوعاء السنوي (بعد تقريبه لأقرب 10 أقل
+    ///   عند تفعيل RoundDownTo10)
+    ///   ضريبة الفترة التراكمية = الضريبة السنوية × أيام العمل ÷ 360
+    ///   ضريبة هذه الصرفية = ضريبة الفترة التراكمية − المسدد في الفترات السابقة
+    /// أيام العمل باتفاقية 30/360 (TaxYearDaysWorked): كل شهر 30 يوماً كحد أقصى
+    /// والسنة 360 كحد أقصى، من تاريخ الالتحاق وحتى تاريخ ترك الخدمة.
+    /// daysWorkedYtd = 0 تعني بلا سياق أيام (استدعاء مباشر للمحرك): لا سنوية،
+    /// والضريبة على الوعاء التراكمي كما قبل — حتى لا تنكسر الاستدعاءات القائمة.
+    /// في السياسة غير التراكمية (Cumulative=false): ضريبة الفترة على وعائها فقط،
+    /// بلا سنوية وبلا تراكمي وبلا خصم مسدد سابق.
+    ///
+    /// معادلة الوعاء: baseComponents = null ← تركيبة الإعفاءات كما قبل (مسارات
+    /// بلا تحميل للمعادلة)؛ قائمة فارغة مع سياسة ← رفض صريح باسم السياسة؛
+    /// وإلا يُمشى على المكوّنات بالترتيب بإشاراتها المخزنة.
     /// </summary>
     public PayrollTaxComputation CalculateCumulativeTax(decimal taxableIncome,
         PayrollTaxPolicy? policy, IEnumerable<PayrollTaxExemption>? exemptions,
         decimal taxableIncomeYtd, decimal taxWithheldYtd, decimal creditBalance,
-        IReadOnlyDictionary<string, decimal>? conditionVariables = null, DateOnly? asOfDate = null)
+        IReadOnlyDictionary<string, decimal>? conditionVariables = null, DateOnly? asOfDate = null,
+        int daysWorkedYtd = 0, IReadOnlyList<PayrollTaxBaseComponent>? baseComponents = null,
+        decimal employeeInsuranceShare = 0m, decimal insurancePremiums = 0m)
     {
         if (taxableIncome < 0) throw new ArgumentOutOfRangeException(nameof(taxableIncome));
         if (taxableIncomeYtd < 0 || taxWithheldYtd < 0) throw new ArgumentOutOfRangeException(nameof(taxableIncomeYtd));
+        if (daysWorkedYtd < 0) throw new ArgumentOutOfRangeException(nameof(daysWorkedYtd));
 
         var applied = new List<string>();
         var exempt = 0m;
+        var personalExempt = 0m;
         var variables = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
         {
             ["TAXABLE_INCOME"] = taxableIncome,
@@ -57,40 +81,181 @@ public sealed partial class PayrollCalculationEngines
                      .OrderBy(x => x.Code))
         {
             if (!ConditionMet(exemption.ConditionExpression, variables)) continue;
-            var amount = exemption.ExemptionType.ToLowerInvariant() switch
+            var raw = exemption.ExemptionType.ToLowerInvariant() switch
             {
                 "full" or "all" => taxableIncome - exempt,
                 "percentage" or "percent" => taxableIncome * (exemption.Percentage ?? 0m),
                 _ => exemption.Amount ?? 0m
             };
+            // سقف الإعفاء (0264): الأقل بين سقف المبلغ وسقف النسبة × الوعاء عند وجودهما.
+            var cap = ExemptionCap(exemption, taxableIncome);
+            var amount = cap is { } capValue ? Math.Min(raw, capValue) : raw;
             if (amount <= 0) continue;
-            exempt = Math.Min(taxableIncome, exempt + amount);
+            var newExempt = Math.Min(taxableIncome, exempt + amount);
+            if (exemption.IsPersonalExemption) personalExempt += newExempt - exempt;
+            exempt = newExempt;
             applied.Add(exemption.Code);
             variables["EXEMPTION_AMOUNT"] = exempt;
         }
 
-        var currentTaxable = Math.Max(0, taxableIncome - exempt);
-        var cumulativeTaxable = Math.Max(0, taxableIncomeYtd + currentTaxable);
+        decimal currentTaxable;
+        if (baseComponents is null)
+        {
+            // بلا معادلة محمّلة (مسار قديم/تجريبي): الوعاء = إجمالي الفترة ناقص الإعفاءات.
+            currentTaxable = Math.Max(0, taxableIncome - exempt);
+        }
+        else if (baseComponents.Count == 0)
+        {
+            if (policy is not null)
+                throw new InvalidOperationException(
+                    $"PAYROLL_TAX_BASE_FORMULA_MISSING: tax policy '{policy.Code}' has no tax base " +
+                    "formula rows. Define the base formula for the policy before calculating tax.");
+            currentTaxable = Math.Max(0, taxableIncome - exempt);
+        }
+        else
+        {
+            currentTaxable = ApplyBaseFormula(baseComponents, taxableIncome, employeeInsuranceShare,
+                exempt - personalExempt, personalExempt, insurancePremiums);
+        }
+
         var brackets = policy?.Brackets?.ToArray() ?? Array.Empty<PayrollTaxBracket>();
-        var due = ProgressiveTax(cumulativeTaxable, brackets);
+        var cumulative = policy?.Cumulative ?? true;
+        decimal cumulativeTaxable;
+        decimal annualizedBase;
+        decimal periodDue;
+        decimal previouslyWithheld;
+        if (cumulative)
+        {
+            cumulativeTaxable = Math.Max(0, taxableIncomeYtd + currentTaxable);
+            previouslyWithheld = taxWithheldYtd;
+            if (daysWorkedYtd > 0)
+            {
+                annualizedBase = cumulativeTaxable * 360m / daysWorkedYtd;
+                if (policy?.RoundDownTo10 == true)
+                    annualizedBase = Math.Floor(annualizedBase / 10m) * 10m;
+                var annualTax = ProgressiveTax(annualizedBase, brackets);
+                periodDue = decimal.Round(annualTax * daysWorkedYtd / 360m, 2,
+                    MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                // بلا أيام عمل: لا سنوية — الضريبة على الوعاء التراكمي كما قبل.
+                annualizedBase = cumulativeTaxable;
+                if (policy?.RoundDownTo10 == true)
+                    annualizedBase = Math.Floor(annualizedBase / 10m) * 10m;
+                periodDue = ProgressiveTax(annualizedBase, brackets);
+            }
+        }
+        else
+        {
+            // سياسة غير تراكمية: ضريبة الفترة على وعائها فقط.
+            cumulativeTaxable = currentTaxable;
+            annualizedBase = 0m;
+            previouslyWithheld = 0m;
+            var baseForBrackets = currentTaxable;
+            if (policy?.RoundDownTo10 == true)
+                baseForBrackets = Math.Floor(baseForBrackets / 10m) * 10m;
+            periodDue = ProgressiveTax(baseForBrackets, brackets);
+        }
 
         var credit = Math.Max(0, creditBalance);
-        var raw = due - taxWithheldYtd - credit;
-        var currentDue = Math.Max(0, raw);
-        var resultingCredit = raw < 0
-            ? -raw
-            : Math.Max(0, credit - Math.Max(0, due - taxWithheldYtd));
+        var rawDue = periodDue - previouslyWithheld - credit;
+        var currentDue = Math.Max(0, rawDue);
+        var resultingCredit = rawDue < 0
+            ? -rawDue
+            : Math.Max(0, credit - Math.Max(0, periodDue - previouslyWithheld));
 
         return new PayrollTaxComputation
         {
             TaxableIncome = currentTaxable,
             ExemptAmount = exempt,
-            CumulativeDue = due,
-            PreviouslyWithheld = taxWithheldYtd,
+            CumulativeDue = periodDue,
+            PreviouslyWithheld = previouslyWithheld,
             CurrentDue = decimal.Round(currentDue, 2, MidpointRounding.AwayFromZero),
             CreditBalance = decimal.Round(resultingCredit, 2, MidpointRounding.AwayFromZero),
+            AnnualizedBase = decimal.Round(annualizedBase, 2, MidpointRounding.AwayFromZero),
+            DaysWorkedYtd = cumulative ? daysWorkedYtd : 0,
             AppliedExemptions = applied
         };
+    }
+
+    /// <summary>سقف إعفاء واحد: الأقل بين سقف المبلغ وسقف النسبة × الوعاء عند وجودهما.</summary>
+    private static decimal? ExemptionCap(PayrollTaxExemption exemption, decimal basis)
+    {
+        decimal? cap = null;
+        if (exemption.CapAmount is { } amountCap) cap = amountCap;
+        if (exemption.CapPercentage is { } percentCap)
+        {
+            var percentValue = percentCap * basis;
+            cap = cap is null ? percentValue : Math.Min(cap.Value, percentValue);
+        }
+        return cap;
+    }
+
+    /// <summary>
+    /// أيام العمل منذ بداية السنة الضريبية حتى نهاية الفترة، باتفاقية 30/360
+    /// (دليل المصلحة، مارس 2026، س39 وس40): كل شهر 30 يوماً كحد أقصى، والسنة
+    /// 360 يوماً كحد أقصى؛ وتُحسب من تاريخ الالتحاق إن كان داخل السنة، وحتى
+    /// تاريخ ترك الخدمة إن كان قبل نهاية الفترة. الشهر الجزئي (تعيين أو ترك وسط
+    /// الشهر) يُحسب بأيامه التقويمية الفعلية مقفولة بـ30 (اليوم 31 يُعامل كـ30)؛
+    /// فالسنة الكاملة تساوي 360 يوماً بالضبط.
+    /// </summary>
+    public static int TaxYearDaysWorked(DateOnly taxYearStart, DateOnly? hireDate, DateOnly through,
+        DateOnly? serviceEndDate = null)
+    {
+        var start = hireDate is { } hire && hire > taxYearStart ? hire : taxYearStart;
+        var end = serviceEndDate is { } serviceEnd && serviceEnd < through ? serviceEnd : through;
+        if (start > end) return 0;
+        if (start.Year == end.Year && start.Month == end.Month)
+            return Math.Min(30, DayOf30(end.Day) - DayOf30(start.Day) + 1);
+        var days = 30 - DayOf30(start.Day) + 1;
+        var month = new DateOnly(start.Year, start.Month, 1).AddMonths(1);
+        while (month.Year < end.Year || (month.Year == end.Year && month.Month < end.Month))
+        {
+            days += 30;
+            month = month.AddMonths(1);
+        }
+        days += DayOf30(end.Day);
+        return Math.Min(360, Math.Max(0, days));
+
+        static int DayOf30(int day) => Math.Min(30, day);
+    }
+
+    /// <summary>
+    /// معادلة الوعاء الضريبي (0264): مشي على مكوّنات السياسة بالترتيب، وجمع
+    /// المشمول منها فقط بإشارته المخزنة (+1/-1). كود غير معروف أو إشارة غير
+    /// صالحة ← رفض صريح. EXEMPTIONS هنا = الإعفاءات غير الشخصية فقط حتى لا
+    /// يتضاعف الإعفاء الشخصي إن شمله المستخدم كمكوّن مستقل.
+    /// </summary>
+    private static decimal ApplyBaseFormula(IReadOnlyList<PayrollTaxBaseComponent> components,
+        decimal gross, decimal employeeInsuranceShare, decimal exemptions, decimal personalExemption,
+        decimal insurancePremiums)
+    {
+        var values = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
+        {
+            [PayrollTaxBaseComponents.Gross] = gross,
+            [PayrollTaxBaseComponents.EmployeeInsuranceShare] = employeeInsuranceShare,
+            [PayrollTaxBaseComponents.Exemptions] = exemptions,
+            [PayrollTaxBaseComponents.PersonalExemption] = personalExemption,
+            [PayrollTaxBaseComponents.InsurancePremiums] = insurancePremiums
+        };
+        var total = 0m;
+        foreach (var component in components
+                     .OrderBy(x => x.SortOrder)
+                     .ThenBy(x => x.ComponentCode, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!component.IsIncluded) continue;
+            if (!PayrollTaxBaseComponents.IsKnown(component.ComponentCode))
+                throw new InvalidOperationException(
+                    $"PAYROLL_TAX_BASE_COMPONENT_UNKNOWN: unknown tax base component " +
+                    $"'{component.ComponentCode}'.");
+            if (component.Sign is not (1 or -1))
+                throw new InvalidOperationException(
+                    $"PAYROLL_TAX_BASE_COMPONENT_SIGN_INVALID: component '{component.ComponentCode}' " +
+                    $"has invalid sign {component.Sign} (expected +1 or -1).");
+            total += component.Sign * values[component.ComponentCode];
+        }
+        return Math.Max(0, total);
     }
 
     public InsuranceCalculation CalculateInsurance(decimal basis, decimal employeeRate,
@@ -104,11 +269,54 @@ public sealed partial class PayrollCalculationEngines
             effectiveBasis);
     }
 
-    public InsuranceCalculation CalculateInsurance(decimal basis, PayrollInsurancePolicy? policy)
-        => policy is null
-            ? new InsuranceCalculation(0m, 0m, Math.Max(0, basis))
-            : CalculateInsurance(basis, policy.EmployeeRate, policy.EmployerRate,
-                policy.MinimumBasis, policy.MaximumBasis);
+    /// <summary>
+    /// التأمينات بسياسة: بلا شرائح متدرجة ← نسبتا السياسة + الحدين كما قبل؛
+    /// وإن وُجدت صفوف في payroll_insurance_brackets للسياسة تُطبَّق النسب
+    /// المتدرجة على شرائح الوعاء لكل طرف (الطرف بلا شرائح يقع على نسبة السياسة).
+    /// الحدّان الأدنى والأقصى للوعاء من السياسة يُطبَّقان قبل التدرج في الحالتين.
+    /// </summary>
+    public InsuranceCalculation CalculateInsurance(decimal basis, PayrollInsurancePolicy? policy,
+        IReadOnlyList<PayrollInsuranceBracket>? brackets = null)
+    {
+        if (policy is null)
+            return new InsuranceCalculation(0m, 0m, Math.Max(0, basis));
+        var effectiveBasis = Math.Clamp(basis, policy.MinimumBasis ?? decimal.MinValue,
+            policy.MaximumBasis ?? decimal.MaxValue);
+        if (effectiveBasis < 0) effectiveBasis = 0;
+        if (brackets is not { Count: > 0 })
+            return new InsuranceCalculation(
+                decimal.Round(effectiveBasis * policy.EmployeeRate, 2, MidpointRounding.AwayFromZero),
+                decimal.Round(effectiveBasis * policy.EmployerRate, 2, MidpointRounding.AwayFromZero),
+                effectiveBasis);
+        var employeeBrackets = brackets
+            .Where(b => string.Equals(b.Side, "EMPLOYEE", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var employerBrackets = brackets
+            .Where(b => string.Equals(b.Side, "EMPLOYER", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var employeeShare = employeeBrackets.Length == 0
+            ? decimal.Round(effectiveBasis * policy.EmployeeRate, 2, MidpointRounding.AwayFromZero)
+            : GraduatedInsurance(effectiveBasis, employeeBrackets);
+        var employerShare = employerBrackets.Length == 0
+            ? decimal.Round(effectiveBasis * policy.EmployerRate, 2, MidpointRounding.AwayFromZero)
+            : GraduatedInsurance(effectiveBasis, employerBrackets);
+        return new InsuranceCalculation(employeeShare, employerShare, effectiveBasis);
+    }
+
+    /// <summary>نسب متدرجة: كل شريحة تُحاسَب على الجزء من الوعاء الواقع بين حدّيها فقط.</summary>
+    private static decimal GraduatedInsurance(decimal basis, IReadOnlyList<PayrollInsuranceBracket> brackets)
+    {
+        var total = 0m;
+        foreach (var bracket in brackets
+                     .OrderBy(b => b.LowerLimit ?? 0m)
+                     .ThenBy(b => b.UpperLimit ?? decimal.MaxValue))
+        {
+            var lower = Math.Max(0, bracket.LowerLimit ?? 0m);
+            var upper = bracket.UpperLimit ?? decimal.MaxValue;
+            if (upper <= lower) continue;
+            var segment = Math.Min(basis, upper) - lower;
+            if (segment > 0) total += segment * (bracket.Rate ?? 0m);
+        }
+        return decimal.Round(total, 2, MidpointRounding.AwayFromZero);
+    }
 
     /// <summary>التأمين الصحي الشامل مستقل تماماً: وعاؤه معادلة قابلة للإعداد.</summary>
     public InsuranceCalculation CalculateHealthInsurance(decimal basis, PayrollHealthInsuranceRule? rule)
@@ -205,8 +413,9 @@ public sealed partial class PayrollCalculationEngines
     /// الدنيا تدريجياً. كل شريحة تحمل حد عمودها (IncomeBandUpperLimit): يُختار أصغر عمود
     /// يغطي الوعاء؛ وإن تجاوز الوعاء كل الأعمدة يُستخدم عمود بلا حد (الأخير) أو أكبر عمود.
     /// صفوف بلا عمود إطلاقاً (السياسات القائمة) تُحسب كما قبل دون أي تغيير.
-    /// ملاحظة المقياس: الاختيار على نفس مقياس الوعاء التراكمي الذي تُدخل به حدود
-    /// الشرائح — المحرك لا يحوّل شهرياً إلى سنوي (معادلة المادة 10 غير مبرمجة أصلاً).
+    /// ملاحظة المقياس: الاختيار على نفس مقياس الوعاء الذي تُدخل به حدود
+    /// الشرائح. في السياسة التراكمية يدخل هنا الوعاء السنوي بعد معادلة
+    /// المادة 10 (السنوية في CalculateCumulativeTax) لا الوعاء الشهري.
     /// </summary>
     private static decimal ProgressiveTax(decimal taxable, IReadOnlyList<PayrollTaxBracket> brackets)
     {

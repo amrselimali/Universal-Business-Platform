@@ -30,6 +30,8 @@ public sealed partial class PayrollRunCalculationService
                 ?? throw new InvalidOperationException(
                     $"PAYROLL_TAX_POLICY_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
                     $"treatment '{code}' points to missing tax policy '{treatment.TaxPolicyCode}'.");
+            // علم التقريب يُثريه المستودع هنا لأن قراءة السياسة بالكود لا تحمله بعد.
+            policy.RoundDownTo10 = await _statutory.GetTaxPolicyRoundDownTo10Async(policy.Id, ct);
             return (treatment, policy, policy.Id, treatment.Id);
         }
         return (treatment, null, null, treatment.Id);
@@ -114,11 +116,45 @@ public sealed partial class PayrollRunCalculationService
         // حلّ ضريبة الموظف من معاملته (سياستها + رصيدها) أو وقوعاً على سياسة الشركة.
         var (treatment, taxPolicy, policyId, treatmentId) =
             await ResolveEmployeeTaxAsync(employee, profile, companyTaxPolicy, run.SalaryTo, ct);
+        // معادلة الوعاء الضريبي للسياسة الفعالة — قائمة فارغة تعني السياسة بلا
+        // معادلة فيرفض المحرك الحساب باسمها؛ وبلا سياسة لا معادلة أصلاً.
+        var taxBaseComponents = taxPolicy is null
+            ? null
+            : await _statutory.GetTaxBaseComponentsAsync(taxPolicy.Code, ct);
         var previousBalance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
             scopeType, taxBranchId, policyId, treatmentId, ct);
         await _statutory.DeleteTaxTransactionsAsync(run.Id, employee.Id, ct);
-        var ytd = await _statutory.GetTaxYearToDateAsync(employee.Id, period.TaxPeriodId,
-            scopeType, taxBranchId, policyId, treatmentId, ct);
+        // سياسة نقل الرصيد بين الفروع (B4): في نطاق الفرع مع CARRY_FORWARD يتبع
+        // التراكمي السنوي الموظف عبر كل الفروع (حركات السنة كلها) ويُحمل الرصيد
+        // الدائن من الفرع السابق كرصيد افتتاحي تحت الفرع الجديد؛ ومع RESET (أو
+        // نطاق الشركة حيث الفرع لا يفرّق) يبدأ من رصيد الفرع الحالي فقط كما قبل.
+        // الغياب التام لإعداد السنة يقع على CARRY_FORWARD (الافتراضي الموثق).
+        var carryForward = string.Equals(
+            taxSettings?.BranchCarryPolicy ?? PayrollTaxBranchCarryPolicies.CarryForward,
+            PayrollTaxBranchCarryPolicies.CarryForward, StringComparison.OrdinalIgnoreCase);
+        var carryAcrossBranches = scopeType == PayrollTaxScopes.Branch && carryForward;
+        (decimal Taxable, decimal Withheld) ytd;
+        if (carryAcrossBranches)
+        {
+            ytd = await _statutory.GetTaxYearToDateAcrossScopesAsync(employee.Id, period.TaxPeriodId,
+                policyId, treatmentId, ct);
+        }
+        else
+        {
+            var scoped = await _statutory.GetTaxYearToDateAsync(employee.Id, period.TaxPeriodId,
+                scopeType, taxBranchId, policyId, treatmentId, ct);
+            ytd = (scoped.Taxable, scoped.Withheld);
+        }
+        var carriedCredit = 0m;
+        if (carryAcrossBranches && previousBalance is null)
+        {
+            var otherBalances = await _statutory.ListTaxBalancesForYearAsync(employee.Id,
+                period.TaxPeriodId, policyId, treatmentId, ct);
+            carriedCredit = otherBalances
+                .Where(b => b.BranchId != taxBranchId)
+                .OrderByDescending(b => b.TaxWithheldYtd).ThenByDescending(b => b.TaxableIncomeYtd)
+                .FirstOrDefault()?.CreditBalance ?? 0m;
+        }
         // الرصيد الافتتاحي (بند 7.4): يُضاف مرة واحدة على أساس السنة، ولا يُخزَّن في حركات (لا تكرار).
         var opening = await _openingBalances.GetAsync(employee.Id, period.TaxYearCode, ct);
         var openingTotals = PayrollOpeningBalanceRules.ApplyToYearToDate(ytd.Taxable, ytd.Withheld, opening);
@@ -127,12 +163,18 @@ public sealed partial class PayrollRunCalculationService
             ? await _statutory.GetBranchCodeAsync(branchId, ct)
             : null;
         var insurancePolicy = await _statutory.GetInsurancePolicyAsync(branchCode, run.SalaryTo, ct);
+        // شرائح التأمين المتدرجة للسياسة — فارغة تعني نسبتا السياسة كما قبل.
+        var insuranceBrackets = insurancePolicy is null
+            ? null
+            : await _statutory.ListInsuranceBracketsAsync(insurancePolicy.Id, ct);
         // قاعدة التأمين الصحي الشامل للموظف من حالته الشاملة (أو قاعدة التاريخ كما قبل).
         var (employeeHealthRule, healthApplicable) =
             await _statutory.ResolveEmployeeHealthAsync(profile, healthRule, run.SalaryTo, ct);
         var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
+        // التنسيب بطريقة إعدادات الحضور وأيام عطلتها (A6): الغياب ← تقويمية + جمعة/سبت.
         var proration = PayrollProration.Calculate(run.SalaryFrom, run.SalaryTo, hireDate,
-            profile?.ServiceEndDate);
+            profile?.ServiceEndDate, PayrollProration.ResolveMethod(attendanceSettings.ProrationMethod),
+            PayrollProration.ParseWeekendDays(attendanceSettings.WeekendDays));
         var proratedGross = decimal.Round(contract.GrossSalary * proration.Factor, 2);
         var proratedInsurable = contract.InsurableSalary is { } insurable
             ? decimal.Round(insurable * proration.Factor, 2)
@@ -162,6 +204,10 @@ public sealed partial class PayrollRunCalculationService
             foreach (var pair in providerValues) mergedInputs[pair.Key] = pair.Value;
         }
 
+        // أيام العمل منذ بداية السنة الضريبية (30/360) لمعادلة السنوية — المادة 10.
+        var daysWorkedYtd = PayrollCalculationEngines.TaxYearDaysWorked(
+            new DateOnly(run.SalaryTo.Year, 1, 1), hireDate, run.SalaryTo, profile?.ServiceEndDate);
+
         var breakdown = _calculator.Calculate(new PayrollEmployeeCalculationInput
         {
             EmployeeId = employee.Id, EmployeeName = employee.NameAr, BranchId = employee.BranchId,
@@ -180,10 +226,13 @@ public sealed partial class PayrollRunCalculationService
             NonInsurableAdjustments = built.NonInsurableAdjustments,
             TaxPolicy = taxPolicy, TaxExemptions = exemptions,
             TaxTreatment = treatment,
+            TaxBaseComponents = taxBaseComponents,
+            DaysWorkedYtd = daysWorkedYtd,
             TaxableIncomeYtd = openingTotals.Taxable,
             TaxWithheldYtd = openingTotals.Withheld,
-            TaxCreditBalance = previousBalance?.CreditBalance ?? 0m,
-            InsurancePolicy = insurancePolicy, HealthRule = healthApplicable ? employeeHealthRule : null,
+            TaxCreditBalance = previousBalance?.CreditBalance ?? carriedCredit,
+            InsurancePolicy = insurancePolicy, InsuranceBrackets = insuranceBrackets,
+            HealthRule = healthApplicable ? employeeHealthRule : null,
             GrossUpRules = grossUpRules
         });
 

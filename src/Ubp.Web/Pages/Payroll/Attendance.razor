@@ -83,6 +83,22 @@ else
 			<MudItem xs="12" md="2"><MudNumericField @bind-Value="_setOvertimeMultiplier" Label="معامل الإضافي" Min="0" Variant="Variant.Outlined" /></MudItem>
 			<MudItem xs="12" md="3" Class="d-flex align-center"><MudButton OnClick="SaveAttendanceSettingsAsync" Color="Color.Primary" Variant="Variant.Filled">حفظ القاعدة</MudButton></MudItem>
 		</MudGrid>
+		<MudGrid Class="mt-1">
+			<MudItem xs="12" md="3">
+				<MudSelect T="string" Label="طريقة تنسيب الشهر الجزئي" @bind-Value="_setProrationMethod" Variant="Variant.Outlined">
+					<MudSelectItem T="string" Value="@PayrollProrationMethods.Calendar">أيام تقويمية</MudSelectItem>
+					<MudSelectItem T="string" Value="@PayrollProrationMethods.WorkingDays">أيام عمل</MudSelectItem>
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="5">
+				<MudSelect T="DayOfWeek" Label="أيام عطلة نهاية الأسبوع" SelectedValues="_setWeekendDays"
+						   SelectedValuesChanged="OnWeekendDaysChanged" MultiSelection="true" SelectAll="true"
+						   SelectAllText="الكل" ToStringFunc="@WeekendLabel" Variant="Variant.Outlined">
+					@foreach (var day in Enum.GetValues<DayOfWeek>())
+					{ <MudSelectItem T="DayOfWeek" Value="@day">@WeekendLabel(day)</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+		</MudGrid>
 	</MudPaper>
 
 	<MudPaper Elevation="0" Class="ubp-card">
@@ -121,6 +137,8 @@ else
 	private string _setAbsenceBasis = PayrollAttendanceBases.Gross;
 	private decimal _setHoursPerDay = 8m;
 	private decimal _setOvertimeMultiplier = 1m;
+	private string _setProrationMethod = PayrollProrationMethods.Calendar;
+	private HashSet<DayOfWeek> _setWeekendDays = new(PayrollWeekendDays.Default);
 	protected override string ScreenCode => ScreenCodes.PayrollAttendance;
 	protected override async Task OnLoadAsync() => await LoadAsync();
 
@@ -137,13 +155,35 @@ else
 		var settings = await Shifts.GetAttendanceSettingsAsync();
 		_setAbsenceEnabled = settings.AbsenceDeductionEnabled;
 		_setAbsenceBasis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis);
-		_setHoursPerDay = settings.HoursPerDay;
+		// الـ 8 قيمة أولية للعرض فقط عند غياب صف محفوظ (صفر = غير مضبوطة) — لا بديل حسابي.
+		_setHoursPerDay = settings.HoursPerDay > 0 ? settings.HoursPerDay : 8m;
 		_setOvertimeMultiplier = settings.OvertimeMultiplier;
+		_setProrationMethod = PayrollProrationMethods.Normalize(settings.ProrationMethod);
+		var weekend = PayrollWeekendDays.Parse(settings.WeekendDays);
+		_setWeekendDays = new HashSet<DayOfWeek>(weekend.Count > 0 ? weekend : PayrollWeekendDays.Default);
 	}
+
+	private static string WeekendLabel(DayOfWeek day) => day switch
+	{
+		DayOfWeek.Saturday => "السبت",
+		DayOfWeek.Sunday => "الأحد",
+		DayOfWeek.Monday => "الاثنين",
+		DayOfWeek.Tuesday => "الثلاثاء",
+		DayOfWeek.Wednesday => "الأربعاء",
+		DayOfWeek.Thursday => "الخميس",
+		DayOfWeek.Friday => "الجمعة",
+		_ => day.ToString()
+	};
+
+	private void OnWeekendDaysChanged(IEnumerable<DayOfWeek> days) =>
+		_setWeekendDays = new HashSet<DayOfWeek>(days);
 
 	private async Task SaveAttendanceSettingsAsync()
 	{
 		if (Actor is null) return;
+		// ساعات يوم العمل إلزامية: رفض الحفظ برسالة واضحة قبل الوصول إلى المستودع.
+		if (_setHoursPerDay <= 0)
+		{ Snackbar.Add("ساعات يوم العمل إلزامية — أدخل قيمة أكبر من صفر قبل حفظ القاعدة.", Severity.Warning); return; }
 		try
 		{
 			var saved = await Shifts.SaveAttendanceSettingsAsync(new PayrollAttendanceSettings
@@ -151,12 +191,17 @@ else
 				AbsenceDeductionEnabled = _setAbsenceEnabled,
 				AbsenceBasis = _setAbsenceBasis,
 				HoursPerDay = _setHoursPerDay,
-				OvertimeMultiplier = _setOvertimeMultiplier
+				OvertimeMultiplier = _setOvertimeMultiplier,
+				ProrationMethod = _setProrationMethod,
+				WeekendDays = PayrollWeekendDays.Format(_setWeekendDays)
 			}, Actor);
 			_setAbsenceEnabled = saved.AbsenceDeductionEnabled;
 			_setAbsenceBasis = saved.AbsenceBasis;
 			_setHoursPerDay = saved.HoursPerDay;
 			_setOvertimeMultiplier = saved.OvertimeMultiplier;
+			_setProrationMethod = PayrollProrationMethods.Normalize(saved.ProrationMethod);
+			var weekend = PayrollWeekendDays.Parse(saved.WeekendDays);
+			_setWeekendDays = new HashSet<DayOfWeek>(weekend.Count > 0 ? weekend : PayrollWeekendDays.Default);
 			Snackbar.Add("تم حفظ قاعدة خصم الغياب والإضافي.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

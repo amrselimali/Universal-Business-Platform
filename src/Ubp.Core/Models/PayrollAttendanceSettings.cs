@@ -1,5 +1,50 @@
 namespace Ubp.Core.Models;
 
+/// <summary>طرق تنسيب الشهر الجزئي: 'calendar' (أيام تقويمية) أو 'working_days' (أيام عمل).</summary>
+public static class PayrollProrationMethods
+{
+    public const string Calendar = "calendar";
+    public const string WorkingDays = "working_days";
+
+    public static bool IsValid(string? value) => value is Calendar or WorkingDays;
+    public static string Normalize(string? value) => IsValid(value) ? value! : Calendar;
+}
+
+/// <summary>
+/// أيام عطلة نهاية الأسبوع مخزَّنة نصاً بأسماء إنجليزية مفصولة بفاصلة ("Friday,Saturday").
+/// الافتراضي جمعة/سبت — مطابق لـ PayrollProration.DefaultWeekend.
+/// </summary>
+public static class PayrollWeekendDays
+{
+    public static readonly IReadOnlyList<DayOfWeek> Default = new[] { DayOfWeek.Friday, DayOfWeek.Saturday };
+
+    public static IReadOnlyList<DayOfWeek> Parse(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return Array.Empty<DayOfWeek>();
+        var days = new List<DayOfWeek>();
+        foreach (var token in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (Enum.TryParse<DayOfWeek>(token, ignoreCase: true, out var day) && !days.Contains(day))
+                days.Add(day);
+        return days;
+    }
+
+    /// <summary>كل الرموز أسماء أيام إنجليزية صالحة (أو النص فارغ/بلا قيمة)؟</summary>
+    public static bool IsValid(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return true;
+        return value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .All(token => Enum.TryParse<DayOfWeek>(token, ignoreCase: true, out _));
+    }
+
+    /// <summary>صيغة التخزين القانونية: أسماء إنجليزية مفصولة بفاصلة، أو null إن لم تُضبط.</summary>
+    public static string? Format(IEnumerable<DayOfWeek>? days)
+    {
+        if (days is null) return null;
+        var list = days.Distinct().OrderBy(d => d).Select(d => d.ToString()).ToList();
+        return list.Count == 0 ? null : string.Join(",", list);
+    }
+}
+
 /// <summary>أساس راتب خصم الغياب والإضافي — الراتب الإجمالي أو التأميني للعقد المعتمد.</summary>
 public static class PayrollAttendanceBases
 {
@@ -22,7 +67,9 @@ public static class PayrollAttendanceBases
 /// راتب الأساس: 'gross' (الإجمالي) أو 'insurable' (التأميني، وإن غاب فالإجمالي).
 /// كل القيم يضبطها المستخدم من قسم «قاعدة خصم الغياب والإضافي» في شاشة الحضور —
 /// لا ثوابت سلوك في الكود؛ والقيم أدناه هي افتراضيات القراءة عند غياب الصف فقط
-/// (تطابق البذر في 0253).
+/// (تطابق البذر في 0253) — عدا ساعات يوم العمل: بلا صف محفوظ تُقرأ صفراً
+/// (غير مضبوطة) فيفشل الحساب بصوت عالٍ بدل استعمال 8 افتراضياً، والـ 8 تظهر
+/// في الشاشة فقط كقيمة أولية للحقل.
 /// </summary>
 public sealed class PayrollAttendanceSettings
 {
@@ -30,10 +77,14 @@ public sealed class PayrollAttendanceSettings
     public bool AbsenceDeductionEnabled { get; set; } = true;
     /// <summary>'gross' (الراتب الإجمالي) أو 'insurable' (الراتب التأميني).</summary>
     public string AbsenceBasis { get; set; } = PayrollAttendanceBases.Gross;
-    /// <summary>ساعات يوم العمل لتحويل ساعات الغياب/الإضافي إلى أيام (الافتراضي 8).</summary>
+    /// <summary>ساعات يوم العمل لتحويل ساعات الغياب/الإضافي إلى أيام (إلزامية؛ بلا قيمة يفشل الحساب).</summary>
     public decimal HoursPerDay { get; set; } = 8m;
     /// <summary>معامل أجر ساعة الإضافي (الافتراضي 1 — بلا مضاعفة).</summary>
     public decimal OvertimeMultiplier { get; set; } = 1m;
+    /// <summary>طريقة تنسيب الشهر الجزئي: 'calendar' (أيام تقويمية) أو 'working_days' (أيام عمل).</summary>
+    public string ProrationMethod { get; set; } = PayrollProrationMethods.Calendar;
+    /// <summary>أيام عطلة نهاية الأسبوع بأسماء إنجليزية مفصولة بفاصلة، مثال "Friday,Saturday".</summary>
+    public string? WeekendDays { get; set; } = "Friday,Saturday";
     public Guid? UpdatedBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 

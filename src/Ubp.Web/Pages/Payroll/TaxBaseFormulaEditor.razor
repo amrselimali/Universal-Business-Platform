@@ -1,0 +1,156 @@
+@inject IPayrollStatutoryRepository Statutory
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudText Typo="Typo.h6" Class="mb-1">@T.T("payroll.tax.base_formula_title")</MudText>
+<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.tax.base_formula_hint")</MudText>
+@if (string.IsNullOrWhiteSpace(PolicyCode))
+{
+	<MudAlert Severity="Severity.Info" Dense="true">@T.T("payroll.tax.base_no_policy")</MudAlert>
+}
+else if (_loading)
+{
+	<MudProgressCircular Indeterminate="true" Size="Size.Small" />
+}
+else
+{
+	@if (!_rows.Any(r => r.IsIncluded))
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@T.T("payroll.tax.base_missing_warning")</MudAlert>
+	}
+	<MudTable Items="_rows.OrderBy(r => r.SortOrder).ToList()" Dense="true" Hover="true">
+		<HeaderContent>
+			<MudTh>@T.T("payroll.tax.base_component")</MudTh>
+			<MudTh>@T.T("common.code")</MudTh>
+			<MudTh>@T.T("payroll.tax.base_include")</MudTh>
+			<MudTh>@T.T("payroll.tax.base_sign")</MudTh>
+			<MudTh>@T.T("payroll.tax.base_order")</MudTh>
+			<MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@ComponentLabel(context.ComponentCode)</MudTd>
+			<MudTd><span class="ubp-code">@context.ComponentCode</span></MudTd>
+			<MudTd><MudCheckBox T="bool" @bind-Value="context.IsIncluded" /></MudTd>
+			<MudTd>
+				<MudSelect T="short" @bind-Value="context.Sign" Variant="Variant.Outlined" Dense="true">
+					<MudSelectItem T="short" Value="@((short)1)">+</MudSelectItem>
+					<MudSelectItem T="short" Value="@((short)-1)">−</MudSelectItem>
+				</MudSelect>
+			</MudTd>
+			<MudTd>@context.SortOrder</MudTd>
+			<MudTd>
+				<MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small"
+							   Disabled="_rows.OrderBy(r => r.SortOrder).First() == context"
+							   OnClick="@(() => MoveAsync(context, -1))" />
+				<MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small"
+							   Disabled="_rows.OrderBy(r => r.SortOrder).Last() == context"
+							   OnClick="@(() => MoveAsync(context, 1))" />
+			</MudTd>
+		</RowTemplate>
+	</MudTable>
+	<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" Class="mt-2">@T.T("common.save")</MudButton>
+}
+
+@code {
+	[Parameter] public string? PolicyCode { get; set; }
+
+	/// <summary>المكونات الثابتة لمعادلة الوعاء — الأكواد من عقد المحرك، بلا أي مكونات مخترعة.</summary>
+	private static readonly string[] FixedComponents =
+	{
+		"GROSS", "EMPLOYEE_INSURANCE_SHARE", "EXEMPTIONS", "PERSONAL_EXEMPTION", "INSURANCE_PREMIUMS"
+	};
+
+	private sealed class BaseRow
+	{
+		public string ComponentCode { get; set; } = "";
+		public bool IsIncluded { get; set; }
+		public short Sign { get; set; } = 1;
+		public int SortOrder { get; set; }
+	}
+
+	private List<BaseRow> _rows = new();
+	private bool _loading;
+
+	protected override async Task OnParametersSetAsync() => await LoadAsync();
+
+	private string ComponentLabel(string code) => code switch
+	{
+		"GROSS" => T.T("payroll.tax.base_gross"),
+		"EMPLOYEE_INSURANCE_SHARE" => T.T("payroll.tax.base_employee_insurance"),
+		"EXEMPTIONS" => T.T("payroll.tax.base_exemptions"),
+		"PERSONAL_EXEMPTION" => T.T("payroll.tax.base_personal_exemption"),
+		"INSURANCE_PREMIUMS" => T.T("payroll.tax.base_insurance_premiums"),
+		_ => code
+	};
+
+	private async Task LoadAsync()
+	{
+		_rows = new List<BaseRow>();
+		if (string.IsNullOrWhiteSpace(PolicyCode)) return;
+		_loading = true;
+		try
+		{
+			var saved = await Statutory.GetTaxBaseComponentsAsync(PolicyCode.Trim());
+			var byCode = (saved ?? Array.Empty<PayrollTaxBaseComponent>())
+				.GroupBy(c => c.ComponentCode, StringComparer.OrdinalIgnoreCase)
+				.ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+			var order = 0;
+			foreach (var code in FixedComponents)
+			{
+				order++;
+				if (byCode.TryGetValue(code, out var component))
+				{
+					_rows.Add(new BaseRow
+					{
+						ComponentCode = code,
+						IsIncluded = component.IsIncluded,
+						Sign = component.Sign is 1 or -1 ? component.Sign : (short)1,
+						SortOrder = component.SortOrder > 0 ? component.SortOrder : order
+					});
+				}
+				else
+				{
+					// لا توجد صيغة محفوظة لهذا المكون بعد — يبدأ غير مشمول، بلا قيمة مخترعة.
+					_rows.Add(new BaseRow { ComponentCode = code, IsIncluded = false, Sign = 1, SortOrder = order });
+				}
+			}
+			_rows = _rows.OrderBy(r => r.SortOrder).ThenBy(r => Array.IndexOf(FixedComponents, r.ComponentCode)).ToList();
+			for (var i = 0; i < _rows.Count; i++) _rows[i].SortOrder = i + 1;
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+		finally { _loading = false; }
+	}
+
+	private Task MoveAsync(BaseRow row, int direction)
+	{
+		var ordered = _rows.OrderBy(r => r.SortOrder).ToList();
+		var index = ordered.IndexOf(row);
+		var swapWith = index + direction;
+		if (index < 0 || swapWith < 0 || swapWith >= ordered.Count) return Task.CompletedTask;
+		(ordered[index].SortOrder, ordered[swapWith].SortOrder) =
+			(ordered[swapWith].SortOrder, ordered[index].SortOrder);
+		_rows = ordered.OrderBy(r => r.SortOrder).ToList();
+		return Task.CompletedTask;
+	}
+
+	private async Task SaveAsync()
+	{
+		if (string.IsNullOrWhiteSpace(PolicyCode)) return;
+		var ordered = _rows.OrderBy(r => r.SortOrder).ToList();
+		var components = ordered.Select((r, i) => new PayrollTaxBaseComponent
+		{
+			PolicyCode = PolicyCode.Trim(),
+			ComponentCode = r.ComponentCode,
+			IsIncluded = r.IsIncluded,
+			Sign = r.Sign,
+			SortOrder = i + 1
+		}).ToList();
+		try
+		{
+			await Statutory.SaveTaxBaseComponentsAsync(PolicyCode.Trim(), components);
+			await LoadAsync();
+			Snackbar.Add(T.T("payroll.tax.base_saved"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+}

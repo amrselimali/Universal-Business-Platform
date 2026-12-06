@@ -133,7 +133,7 @@ public sealed partial class PayrollEmployeeCalculator
 
         var healthRule = input.HealthInsuranceApplicable ? input.HealthRule : null;
         var socialBasis = input.ContractInsurable ?? insurable;
-        var social = _engines.CalculateInsurance(socialBasis, input.InsurancePolicy);
+        var social = _engines.CalculateInsurance(socialBasis, input.InsurancePolicy, input.InsuranceBrackets);
         if (input.InsurancePolicy is null) notes.Add("PAYROLL_INSURANCE_POLICY_MISSING");
 
         var healthBasis = gross;
@@ -146,6 +146,16 @@ public sealed partial class PayrollEmployeeCalculator
         if (healthRule is null && input.HealthInsuranceApplicable) notes.Add("PAYROLL_HEALTH_RULE_MISSING");
 
         var conditionVariables = BuildConditionVariables(input, gross, taxable, insurable);
+        // أيام العمل منذ بداية السنة (30/360) للسنوية: القيمة المحسوبة من المتصل
+        // (بها تاريخ التعيين) أولاً؛ وإن غابت اشتُقت من الفترة بافتراض التعيين
+        // قبل بداية السنة — فيكفي ذلك لمسارات بلا تاريخ تعيين (Gross-up التجريبي).
+        var daysWorkedYtd = input.DaysWorkedYtd > 0
+            ? input.DaysWorkedYtd
+            : PayrollCalculationEngines.TaxYearDaysWorked(
+                new DateOnly(input.PeriodTo.Year, 1, 1), null, input.PeriodTo);
+        // أقساط التأمين (مكوّن INSURANCE_PREMIUMS في معادلة الوعاء): من مدخل
+        // المرتبات INSURANCE_PREMIUMS إن وُجد، وإلا صفر.
+        var insurancePremiums = input.Inputs.GetValueOrDefault("INSURANCE_PREMIUMS");
         PayrollTaxComputation tax;
         var treatment = input.TaxTreatment;
         if (treatment is not null)
@@ -154,7 +164,8 @@ public sealed partial class PayrollEmployeeCalculator
             // يرفضهما محرك الحل قبل الوصول هنا — لا وقوع صامت على سياسة الشركة.
             tax = _engines.CalculateTaxWithTreatment(taxable, treatment, input.TaxPolicy,
                 input.TaxExemptions, input.TaxableIncomeYtd, input.TaxWithheldYtd,
-                input.TaxCreditBalance, conditionVariables, input.AsOfDate);
+                input.TaxCreditBalance, conditionVariables, input.AsOfDate,
+                daysWorkedYtd, input.TaxBaseComponents, social.EmployeeShare, insurancePremiums);
             notes.Add(treatment.CalculationMethod switch
             {
                 PayrollTaxTreatmentMethods.Exempt => "PAYROLL_TAX_TREATMENT_EXEMPT",
@@ -172,7 +183,9 @@ public sealed partial class PayrollEmployeeCalculator
         {
             tax = _engines.CalculateCumulativeTax(taxable, input.TaxPolicy, input.TaxExemptions,
                 input.TaxableIncomeYtd, input.TaxWithheldYtd, input.TaxCreditBalance,
-                conditionVariables, input.AsOfDate);
+                conditionVariables, input.AsOfDate,
+                daysWorkedYtd, input.TaxBaseComponents, social.EmployeeShare, insurancePremiums);
+            if (!input.TaxPolicy.Cumulative) notes.Add("PAYROLL_TAX_NON_CUMULATIVE");
         }
 
         if (social.EmployeeShare != 0)
@@ -241,8 +254,12 @@ public sealed partial class PayrollEmployeeCalculator
             NetAmount = decimal.Round(net, 2),
             EmployerCost = decimal.Round(employerCost, 2),
             TaxableIncome = taxable,
+            TaxFormulaBase = tax.TaxableIncome,
             TaxExemptAmount = tax.ExemptAmount,
-            TaxableIncomeYtd = input.TaxableIncomeYtd + tax.TaxableIncome,
+            // السياسة غير التراكمية: الرصيد المحفوظ يحمل وعاء الفترة فقط لا تراكمي السنة.
+            TaxableIncomeYtd = input.TaxPolicy is { Cumulative: false }
+                ? tax.TaxableIncome
+                : input.TaxableIncomeYtd + tax.TaxableIncome,
             TaxCumulativeDue = tax.CumulativeDue,
             TaxPreviouslyWithheld = tax.PreviouslyWithheld,
             TaxCurrent = tax.CurrentDue,

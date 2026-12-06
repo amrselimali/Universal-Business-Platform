@@ -78,6 +78,8 @@ public sealed partial class PayrollNetCalculationService
                 ?? throw new InvalidOperationException(
                     $"PAYROLL_TAX_POLICY_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
                     $"treatment '{code}' points to missing tax policy '{treatment.TaxPolicyCode}'.");
+            // علم التقريب يُثريه المستودع هنا لأن قراءة السياسة بالكود لا تحمله بعد.
+            policy.RoundDownTo10 = await _statutory.GetTaxPolicyRoundDownTo10Async(policy.Id, ct);
             return (policy, treatment, policy.Id, treatment.Id);
         }
         return (null, treatment, null, treatment.Id);

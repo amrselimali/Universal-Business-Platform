@@ -94,7 +94,7 @@ public sealed class PayrollPlatformGuardTests
     }
 
     [Fact]
-    public void TaxPeriodIdIsDeterministicPerYearAndMonth()
+    public void TaxPeriodIdIsDeterministicPerYear()
     {
         var january = PayrollStatutoryRepository.TaxPeriodId(new DateOnly(2026, 1, 5));
         var sameMonth = PayrollStatutoryRepository.TaxPeriodId(new DateOnly(2026, 1, 28));
@@ -102,21 +102,22 @@ public sealed class PayrollPlatformGuardTests
         var nextYear = PayrollStatutoryRepository.TaxPeriodId(new DateOnly(2027, 1, 1));
 
         Assert.Equal(january, sameMonth);
-        Assert.NotEqual(january, february);
+        // التراكم سنوي: كل شهور السنة نفسها تحت معرّف السنة نفسه.
+        Assert.Equal(january, february);
         Assert.NotEqual(january, nextYear);
         Assert.NotEqual(Guid.Empty, january);
     }
 
     [Fact]
-    public void PeriodKeyCarriesYearCodeAndMonthBounds()
+    public void PeriodKeyCarriesYearCodeAndYearBounds()
     {
         var companyId = Guid.NewGuid();
         var key = PayrollStatutoryRepository.PeriodKey(companyId, new DateOnly(2026, 2, 17));
 
         Assert.Equal(companyId, key.CompanyId);
         Assert.Equal("2026", key.TaxYearCode);
-        Assert.Equal("2026-02", key.PeriodCode);
-        Assert.Equal(new DateOnly(2026, 2, 1), key.From);
-        Assert.Equal(new DateOnly(2026, 2, 28), key.To);
+        Assert.Equal("2026", key.PeriodCode);
+        Assert.Equal(new DateOnly(2026, 1, 1), key.From);
+        Assert.Equal(new DateOnly(2026, 12, 31), key.To);
     }
 }

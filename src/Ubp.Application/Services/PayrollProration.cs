@@ -14,6 +14,32 @@ public static class PayrollProration
 
     private static readonly DayOfWeek[] DefaultWeekend = { DayOfWeek.Friday, DayOfWeek.Saturday };
 
+    /// <summary>
+    /// يحوّل طريقة التنسيب من إعدادات الحضور إلى ثابت المحرك: "working_days"
+    /// ← أيام عمل؛ وأي قيمة أخرى أو الغياب ← أيام تقويمية (الافتراضي الموثق).
+    /// يقبل أيضاً "calendar_days" (الثابت القديم) كتقويمية.
+    /// </summary>
+    public static string ResolveMethod(string? prorationMethod) =>
+        string.Equals(prorationMethod, WorkingDays, StringComparison.OrdinalIgnoreCase)
+            ? WorkingDays
+            : CalendarDays;
+
+    /// <summary>
+    /// يحوّل عطلة نهاية الأسبوع من إعدادات الحضور (أسماء أيام إنجليزية مفصولة
+    /// بفواصل، مثل "Friday,Saturday") إلى مجموعة أيام؛ والغياب أو الفراغ أو
+    /// عدم التعرف على أي اسم ← null فيستخدم المحرك الافتراضي (جمعة + سبت).
+    /// أسماء غير معروفة تُتجاهل — لا تُسقط الحساب.
+    /// </summary>
+    public static IReadOnlyCollection<DayOfWeek>? ParseWeekendDays(string? weekendDays)
+    {
+        if (string.IsNullOrWhiteSpace(weekendDays)) return null;
+        var days = new List<DayOfWeek>();
+        foreach (var part in weekendDays.Split(',', StringSplitOptions.RemoveEmptyEntries |
+                                                 StringSplitOptions.TrimEntries))
+            if (Enum.TryParse<DayOfWeek>(part, true, out var day)) days.Add(day);
+        return days.Count == 0 ? null : days;
+    }
+
     public static ProrationResult Calculate(DateOnly periodFrom, DateOnly periodTo, DateOnly? hireDate,
         DateOnly? serviceEndDate, string method = CalendarDays,
         IReadOnlyCollection<DayOfWeek>? weekend = null)

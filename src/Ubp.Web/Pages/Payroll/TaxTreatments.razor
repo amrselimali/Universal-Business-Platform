@@ -46,7 +46,7 @@ else
 		</MudGrid>
 		@if (_method == PayrollTaxTreatmentMethods.Flat10OnAccount)
 		{
-			<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">10% تحت الحساب وليست قطعية — تُسوَّى عند جهة العمل الأصلية. اترك النسبة فارغة لاستخدام 10%.</MudAlert>
+			<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@T.T("payroll.tax.flat10_hint")</MudAlert>
 		}
 	</MudPaper>
 
@@ -134,6 +134,8 @@ else
 		{ Snackbar.Add("طريقة الشرائح تتطلب كود السياسة الضريبية.", Severity.Warning); return; }
 		if (_method == PayrollTaxTreatmentMethods.Flat && _flatRate is null or <= 0 or > 1)
 		{ Snackbar.Add("النسبة الموحدة تتطلب نسبة بين 0 و 1.", Severity.Warning); return; }
+		if (_method == PayrollTaxTreatmentMethods.Flat10OnAccount && _flatRate is null or <= 0 or > 1)
+		{ Snackbar.Add(T.T("payroll.tax.flat10_rate_required"), Severity.Warning); return; }
 		try
 		{
 			await Statutory.SaveTaxTreatmentAsync(new PayrollTaxTreatment

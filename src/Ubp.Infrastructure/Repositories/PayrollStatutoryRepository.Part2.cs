@@ -81,6 +81,47 @@ public sealed partial class PayrollStatutoryRepository
     }
 
     /// <summary>
+    /// حفظ سياسة Gross-up: إدراج أو تحديث بكودها (ON CONFLICT code) — بلا حذف.
+    /// طريقة الحل الوحيدة المدعومة حالياً "bisection" (نفس قيمة
+    /// PayrollCalculationEngines.GrossUpSolverBisection)؛ التفاوت والحد الأقصى
+    /// للتكرارات يجب أن يكونا موجبين.
+    /// </summary>
+    public async Task<Guid> SaveGrossUpPolicyAsync(PayrollGrossUpPolicy policy,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(policy.Code))
+            throw new ArgumentException("Gross-up policy code is required.", nameof(policy));
+        if (policy.Tolerance <= 0)
+            throw new ArgumentException("Gross-up policy tolerance must be positive.", nameof(policy));
+        if (policy.MaxIterations <= 0)
+            throw new ArgumentException(
+                "Gross-up policy max iterations must be positive.", nameof(policy));
+        if (!string.Equals(policy.SolverCode?.Trim(), "bisection",
+                StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException(
+                $"Unknown gross-up solver '{policy.SolverCode}'.", nameof(policy));
+
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
+            INSERT INTO payroll_gross_up_policies
+                (id, code, solver_code, tolerance, max_iterations, is_approved)
+            VALUES (@Id, @Code, @SolverCode, @Tolerance, @MaxIterations, @IsApproved)
+            ON CONFLICT (code) DO UPDATE SET
+                solver_code = EXCLUDED.solver_code,
+                tolerance = EXCLUDED.tolerance,
+                max_iterations = EXCLUDED.max_iterations,
+                is_approved = EXCLUDED.is_approved
+            RETURNING id
+            """, new
+        {
+            Id = policy.Id == Guid.Empty ? Guid.NewGuid() : policy.Id,
+            Code = policy.Code.Trim(),
+            SolverCode = policy.SolverCode.Trim(),
+            policy.Tolerance, policy.MaxIterations, policy.IsApproved
+        }, cancellationToken: ct));
+    }
+
+    /// <summary>
     /// حفظ حصص التأمين الاجتماعي والصحي للدورة: رصيد واحد لكل (موظف/سياسة/نطاق/فرع)
     /// يُحدَّث بالقيمة الحالية، وحركات لكل دورة تُحذف وتُعاد (Idempotent).
     /// </summary>
@@ -232,7 +273,8 @@ public sealed partial class PayrollStatutoryRepository
         await using var connection = await _factory.OpenAsync(ct);
         var policies = (await connection.QueryAsync<PayrollTaxPolicy>(new CommandDefinition("""
             SELECT id AS Id, code AS Code, effective_from AS EffectiveFrom, effective_to AS EffectiveTo,
-                   cumulative AS Cumulative, is_approved AS IsApproved, version AS Version
+                   cumulative AS Cumulative, round_down_to_10 AS RoundDownTo10,
+                   is_approved AS IsApproved, version AS Version
             FROM payroll_tax_policies ORDER BY effective_from DESC, code
             """, cancellationToken: ct))).ToList();
         foreach (var policy in policies) policy.Brackets = await ListTaxBracketsAsync(policy.Id, ct);

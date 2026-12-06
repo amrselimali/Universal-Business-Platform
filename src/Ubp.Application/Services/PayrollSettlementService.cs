@@ -52,6 +52,7 @@ public sealed partial class PayrollSettlementService
     private readonly ITreasuryRepository _treasuries;
     private readonly PermissionService _permissions;
     private readonly IDbConnectionFactory _factory;
+    private readonly IPayrollConfigurationRepository _configuration;
 
     public PayrollSettlementService(PayrollNetCalculationService netCalculation,
         IPayrollOperationsRepository operations, IPayrollSettlementRepository settlements,
@@ -61,7 +62,8 @@ public sealed partial class PayrollSettlementService
         IJournalRepository journals, IJournalEntryRepository entries,
         IJournalPostingRepository posting, IEmployeeAdvanceRepository advances,
         IPayrollPaymentPostingRepository paymentPosting, ITreasuryRepository treasuries,
-        PermissionService permissions, IDbConnectionFactory factory)
+        PermissionService permissions, IDbConnectionFactory factory,
+        IPayrollConfigurationRepository configuration)
     {
         _netCalculation = netCalculation;
         _operations = operations;
@@ -80,6 +82,7 @@ public sealed partial class PayrollSettlementService
         _treasuries = treasuries;
         _permissions = permissions;
         _factory = factory;
+        _configuration = configuration;
     }
 
     public async Task<PayrollSettlementComputation> CalculateAsync(Guid employeeId,
@@ -109,7 +112,12 @@ public sealed partial class PayrollSettlementService
         var hireDate = employee?.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var monthFrom = new DateOnly(terminationDate.Year, terminationDate.Month, 1);
         var monthTo = monthFrom.AddMonths(1).AddDays(-1);
-        var proration = PayrollProration.Calculate(monthFrom, monthTo, hireDate, terminationDate);
+        // قاسم الأجر اليومي بطريقة تنسيب إعدادات الحضور وأيام عطلتها (A6) —
+        // الغياب ← تقويمية + جمعة/سبت.
+        var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
+        var proration = PayrollProration.Calculate(monthFrom, monthTo, hireDate, terminationDate,
+            PayrollProration.ResolveMethod(attendanceSettings.ProrationMethod),
+            PayrollProration.ParseWeekendDays(attendanceSettings.WeekendDays));
         var denominatorDays = proration.ApplicableDays > 0 ? proration.ApplicableDays : proration.PeriodDays;
         var dailyRate = denominatorDays == 0 ? 0m : breakdown.NetAmount / denominatorDays;
         var leavePayment = decimal.Round(dailyRate * Math.Max(0, leaveDays), 2);

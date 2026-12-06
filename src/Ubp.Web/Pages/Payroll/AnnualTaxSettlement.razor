@@ -1,0 +1,128 @@
+@page "/payroll/annual-tax-settlement"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject AnnualTaxSettlementService Settlement
+@inject BranchService Branching
+@inject IDialogService DialogService
+@inject IJSRuntime JS
+
+<PageTitle>@T.T("payroll.annual_tax_settlement.title")</PageTitle>
+
+@if (Denied)
+{
+	<ForbiddenView />
+}
+else if (Loading)
+{
+	<div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+}
+else
+{
+	<PageHeader Title="@T.T("payroll.annual_tax_settlement.title")" Subtitle="@T.T("payroll.annual_tax_settlement.subtitle")" />
+
+	<MudAlert Severity="Severity.Info" Class="mb-4">@T.T("payroll.annual_tax_settlement.form9_note")</MudAlert>
+
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudGrid>
+			<MudItem xs="12" md="3">
+				<MudSelect T="int" Label="@T.T("payroll.annual_tax_settlement.tax_year")" @bind-Value="_taxYear" Variant="Variant.Outlined">
+					@foreach (var year in _years)
+					{ <MudSelectItem T="int" Value="@year">@year</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" Label="@T.T("payroll.runs.branch")" @bind-Value="_branchId" Variant="Variant.Outlined">
+					<MudSelectItem T="Guid?" Value="@((Guid?)null)">@T.T("payroll.annual_tax_settlement.all_branches")</MudSelectItem>
+					@foreach (var branch in _branches)
+					{ <MudSelectItem T="Guid?" Value="@branch.Id">@branch.NameAr</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="6" Class="d-flex align-center" Style="gap:8px">
+				<MudButton OnClick="LoadAsync" Color="Color.Primary" Variant="Variant.Filled">@T.T("payroll.annual_tax_settlement.show")</MudButton>
+				<MudButton OnClick="ExportAsync" Color="Color.Secondary" Variant="Variant.Outlined"
+						   Disabled="@(_summary is null || _exporting)">@T.T("payroll.annual_tax_settlement.export_csv")</MudButton>
+				<MudButton OnClick="RecordAsync" Color="Color.Success" Variant="Variant.Filled"
+						   Disabled="@(_summary is null || _summary.Rows.Count == 0 || _recording)">@T.T("payroll.annual_tax_settlement.record_settlement")</MudButton>
+			</MudItem>
+		</MudGrid>
+	</MudPaper>
+
+	@if (_summary is not null)
+	{
+		@if (_summary.Recorded is not null)
+		{
+			<MudAlert Severity="Severity.Success" Class="mb-4">
+				@T.T("payroll.annual_tax_settlement.recorded_info",
+					_summary.Recorded.RecordedAt.ToString("yyyy-MM-dd HH:mm"),
+					_summary.Recorded.RecordedBy ?? "—")
+			</MudAlert>
+		}
+
+		<MudStack Row="true" Spacing="2" Class="mb-4" Wrap="Wrap.Wrap">
+			<MudChip T="string" Size="Size.Small" Color="Color.Default">@T.T("payroll.annual_tax_settlement.total_employees"): @_summary.EmployeeCount</MudChip>
+			<MudChip T="string" Size="Size.Small" Color="Color.Default">@T.T("payroll.annual_tax_settlement.taxable"): @_summary.TotalTaxable.ToString("N2")</MudChip>
+			<MudChip T="string" Size="Size.Small" Color="Color.Default">@T.T("payroll.annual_tax_settlement.due"): @_summary.TotalDue.ToString("N2")</MudChip>
+			<MudChip T="string" Size="Size.Small" Color="Color.Default">@T.T("payroll.annual_tax_settlement.withheld"): @_summary.TotalWithheld.ToString("N2")</MudChip>
+			<MudChip T="string" Size="Size.Small" Color="@(_summary.TotalDifference == 0 ? Color.Success : Color.Warning)">@T.T("payroll.annual_tax_settlement.difference"): @_summary.TotalDifference.ToString("N2")</MudChip>
+			<MudChip T="string" Size="Size.Small" Color="Color.Success">@T.T("payroll.annual_tax_settlement.settled_count", _summary.SettledCount)</MudChip>
+			<MudChip T="string" Size="Size.Small" Color="Color.Error">@T.T("payroll.annual_tax_settlement.owes_count", _summary.OwesCount)</MudChip>
+			<MudChip T="string" Size="Size.Small" Color="Color.Info">@T.T("payroll.annual_tax_settlement.credit_count", _summary.CreditCount)</MudChip>
+		</MudStack>
+
+		<MudPaper Elevation="0" Class="ubp-card">
+			@if (_summary.Rows.Count == 0)
+			{
+				<MudText Typo="Typo.body2">@T.T("payroll.annual_tax_settlement.no_rows")</MudText>
+			}
+			else
+			{
+				<MudTable Items="_summary.Rows" Dense="true" Hover="true" Striped="true">
+					<HeaderContent>
+						<MudTh>@T.T("payroll.annual_tax_settlement.employee")</MudTh>
+						<MudTh>@T.T("payroll.runs.branch")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.scope")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.policy")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.treatment")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.taxable")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.due")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.withheld")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.credit")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.difference")</MudTh>
+						<MudTh>@T.T("payroll.annual_tax_settlement.status")</MudTh>
+					</HeaderContent>
+					<RowTemplate>
+						<MudTd>@EmployeeLabel(context)</MudTd>
+						<MudTd>@(string.IsNullOrWhiteSpace(context.BranchName) ? "—" : context.BranchName)</MudTd>
+						<MudTd>@context.ScopeType</MudTd>
+						<MudTd>@(string.IsNullOrWhiteSpace(context.PolicyCode) ? "—" : context.PolicyCode)</MudTd>
+						<MudTd>@(string.IsNullOrWhiteSpace(context.TreatmentCode) ? "—" : $"{context.TreatmentCode} — {context.TreatmentName}")</MudTd>
+						<MudTd>@context.TaxableIncomeYtd.ToString("N2")</MudTd>
+						<MudTd>@context.TaxDueYtd.ToString("N2")</MudTd>
+						<MudTd>@context.TaxWithheldYtd.ToString("N2")</MudTd>
+						<MudTd>@context.CreditBalance.ToString("N2")</MudTd>
+						<MudTd Color="@(context.Difference == 0 ? Color.Default : context.Difference > 0 ? Color.Error : Color.Success)">@context.Difference.ToString("N2")</MudTd>
+						<MudTd>
+							<MudChip T="string" Size="Size.Small"
+									 Color="@(context.Difference == 0 ? Color.Success : context.Difference > 0 ? Color.Error : Color.Info)">
+								@StatusLabel(context.Status)
+							</MudChip>
+						</MudTd>
+					</RowTemplate>
+					<FooterContent>
+						<MudTd><strong>@T.T("payroll.annual_tax_settlement.total")</strong></MudTd>
+						<MudTd></MudTd>
+						<MudTd></MudTd>
+						<MudTd></MudTd>
+						<MudTd></MudTd>
+						<MudTd><strong>@_summary.TotalTaxable.ToString("N2")</strong></MudTd>
+						<MudTd><strong>@_summary.TotalDue.ToString("N2")</strong></MudTd>
+						<MudTd><strong>@_summary.TotalWithheld.ToString("N2")</strong></MudTd>
+						<MudTd></MudTd>
+						<MudTd><strong>@_summary.TotalDifference.ToString("N2")</strong></MudTd>
+						<MudTd></MudTd>
+					</FooterContent>
+				</MudTable>
+			}
+		</MudPaper>
+	}
+}

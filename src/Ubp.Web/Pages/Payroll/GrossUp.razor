@@ -1,0 +1,111 @@
+@page "/payroll/gross-up"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject IPayrollStatutoryRepository Statutory
+@inject PayrollGrossUpService GrossUpService
+@inject IEmployeeOptionsQuery Employees
+
+<PageTitle>Gross-up — من الصافي إلى الإجمالي</PageTitle>
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+	<PageHeader Title="Gross-up — من الصافي إلى الإجمالي" Subtitle="سياسة الحل + حساب الإجمالي المطلوب لصافٍ مستهدف — قراءة فقط، لا تُكتب نتيجة ولا تُستهلك أرصدة" />
+
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudText Typo="Typo.h6" Class="mb-3">سياسة Gross-up</MudText>
+		@if (_policy is null)
+		{ <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">لا توجد سياسة محفوظة — أدخل سياسة جديدة من هنا. لا توجد قيم جاهزة؛ كل الحقول مطلوبة.</MudAlert> }
+		else if (!_policy.IsApproved)
+		{ <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">السياسة الحالية غير معتمدة (@_policy.Code).</MudAlert> }
+		<MudGrid>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_code" Label="كود السياسة" Variant="Variant.Outlined" Disabled="_editing" /></MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="string" Label="طريقة الحل" @bind-Value="_solver" Variant="Variant.Outlined">
+					<MudSelectItem T="string" Value="@(PayrollCalculationEngines.GrossUpSolverBisection)">بحث ثنائي (Bisection)</MudSelectItem>
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_tolerance" Label="التفاوت المسموح" Format="N8" Min="0" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudNumericField T="int?" @bind-Value="_maxIterations" Label="أقصى عدد تكرارات" Min="1" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمدة" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SavePolicyAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="_busy">حفظ السياسة</MudButton></MudItem>
+			@if (_editing)
+			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearPolicyForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">سياسة جديدة</MudButton></MudItem> }
+		</MudGrid>
+	</MudPaper>
+
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudText Typo="Typo.h6" Class="mb-3">الحساب</MudText>
+		@if (_policy is null)
+		{ <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">عرّف سياسة Gross-up واحفظها أولاً — الحساب يستخدم تفاوت السياسة وحدّ تكراراتها.</MudAlert> }
+		<MudGrid>
+			<MudItem xs="12" md="4">
+				<MudSelect T="Guid?" Label="الموظف" @bind-Value="_employeeId" Variant="Variant.Outlined">
+					@foreach (var employee in _employees)
+					{ <MudSelectItem T="Guid?" Value="@employee.Id">@employee.Code — @employee.NameAr</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_targetNet" Label="الصافي المطلوب" Format="N2" Min="0" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudDatePicker T="DateTime?" Label="تاريخ الحساب" @bind-Date="_asOf" DateFormat="yyyy-MM-dd" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CalculateAsync" Disabled="_busy || _policy is null" FullWidth="true">احسب الإجمالي</MudButton></MudItem>
+			<MudItem xs="12" md="6">
+				<MudSelect T="string" Label="المعاملة الضريبية (اختياري)" @bind-Value="_treatmentCode" Variant="Variant.Outlined" Clearable="true">
+					<MudSelectItem T="string" Value="@((string?)null)">معاملة الموظف المسجلة على ملفه</MudSelectItem>
+					@foreach (var treatment in _treatments)
+					{ <MudSelectItem T="string" Value="@treatment.Code">@treatment.Code — @treatment.NameAr (@treatment.CalculationMethod)</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="6">
+				<MudAlert Severity="Severity.Info" Dense="true">يُحسب الإجمالي لراتب الشهر الكامل بلا بنود إضافية وبلا تنسيب؛ الوعاء التأميني يتبع الإجمالي مع حدّي سياسة التأمينات. السياسة المستخدمة: @(_policy?.Code ?? "—") (@(_policy?.SolverCode ?? "—")، تفاوت @(_policy?.Tolerance.ToString("N8") ?? "—")، @_policy?.MaxIterations تكرار).</MudAlert>
+			</MudItem>
+		</MudGrid>
+	</MudPaper>
+
+	@if (_result is not null)
+	{
+		<MudPaper Elevation="0" Class="ubp-card mb-4">
+			<MudText Typo="Typo.h6" Class="mb-3">النتيجة — @_result.EmployeeName (@_result.CurrencyCode)</MudText>
+			@if (_result.Solution.Converged)
+			{
+				<MudAlert Severity="Severity.Success" Dense="true" Class="mb-3">تقارب الحل في @_result.Solution.Iterations تكراراً — الصافي المحقق @_result.Solution.AchievedNet.ToString("N2") (الفرق @_result.Solution.Difference.ToString("N2")).</MudAlert>
+			}
+			else
+			{
+				<MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">لم يتقارب الحل (@_result.Solution.Reason) بعد @_result.Solution.Iterations تكراراً — الصافي المحقق @_result.Solution.AchievedNet.ToString("N2") (الفرق @_result.Solution.Difference.ToString("N2")).</MudAlert>
+			}
+			@if (_result.Breakdown is not null)
+			{
+				var b = _result.Breakdown;
+				<MudGrid>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">الإجمالي المطلوب</MudText><MudText Typo="Typo.subtitle1">@b.GrossAmount.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">ضريبة الدخل</MudText><MudText>@b.TaxCurrent.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">تأمينات الموظف</MudText><MudText>@b.EmployeeInsurance.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">تأمينات صاحب العمل</MudText><MudText>@b.EmployerInsurance.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">تأمين صحي — الموظف</MudText><MudText>@b.EmployeeHealthInsurance.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">تأمين صحي — صاحب العمل</MudText><MudText>@b.EmployerHealthInsurance.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">الصافي المحقق</MudText><MudText Typo="Typo.subtitle1">@b.NetAmount.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">تكلفة صاحب العمل</MudText><MudText>@b.EmployerCost.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">الوعاء الخاضع للضريبة</MudText><MudText>@b.TaxableIncome.ToString("N2")</MudText></MudItem>
+					<MudItem xs="6" md="2"><MudText Typo="Typo.caption">الوعاء التأميني</MudText><MudText>@b.InsurableBase.ToString("N2")</MudText></MudItem>
+				</MudGrid>
+				@if (b.Notes.Count > 0)
+				{ <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">@string.Join(" • ", b.Notes)</MudAlert> }
+			}
+		</MudPaper>
+
+		@if (_result.Breakdown is not null)
+		{
+			<MudPaper Elevation="0" Class="ubp-card">
+				<MudText Typo="Typo.h6" Class="mb-3">تفصيل البنود (قابل للتفسير)</MudText>
+				<MudTable Items="_result.Breakdown.Lines" Dense="true" Hover="true">
+					<HeaderContent><MudTh>البند</MudTh><MudTh>النوع</MudTh><MudTh>المبلغ</MudTh><MudTh>خاضع للضريبة</MudTh><MudTh>خاضع للتأمين</MudTh><MudTh>شرح</MudTh></HeaderContent>
+					<RowTemplate>
+						<MudTd>@context.Code</MudTd><MudTd>@context.Kind</MudTd>
+						<MudTd>@context.Amount.ToString("N2")</MudTd><MudTd>@context.TaxableAmount.ToString("N2")</MudTd>
+						<MudTd>@context.InsurableAmount.ToString("N2")</MudTd><MudTd>@context.Explanation</MudTd>
+					</RowTemplate>
+				</MudTable>
+			</MudPaper>
+		}
+	}
+}

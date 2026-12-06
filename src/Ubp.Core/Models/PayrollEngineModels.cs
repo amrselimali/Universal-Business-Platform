@@ -8,6 +8,11 @@ public sealed class PayrollTaxPolicy
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly? EffectiveTo { get; set; }
     public bool Cumulative { get; set; } = true;
+    /// <summary>
+    /// تقريب صافي الدخل السنوي لأقرب 10 جنيهات أقل قبل الشرائح (0264) — الافتراضي لا.
+    /// في السياسة غير التراكمية يُقرَّب وعاء الفترة نفسها قبل الشرائح.
+    /// </summary>
+    public bool RoundDownTo10 { get; set; }
     public bool IsApproved { get; set; }
     public int Version { get; set; }
     public IReadOnlyList<PayrollTaxBracket> Brackets { get; set; } = Array.Empty<PayrollTaxBracket>();
@@ -38,12 +43,65 @@ public sealed class PayrollTaxExemption
     public string ExemptionType { get; set; } = "amount";
     public decimal? Amount { get; set; }
     public decimal? Percentage { get; set; }
+    /// <summary>سقف مبلغ الإعفاء (0264) — يُؤخذ الأقل بينه وبين سقف النسبة عند وجودهما.</summary>
+    public decimal? CapAmount { get; set; }
+    /// <summary>سقف الإعفاء كنسبة من الوعاء (0264) — مثلاً 0.15 تعني 15% من الوعاء.</summary>
+    public decimal? CapPercentage { get; set; }
     public string? ConditionExpression { get; set; }
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly? EffectiveTo { get; set; }
     public bool IsActive { get; set; } = true;
     /// <summary>صف إعفاء شخصي — يمنعه المحرك عن معاملة «لا يستحق الإعفاء الشخصي».</summary>
     public bool IsPersonalExemption { get; set; }
+}
+
+/// <summary>
+/// مكوّن واحد من معادلة الوعاء الضريبي (payroll_tax_base_components، 0264):
+/// السياسة + كود المكوّن + هل هو مشمول + إشارته (+1/-1 يختارها المستخدم)
+/// + ترتيب المشي عليه. لا تركيبة وعاء ثابتة في الكود — الصفوف من الشاشة.
+/// </summary>
+public sealed class PayrollTaxBaseComponent
+{
+    public string PolicyCode { get; set; } = "";
+    public string ComponentCode { get; set; } = "";
+    public bool IsIncluded { get; set; }
+    public short Sign { get; set; }
+    public int SortOrder { get; set; }
+}
+
+/// <summary>
+/// أكواد مكوّنات الوعاء الضريبي الثابتة (معرّفات فقط — القيم والإشارات من صفوف
+/// المعادلة في الشاشة):
+/// GROSS = إجمالي الدخل الخاضع للفترة، EMPLOYEE_INSURANCE_SHARE = حصة العامل
+/// في التأمينات الاجتماعية، EXEMPTIONS = الإعفاءات غير الشخصية،
+/// PERSONAL_EXEMPTION = الإعفاء الشخصي، INSURANCE_PREMIUMS = أقساط التأمين
+/// (تُقرأ من مدخل المرتبات INSURANCE_PREMIUMS إن وُجد، وإلا صفر).
+/// </summary>
+public static class PayrollTaxBaseComponents
+{
+    public const string Gross = "GROSS";
+    public const string EmployeeInsuranceShare = "EMPLOYEE_INSURANCE_SHARE";
+    public const string Exemptions = "EXEMPTIONS";
+    public const string PersonalExemption = "PERSONAL_EXEMPTION";
+    public const string InsurancePremiums = "INSURANCE_PREMIUMS";
+
+    public static bool IsKnown(string? code) => code is Gross or EmployeeInsuranceShare
+        or Exemptions or PersonalExemption or InsurancePremiums;
+}
+
+/// <summary>شريحة تأمينية متدرجة (payroll_insurance_brackets، 0126): نسبة على شريحة الوعاء لطرف.</summary>
+public sealed class PayrollInsuranceBracket
+{
+    public Guid Id { get; set; }
+    public Guid PolicyId { get; set; }
+    public decimal? UpperLimit { get; set; }
+    public decimal? LowerLimit { get; set; }
+    public decimal? Rate { get; set; }
+    /// <summary>EMPLOYEE أو EMPLOYER.</summary>
+    public string Side { get; set; } = "";
+    public int Version { get; set; }
+    /// <summary>التعطيل بدلاً من الحذف (0267) — المحرك يقرأ النشطة فقط.</summary>
+    public bool IsActive { get; set; } = true;
 }
 
 /// <summary>الرصيد التراكمي للضريبة (payroll_tax_balances) — مفتاحه المنطقي الموظف + الفترة الضريبية + النطاق.</summary>
@@ -124,6 +182,10 @@ public sealed class PayrollTaxComputation
     public decimal PreviouslyWithheld { get; init; }
     public decimal CurrentDue { get; init; }
     public decimal CreditBalance { get; init; }
+    /// <summary>الوعاء السنوي بعد السنوية (× 360 ÷ أيام العمل) وقبل الشرائح — 0 في غير التراكمي.</summary>
+    public decimal AnnualizedBase { get; init; }
+    /// <summary>أيام العمل منذ بداية السنة الضريبية حتى نهاية الفترة الحالية (30/360) — 0 عند غيابها.</summary>
+    public int DaysWorkedYtd { get; init; }
     public IReadOnlyList<string> AppliedExemptions { get; init; } = Array.Empty<string>();
 }
 
@@ -202,11 +264,21 @@ public sealed class PayrollEmployeeCalculationInput
 
     public PayrollTaxPolicy? TaxPolicy { get; init; }
     public IReadOnlyCollection<PayrollTaxExemption> TaxExemptions { get; init; } = Array.Empty<PayrollTaxExemption>();
+    /// <summary>
+    /// معادلة الوعاء الضريبي المحملة للسياسة (صفوف payroll_tax_base_components).
+    /// null = المتصل لم يحمّل المعادلة (مسار قديم/تجريبي — تركيبة الإعفاءات كما قبل)؛
+    /// قائمة فارغة مع سياسة = السياسة بلا معادلة ← يرفض المحرك الحساب بخطأ صريح.
+    /// </summary>
+    public IReadOnlyList<PayrollTaxBaseComponent>? TaxBaseComponents { get; init; }
+    /// <summary>أيام العمل منذ بداية السنة الضريبية حتى نهاية الفترة (30/360) — 0 تعني اشتقاقها من الفترة (بافتراض التعيين قبل بداية السنة).</summary>
+    public int DaysWorkedYtd { get; init; }
     public decimal TaxableIncomeYtd { get; init; }
     public decimal TaxWithheldYtd { get; init; }
     public decimal TaxCreditBalance { get; init; }
 
     public PayrollInsurancePolicy? InsurancePolicy { get; init; }
+    /// <summary>شرائح التأمين المتدرجة المحملة للسياسة — null أو فارغة = نسبتا السياسة كما قبل.</summary>
+    public IReadOnlyList<PayrollInsuranceBracket>? InsuranceBrackets { get; init; }
     public PayrollHealthInsuranceRule? HealthRule { get; init; }
     public decimal EmployerBorneAmount { get; init; }
     /// <summary>قواعد تحمّل الشركة لكل بند (Gross-up) — مفتاحها معرف بند المرتب.</summary>
@@ -224,6 +296,13 @@ public sealed class PayrollCalculationBreakdown
     public decimal EmployerCost { get; init; }
 
     public decimal TaxableIncome { get; init; }
+    /// <summary>
+    /// وعاء الفترة الذي حُسبت عليه الضريبة فعلاً (PayrollTaxComputation.TaxableIncome):
+    /// بعد معادلة الوعاء والإعفاءات — يساوي TaxableIncome عندما لا تستبعد المعادلة شيئاً،
+    /// وأقل منه عندما تستبعد (مثلاً حصة تأمين الموظف والإعفاء الشخصي). هو ما يتراكم
+    /// في TaxableIncomeYtd، وما يجب أن تسجله حركة TAXABLE حتى يتفق مجموع الحركات مع الرصيد.
+    /// </summary>
+    public decimal TaxFormulaBase { get; init; }
     public decimal TaxExemptAmount { get; init; }
     public decimal TaxableIncomeYtd { get; init; }
     public decimal TaxCumulativeDue { get; init; }

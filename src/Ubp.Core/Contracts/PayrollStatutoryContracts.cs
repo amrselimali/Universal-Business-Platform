@@ -22,6 +22,28 @@ public interface IPayrollStatutoryRepository
         CancellationToken ct = default);
     Task<IReadOnlyList<PayrollTaxBracket>> ListTaxBracketsAsync(Guid policyId, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollTaxExemption>> ListTaxExemptionsAsync(DateOnly asOf, CancellationToken ct = default);
+    /// <summary>كل الإعفاءات بلا فلترة (نشطة وغير نشطة، سارية ومنتهية) — لجدول إدارة الإعفاءات.</summary>
+    Task<IReadOnlyList<PayrollTaxExemption>> ListTaxExemptionsAsync(CancellationToken ct = default);
+    Task<PayrollTaxExemption> CreateTaxExemptionAsync(PayrollTaxExemption exemption,
+        CancellationToken ct = default);
+    Task UpdateTaxExemptionAsync(PayrollTaxExemption exemption, CancellationToken ct = default);
+    /// <summary>معادلة الوعاء الضريبي لسياسة (0264) بالترتيب المخزن — فارغة إن لم تُعرَّف بعد.</summary>
+    Task<IReadOnlyList<PayrollTaxBaseComponent>> GetTaxBaseComponentsAsync(string policyCode,
+        CancellationToken ct = default);
+    /// <summary>حفظ معادلة الوعاء الضريبي كاملة لسياسة (استبدال صفوف المعادلة الخاصة بها فقط).</summary>
+    Task SaveTaxBaseComponentsAsync(string policyCode,
+        IReadOnlyList<PayrollTaxBaseComponent> components, CancellationToken ct = default);
+    /// <summary>شرائح التأمين المتدرجة لسياسة (0126) — فارغة إن لم تُعرَّف بعد؛ النشطة فقط إلا عند الطلب.</summary>
+    Task<IReadOnlyList<PayrollInsuranceBracket>> ListInsuranceBracketsAsync(Guid policyId,
+        CancellationToken ct = default, bool includeInactive = false);
+    /// <summary>إنشاء شريحة تأمين متدرجة لسياسة (0267) — الحد الأعلى NULL = شريحة مفتوحة.</summary>
+    Task<PayrollInsuranceBracket> CreateInsuranceBracketAsync(PayrollInsuranceBracket bracket,
+        CancellationToken ct = default);
+    /// <summary>تحديث شريحة تأمين متدرجة (بما فيها التعطيل/التفعيل عبر IsActive) — بلا حذف.</summary>
+    Task UpdateInsuranceBracketAsync(PayrollInsuranceBracket bracket,
+        CancellationToken ct = default);
+    /// <summary>علم تقريب الوعاء لسياسة بالمعرف (لإثراء سياسات المعاملات).</summary>
+    Task<bool> GetTaxPolicyRoundDownTo10Async(Guid policyId, CancellationToken ct = default);
     /// <summary>تمييز صف إعفاء كإعفاء شخصي (أو إلغاء التمييز) — بلا حذف.</summary>
     Task SetTaxExemptionPersonalAsync(Guid exemptionId, bool isPersonal, CancellationToken ct = default);
     Task<PayrollTaxBalance?> GetTaxBalanceAsync(Guid employeeId, Guid taxPeriodId, string scopeType,
@@ -34,6 +56,21 @@ public interface IPayrollStatutoryRepository
     Task<(decimal Taxable, decimal Due, decimal Withheld)> GetTaxYearToDateAsync(Guid employeeId,
         Guid taxPeriodId, string scopeType, Guid? branchId, Guid? policyId = null,
         Guid? treatmentId = null, CancellationToken ct = default);
+    /// <summary>مجموع حركات السنة الضريبية للموظف عبر كل النطاقات والفروع — أساس CARRY_FORWARD.</summary>
+    Task<(decimal Taxable, decimal Withheld)> GetTaxYearToDateAcrossScopesAsync(Guid employeeId,
+        Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
+        CancellationToken ct = default);
+    /// <summary>كل أرصدة الموظف في السنة الضريبية (كل النطاقات والفروع) — لمصدر رصيد النقل.</summary>
+    Task<IReadOnlyList<PayrollTaxBalance>> ListTaxBalancesForYearAsync(Guid employeeId,
+        Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
+        CancellationToken ct = default);
+    /// <summary>
+    /// أرصدة الضريبة التراكمية للفترة الضريبية (سنوية بعد توحيد الفترة على السنة):
+    /// صف لكل (موظف + نطاق + سياسة + معاملة) — أساس التسوية الضريبية السنوية.
+    /// فلتر الفرع على فرع الموظف نفسه.
+    /// </summary>
+    Task<IReadOnlyList<PayrollTaxBalance>> ListTaxBalancesForPeriodAsync(Guid taxPeriodId,
+        Guid? branchId, CancellationToken ct = default);
     Task DeleteTaxTransactionsAsync(Guid runId, Guid employeeId, CancellationToken ct = default);
     Task<string?> GetBranchCodeAsync(Guid branchId, CancellationToken ct = default);
 
@@ -83,6 +120,8 @@ public interface IPayrollStatutoryRepository
         CancellationToken ct = default);
     Task<PayrollHealthInsuranceRule?> GetHealthInsuranceRuleAsync(DateOnly asOf, CancellationToken ct = default);
     Task<PayrollGrossUpPolicy?> GetGrossUpPolicyAsync(CancellationToken ct = default);
+    /// <summary>حفظ سياسة Gross-up (إدراج أو تحديث بكودها) — بلا حذف.</summary>
+    Task<Guid> SaveGrossUpPolicyAsync(PayrollGrossUpPolicy policy, CancellationToken ct = default);
 
     Task<IReadOnlyList<PayrollTaxPolicy>> ListTaxPoliciesAsync(CancellationToken ct = default);
     Task<Guid> CreateTaxPolicyAsync(PayrollTaxPolicy policy, IReadOnlyList<PayrollTaxBracket> brackets,

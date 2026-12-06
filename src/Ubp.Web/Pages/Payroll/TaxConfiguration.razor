@@ -47,6 +47,12 @@ else
 			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمد" /></MudItem>
 			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
 		</MudGrid>
+		<MudGrid Class="mt-1">
+			<MudItem xs="12" md="3"><MudCheckBox T="bool" @bind-Value="_roundDownTo10" Label="@T.T("payroll.tax.round_down_to_10")" /></MudItem>
+			<MudItem xs="12" md="9" Class="d-flex align-center">
+				<MudText Typo="Typo.caption">@T.T("payroll.tax.round_down_to_10_hint")</MudText>
+			</MudItem>
+		</MudGrid>
 
 		<MudText Typo="Typo.subtitle2" Class="mt-3 mb-2">صفوف الشرائح (ديناميكية — أضف أو احذف صفوفاً)</MudText>
 		<MudTable Items="_brackets" Dense="true" Hover="true">
@@ -79,11 +85,15 @@ else
 		<MudTable Items="_policies" Dense="true" Hover="true">
 			<HeaderContent>
 				<MudTh>الكود</MudTh><MudTh>من</MudTh><MudTh>إلى</MudTh><MudTh>تراكمي</MudTh>
-				<MudTh>معتمد</MudTh><MudTh>الشرائح</MudTh><MudTh>المعاملات التي تستخدمها</MudTh>
+				<MudTh>معتمد</MudTh><MudTh>@T.T("payroll.tax.round_down_to_10_short")</MudTh>
+				<MudTh>@T.T("payroll.tax.base_formula")</MudTh>
+				<MudTh>الشرائح</MudTh><MudTh>المعاملات التي تستخدمها</MudTh>
 			</HeaderContent>
 			<RowTemplate>
 				<MudTd>@context.Code</MudTd><MudTd>@context.EffectiveFrom</MudTd><MudTd>@context.EffectiveTo</MudTd>
 				<MudTd>@(context.Cumulative ? "نعم" : "لا")</MudTd><MudTd>@(context.IsApproved ? "نعم" : "لا")</MudTd>
+				<MudTd>@(context.RoundDownTo10 ? T.T("common.yes") : T.T("common.no"))</MudTd>
+				<MudTd>@BaseFormulaStatus(context.Code)</MudTd>
 				<MudTd>@string.Join(" | ", context.Brackets.Select(b => $"{(b.IncomeBandUpperLimit is null ? "" : $"≤{b.IncomeBandUpperLimit:N0}: ")}{b.UpperLimit:N0}@{b.Rate:P2}"))</MudTd>
 				<MudTd>@TreatmentsUsing(context.Code)</MudTd>
 			</RowTemplate>
@@ -95,25 +105,95 @@ else
 		</MudAlert>
 	</MudPaper>
 
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudGrid>
+			<MudItem xs="12" md="4">
+				<MudSelect T="string" Label="@T.T("payroll.tax.base_policy")" @bind-Value="_basePolicyCode" Variant="Variant.Outlined">
+					@foreach (var policyCode in _policies.Select(p => p.Code).Distinct(StringComparer.OrdinalIgnoreCase))
+					{ <MudSelectItem T="string" Value="@policyCode">@policyCode</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+		</MudGrid>
+		<TaxBaseFormulaEditor PolicyCode="_basePolicyCode" />
+	</MudPaper>
+
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudText Typo="Typo.subtitle1" Class="mb-3">@(_exEditing ? T.T("payroll.tax.exemption_edit") : T.T("payroll.tax.exemption_new"))</MudText>
+		<MudGrid>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_exCode" Label="@T.T("payroll.tax.exemption_code")" Variant="Variant.Outlined" Disabled="_exEditing" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exNameAr" Label="@T.T("payroll.tax.exemption_name_ar")" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exNameEn" Label="@T.T("payroll.tax.exemption_name_en")" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2">
+				<MudSelect T="string" Label="@T.T("payroll.tax.exemption_type")" @bind-Value="_exType" Variant="Variant.Outlined">
+					<MudSelectItem T="string" Value="@("amount")">@T.T("payroll.tax.exemption_type_amount")</MudSelectItem>
+					<MudSelectItem T="string" Value="@("percentage")">@T.T("payroll.tax.exemption_type_percentage")</MudSelectItem>
+					<MudSelectItem T="string" Value="@("full")">@T.T("payroll.tax.exemption_type_full")</MudSelectItem>
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exPersonal" Label="@T.T("payroll.tax.exemption_personal")" /></MudItem>
+			@if (_exType == "amount")
+			{
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exAmount" Label="@T.T("payroll.tax.exemption_amount")" Min="0" Format="N2" Variant="Variant.Outlined" /></MudItem>
+			}
+			@if (_exType == "percentage")
+			{
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exPercentage" Label="@T.T("payroll.tax.exemption_percentage")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
+			}
+			<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exCapAmount" Label="@T.T("payroll.tax.exemption_cap_amount")" Min="0" Format="N2" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exCapPercentage" Label="@T.T("payroll.tax.exemption_cap_percentage")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exCondition" Label="@T.T("payroll.tax.exemption_condition")" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="@T.T("payroll.tax.exemption_from")" @bind-Date="_exFrom" DateFormat="yyyy-MM-dd" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="@T.T("payroll.tax.exemption_to")" @bind-Date="_exTo" DateFormat="yyyy-MM-dd" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exActive" Label="@T.T("common.active")" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveExemptionAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">@T.T("common.save")</MudButton></MudItem>
+			@if (_exEditing)
+			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearExemptionForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">@T.T("common.new")</MudButton></MudItem> }
+		</MudGrid>
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">@T.T("payroll.tax.exemption_cap_hint")</MudAlert>
+	</MudPaper>
+
 	<MudPaper Elevation="0" Class="ubp-card">
-		<MudText Typo="Typo.h6" Class="mb-3">الإعفاءات السارية (@_exemptions.Count)</MudText>
+		<MudText Typo="Typo.h6" Class="mb-3">@T.T("payroll.tax.exemptions_title") (@_exemptions.Count)</MudText>
 		<MudTable Items="_exemptions" Dense="true" Hover="true">
-			<HeaderContent><MudTh>الكود</MudTh><MudTh>النوع</MudTh><MudTh>قيمة/نسبة</MudTh><MudTh>شرط</MudTh><MudTh>من</MudTh><MudTh>إعفاء شخصي</MudTh></HeaderContent>
+			<HeaderContent>
+				<MudTh>@T.T("payroll.tax.exemption_code")</MudTh>
+				<MudTh>@T.T("payroll.tax.exemption_type")</MudTh>
+				<MudTh>@T.T("payroll.tax.exemption_value")</MudTh>
+				<MudTh>@T.T("payroll.tax.exemption_cap_amount")</MudTh>
+				<MudTh>@T.T("payroll.tax.exemption_cap_percentage")</MudTh>
+				<MudTh>@T.T("payroll.tax.exemption_condition")</MudTh>
+				<MudTh>@T.T("payroll.tax.exemption_from")</MudTh>
+				<MudTh>@T.T("payroll.tax.exemption_to")</MudTh>
+				<MudTh>@T.T("payroll.tax.exemption_personal")</MudTh>
+				<MudTh>@T.T("common.active")</MudTh>
+				<MudTh></MudTh>
+			</HeaderContent>
 			<RowTemplate>
-				<MudTd>@context.Code</MudTd><MudTd>@context.ExemptionType</MudTd>
-				<MudTd>@(context.ExemptionType == "percentage" ? context.Percentage?.ToString("P2") : context.Amount?.ToString("N2"))</MudTd>
-				<MudTd>@context.ConditionExpression</MudTd><MudTd>@context.EffectiveFrom</MudTd>
+				<MudTd>@context.Code</MudTd>
+				<MudTd>@ExemptionTypeLabel(context.ExemptionType)</MudTd>
+				<MudTd>@ExemptionValueLabel(context)</MudTd>
+				<MudTd>@(context.CapAmount?.ToString("N2") ?? "—")</MudTd>
+				<MudTd>@(context.CapPercentage?.ToString("P2") ?? "—")</MudTd>
+				<MudTd>@context.ConditionExpression</MudTd>
+				<MudTd>@context.EffectiveFrom</MudTd>
+				<MudTd>@(context.EffectiveTo?.ToString() ?? "—")</MudTd>
 				<MudTd>
 					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => TogglePersonalAsync(context))">
 						@(context.IsPersonalExemption ? "نعم — إلغاء التمييز" : "لا — تمييز كشخصي")
 					</MudButton>
+				</MudTd>
+				<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
+				<MudTd>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => EditExemption(context))">@T.T("common.edit")</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+							   OnClick="@(() => ToggleExemptionActiveAsync(context))">@(context.IsActive ? T.T("common.deactivate") : T.T("common.activate"))</MudButton>
 				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد إعفاءات مسجلة.</MudText></NoRecordsContent>
 		</MudTable>
 		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
 			ميّز صف الإعفاء الشخصي من هنا حتى يمنعه المحرك عن معاملة «لا يستحق الإعفاء الشخصي»؛
-			باقي الإعفاءات لا تتأثر.
+			باقي الإعفاءات لا تتأثر. لا يوجد حذف للإعفاءات: الإعفاء المستخدم يُعطَّل فقط.
 		</MudAlert>
 	</MudPaper>
 }
@@ -135,11 +215,23 @@ else
 	private DateTime? _to;
 	private bool _cumulative = true;
 	private bool _approved;
+	private bool _roundDownTo10;
+	private string? _basePolicyCode;
+	private Dictionary<string, bool> _baseFormulaDefined = new(StringComparer.OrdinalIgnoreCase);
 	private Guid _companyId;
 	private string _taxYear = DateTime.Today.Year.ToString("D4");
 	private string _scope = PayrollTaxScopes.Company;
 	private string _carry = PayrollTaxBranchCarryPolicies.CarryForward;
 	private PayrollTaxSettings? _settings;
+
+	// نموذج الإعفاء الضريبي (إنشاء/تعديل) — يبدأ فارغاً، بلا قيم جاهزة.
+	private bool _exEditing;
+	private Guid _exId;
+	private string _exCode = "", _exNameAr = "", _exNameEn = "", _exCondition = "";
+	private string _exType = "amount";
+	private decimal? _exAmount, _exPercentage, _exCapAmount, _exCapPercentage;
+	private DateTime? _exFrom = DateTime.Today, _exTo;
+	private bool _exPersonal, _exActive = true;
 	protected override string ScreenCode => ScreenCodes.PayrollTaxConfiguration;
 
 	protected override async Task OnLoadAsync() => await ReloadAsync();
@@ -167,7 +259,7 @@ else
 	{
 		_companyId = await Statutory.GetCompanyIdAsync();
 		_policies = await Statutory.ListTaxPoliciesAsync();
-		_exemptions = await Statutory.ListTaxExemptionsAsync(DateOnly.FromDateTime(DateTime.Today));
+		_exemptions = await Statutory.ListTaxExemptionsAsync();
 		_treatments = await Statutory.ListTaxTreatmentsAsync(true);
 		_settings = await TaxSettings.GetAsync(_companyId, _taxYear, DateOnly.FromDateTime(DateTime.Today));
 		if (_settings is not null)
@@ -175,6 +267,129 @@ else
 			_scope = _settings.ScopeType;
 			_carry = _settings.BranchCarryPolicy;
 		}
+		_baseFormulaDefined = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+		foreach (var policy in _policies)
+		{
+			try
+			{
+				var components = await Statutory.GetTaxBaseComponentsAsync(policy.Code);
+				_baseFormulaDefined[policy.Code] = components.Any(c => c.IsIncluded);
+			}
+			catch
+			{
+				// خطأ قراءة صيغة سياسة واحدة لا يمنع عرض باقي الشاشة؛ تُعامل كغير معرّفة.
+				_baseFormulaDefined[policy.Code] = false;
+			}
+		}
+		if (string.IsNullOrWhiteSpace(_basePolicyCode) ||
+			!_policies.Any(p => string.Equals(p.Code, _basePolicyCode, StringComparison.OrdinalIgnoreCase)))
+			_basePolicyCode = _policies.FirstOrDefault()?.Code;
+	}
+
+	private string BaseFormulaStatus(string policyCode) =>
+		_baseFormulaDefined.TryGetValue(policyCode, out var defined) && defined
+			? T.T("payroll.tax.base_defined")
+			: T.T("payroll.tax.base_missing_short");
+
+	private string ExemptionTypeLabel(string type) => type.ToLowerInvariant() switch
+	{
+		"percentage" => T.T("payroll.tax.exemption_type_percentage"),
+		"full" => T.T("payroll.tax.exemption_type_full"),
+		_ => T.T("payroll.tax.exemption_type_amount")
+	};
+
+	private string ExemptionValueLabel(PayrollTaxExemption exemption) => exemption.ExemptionType.ToLowerInvariant() switch
+	{
+		"percentage" => exemption.Percentage?.ToString("P2") ?? "—",
+		"full" => T.T("payroll.tax.exemption_type_full"),
+		_ => exemption.Amount?.ToString("N2") ?? "—"
+	};
+
+	private void ClearExemptionForm()
+	{
+		_exEditing = false;
+		_exId = Guid.Empty;
+		_exCode = ""; _exNameAr = ""; _exNameEn = ""; _exCondition = "";
+		_exType = "amount";
+		_exAmount = null; _exPercentage = null; _exCapAmount = null; _exCapPercentage = null;
+		_exFrom = DateTime.Today; _exTo = null;
+		_exPersonal = false; _exActive = true;
+	}
+
+	private void EditExemption(PayrollTaxExemption row)
+	{
+		_exEditing = true;
+		_exId = row.Id;
+		_exCode = row.Code; _exNameAr = row.NameAr; _exNameEn = row.NameEn ?? "";
+		_exCondition = row.ConditionExpression ?? "";
+		_exType = row.ExemptionType.ToLowerInvariant() switch
+		{
+			"percentage" or "percent" => "percentage",
+			"full" or "all" => "full",
+			_ => "amount"
+		};
+		_exAmount = row.Amount; _exPercentage = row.Percentage;
+		_exCapAmount = row.CapAmount; _exCapPercentage = row.CapPercentage;
+		_exFrom = row.EffectiveFrom.ToDateTime(TimeOnly.MinValue);
+		_exTo = row.EffectiveTo?.ToDateTime(TimeOnly.MinValue);
+		_exPersonal = row.IsPersonalExemption; _exActive = row.IsActive;
+	}
+
+	private async Task SaveExemptionAsync()
+	{
+		if (string.IsNullOrWhiteSpace(_exCode)) { Snackbar.Add(T.T("payroll.tax.exemption_code_required"), Severity.Warning); return; }
+		if (string.IsNullOrWhiteSpace(_exNameAr)) { Snackbar.Add(T.T("payroll.tax.exemption_name_required"), Severity.Warning); return; }
+		if (_exFrom is null) { Snackbar.Add(T.T("payroll.tax.exemption_from_required"), Severity.Warning); return; }
+		if (!_exEditing && _exemptions.Any(e => string.Equals(e.Code, _exCode.Trim(), StringComparison.OrdinalIgnoreCase)))
+		{ Snackbar.Add(T.T("payroll.tax.exemption_code_duplicate"), Severity.Warning); return; }
+		if (_exType == "amount" && _exAmount is null or <= 0)
+		{ Snackbar.Add(T.T("payroll.tax.exemption_amount_required"), Severity.Warning); return; }
+		if (_exType == "percentage" && _exPercentage is null or <= 0 or > 1)
+		{ Snackbar.Add(T.T("payroll.tax.exemption_percentage_required"), Severity.Warning); return; }
+		if (_exCapAmount is < 0) { Snackbar.Add(T.T("payroll.tax.exemption_cap_amount_invalid"), Severity.Warning); return; }
+		if (_exCapPercentage is < 0 or > 1) { Snackbar.Add(T.T("payroll.tax.exemption_cap_percentage_invalid"), Severity.Warning); return; }
+		try
+		{
+			var exemption = new PayrollTaxExemption
+			{
+				Id = _exEditing ? _exId : Guid.NewGuid(),
+				Code = _exCode.Trim(), NameAr = _exNameAr.Trim(),
+				NameEn = string.IsNullOrWhiteSpace(_exNameEn) ? null : _exNameEn.Trim(),
+				ExemptionType = _exType,
+				Amount = _exType == "amount" ? _exAmount : null,
+				Percentage = _exType == "percentage" ? _exPercentage : null,
+				ConditionExpression = string.IsNullOrWhiteSpace(_exCondition) ? null : _exCondition.Trim(),
+				EffectiveFrom = DateOnly.FromDateTime(_exFrom.Value),
+				EffectiveTo = _exTo is null ? null : DateOnly.FromDateTime(_exTo.Value),
+				IsActive = _exActive, IsPersonalExemption = _exPersonal,
+				CapAmount = _exCapAmount, CapPercentage = _exCapPercentage
+			};
+			if (_exEditing) await Statutory.UpdateTaxExemptionAsync(exemption);
+			else await Statutory.CreateTaxExemptionAsync(exemption);
+			ClearExemptionForm();
+			await ReloadAsync();
+			Snackbar.Add(T.T("payroll.tax.exemption_saved"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task ToggleExemptionActiveAsync(PayrollTaxExemption row)
+	{
+		try
+		{
+			await Statutory.UpdateTaxExemptionAsync(new PayrollTaxExemption
+			{
+				Id = row.Id, Code = row.Code, NameAr = row.NameAr, NameEn = row.NameEn,
+				ExemptionType = row.ExemptionType, Amount = row.Amount, Percentage = row.Percentage,
+				ConditionExpression = row.ConditionExpression,
+				EffectiveFrom = row.EffectiveFrom, EffectiveTo = row.EffectiveTo,
+				IsActive = !row.IsActive, IsPersonalExemption = row.IsPersonalExemption,
+				CapAmount = row.CapAmount, CapPercentage = row.CapPercentage
+			});
+			await ReloadAsync();
+			Snackbar.Add(T.T("payroll.tax.exemption_status_updated"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
 	private async Task TogglePersonalAsync(PayrollTaxExemption exemption)
@@ -232,7 +447,8 @@ else
 				Id = Guid.NewGuid(), Code = _code.Trim(),
 				EffectiveFrom = DateOnly.FromDateTime(_from.Value),
 				EffectiveTo = _to is null ? null : DateOnly.FromDateTime(_to.Value),
-				Cumulative = _cumulative, IsApproved = _approved
+				Cumulative = _cumulative, IsApproved = _approved,
+				RoundDownTo10 = _roundDownTo10
 			}, brackets);
 			_brackets = new List<BracketRow> { new BracketRow() };
 			await ReloadAsync();

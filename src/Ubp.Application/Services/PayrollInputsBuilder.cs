@@ -54,7 +54,13 @@ public static class PayrollInputsBuilder
             && proratedInsurable is { } insurable
                 ? insurable
                 : proratedGross;
-        var hoursPerDay = settings.HoursPerDay > 0 ? settings.HoursPerDay : 8m;
+        // ساعات يوم العمل إلزامية: بلا قيمة محفوظة يفشل الحساب بصوت عالٍ يسمّي
+        // الإعداد الناقص، ولا يُستعمل 8 افتراضياً أبداً (الـ 8 قيمة أولية للحقل
+        // في شاشة الحضور فقط، لا بديل حسابي).
+        if (settings.HoursPerDay <= 0)
+            throw new InvalidOperationException(
+                "ساعات يوم العمل غير مضبوطة في قاعدة خصم الغياب والإضافي (إعدادات الحضور) — أدخل قيمة أكبر من صفر قبل الحساب.");
+        var hoursPerDay = settings.HoursPerDay;
         var hourlyRate = basisSalary / days / hoursPerDay;
         var overtimeMultiplier = Math.Max(0, settings.OvertimeMultiplier);
 

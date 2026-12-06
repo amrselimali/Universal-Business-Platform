@@ -77,8 +77,12 @@ public sealed partial class PayrollRunCalculationService
             RowVersion = previous?.RowVersion ?? 0
         };
         await _statutory.SaveTaxBalanceAsync(balance, ct);
+        // حركة TAXABLE تسجّل وعاء الفترة الذي حُسبت عليه الضريبة فعلاً (بعد معادلة
+        // الوعاء والإعفاءات)، لا إجمالي الخاضع — الرصيد نفسه يتراكم هذا الوعاء،
+        // والدورة التالية تقرأ تراكمي السنة من مجموع هذه الحركات؛ تسجيل الإجمالي
+        // كان يضخّم التراكمي (10,000 بدل 7,233.33 شهرياً) فيضاعف ضريبة الشهر التالي.
         await _statutory.ReplaceTaxTransactionsAsync(run.Id, employee.Id, period.TaxPeriodId,
-            scopeType, taxBranchId, breakdown.TaxableIncome, breakdown.TaxCumulativeDue,
+            scopeType, taxBranchId, breakdown.TaxFormulaBase, breakdown.TaxCumulativeDue,
             breakdown.TaxCurrent, period.TaxYearCode, policyId, treatmentId, ct);
 
         var social = new InsuranceContributions(breakdown.InsurableBase,
