@@ -18,7 +18,8 @@ public sealed partial class PayrollStatutoryRepository
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollTaxBalance>(new CommandDefinition("""
             SELECT b.id AS Id, b.company_id AS CompanyId, b.tax_period_id AS TaxPeriodId,
-                   b.employee_id AS EmployeeId, b.scope_type AS ScopeType, b.branch_id AS BranchId,
+                   b.employee_id AS EmployeeId, b.national_id AS NationalId, b.scope_type AS ScopeType,
+                   b.branch_id AS BranchId,
                    b.policy_id AS PolicyId, b.treatment_id AS TreatmentId,
                    b.taxable_income_ytd AS TaxableIncomeYtd, b.tax_due_ytd AS TaxDueYtd,
                    b.tax_withheld_ytd AS TaxWithheldYtd, b.credit_balance AS CreditBalance,

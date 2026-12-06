@@ -220,6 +220,23 @@ public sealed partial class PayrollStatutoryRepository
         return rows.ToList();
     }
 
+    /// <summary>كل فترات نطاق التراكم الضريبي المحفوظة للشركة والسنة مرتبة من الأقدم — فترات النطاق (0268).</summary>
+    public async Task<IReadOnlyList<PayrollTaxSettings>> ListTaxSettingsAsync(Guid companyId,
+        string taxYearCode, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollTaxSettings>(new CommandDefinition("""
+            SELECT id AS Id, company_id AS CompanyId, tax_year_code AS TaxYearCode,
+                   scope_type AS ScopeType, branch_carry_policy AS BranchCarryPolicy,
+                   effective_from AS EffectiveFrom, effective_to AS EffectiveTo, status AS Status,
+                   approved_by AS ApprovedBy, approved_at AS ApprovedAt, version AS Version
+            FROM payroll_tax_settings
+            WHERE company_id = @companyId AND tax_year_code = @taxYearCode
+            ORDER BY effective_from
+            """, new { companyId, taxYearCode }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
     /// <summary>عدد الحركات الضريبية في السنة — يُستخدم لقفل تغيير نطاق التراكم بعد أول اعتماد.</summary>
     public async Task<int> CountTaxTransactionsAsync(string taxYearCode, CancellationToken ct = default)
     {
@@ -228,5 +245,22 @@ public sealed partial class PayrollStatutoryRepository
             SELECT count(*) FROM payroll_tax_transactions
             WHERE tax_year_code = @taxYearCode
             """, new { taxYearCode }, cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// عدد الحركات الضريبية المنشورة في نطاق فترة [from, to] — تُحسب من دورة المرتبات
+    /// التي أنشأت الحركة (تداخل فترة راتب الدورة مع الفترة): تعديل نطاق فترة بها حركات
+    /// منشورة يبقى مسدوداً، أما فترة جديدة لاحقة بنطاق مختلف فمسموحة (0268).
+    /// </summary>
+    public async Task<int> CountTaxTransactionsInRangeAsync(Guid companyId, string taxYearCode,
+        DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
+            SELECT count(*) FROM payroll_tax_transactions t
+            JOIN payroll_runs r ON r.id = t.run_id
+            WHERE t.company_id = @companyId AND t.tax_year_code = @taxYearCode
+              AND r.salary_from <= @to AND r.salary_to >= @from
+            """, new { companyId, taxYearCode, from, to }, cancellationToken: ct));
     }
 }

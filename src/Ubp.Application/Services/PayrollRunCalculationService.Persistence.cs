@@ -58,13 +58,15 @@ public sealed partial class PayrollRunCalculationService
         PayrollTaxPeriodKey period, string scopeType, Guid? taxBranchId,
         PayrollInsurancePolicy? insurancePolicy, PayrollHealthInsuranceRule? healthRule,
         bool healthApplicable, PayrollCalculationBreakdown breakdown, PayrollTaxBalance? previous,
-        Guid? policyId, Guid? treatmentId, CancellationToken ct)
+        Guid? policyId, Guid? treatmentId, string? nationalId, CancellationToken ct)
     {
         var balance = new PayrollTaxBalance
         {
             CompanyId = companyId,
             TaxPeriodId = period.TaxPeriodId,
             EmployeeId = employee.Id,
+            // (0269) الرقم القومي للشخص — به يُحلّ الرصيد المشترك؛ وبلا رقم قومي NULL.
+            NationalId = string.IsNullOrWhiteSpace(nationalId) ? null : nationalId.Trim(),
             ScopeType = scopeType,
             BranchId = taxBranchId,
             PolicyId = policyId,
@@ -83,7 +85,7 @@ public sealed partial class PayrollRunCalculationService
         // كان يضخّم التراكمي (10,000 بدل 7,233.33 شهرياً) فيضاعف ضريبة الشهر التالي.
         await _statutory.ReplaceTaxTransactionsAsync(run.Id, employee.Id, period.TaxPeriodId,
             scopeType, taxBranchId, breakdown.TaxFormulaBase, breakdown.TaxCumulativeDue,
-            breakdown.TaxCurrent, period.TaxYearCode, policyId, treatmentId, ct);
+            breakdown.TaxCurrent, period.TaxYearCode, policyId, treatmentId, nationalId, ct);
 
         var social = new InsuranceContributions(breakdown.InsurableBase,
             breakdown.EmployeeInsurance, breakdown.EmployerInsurance);

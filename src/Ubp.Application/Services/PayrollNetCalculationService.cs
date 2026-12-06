@@ -48,30 +48,36 @@ public sealed partial class PayrollNetCalculationService
     private readonly IPayrollConfigurationRepository _configuration;
     private readonly IPayrollOperationsRepository _operations;
     private readonly IPayrollStatutoryRepository _statutory;
+    private readonly IPayrollOpeningBalanceRepository _openingBalances;
     private readonly IPayrollRunRepository _runs;
     private readonly IEmployeeRepository _employees;
     private readonly PayrollEmployeeCalculator _calculator;
     private readonly IPayrollSimulationRepository _simulations;
     private readonly PayrollPolicyResolver _policyResolver;
     private readonly PayrollDataProviderService _providers;
+    // خضوع الشركة للضريبة/التأمينات/الصحة (0268).
+    private readonly ISettingsService _settings;
 
     public PayrollNetCalculationService(IPayrollFoundationRepository foundation,
         IPayrollConfigurationRepository configuration, IPayrollOperationsRepository operations,
-        IPayrollStatutoryRepository statutory, IPayrollRunRepository runs,
+        IPayrollStatutoryRepository statutory, IPayrollOpeningBalanceRepository openingBalances,
+        IPayrollRunRepository runs,
         IEmployeeRepository employees, PayrollEmployeeCalculator calculator,
         IPayrollSimulationRepository simulations, PayrollPolicyResolver policyResolver,
-        PayrollDataProviderService providers)
+        PayrollDataProviderService providers, ISettingsService settings)
     {
         _foundation = foundation;
         _configuration = configuration;
         _operations = operations;
         _statutory = statutory;
+        _openingBalances = openingBalances;
         _runs = runs;
         _employees = employees;
         _calculator = calculator;
         _simulations = simulations;
         _policyResolver = policyResolver;
         _providers = providers;
+        _settings = settings;
     }
 
     public async Task<PayrollSimulationResult> SimulateAsync(PayrollSimulationRequest request,
@@ -120,11 +126,51 @@ public sealed partial class PayrollNetCalculationService
             : await _statutory.ListInsuranceBracketsAsync(insurancePolicy.Id, ct);
 
         var companyId = await _statutory.GetCompanyIdAsync(ct);
-        var scopeType = employee.BranchId is null ? PayrollTaxScopes.Company : PayrollTaxScopes.Branch;
+        // نطاق التراكم من إعداد السنة المحفوظ مثل الدورة تماماً (لا من فرع الموظف):
+        // بدونه كانت المحاكاة تحسب بفرع الموظف دائماً فتختلف عن الدورة عند مستوى الشركة.
+        var taxSettings = await _statutory.GetTaxSettingsAsync(companyId, asOf.Year.ToString("D4"), asOf, ct);
+        // خضوع الشركة (0268) — كما في الدورة تماماً.
+        var appSettings = await _settings.GetAsync(ct);
+        var scopeType = taxSettings is not null && PayrollTaxScopes.IsValid(taxSettings.ScopeType)
+            ? taxSettings.ScopeType.ToUpperInvariant()
+            : (employee.BranchId is null ? PayrollTaxScopes.Company : PayrollTaxScopes.Branch);
         var taxBranchId = scopeType == PayrollTaxScopes.Branch ? employee.BranchId : null;
         var period = PayrollStatutoryRepository.PeriodKey(companyId, asOf);
         var balance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
-            scopeType, taxBranchId, policyId, treatmentId, ct);
+            scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, ct);
+        // سياسة نقل الرصيد بين الفروع (B4) مثل الدورة: في نطاق الفرع مع CARRY_FORWARD
+        // يتبع التراكمي السنوي الموظف عبر كل الفروع ويُحمل الرصيد الدائن من الفرع السابق.
+        var carryForward = string.Equals(
+            taxSettings?.BranchCarryPolicy ?? PayrollTaxBranchCarryPolicies.CarryForward,
+            PayrollTaxBranchCarryPolicies.CarryForward, StringComparison.OrdinalIgnoreCase);
+        var carryAcrossBranches = scopeType == PayrollTaxScopes.Branch && carryForward;
+        decimal taxYtdTaxable, taxYtdWithheld, taxCreditBalance;
+        if (carryAcrossBranches)
+        {
+            var across = await _statutory.GetTaxYearToDateAcrossScopesAsync(employee.Id, period.TaxPeriodId,
+                policyId, treatmentId, profile?.NationalId, ct);
+            var carriedCredit = 0m;
+            if (balance is null)
+            {
+                var otherBalances = await _statutory.ListTaxBalancesForYearAsync(employee.Id,
+                    period.TaxPeriodId, policyId, treatmentId, profile?.NationalId, ct);
+                carriedCredit = otherBalances
+                    .Where(b => b.BranchId != taxBranchId)
+                    .OrderByDescending(b => b.TaxWithheldYtd).ThenByDescending(b => b.TaxableIncomeYtd)
+                    .FirstOrDefault()?.CreditBalance ?? 0m;
+            }
+            var opening = await _openingBalances.GetAsync(employee.Id, period.TaxYearCode, ct);
+            var openingTotals = PayrollOpeningBalanceRules.ApplyToYearToDate(across.Taxable, across.Withheld, opening);
+            taxYtdTaxable = openingTotals.Taxable;
+            taxYtdWithheld = openingTotals.Withheld;
+            taxCreditBalance = balance?.CreditBalance ?? carriedCredit;
+        }
+        else
+        {
+            taxYtdTaxable = balance?.TaxableIncomeYtd ?? 0m;
+            taxYtdWithheld = balance?.TaxWithheldYtd ?? 0m;
+            taxCreditBalance = balance?.CreditBalance ?? 0m;
+        }
 
         // التنسيب في المحاكاة مثل التشغيل: التعيين داخل الشهر أو انتهاء
         // الخدمة وسطه ينسبان الراتب — وتجاوز نهاية الخدمة (من التسوية النهائية) يغلب.
@@ -182,7 +228,11 @@ public sealed partial class PayrollNetCalculationService
             SalarySuspended = profile?.SalarySuspended ?? false,
             InsuranceStatusCode = profile?.InsuranceStatusCode, NationalityCode = profile?.NationalityCode,
             NonWorkingWives = profile?.NonWorkingWives ?? 0, Dependents = profile?.Dependents ?? 0,
-            HealthInsuranceApplicable = healthApplicable, Items = items, Versions = versions,
+            HealthInsuranceApplicable = healthApplicable,
+            SubjectToPayrollTax = appSettings.SubjectToPayrollTax,
+            SubjectToSocialInsurance = appSettings.SubjectToSocialInsurance,
+            SubjectToHealthInsurance = appSettings.SubjectToHealthInsurance,
+            Items = items, Versions = versions,
             Formulas = formulas, Inputs = inputs,
             NonTaxableAdjustments = built.NonTaxableAdjustments,
             NonInsurableAdjustments = built.NonInsurableAdjustments,
@@ -190,9 +240,9 @@ public sealed partial class PayrollNetCalculationService
             TaxTreatment = treatment,
             TaxBaseComponents = taxBaseComponents,
             DaysWorkedYtd = daysWorkedYtd,
-            TaxableIncomeYtd = balance?.TaxableIncomeYtd ?? 0m,
-            TaxWithheldYtd = balance?.TaxWithheldYtd ?? 0m,
-            TaxCreditBalance = balance?.CreditBalance ?? 0m,
+            TaxableIncomeYtd = taxYtdTaxable,
+            TaxWithheldYtd = taxYtdWithheld,
+            TaxCreditBalance = taxCreditBalance,
             InsurancePolicy = insurancePolicy, InsuranceBrackets = insuranceBrackets,
             HealthRule = healthApplicable ? healthRule : null
         });

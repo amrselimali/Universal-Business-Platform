@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollStatutoryRepository Statutory
+@inject ISettingsService CompanySettings
 
 <PageTitle>التأمين الصحي</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -9,18 +10,23 @@ else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate=
 else
 {
 	<PageHeader Title="إعدادات التأمين الصحي" Subtitle="محرك مستقل عن الضريبة والتأمينات، ووعاؤه معادلة قابلة للإعداد" />
+	@if (!_subjectToHealth)
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@T.T("payroll.not_subject_health")</MudAlert>
+	}
+
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود القاعدة" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان من" @bind-Date="_from" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان إلى" @bind-Date="_to" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_basis" Label="معادلة الوعاء (مثال: GROSS)" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudNumericField T="decimal" @bind-Value="_employeeRate" Label="موظف" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudNumericField T="decimal" @bind-Value="_employerRate" Label="شركة" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمد" /></MudItem>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود القاعدة" Variant="Variant.Outlined" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان من" @bind-Date="_from" DateFormat="yyyy-MM-dd" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان إلى" @bind-Date="_to" DateFormat="yyyy-MM-dd" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_basis" Label="معادلة الوعاء (مثال: GROSS)" Variant="Variant.Outlined" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="1"><MudNumericField T="decimal" @bind-Value="_employeeRate" Label="موظف" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="1"><MudNumericField T="decimal" @bind-Value="_employerRate" Label="شركة" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="1"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمد" Disabled="@(!_subjectToHealth)" /></MudItem>
 		</MudGrid>
 		<MudStack Row="true" Class="mt-3">
-			<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled">حفظ القاعدة</MudButton>
+			<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!_subjectToHealth)">حفظ القاعدة</MudButton>
 			<MudText Typo="Typo.caption">المتغيرات المسموحة: GROSS, BASIC, TAXABLE, INSURABLE, DEPENDENTS, MEMBER_COUNT</MudText>
 		</MudStack>
 	</MudPaper>
@@ -54,9 +60,15 @@ else
 	private decimal _employeeRate;
 	private decimal _employerRate;
 	private bool _approved;
+	private bool _subjectToHealth = true;
 	protected override string ScreenCode => ScreenCodes.PayrollHealthInsurance;
 
-	protected override async Task OnLoadAsync() => _rules = await Statutory.ListHealthInsuranceRulesAsync();
+	protected override async Task OnLoadAsync()
+	{
+		var s = await CompanySettings.GetAsync();
+		_subjectToHealth = s.SubjectToHealthInsurance;
+		_rules = await Statutory.ListHealthInsuranceRulesAsync();
+	}
 
 	private async Task SaveAsync()
 	{

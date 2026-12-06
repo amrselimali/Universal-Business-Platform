@@ -111,6 +111,8 @@ public sealed class PayrollTaxBalance
     public Guid CompanyId { get; set; }
     public Guid TaxPeriodId { get; set; }
     public Guid EmployeeId { get; set; }
+    /// <summary>الرقم القومي للشخص (0269) — عند وجوده يُحلّ الرصيد به فيشترك سجلا نفس الشخص في رصيد واحد؛ NULL = تتبع لكل سجل.</summary>
+    public string? NationalId { get; set; }
     public string ScopeType { get; set; } = PayrollTaxScopes.Company;
     public Guid? BranchId { get; set; }
     /// <summary>السياسة التي تراكم عليها الرصيد — NULL = الرصيد القديم قبل ربط السياسة.</summary>
@@ -247,6 +249,13 @@ public sealed class PayrollEmployeeCalculationInput
     public int NonWorkingWives { get; init; }
     public int Dependents { get; init; }
     public bool HealthInsuranceApplicable { get; init; }
+
+    /// <summary>خضوع الشركة لضريبة المرتبات (0268) — عند الإطفاء تحسب الضريبة صفراً وبلا رفض لغياب معادلة الوعاء. الافتراضي خاضعة.</summary>
+    public bool SubjectToPayrollTax { get; init; } = true;
+    /// <summary>خضوع الشركة للتأمينات الاجتماعية (0268) — عند الإطفاء تحسب حصتا التأمين صفراً. الافتراضي خاضعة.</summary>
+    public bool SubjectToSocialInsurance { get; init; } = true;
+    /// <summary>خضوع الشركة للتأمين الصحي (0268) — عند الإطفاء تحسب حصتا الصحة صفراً. الافتراضي خاضعة.</summary>
+    public bool SubjectToHealthInsurance { get; init; } = true;
 
     /// <summary>معاملة الموظف الضريبية المحلولة (null = سياسة الشركة السارية كما قبل).</summary>
     public PayrollTaxTreatment? TaxTreatment { get; init; }

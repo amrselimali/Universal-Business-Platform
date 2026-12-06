@@ -61,6 +61,19 @@ else
                     <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("settings.allow_negative_stock_hint")</MudText>
                 </div>
                 <div style="grid-column: 1 / -1;">
+                    <MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">@T.T("settings.payroll_subject_title")</MudText>
+                    <MudSwitch T="bool" @bind-Value="_model.SubjectToPayrollTax" Color="Color.Primary"
+                               Label="@T.T("settings.subject_to_payroll_tax")"
+                               Disabled="@(!Can(ActionCodes.Edit))" />
+                    <MudSwitch T="bool" @bind-Value="_model.SubjectToSocialInsurance" Color="Color.Primary"
+                               Label="@T.T("settings.subject_to_social_insurance")"
+                               Disabled="@(!Can(ActionCodes.Edit))" />
+                    <MudSwitch T="bool" @bind-Value="_model.SubjectToHealthInsurance" Color="Color.Primary"
+                               Label="@T.T("settings.subject_to_health_insurance")"
+                               Disabled="@(!Can(ActionCodes.Edit))" />
+                    <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("settings.payroll_subject_hint")</MudText>
+                </div>
+                <div style="grid-column: 1 / -1;">
                     <MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">@T.T("settings.operations")</MudText>
                 </div>
                 <MudNumericField @bind-Value="_dueDays" Label="@T.T("settings.booking_due_days")"

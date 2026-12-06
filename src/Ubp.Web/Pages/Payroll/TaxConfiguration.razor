@@ -3,52 +3,82 @@
 @inherits SecurePageBase
 @inject IPayrollStatutoryRepository Statutory
 @inject PayrollTaxSettingsService TaxSettings
+@inject ISettingsService CompanySettings
 
-<PageTitle>إعدادات ضريبة الدخل</PageTitle>
+<PageTitle>إعدادات ضريبة المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }
 else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
 else
 {
-	<PageHeader Title="إعدادات ضريبة الدخل" Subtitle="شرائح مؤرخة تُحسب تراكمياً — ولا تُثبت أي نسبة داخل الكود" />
+	<PageHeader Title="إعدادات ضريبة المرتبات" Subtitle="شرائح مؤرخة تُحسب تراكمياً — ولا تُثبت أي نسبة داخل الكود" />
+	@if (!_subjectToTax)
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@T.T("payroll.not_subject_tax")</MudAlert>
+	}
+
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudText Typo="Typo.h6" Class="mb-3">نطاق التراكم الضريبي للسنة</MudText>
 		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_taxYear" Label="السنة الضريبية" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3">
-				<MudSelect T="string" Label="نطاق التراكم" @bind-Value="_scope" Variant="Variant.Outlined">
-					<MudSelectItem T="string" Value="@(PayrollTaxScopes.Company)">مستوى الشركة</MudSelectItem>
-					<MudSelectItem T="string" Value="@(PayrollTaxScopes.Branch)">مستوى الفرع</MudSelectItem>
+			<MudItem xs="12" md="2">
+				<MudDatePicker T="DateTime?" Label="@T.T("payroll.tax.period_from_month")" Date="_fromMonth" DateChanged="OnFromMonthChanged" DateFormat="yyyy-MM" OpenTo="OpenTo.Month" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" />
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudDatePicker T="DateTime?" Label="@T.T("payroll.tax.period_to_month")" @bind-Date="_toMonth" DateFormat="yyyy-MM" OpenTo="OpenTo.Month" Variant="Variant.Outlined" Clearable="true" Disabled="@(!_subjectToTax)" />
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudSelect T="string" Label="نطاق التراكم" @bind-Value="_scope" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)">
+					<MudSelectItem T="string" Value="@(PayrollTaxScopes.Company)">@T.T("payroll.tax.scope_company")</MudSelectItem>
+					<MudSelectItem T="string" Value="@(PayrollTaxScopes.Branch)">@T.T("payroll.tax.scope_branch")</MudSelectItem>
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="3">
-				<MudSelect T="string" Label="سياسة نقل الرصيد بين الفروع" @bind-Value="_carry" Variant="Variant.Outlined">
-					<MudSelectItem T="string" Value="@(PayrollTaxBranchCarryPolicies.CarryForward)">ترحيل الرصيد</MudSelectItem>
-					<MudSelectItem T="string" Value="@(PayrollTaxBranchCarryPolicies.Reset)">يبدأ من صفر</MudSelectItem>
+			<MudItem xs="12" md="2">
+				<MudSelect T="string" Label="سياسة نقل الرصيد بين الفروع" @bind-Value="_carry" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)">
+					<MudSelectItem T="string" Value="@(PayrollTaxBranchCarryPolicies.CarryForward)">@T.T("payroll.tax.carry_forward")</MudSelectItem>
+					<MudSelectItem T="string" Value="@(PayrollTaxBranchCarryPolicies.Reset)">@T.T("payroll.tax.carry_reset")</MudSelectItem>
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SaveSettingsAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ النطاق</MudButton></MudItem>
+			<MudItem xs="12" md="2">
+				<MudButton OnClick="SaveSettingsAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(!_subjectToTax)">@(_editingPeriodFrom is null ? "حفظ النطاق" : T.T("common.save"))</MudButton>
+				@if (_editingPeriodFrom is not null)
+				{
+					<MudButton OnClick="CancelPeriodEditAsync" Variant="Variant.Outlined" FullWidth="true" Class="mt-1" Disabled="@(!_subjectToTax)">@T.T("common.cancel")</MudButton>
+				}
+			</MudItem>
 			<MudItem xs="12" md="2" Class="d-flex align-center">
 				<MudText Typo="Typo.caption">@(_settings is null ? "لا يوجد إعداد" : $"الحالي: {_settings.ScopeType}")</MudText>
 			</MudItem>
 		</MudGrid>
 		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
-			بعد أول حركة ضريبية في السنة لا يمكن تغيير النطاق إلا بإجراء موثق وإعادة تسوية.
+			@T.T("payroll.tax.scope_periods_hint")
 		</MudAlert>
+		@if (_periods.Count > 0)
+		{
+			<MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">@T.T("payroll.tax.periods_title")</MudText>
+			@foreach (var period in _periods)
+			{
+				<div class="ubp-loan-policy-line" title="@PeriodLine(period)">
+					<MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" />
+					<span class="ubp-loan-policy-summary">@PeriodLine(period)</span>
+					<MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+							   OnClick="@(() => EditPeriod(period))" Disabled="@(!_subjectToTax)">@T.T("common.edit")</MudButton>
+				</div>
+			}
+		}
 	</MudPaper>
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudText Typo="Typo.subtitle1" Class="mb-3">سياسة جديدة / تحديث بنفس الكود وتاريخ السريان</MudText>
 		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود السياسة" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان من" @bind-Date="_from" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان إلى" @bind-Date="_to" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_cumulative" Label="تراكمي" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمد" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود السياسة" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان من" @bind-Date="_from" DateFormat="yyyy-MM-dd" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان إلى" @bind-Date="_to" DateFormat="yyyy-MM-dd" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_cumulative" Label="تراكمي" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمد" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(!_subjectToTax)">حفظ</MudButton></MudItem>
 		</MudGrid>
 		<MudGrid Class="mt-1">
-			<MudItem xs="12" md="3"><MudCheckBox T="bool" @bind-Value="_roundDownTo10" Label="@T.T("payroll.tax.round_down_to_10")" /></MudItem>
+			<MudItem xs="12" md="3"><MudCheckBox T="bool" @bind-Value="_roundDownTo10" Label="@T.T("payroll.tax.round_down_to_10")" Disabled="@(!_subjectToTax)" /></MudItem>
 			<MudItem xs="12" md="9" Class="d-flex align-center">
 				<MudText Typo="Typo.caption">@T.T("payroll.tax.round_down_to_10_hint")</MudText>
 			</MudItem>
@@ -62,17 +92,17 @@ else
 			</HeaderContent>
 			<RowTemplate>
 				<MudTd>@RowFrom(_brackets.IndexOf(context))</MudTd>
-				<MudTd><MudNumericField T="decimal?" @bind-Value="context.UpperLimit" Min="0" Variant="Variant.Outlined" /></MudTd>
-				<MudTd><MudNumericField T="decimal?" @bind-Value="context.Rate" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudTd>
-				<MudTd><MudNumericField T="decimal?" @bind-Value="context.BandUpper" Min="0" Variant="Variant.Outlined" /></MudTd>
+				<MudTd><MudNumericField T="decimal?" @bind-Value="context.UpperLimit" Min="0" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudTd>
+				<MudTd><MudNumericField T="decimal?" @bind-Value="context.Rate" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudTd>
+				<MudTd><MudNumericField T="decimal?" @bind-Value="context.BandUpper" Min="0" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudTd>
 				<MudTd>
 					<MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
-								   Disabled="_brackets.Count <= 1" OnClick="@(() => _brackets.Remove(context))" />
+								   Disabled="@(!_subjectToTax || _brackets.Count <= 1)" OnClick="@(() => _brackets.Remove(context))" />
 				</MudTd>
 			</RowTemplate>
 		</MudTable>
 		<MudButton OnClick="@(() => _brackets.Add(new BracketRow()))" Color="Color.Secondary"
-				   Variant="Variant.Outlined" Class="mt-2">إضافة صف شريحة</MudButton>
+				   Variant="Variant.Outlined" Class="mt-2" Disabled="@(!_subjectToTax)">إضافة صف شريحة</MudButton>
 		<MudAlert Severity="Severity.Info" Dense="true" Class="mt-2">
 			«من» = حد الصف السابق (أول صف يبدأ من صفر). «حد العمود» اختياري: اتركه فارغاً لشريحة تنطبق
 			على كل الأعمدة؛ وإن ملأته فالصف ينتمي لعمود المادة 8 الذي ينتهي عنده إجمالي الوعاء
@@ -108,44 +138,44 @@ else
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudGrid>
 			<MudItem xs="12" md="4">
-				<MudSelect T="string" Label="@T.T("payroll.tax.base_policy")" @bind-Value="_basePolicyCode" Variant="Variant.Outlined">
+				<MudSelect T="string" Label="@T.T("payroll.tax.base_policy")" @bind-Value="_basePolicyCode" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)">
 					@foreach (var policyCode in _policies.Select(p => p.Code).Distinct(StringComparer.OrdinalIgnoreCase))
 					{ <MudSelectItem T="string" Value="@policyCode">@policyCode</MudSelectItem> }
 				</MudSelect>
 			</MudItem>
 		</MudGrid>
-		<TaxBaseFormulaEditor PolicyCode="_basePolicyCode" />
+		<TaxBaseFormulaEditor PolicyCode="_basePolicyCode" Disabled="@(!_subjectToTax)" />
 	</MudPaper>
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudText Typo="Typo.subtitle1" Class="mb-3">@(_exEditing ? T.T("payroll.tax.exemption_edit") : T.T("payroll.tax.exemption_new"))</MudText>
 		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_exCode" Label="@T.T("payroll.tax.exemption_code")" Variant="Variant.Outlined" Disabled="_exEditing" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exNameAr" Label="@T.T("payroll.tax.exemption_name_ar")" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exNameEn" Label="@T.T("payroll.tax.exemption_name_en")" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_exCode" Label="@T.T("payroll.tax.exemption_code")" Variant="Variant.Outlined" Disabled="@(!_subjectToTax || _exEditing)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exNameAr" Label="@T.T("payroll.tax.exemption_name_ar")" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exNameEn" Label="@T.T("payroll.tax.exemption_name_en")" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
 			<MudItem xs="12" md="2">
-				<MudSelect T="string" Label="@T.T("payroll.tax.exemption_type")" @bind-Value="_exType" Variant="Variant.Outlined">
+				<MudSelect T="string" Label="@T.T("payroll.tax.exemption_type")" @bind-Value="_exType" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)">
 					<MudSelectItem T="string" Value="@("amount")">@T.T("payroll.tax.exemption_type_amount")</MudSelectItem>
 					<MudSelectItem T="string" Value="@("percentage")">@T.T("payroll.tax.exemption_type_percentage")</MudSelectItem>
 					<MudSelectItem T="string" Value="@("full")">@T.T("payroll.tax.exemption_type_full")</MudSelectItem>
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exPersonal" Label="@T.T("payroll.tax.exemption_personal")" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exPersonal" Label="@T.T("payroll.tax.exemption_personal")" Disabled="@(!_subjectToTax)" /></MudItem>
 			@if (_exType == "amount")
 			{
-				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exAmount" Label="@T.T("payroll.tax.exemption_amount")" Min="0" Format="N2" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exAmount" Label="@T.T("payroll.tax.exemption_amount")" Min="0" Format="N2" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
 			}
 			@if (_exType == "percentage")
 			{
-				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exPercentage" Label="@T.T("payroll.tax.exemption_percentage")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exPercentage" Label="@T.T("payroll.tax.exemption_percentage")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
 			}
-			<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exCapAmount" Label="@T.T("payroll.tax.exemption_cap_amount")" Min="0" Format="N2" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exCapPercentage" Label="@T.T("payroll.tax.exemption_cap_percentage")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exCondition" Label="@T.T("payroll.tax.exemption_condition")" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="@T.T("payroll.tax.exemption_from")" @bind-Date="_exFrom" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="@T.T("payroll.tax.exemption_to")" @bind-Date="_exTo" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exActive" Label="@T.T("common.active")" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SaveExemptionAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">@T.T("common.save")</MudButton></MudItem>
+			<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exCapAmount" Label="@T.T("payroll.tax.exemption_cap_amount")" Min="0" Format="N2" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_exCapPercentage" Label="@T.T("payroll.tax.exemption_cap_percentage")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_exCondition" Label="@T.T("payroll.tax.exemption_condition")" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="@T.T("payroll.tax.exemption_from")" @bind-Date="_exFrom" DateFormat="yyyy-MM-dd" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="@T.T("payroll.tax.exemption_to")" @bind-Date="_exTo" DateFormat="yyyy-MM-dd" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exActive" Label="@T.T("common.active")" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveExemptionAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(!_subjectToTax)">@T.T("common.save")</MudButton></MudItem>
 			@if (_exEditing)
 			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearExemptionForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">@T.T("common.new")</MudButton></MudItem> }
 		</MudGrid>
@@ -178,15 +208,15 @@ else
 				<MudTd>@context.EffectiveFrom</MudTd>
 				<MudTd>@(context.EffectiveTo?.ToString() ?? "—")</MudTd>
 				<MudTd>
-					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => TogglePersonalAsync(context))">
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => TogglePersonalAsync(context))" Disabled="@(!_subjectToTax)">
 						@(context.IsPersonalExemption ? "نعم — إلغاء التمييز" : "لا — تمييز كشخصي")
 					</MudButton>
 				</MudTd>
 				<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
 				<MudTd>
-					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => EditExemption(context))">@T.T("common.edit")</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => EditExemption(context))" Disabled="@(!_subjectToTax)">@T.T("common.edit")</MudButton>
 					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-							   OnClick="@(() => ToggleExemptionActiveAsync(context))">@(context.IsActive ? T.T("common.deactivate") : T.T("common.activate"))</MudButton>
+							   OnClick="@(() => ToggleExemptionActiveAsync(context))" Disabled="@(!_subjectToTax)">@(context.IsActive ? T.T("common.deactivate") : T.T("common.activate"))</MudButton>
 				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد إعفاءات مسجلة.</MudText></NoRecordsContent>
@@ -219,10 +249,16 @@ else
 	private string? _basePolicyCode;
 	private Dictionary<string, bool> _baseFormulaDefined = new(StringComparer.OrdinalIgnoreCase);
 	private Guid _companyId;
-	private string _taxYear = DateTime.Today.Year.ToString("D4");
+	// فترة نطاق التراكم (0268): من أول شهر البداية إلى آخر شهر النهاية؛
+	// شهر النهاية فارغ = مفتوحة. سنة الفترة تُشتق من شهر البداية.
+	private DateTime? _fromMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+	private DateTime? _toMonth;
+	private DateOnly? _editingPeriodFrom;
+	private IReadOnlyList<PayrollTaxSettings> _periods = Array.Empty<PayrollTaxSettings>();
 	private string _scope = PayrollTaxScopes.Company;
 	private string _carry = PayrollTaxBranchCarryPolicies.CarryForward;
 	private PayrollTaxSettings? _settings;
+	private bool _subjectToTax = true;
 
 	// نموذج الإعفاء الضريبي (إنشاء/تعديل) — يبدأ فارغاً، بلا قيم جاهزة.
 	private bool _exEditing;
@@ -257,11 +293,15 @@ else
 
 	private async Task ReloadAsync()
 	{
+		var s = await CompanySettings.GetAsync();
+		_subjectToTax = s.SubjectToPayrollTax;
 		_companyId = await Statutory.GetCompanyIdAsync();
 		_policies = await Statutory.ListTaxPoliciesAsync();
 		_exemptions = await Statutory.ListTaxExemptionsAsync();
 		_treatments = await Statutory.ListTaxTreatmentsAsync(true);
-		_settings = await TaxSettings.GetAsync(_companyId, _taxYear, DateOnly.FromDateTime(DateTime.Today));
+		var periodYear = (_fromMonth?.Year ?? DateTime.Today.Year).ToString("D4");
+		_settings = await TaxSettings.GetAsync(_companyId, periodYear, DateOnly.FromDateTime(DateTime.Today));
+		_periods = await TaxSettings.ListAsync(_companyId, periodYear);
 		if (_settings is not null)
 		{
 			_scope = _settings.ScopeType;
@@ -406,20 +446,89 @@ else
 	private async Task SaveSettingsAsync()
 	{
 		if (Actor is null) return;
+		if (_fromMonth is null) { Snackbar.Add(T.T("payroll.tax.period_from_required"), Severity.Warning); return; }
+		var from = new DateOnly(_fromMonth.Value.Year, _fromMonth.Value.Month, 1);
+		DateOnly? to = _toMonth is null ? null
+			: new DateOnly(_toMonth.Value.Year, _toMonth.Value.Month,
+				DateTime.DaysInMonth(_toMonth.Value.Year, _toMonth.Value.Month));
+		if (to is not null && to < from)
+		{ Snackbar.Add(T.T("validation.tax_period_invalid_range"), Severity.Warning); return; }
+		// تداخل مع فترة أخرى (غير الجاري تعديلها) — يُفحص أيضاً في الخدمة.
+		var yearEnd = new DateOnly(from.Year, 12, 31);
+		var newTo = to ?? yearEnd;
+		if (_periods.Any(p => p.EffectiveFrom != _editingPeriodFrom &&
+			from <= (p.EffectiveTo ?? yearEnd) && newTo >= p.EffectiveFrom))
+		{ Snackbar.Add(T.T("validation.tax_period_overlap"), Severity.Warning); return; }
 		try
 		{
+			// الحفظ بنفس شهر البداية يحدّث الفترة في موضعها (upsert على
+			// company+year+effective_from)؛ وتغيير شهر البداية ينشئ فترة جديدة
+			// والقديمة تبقى كما هي — لا حذف أبداً.
 			await TaxSettings.SaveAsync(new PayrollTaxSettings
 			{
-				Id = Guid.NewGuid(), CompanyId = _companyId, TaxYearCode = _taxYear.Trim(),
+				Id = Guid.NewGuid(), CompanyId = _companyId, TaxYearCode = from.Year.ToString("D4"),
 				ScopeType = _scope, BranchCarryPolicy = _carry,
-				EffectiveFrom = DateOnly.FromDateTime(DateTime.Today), Status = "approved",
+				EffectiveFrom = from, EffectiveTo = to, Status = "approved",
 				ApprovedBy = Actor.UserId, ApprovedAt = DateTime.UtcNow
 			}, Actor);
+			_editingPeriodFrom = null;
+			_fromMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+			_toMonth = null;
 			await ReloadAsync();
-			Snackbar.Add("تم حفظ نطاق التراكم الضريبي.", Severity.Success);
+			Snackbar.Add(T.T("payroll.tax.period_saved"), Severity.Success);
 		}
+		catch (ValidationAppException vex) { ShowError(vex); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
+
+	/// <summary>تغيير شهر البداية يبدّل سنة الفترات المعروضة أيضاً.</summary>
+	private async Task OnFromMonthChanged(DateTime? value)
+	{
+		_fromMonth = value;
+		await ReloadPeriodsAsync();
+	}
+
+	private async Task ReloadPeriodsAsync()
+	{
+		var year = (_fromMonth?.Year ?? DateTime.Today.Year).ToString("D4");
+		_periods = await TaxSettings.ListAsync(_companyId, year);
+	}
+
+	/// <summary>تحميل فترة محفوظة في النموذج للتعديل (حفظ + إلغاء).</summary>
+	private void EditPeriod(PayrollTaxSettings period)
+	{
+		_editingPeriodFrom = period.EffectiveFrom;
+		_fromMonth = new DateTime(period.EffectiveFrom.Year, period.EffectiveFrom.Month, 1);
+		_toMonth = period.EffectiveTo is { } e ? new DateTime(e.Year, e.Month, 1) : null;
+		_scope = period.ScopeType;
+		_carry = period.BranchCarryPolicy;
+	}
+
+	private async Task CancelPeriodEditAsync()
+	{
+		_editingPeriodFrom = null;
+		await ReloadAsync();
+		_fromMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+		_toMonth = null;
+	}
+
+	/// <summary>سطر الفترة الواحد: «من يناير 2026 إلى يونيو 2026 • مستوى الشركة • ترحيل الرصيد».</summary>
+	private string PeriodLine(PayrollTaxSettings period)
+	{
+		var from = MonthName(period.EffectiveFrom);
+		var scope = period.ScopeType == PayrollTaxScopes.Branch
+			? T.T("payroll.tax.scope_branch") : T.T("payroll.tax.scope_company");
+		var carry = period.BranchCarryPolicy == PayrollTaxBranchCarryPolicies.Reset
+			? T.T("payroll.tax.carry_reset") : T.T("payroll.tax.carry_forward");
+		return period.EffectiveTo is { } to
+			? T.T("payroll.tax.period_line", from, MonthName(to), scope, carry)
+			: T.T("payroll.tax.period_line_open", from, T.T("payroll.tax.period_open"), scope, carry);
+	}
+
+	/// <summary>اسم الشهر والسنة بلغة الواجهة (ar-EG تقويم ميلادي: يناير…ديسمبر).</summary>
+	private string MonthName(DateOnly date) =>
+		date.ToString("MMMM yyyy",
+			new System.Globalization.CultureInfo(T.Language == "en" ? "en" : "ar-EG"));
 
 	private async Task SaveAsync()
 	{

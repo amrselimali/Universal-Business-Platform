@@ -40,16 +40,20 @@ public sealed class PayrollGrossUpService
     private readonly IEmployeeRepository _employees;
     private readonly PayrollEmployeeCalculator _calculator;
     private readonly PayrollCalculationEngines _engines;
+    // خضوع الشركة للضريبة/التأمينات/الصحة (0268).
+    private readonly ISettingsService _settings;
 
     public PayrollGrossUpService(IPayrollFoundationRepository foundation,
         IPayrollStatutoryRepository statutory, IEmployeeRepository employees,
-        PayrollEmployeeCalculator calculator, PayrollCalculationEngines engines)
+        PayrollEmployeeCalculator calculator, PayrollCalculationEngines engines,
+        ISettingsService settings)
     {
         _foundation = foundation;
         _statutory = statutory;
         _employees = employees;
         _calculator = calculator;
         _engines = engines;
+        _settings = settings;
     }
 
     public async Task<PayrollGrossUpResult> SolveAsync(PayrollGrossUpRequest request,
@@ -82,7 +86,9 @@ public sealed class PayrollGrossUpService
         var taxBaseComponents = taxPolicy is null
             ? null
             : await _statutory.GetTaxBaseComponentsAsync(taxPolicy.Code, ct);
-        if (taxPolicy is not null && taxBaseComponents?.Count == 0)
+        // خضوع الشركة (0268): بلا خضوع للضريبة لا حاجة لمعادلة وعاء أصلاً.
+        var appSettings = await _settings.GetAsync(ct);
+        if (appSettings.SubjectToPayrollTax && taxPolicy is not null && taxBaseComponents?.Count == 0)
             throw new InvalidOperationException(
                 $"PAYROLL_TAX_BASE_FORMULA_MISSING: tax policy '{taxPolicy.Code}' has no tax base " +
                 "formula rows. Define the base formula for the policy before calculating tax.");
@@ -103,11 +109,17 @@ public sealed class PayrollGrossUpService
             await _statutory.ResolveEmployeeHealthAsync(profile, defaultHealthRule, asOf, ct);
 
         var companyId = await _statutory.GetCompanyIdAsync(ct);
-        var scopeType = employee.BranchId is null ? PayrollTaxScopes.Company : PayrollTaxScopes.Branch;
+        // نطاق التراكم من إعداد السنة المحفوظ مثل الدورة والمحاكاة تماماً —
+        // اشتقاقه من فرع الموظف كان يقرأ رصيداً بنطاق خاطئ فيفقد التراكمي
+        // (رصيد COMPANY لا يُقرأ بنطاق BRANCH) فيحسب الـ gross-up بلا YTD.
+        var taxSettings = await _statutory.GetTaxSettingsAsync(companyId, asOf.Year.ToString("D4"), asOf, ct);
+        var scopeType = taxSettings is not null && PayrollTaxScopes.IsValid(taxSettings.ScopeType)
+            ? taxSettings.ScopeType.ToUpperInvariant()
+            : (employee.BranchId is null ? PayrollTaxScopes.Company : PayrollTaxScopes.Branch);
         var taxBranchId = scopeType == PayrollTaxScopes.Branch ? employee.BranchId : null;
         var period = PayrollStatutoryRepository.PeriodKey(companyId, asOf);
         var balance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
-            scopeType, taxBranchId, policyId, treatmentId, ct);
+            scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, ct);
 
         var from = new DateOnly(asOf.Year, asOf.Month, 1);
         var to = from.AddMonths(1).AddDays(-1);
@@ -128,6 +140,9 @@ public sealed class PayrollGrossUpService
                 HealthInsuranceApplicable = healthApplicable,
                 TaxPolicy = taxPolicy, TaxExemptions = exemptions, TaxTreatment = treatment,
                 TaxBaseComponents = taxBaseComponents,
+                SubjectToPayrollTax = appSettings.SubjectToPayrollTax,
+                SubjectToSocialInsurance = appSettings.SubjectToSocialInsurance,
+                SubjectToHealthInsurance = appSettings.SubjectToHealthInsurance,
                 DaysWorkedYtd = daysWorkedYtd,
                 TaxableIncomeYtd = balance?.TaxableIncomeYtd ?? 0m,
                 TaxWithheldYtd = balance?.TaxWithheldYtd ?? 0m,

@@ -16,6 +16,12 @@ public sealed class AppSettings
     public short MaxFailedAttempts { get; set; } = 5;
     public short LockoutMinutes { get; set; } = 15;
     public bool AllowNegativeStock { get; set; }
+    /// <summary>خضوع الشركة لضريبة المرتبات — 0268. الإطفاء يجعل شاشات إعدادات الضريبة للعرض فقط ويحسب المحرك الضريبة صفراً.</summary>
+    public bool SubjectToPayrollTax { get; set; } = true;
+    /// <summary>خضوع الشركة للتأمينات الاجتماعية — 0268. الإطفاء يجعل شاشات إعدادات التأمينات للعرض فقط ويحسب المحرك حصتي التأمين صفراً.</summary>
+    public bool SubjectToSocialInsurance { get; set; } = true;
+    /// <summary>خضوع الشركة للتأمين الصحي — 0268. الإطفاء يجعل شاشات إعدادات التأمين الصحي للعرض فقط ويحسب المحرك حصتي الصحة صفراً.</summary>
+    public bool SubjectToHealthInsurance { get; set; } = true;
     public short BookingDefaultDueDays { get; set; } = 30;
     public bool BlockExpiredIssue { get; set; } = true;
     public short DeliveryRequiresCollection { get; set; }

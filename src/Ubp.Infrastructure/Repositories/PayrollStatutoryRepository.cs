@@ -320,26 +320,53 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
             new { policyId }, cancellationToken: ct));
     }
 
+    /// <summary>تطبيع الرقم القومي: فراغات زائدة تُحذف، وفارغ يُعامل كغياب (0269).</summary>
+    private static string? NormNationalId(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>
+    /// حلّ الرصيد التراكمي (0269): بالرقم القومي أولاً عند تمريره فيشترك سجلا نفس
+    /// الشخص في رصيد واحد؛ وإن لم يوجد رصيد قومي يُقع على رصيد السجل نفسه
+    /// (انتقال من تتبع قديم لكل سجل بعد إضافة الرقم القومي لاحقاً)؛ وبلا رقم
+    /// قومي يبقى الحلّ بمعرّف السجل كما قبل تماماً.
+    /// </summary>
     public async Task<PayrollTaxBalance?> GetTaxBalanceAsync(Guid employeeId, Guid taxPeriodId,
         string scopeType, Guid? branchId, Guid? policyId = null, Guid? treatmentId = null,
-        CancellationToken ct = default)
+        string? nationalId = null, CancellationToken ct = default)
     {
+        var nid = NormNationalId(nationalId);
         await using var connection = await _factory.OpenAsync(ct);
-        return await connection.QuerySingleOrDefaultAsync<PayrollTaxBalance>(new CommandDefinition("""
+        if (nid is not null)
+        {
+            var byNational = await QueryBalanceAsync(connection, nid, null, taxPeriodId, scopeType,
+                branchId, policyId, treatmentId, ct);
+            if (byNational is not null) return byNational;
+        }
+        return await QueryBalanceAsync(connection, null, employeeId, taxPeriodId, scopeType,
+            branchId, policyId, treatmentId, ct);
+    }
+
+    private static async Task<PayrollTaxBalance?> QueryBalanceAsync(Npgsql.NpgsqlConnection connection,
+        string? nationalId, Guid? employeeId, Guid taxPeriodId, string scopeType, Guid? branchId,
+        Guid? policyId, Guid? treatmentId, CancellationToken ct) =>
+        await connection.QuerySingleOrDefaultAsync<PayrollTaxBalance>(new CommandDefinition("""
             SELECT id AS Id, company_id AS CompanyId, tax_period_id AS TaxPeriodId,
-                   employee_id AS EmployeeId, scope_type AS ScopeType, branch_id AS BranchId,
+                   employee_id AS EmployeeId, national_id AS NationalId, scope_type AS ScopeType,
+                   branch_id AS BranchId,
                    policy_id AS PolicyId, treatment_id AS TreatmentId,
                    taxable_income_ytd AS TaxableIncomeYtd, tax_due_ytd AS TaxDueYtd,
                    tax_withheld_ytd AS TaxWithheldYtd, credit_balance AS CreditBalance,
                    last_run_id AS LastRunId, row_version AS RowVersion
             FROM payroll_tax_balances
-            WHERE employee_id = @employeeId AND tax_period_id = @taxPeriodId
+            WHERE tax_period_id = @taxPeriodId
               AND scope_type = @scopeType AND branch_id IS NOT DISTINCT FROM @branchId
               AND policy_id IS NOT DISTINCT FROM @policyId
               AND treatment_id IS NOT DISTINCT FROM @treatmentId
+              AND ((@nationalId IS NOT NULL AND national_id = @nationalId)
+                   OR (@nationalId IS NULL AND employee_id = @employeeId))
             LIMIT 1
-            """, new { employeeId, taxPeriodId, scopeType, branchId, policyId, treatmentId }, cancellationToken: ct));
-    }
+            """, new { nationalId, employeeId, taxPeriodId, scopeType, branchId, policyId, treatmentId },
+            cancellationToken: ct));
 
     public async Task<PayrollTaxBalance> SaveTaxBalanceAsync(PayrollTaxBalance balance,
         CancellationToken ct = default)
@@ -352,23 +379,26 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
 
         await using var connection = await _factory.OpenAsync(ct);
         var existing = await GetTaxBalanceAsync(balance.EmployeeId, balance.TaxPeriodId,
-            balance.ScopeType, balance.BranchId, balance.PolicyId, balance.TreatmentId, ct);
+            balance.ScopeType, balance.BranchId, balance.PolicyId, balance.TreatmentId,
+            balance.NationalId, ct);
+        var nid = NormNationalId(balance.NationalId);
         if (existing is null)
         {
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO payroll_tax_balances
-                    (id, company_id, tax_period_id, employee_id, scope_type, branch_id,
+                    (id, company_id, tax_period_id, employee_id, national_id, scope_type, branch_id,
                      policy_id, treatment_id,
                      taxable_income_ytd, tax_due_ytd, tax_withheld_ytd, credit_balance,
                      last_run_id, row_version)
-                VALUES (@Id, @CompanyId, @TaxPeriodId, @EmployeeId, @ScopeType, @BranchId,
+                VALUES (@Id, @CompanyId, @TaxPeriodId, @EmployeeId, @NationalId, @ScopeType, @BranchId,
                         @PolicyId, @TreatmentId,
                         @TaxableIncomeYtd, @TaxDueYtd, @TaxWithheldYtd, @CreditBalance,
                         @LastRunId, 1)
                 """, new
             {
                 Id = balance.Id == Guid.Empty ? Guid.NewGuid() : balance.Id,
-                balance.CompanyId, balance.TaxPeriodId, balance.EmployeeId, balance.ScopeType,
+                balance.CompanyId, balance.TaxPeriodId, balance.EmployeeId, NationalId = nid,
+                balance.ScopeType,
                 balance.BranchId, balance.PolicyId, balance.TreatmentId, balance.TaxableIncomeYtd,
                 balance.TaxDueYtd, balance.TaxWithheldYtd, balance.CreditBalance, balance.LastRunId
             }, cancellationToken: ct));
@@ -377,13 +407,14 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
         {
             await connection.ExecuteAsync(new CommandDefinition("""
                 UPDATE payroll_tax_balances SET
+                    national_id = COALESCE(national_id, @NationalId),
                     taxable_income_ytd = @TaxableIncomeYtd, tax_due_ytd = @TaxDueYtd,
                     tax_withheld_ytd = @TaxWithheldYtd, credit_balance = @CreditBalance,
                     last_run_id = @LastRunId, row_version = row_version + 1
                 WHERE id = @Id
                 """, new
             {
-                Id = existing.Id, balance.TaxableIncomeYtd, balance.TaxDueYtd,
+                Id = existing.Id, NationalId = nid, balance.TaxableIncomeYtd, balance.TaxDueYtd,
                 balance.TaxWithheldYtd, balance.CreditBalance, balance.LastRunId
             }, cancellationToken: ct));
         }
@@ -397,10 +428,10 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
     public async Task ReplaceTaxTransactionsAsync(Guid runId, Guid employeeId, Guid taxPeriodId,
         string scopeType, Guid? branchId, decimal taxableIncome, decimal taxDue, decimal taxWithheld,
         string? taxYearCode = null, Guid? policyId = null, Guid? treatmentId = null,
-        CancellationToken ct = default)
+        string? nationalId = null, CancellationToken ct = default)
     {
         var balance = await GetTaxBalanceAsync(employeeId, taxPeriodId, scopeType, branchId,
-            policyId, treatmentId, ct);
+            policyId, treatmentId, nationalId, ct);
         if (balance is null) return;
 
         await using var connection = await _factory.OpenAsync(ct);
@@ -421,24 +452,36 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
         await transaction.CommitAsync(ct);
     }
 
-    /// <summary>مجموع حركات السنة الضريبية للموظف (قبل أي حركة جديدة) — أساس الحساب التراكمي.</summary>
+    /// <summary>
+    /// مجموع حركات السنة الضريبية للموظف (قبل أي حركة جديدة) — أساس الحساب التراكمي.
+    /// (0269) يُحلّ الرصيد أولاً بالرقم القومي عند تمريره فيُجمع حركات الرصيد
+    /// المشترك بين سجلي نفس الشخص؛ وبلا رقم قومي كما قبل.
+    /// </summary>
     public async Task<(decimal Taxable, decimal Due, decimal Withheld)> GetTaxYearToDateAsync(Guid employeeId,
         Guid taxPeriodId, string scopeType, Guid? branchId, Guid? policyId = null,
-        Guid? treatmentId = null, CancellationToken ct = default)
+        Guid? treatmentId = null, string? nationalId = null, CancellationToken ct = default)
     {
+        var balance = await GetTaxBalanceAsync(employeeId, taxPeriodId, scopeType, branchId,
+            policyId, treatmentId, nationalId, ct);
+        if (balance is null) return (0m, 0m, 0m);
         await using var connection = await _factory.OpenAsync(ct);
+        return await SumTaxTransactionsAsync(connection, new[] { balance.Id }, ct);
+    }
+
+    /// <summary>مجموع حركات أرصدة معينة (برصيد واحد أو أكثر) — يجمع TAXABLE/DUE/WITHHELD.</summary>
+    private static async Task<(decimal Taxable, decimal Due, decimal Withheld)> SumTaxTransactionsAsync(
+        Npgsql.NpgsqlConnection connection, IEnumerable<Guid> balanceIds, CancellationToken ct)
+    {
+        var ids = balanceIds.ToArray();
+        if (ids.Length == 0) return (0m, 0m, 0m);
         var row = await connection.QuerySingleAsync<TaxYtdRow>(new CommandDefinition("""
             SELECT
-                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'TAXABLE'), 0) AS Taxable,
-                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'DUE'), 0) AS Due,
-                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'WITHHELD'), 0) AS Withheld
-            FROM payroll_tax_transactions t
-            JOIN payroll_tax_balances b ON b.id = t.tax_balance_id
-            WHERE t.employee_id = @employeeId AND b.tax_period_id = @taxPeriodId
-              AND b.scope_type = @scopeType AND b.branch_id IS NOT DISTINCT FROM @branchId
-              AND b.policy_id IS NOT DISTINCT FROM @policyId
-              AND b.treatment_id IS NOT DISTINCT FROM @treatmentId
-            """, new { employeeId, taxPeriodId, scopeType, branchId, policyId, treatmentId }, cancellationToken: ct));
+                COALESCE(SUM(amount) FILTER (WHERE transaction_type = 'TAXABLE'), 0) AS Taxable,
+                COALESCE(SUM(amount) FILTER (WHERE transaction_type = 'DUE'), 0) AS Due,
+                COALESCE(SUM(amount) FILTER (WHERE transaction_type = 'WITHHELD'), 0) AS Withheld
+            FROM payroll_tax_transactions
+            WHERE tax_balance_id = ANY(@ids)
+            """, new { ids }, cancellationToken: ct));
         return (row.Taxable, row.Due, row.Withheld);
     }
 
@@ -449,41 +492,41 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
     /// </summary>
     public async Task<(decimal Taxable, decimal Withheld)> GetTaxYearToDateAcrossScopesAsync(
         Guid employeeId, Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
-        CancellationToken ct = default)
+        string? nationalId = null, CancellationToken ct = default)
     {
+        // (0269) أرصدة الشخص (بالرقم القومي عند تمريره) ثم حركاتها كلها.
+        var balances = await ListTaxBalancesForYearAsync(employeeId, taxPeriodId, policyId,
+            treatmentId, nationalId, ct);
+        if (balances.Count == 0) return (0m, 0m);
         await using var connection = await _factory.OpenAsync(ct);
-        var row = await connection.QuerySingleAsync<TaxYtdRow>(new CommandDefinition("""
-            SELECT
-                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'TAXABLE'), 0) AS Taxable,
-                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'DUE'), 0) AS Due,
-                COALESCE(SUM(t.amount) FILTER (WHERE t.transaction_type = 'WITHHELD'), 0) AS Withheld
-            FROM payroll_tax_transactions t
-            JOIN payroll_tax_balances b ON b.id = t.tax_balance_id
-            WHERE t.employee_id = @employeeId AND b.tax_period_id = @taxPeriodId
-              AND b.policy_id IS NOT DISTINCT FROM @policyId
-              AND b.treatment_id IS NOT DISTINCT FROM @treatmentId
-            """, new { employeeId, taxPeriodId, policyId, treatmentId }, cancellationToken: ct));
-        return (row.Taxable, row.Withheld);
+        var (taxable, _, withheld) = await SumTaxTransactionsAsync(connection,
+            balances.Select(b => b.Id), ct);
+        return (taxable, withheld);
     }
 
-    /// <summary>كل أرصدة الموظف في السنة الضريبية (كل النطاقات والفروع) — لمصدر رصيد النقل.</summary>
+    /// <summary>كل أرصدة الموظف في السنة الضريبية (كل النطاقات والفروع) — لمصدر رصيد النقل. (0269) بالرقم القومي عند تمريره.</summary>
     public async Task<IReadOnlyList<PayrollTaxBalance>> ListTaxBalancesForYearAsync(Guid employeeId,
-        Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null, CancellationToken ct = default)
+        Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
+        string? nationalId = null, CancellationToken ct = default)
     {
+        var nid = NormNationalId(nationalId);
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollTaxBalance>(new CommandDefinition("""
             SELECT id AS Id, company_id AS CompanyId, tax_period_id AS TaxPeriodId,
-                   employee_id AS EmployeeId, scope_type AS ScopeType, branch_id AS BranchId,
+                   employee_id AS EmployeeId, national_id AS NationalId, scope_type AS ScopeType,
+                   branch_id AS BranchId,
                    policy_id AS PolicyId, treatment_id AS TreatmentId,
                    taxable_income_ytd AS TaxableIncomeYtd, tax_due_ytd AS TaxDueYtd,
                    tax_withheld_ytd AS TaxWithheldYtd, credit_balance AS CreditBalance,
                    last_run_id AS LastRunId, row_version AS RowVersion
             FROM payroll_tax_balances
-            WHERE employee_id = @employeeId AND tax_period_id = @taxPeriodId
+            WHERE tax_period_id = @taxPeriodId
               AND policy_id IS NOT DISTINCT FROM @policyId
               AND treatment_id IS NOT DISTINCT FROM @treatmentId
+              AND ((@nid IS NOT NULL AND national_id = @nid)
+                   OR (@nid IS NULL AND employee_id = @employeeId))
             ORDER BY scope_type, branch_id
-            """, new { employeeId, taxPeriodId, policyId, treatmentId }, cancellationToken: ct));
+            """, new { employeeId, taxPeriodId, policyId, treatmentId, nid }, cancellationToken: ct));
         return rows.ToList();
     }
 

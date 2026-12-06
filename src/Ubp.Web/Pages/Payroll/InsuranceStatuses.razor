@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollStatutoryRepository Statutory
+@inject ISettingsService CompanySettings
 
 <PageTitle>الحالات التأمينية</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -9,17 +10,22 @@ else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate=
 else
 {
 	<PageHeader Title="الحالات التأمينية" Subtitle="مؤمّن/غير مؤمّن — تحدد خضوع الموظف للتأمين الصحي الشامل. لا توجد حالات جاهزة؛ أضفها بنفسك من هنا." />
+	@if (!_subjectToInsurance)
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@T.T("payroll.not_subject_insurance")</MudAlert>
+	}
+
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudText Typo="Typo.subtitle1" Class="mb-3">@(_editing ? "تعديل حالة" : "حالة جديدة")</MudText>
 		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود الحالة" Variant="Variant.Outlined" Disabled="_editing" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_insured" Label="مؤمّن" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_active" Label="نشطة" /></MudItem>
-			<MudItem xs="12" md="5"><MudTextField @bind-Value="_notes" Label="ملاحظات" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود الحالة" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance || _editing)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_insured" Label="مؤمّن" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_active" Label="نشطة" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="5"><MudTextField @bind-Value="_notes" Label="ملاحظات" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(!_subjectToInsurance)">حفظ</MudButton></MudItem>
 			@if (_editing)
 			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">جديد</MudButton></MudItem> }
 		</MudGrid>
@@ -43,9 +49,9 @@ else
 				<MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
 				<MudTd>@(context.Notes ?? "—")</MudTd>
 				<MudTd>
-					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))">تعديل</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))" Disabled="@(!_subjectToInsurance)">تعديل</MudButton>
 					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-							   OnClick="@(() => ToggleActiveAsync(context))">@(context.IsActive ? "تعطيل" : "تفعيل")</MudButton>
+							   OnClick="@(() => ToggleActiveAsync(context))" Disabled="@(!_subjectToInsurance)">@(context.IsActive ? "تعطيل" : "تفعيل")</MudButton>
 				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد حالات تأمينية — أضف حالة من النموذج أعلاه.</MudText></NoRecordsContent>
@@ -60,12 +66,17 @@ else
 	private IReadOnlyList<PayrollInsuranceStatus> _statuses = Array.Empty<PayrollInsuranceStatus>();
 	private string _code = "", _nameAr = "", _nameEn = "", _notes = "";
 	private bool _insured = true, _active = true, _editing;
+	private bool _subjectToInsurance = true;
 	protected override string ScreenCode => ScreenCodes.PayrollInsuranceStatuses;
 
 	protected override async Task OnLoadAsync() => await ReloadAsync();
 
-	private async Task ReloadAsync() =>
+	private async Task ReloadAsync()
+	{
+		var s = await CompanySettings.GetAsync();
+		_subjectToInsurance = s.SubjectToSocialInsurance;
 		_statuses = await Statutory.ListInsuranceStatusesAsync(true);
+	}
 
 	private void ClearForm()
 	{

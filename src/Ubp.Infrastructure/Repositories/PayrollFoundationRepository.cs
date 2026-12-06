@@ -16,6 +16,13 @@ public interface IPayrollFoundationRepository
     Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListProfilesAsync(string? status, string? search,
         CancellationToken ct = default);
     Task<PayrollEmployeeProfileRow?> GetProfileRowAsync(Guid employeeId, CancellationToken ct = default);
+    /// <summary>
+    /// سجلات نشطة أخرى بنفس الرقم القومي (0269) — للتحذير الناعم عند الحفظ:
+    /// نفس الشخص بسجلين يشتركان في التراكمي الضريبي. تُعاد الصفوف المطابقة
+    /// (بلا السجل المستثنى) مرتبة بالكود.
+    /// </summary>
+    Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListNationalIdDuplicatesAsync(string nationalId,
+        Guid excludeEmployeeId, CancellationToken ct = default);
     /// <summary>عدد موظفي المرتبات في كل مجموعة (البند 6: عضوية المجموعة في جدول
     /// المجموعات) — مفتاحها معرّف المجموعة، والمجموعات بلا أعضاء غائبة منها.</summary>
     Task<IReadOnlyDictionary<Guid, int>> ListGroupMemberCountsAsync(CancellationToken ct = default);
@@ -215,6 +222,22 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
             LEFT JOIN payroll_groups g ON g.id = p.payroll_group_id
             WHERE e.id = @employeeId
             """, new { employeeId }, cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListNationalIdDuplicatesAsync(
+        string nationalId, Guid excludeEmployeeId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollEmployeeProfileRow>(new CommandDefinition("""
+            SELECT p.employee_id AS EmployeeId, e.code AS Code, e.name_ar AS NameAr,
+                   p.national_id AS NationalId, e.is_active AS IsActive
+            FROM payroll_employee_profiles p
+            JOIN employees e ON e.id = p.employee_id
+            WHERE p.national_id = @nationalId AND p.employee_id <> @excludeEmployeeId
+              AND e.is_active
+            ORDER BY e.code
+            """, new { nationalId, excludeEmployeeId }, cancellationToken: ct));
+        return rows.ToList();
     }
 
     public async Task<IReadOnlyDictionary<Guid, int>> ListGroupMemberCountsAsync(

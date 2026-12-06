@@ -30,9 +30,9 @@ else
 		<RowTemplate>
 			<MudTd>@ComponentLabel(context.ComponentCode)</MudTd>
 			<MudTd><span class="ubp-code">@context.ComponentCode</span></MudTd>
-			<MudTd><MudCheckBox T="bool" @bind-Value="context.IsIncluded" /></MudTd>
+			<MudTd><MudCheckBox T="bool" @bind-Value="context.IsIncluded" Disabled="Disabled" /></MudTd>
 			<MudTd>
-				<MudSelect T="short" @bind-Value="context.Sign" Variant="Variant.Outlined" Dense="true">
+				<MudSelect T="short" @bind-Value="context.Sign" Variant="Variant.Outlined" Dense="true" Disabled="Disabled">
 					<MudSelectItem T="short" Value="@((short)1)">+</MudSelectItem>
 					<MudSelectItem T="short" Value="@((short)-1)">−</MudSelectItem>
 				</MudSelect>
@@ -40,19 +40,21 @@ else
 			<MudTd>@context.SortOrder</MudTd>
 			<MudTd>
 				<MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small"
-							   Disabled="_rows.OrderBy(r => r.SortOrder).First() == context"
+							   Disabled="@(Disabled || _rows.OrderBy(r => r.SortOrder).First() == context)"
 							   OnClick="@(() => MoveAsync(context, -1))" />
 				<MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small"
-							   Disabled="_rows.OrderBy(r => r.SortOrder).Last() == context"
+							   Disabled="@(Disabled || _rows.OrderBy(r => r.SortOrder).Last() == context)"
 							   OnClick="@(() => MoveAsync(context, 1))" />
 			</MudTd>
 		</RowTemplate>
 	</MudTable>
-	<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" Class="mt-2">@T.T("common.save")</MudButton>
+	<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" Class="mt-2" Disabled="Disabled">@T.T("common.save")</MudButton>
 }
 
 @code {
 	[Parameter] public string? PolicyCode { get; set; }
+
+	[Parameter] public bool Disabled { get; set; }
 
 	/// <summary>المكونات الثابتة لمعادلة الوعاء — الأكواد من عقد المحرك، بلا أي مكونات مخترعة.</summary>
 	private static readonly string[] FixedComponents =

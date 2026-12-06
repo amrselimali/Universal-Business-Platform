@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollStatutoryRepository Statutory
+@inject ISettingsService CompanySettings
 
 <PageTitle>المعاملات الضريبية</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -9,26 +10,31 @@ else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate=
 else
 {
 	<PageHeader Title="المعاملات الضريبية" Subtitle="تصنيف كل موظف ضريبياً — المعاملة ← سياستها الضريبية ← شرائح السياسة. لا توجد معاملات جاهزة؛ أضفها بنفسك من هنا." />
+	@if (!_subjectToTax)
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@T.T("payroll.not_subject_tax")</MudAlert>
+	}
+
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudText Typo="Typo.subtitle1" Class="mb-3">@(_editing ? "تعديل معاملة" : "معاملة جديدة")</MudText>
 		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود المعاملة" Variant="Variant.Outlined" Disabled="_editing" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود المعاملة" Variant="Variant.Outlined" Disabled="@(!_subjectToTax || _editing)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
 			<MudItem xs="12" md="2">
-				<MudSelect T="string" Label="طريقة الحساب" @bind-Value="_method" Variant="Variant.Outlined">
+				<MudSelect T="string" Label="طريقة الحساب" @bind-Value="_method" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)">
 					<MudSelectItem T="string" Value="@(PayrollTaxTreatmentMethods.Brackets)">شرائح</MudSelectItem>
 					<MudSelectItem T="string" Value="@(PayrollTaxTreatmentMethods.Flat)">نسبة موحدة</MudSelectItem>
 					<MudSelectItem T="string" Value="@(PayrollTaxTreatmentMethods.Exempt)">معفى</MudSelectItem>
 					<MudSelectItem T="string" Value="@(PayrollTaxTreatmentMethods.Flat10OnAccount)">10% تحت الحساب</MudSelectItem>
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exemptEligible" Label="يستحق الإعفاء الشخصي" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_exemptEligible" Label="يستحق الإعفاء الشخصي" Disabled="@(!_subjectToTax)" /></MudItem>
 			@if (_method == PayrollTaxTreatmentMethods.Brackets)
 			{
 				<MudItem xs="12" md="3">
-					<MudSelect T="string" Label="كود السياسة الضريبية" @bind-Value="_policyCode" Variant="Variant.Outlined">
+					<MudSelect T="string" Label="كود السياسة الضريبية" @bind-Value="_policyCode" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)">
 						@foreach (var policyCode in _policyCodes)
 						{ <MudSelectItem T="string" Value="@policyCode">@policyCode</MudSelectItem> }
 					</MudSelect>
@@ -36,11 +42,11 @@ else
 			}
 			@if (_method is PayrollTaxTreatmentMethods.Flat or PayrollTaxTreatmentMethods.Flat10OnAccount)
 			{
-				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_flatRate" Label="النسبة الموحدة (0.10 = 10%)" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_flatRate" Label="النسبة الموحدة (0.10 = 10%)" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
 			}
-			<MudItem xs="12" md="5"><MudTextField @bind-Value="_notes" Label="ملاحظات" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_active" Label="نشطة" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
+			<MudItem xs="12" md="5"><MudTextField @bind-Value="_notes" Label="ملاحظات" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_active" Label="نشطة" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(!_subjectToTax)">حفظ</MudButton></MudItem>
 			@if (_editing)
 			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">جديد</MudButton></MudItem> }
 		</MudGrid>
@@ -68,9 +74,9 @@ else
 				<MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
 				<MudTd>@(context.Notes ?? "—")</MudTd>
 				<MudTd>
-					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))">تعديل</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))" Disabled="@(!_subjectToTax)">تعديل</MudButton>
 					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-							   OnClick="@(() => ToggleActiveAsync(context))">@(context.IsActive ? "تعطيل" : "تفعيل")</MudButton>
+							   OnClick="@(() => ToggleActiveAsync(context))" Disabled="@(!_subjectToTax)">@(context.IsActive ? "تعطيل" : "تفعيل")</MudButton>
 				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد معاملات ضريبية — أضف معاملة من النموذج أعلاه.</MudText></NoRecordsContent>
@@ -90,12 +96,15 @@ else
 	private string? _policyCode;
 	private decimal? _flatRate;
 	private bool _exemptEligible = true, _active = true, _editing;
+	private bool _subjectToTax = true;
 	protected override string ScreenCode => ScreenCodes.PayrollTaxTreatments;
 
 	protected override async Task OnLoadAsync() => await ReloadAsync();
 
 	private async Task ReloadAsync()
 	{
+		var s = await CompanySettings.GetAsync();
+		_subjectToTax = s.SubjectToPayrollTax;
 		_treatments = await Statutory.ListTaxTreatmentsAsync(true);
 		_policyCodes = (await Statutory.ListTaxPoliciesAsync())
 			.Select(p => p.Code).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(x => x).ToArray();

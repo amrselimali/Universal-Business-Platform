@@ -46,24 +46,26 @@ public interface IPayrollStatutoryRepository
     Task<bool> GetTaxPolicyRoundDownTo10Async(Guid policyId, CancellationToken ct = default);
     /// <summary>تمييز صف إعفاء كإعفاء شخصي (أو إلغاء التمييز) — بلا حذف.</summary>
     Task SetTaxExemptionPersonalAsync(Guid exemptionId, bool isPersonal, CancellationToken ct = default);
+    /// <summary>الرصيد التراكمي — يُحلّ بالرقم القومي (0269) عند تمريره فيشترك سجلا نفس الشخص في رصيد واحد؛ وبلا رقم قومي يبقى الحلّ بمعرّف السجل.</summary>
     Task<PayrollTaxBalance?> GetTaxBalanceAsync(Guid employeeId, Guid taxPeriodId, string scopeType,
-        Guid? branchId, Guid? policyId = null, Guid? treatmentId = null, CancellationToken ct = default);
+        Guid? branchId, Guid? policyId = null, Guid? treatmentId = null, string? nationalId = null,
+        CancellationToken ct = default);
     Task<PayrollTaxBalance> SaveTaxBalanceAsync(PayrollTaxBalance balance, CancellationToken ct = default);
     Task ReplaceTaxTransactionsAsync(Guid runId, Guid employeeId, Guid taxPeriodId, string scopeType,
         Guid? branchId, decimal taxableIncome, decimal taxDue, decimal taxWithheld,
         string? taxYearCode = null, Guid? policyId = null, Guid? treatmentId = null,
-        CancellationToken ct = default);
+        string? nationalId = null, CancellationToken ct = default);
     Task<(decimal Taxable, decimal Due, decimal Withheld)> GetTaxYearToDateAsync(Guid employeeId,
         Guid taxPeriodId, string scopeType, Guid? branchId, Guid? policyId = null,
-        Guid? treatmentId = null, CancellationToken ct = default);
+        Guid? treatmentId = null, string? nationalId = null, CancellationToken ct = default);
     /// <summary>مجموع حركات السنة الضريبية للموظف عبر كل النطاقات والفروع — أساس CARRY_FORWARD.</summary>
     Task<(decimal Taxable, decimal Withheld)> GetTaxYearToDateAcrossScopesAsync(Guid employeeId,
         Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
-        CancellationToken ct = default);
+        string? nationalId = null, CancellationToken ct = default);
     /// <summary>كل أرصدة الموظف في السنة الضريبية (كل النطاقات والفروع) — لمصدر رصيد النقل.</summary>
     Task<IReadOnlyList<PayrollTaxBalance>> ListTaxBalancesForYearAsync(Guid employeeId,
         Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
-        CancellationToken ct = default);
+        string? nationalId = null, CancellationToken ct = default);
     /// <summary>
     /// أرصدة الضريبة التراكمية للفترة الضريبية (سنوية بعد توحيد الفترة على السنة):
     /// صف لكل (موظف + نطاق + سياسة + معاملة) — أساس التسوية الضريبية السنوية.
@@ -136,7 +138,13 @@ public interface IPayrollStatutoryRepository
     /// <summary>إعداد نطاق التراكم الضريبي للسنة (COMPANY/BRANCH) + سياسة نقل الرصيد بين الفروع.</summary>
     Task<PayrollTaxSettings?> GetTaxSettingsAsync(Guid companyId, string taxYearCode, DateOnly asOf,
         CancellationToken ct = default);
+    /// <summary>كل فترات نطاق التراكم الضريبي المحفوظة للشركة والسنة مرتبة من الأقدم — فترات النطاق (0268).</summary>
+    Task<IReadOnlyList<PayrollTaxSettings>> ListTaxSettingsAsync(Guid companyId, string taxYearCode,
+        CancellationToken ct = default);
     Task<Guid> SaveTaxSettingsAsync(PayrollTaxSettings settings, CancellationToken ct = default);
+    /// <summary>عدد الحركات الضريبية المنشورة في نطاق فترة [from, to] — لقفل تعديل نطاق فترة بها حركات (0268).</summary>
+    Task<int> CountTaxTransactionsInRangeAsync(Guid companyId, string taxYearCode, DateOnly from,
+        DateOnly to, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollGrossUpItemRule>> ListGrossUpRulesAsync(Guid? companyId, DateOnly asOf,
         CancellationToken ct = default);
     /// <summary>��� ������� �������� ������� �� ��� (���� ��� ����� ������).</summary>

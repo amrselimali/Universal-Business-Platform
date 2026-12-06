@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollStatutoryRepository Statutory
+@inject ISettingsService CompanySettings
 
 <PageTitle>إعدادات التأمينات الاجتماعية</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -9,21 +10,26 @@ else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate=
 else
 {
 	<PageHeader Title="إعدادات التأمينات الاجتماعية" Subtitle="لكل فرع سياسة مستقلة: كود السياسة = كود الفرع أو INS-{كود الفرع}" />
+	@if (!_subjectToInsurance)
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@T.T("payroll.not_subject_insurance")</MudAlert>
+	}
+
 	<MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">
 		عند نقل الموظف بين الفروع تُستخدم سياسة كل فرع على مدة عمله فيه، والوعاء والحدود والنسب تُحفظ لكل موظف.
 	</MudAlert>
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود السياسة" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان من" @bind-Date="_from" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان إلى" @bind-Date="_to" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_min" Label="حد أدنى للوعاء" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_max" Label="حد أقصى للوعاء" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمد" /></MudItem>
-			<MudItem xs="12" md="3"><MudNumericField T="decimal" @bind-Value="_employeeRate" Label="نسبة الموظف (0.11 = 11%)" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3"><MudNumericField T="decimal" @bind-Value="_employerRate" Label="نسبة صاحب العمل" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود السياسة" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان من" @bind-Date="_from" DateFormat="yyyy-MM-dd" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudDatePicker T="DateTime?" Label="سريان إلى" @bind-Date="_to" DateFormat="yyyy-MM-dd" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_min" Label="حد أدنى للوعاء" Min="0" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_max" Label="حد أقصى للوعاء" Min="0" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمد" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="3"><MudNumericField T="decimal" @bind-Value="_employeeRate" Label="نسبة الموظف (0.11 = 11%)" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="3"><MudNumericField T="decimal" @bind-Value="_employerRate" Label="نسبة صاحب العمل" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(!_subjectToInsurance)">حفظ</MudButton></MudItem>
 		</MudGrid>
 	</MudPaper>
 
@@ -64,16 +70,16 @@ else
 		{
 			<MudText Typo="Typo.subtitle1" Class="mt-3 mb-3">@(_editingBracketId is null ? T.T("payroll.insurance.brackets_new") : T.T("payroll.insurance.brackets_edit"))</MudText>
 			<MudGrid>
-				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brLower" Label="@T.T("payroll.insurance.brackets_lower")" Min="0" Variant="Variant.Outlined" /></MudItem>
-				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brUpper" Label="@T.T("payroll.insurance.brackets_upper")" Min="0" Variant="Variant.Outlined" /></MudItem>
-				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brRate" Label="@T.T("payroll.insurance.brackets_rate")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brLower" Label="@T.T("payroll.insurance.brackets_lower")" Min="0" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brUpper" Label="@T.T("payroll.insurance.brackets_upper")" Min="0" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
+				<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_brRate" Label="@T.T("payroll.insurance.brackets_rate")" Min="0" Max="1" Format="N4" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)" /></MudItem>
 				<MudItem xs="12" md="2">
-					<MudSelect T="string" Label="@T.T("payroll.insurance.brackets_side")" @bind-Value="_brSide" Variant="Variant.Outlined">
+					<MudSelect T="string" Label="@T.T("payroll.insurance.brackets_side")" @bind-Value="_brSide" Variant="Variant.Outlined" Disabled="@(!_subjectToInsurance)">
 						<MudSelectItem T="string" Value="@("EMPLOYEE")">@T.T("payroll.insurance.brackets_side_employee")</MudSelectItem>
 						<MudSelectItem T="string" Value="@("EMPLOYER")">@T.T("payroll.insurance.brackets_side_employer")</MudSelectItem>
 					</MudSelect>
 				</MudItem>
-				<MudItem xs="12" md="2"><MudButton OnClick="SaveBracketAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">@T.T("action.save")</MudButton></MudItem>
+				<MudItem xs="12" md="2"><MudButton OnClick="SaveBracketAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(!_subjectToInsurance)">@T.T("action.save")</MudButton></MudItem>
 				@if (_editingBracketId is not null)
 				{ <MudItem xs="12" md="2"><MudButton OnClick="ClearBracketForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">@T.T("common.cancel")</MudButton></MudItem> }
 			</MudGrid>
@@ -94,9 +100,9 @@ else
 					<MudTd>@SideLabel(context.Side)</MudTd>
 					<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
 					<MudTd>
-						<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => EditBracket(context))">@T.T("action.edit")</MudButton>
+						<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => EditBracket(context))" Disabled="@(!_subjectToInsurance)">@T.T("action.edit")</MudButton>
 						<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-								   OnClick="@(() => ToggleBracketActiveAsync(context))">@(context.IsActive ? T.T("payroll.insurance.brackets_deactivate") : T.T("payroll.insurance.brackets_activate"))</MudButton>
+								   OnClick="@(() => ToggleBracketActiveAsync(context))" Disabled="@(!_subjectToInsurance)">@(context.IsActive ? T.T("payroll.insurance.brackets_deactivate") : T.T("payroll.insurance.brackets_activate"))</MudButton>
 					</MudTd>
 				</RowTemplate>
 				<NoRecordsContent><MudText Class="pa-4">@T.T("payroll.insurance.brackets_empty")</MudText></NoRecordsContent>
@@ -115,6 +121,7 @@ else
 	private decimal _employeeRate;
 	private decimal _employerRate;
 	private bool _approved;
+	private bool _subjectToInsurance = true;
 
 	// الشرائح المتدرجة للسياسة المختارة (0267) — تبدأ فارغة؛ بلا قيم مخترعة.
 	private Guid? _selectedPolicyId;
@@ -127,7 +134,12 @@ else
 	private string _brSide = "";
 	protected override string ScreenCode => ScreenCodes.PayrollInsuranceConfiguration;
 
-	protected override async Task OnLoadAsync() => _policies = await Statutory.ListInsurancePoliciesAsync();
+	protected override async Task OnLoadAsync()
+	{
+		var s = await CompanySettings.GetAsync();
+		_subjectToInsurance = s.SubjectToSocialInsurance;
+		_policies = await Statutory.ListInsurancePoliciesAsync();
+	}
 
 	private async Task OnPolicySelectedAsync(Guid? policyId)
 	{

@@ -82,7 +82,8 @@ public sealed partial class PayrollRunCalculationService
         IReadOnlyList<PayrollItem> items, IReadOnlyList<PayrollItemVersion> versions,
         IReadOnlyList<PayrollFormula> formulas, PayrollTaxPolicy? companyTaxPolicy,
         IReadOnlyList<PayrollTaxExemption> exemptions, PayrollHealthInsuranceRule? healthRule,
-        PayrollTaxSettings? taxSettings, IReadOnlyDictionary<Guid, PayrollGrossUpItemRule> grossUpRules,
+        PayrollTaxSettings? taxSettings, AppSettings appSettings,
+        IReadOnlyDictionary<Guid, PayrollGrossUpItemRule> grossUpRules,
         DateOnly cutoffDate,
         string calculationVersion, ActorContext? actor,
         PayrollAttendanceSettings attendanceSettings, IReadOnlyList<PayrollPolicy> policies,
@@ -122,7 +123,7 @@ public sealed partial class PayrollRunCalculationService
             ? null
             : await _statutory.GetTaxBaseComponentsAsync(taxPolicy.Code, ct);
         var previousBalance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
-            scopeType, taxBranchId, policyId, treatmentId, ct);
+            scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, ct);
         await _statutory.DeleteTaxTransactionsAsync(run.Id, employee.Id, ct);
         // سياسة نقل الرصيد بين الفروع (B4): في نطاق الفرع مع CARRY_FORWARD يتبع
         // التراكمي السنوي الموظف عبر كل الفروع (حركات السنة كلها) ويُحمل الرصيد
@@ -137,19 +138,19 @@ public sealed partial class PayrollRunCalculationService
         if (carryAcrossBranches)
         {
             ytd = await _statutory.GetTaxYearToDateAcrossScopesAsync(employee.Id, period.TaxPeriodId,
-                policyId, treatmentId, ct);
+                policyId, treatmentId, profile?.NationalId, ct);
         }
         else
         {
             var scoped = await _statutory.GetTaxYearToDateAsync(employee.Id, period.TaxPeriodId,
-                scopeType, taxBranchId, policyId, treatmentId, ct);
+                scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, ct);
             ytd = (scoped.Taxable, scoped.Withheld);
         }
         var carriedCredit = 0m;
         if (carryAcrossBranches && previousBalance is null)
         {
             var otherBalances = await _statutory.ListTaxBalancesForYearAsync(employee.Id,
-                period.TaxPeriodId, policyId, treatmentId, ct);
+                period.TaxPeriodId, policyId, treatmentId, profile?.NationalId, ct);
             carriedCredit = otherBalances
                 .Where(b => b.BranchId != taxBranchId)
                 .OrderByDescending(b => b.TaxWithheldYtd).ThenByDescending(b => b.TaxableIncomeYtd)
@@ -220,6 +221,9 @@ public sealed partial class PayrollRunCalculationService
             NationalityCode = profile?.NationalityCode,
             NonWorkingWives = profile?.NonWorkingWives ?? 0, Dependents = profile?.Dependents ?? 0,
             HealthInsuranceApplicable = healthApplicable,
+            SubjectToPayrollTax = appSettings.SubjectToPayrollTax,
+            SubjectToSocialInsurance = appSettings.SubjectToSocialInsurance,
+            SubjectToHealthInsurance = appSettings.SubjectToHealthInsurance,
             Items = items, Versions = versions, Formulas = formulas,
             Inputs = mergedInputs,
             NonTaxableAdjustments = built.NonTaxableAdjustments,
@@ -255,7 +259,7 @@ public sealed partial class PayrollRunCalculationService
             actor?.UserId, ct);
         await PersistStatutoryAsync(run, employee, companyId, period, scopeType, taxBranchId,
             insurancePolicy, employeeHealthRule, healthApplicable, breakdown, previousBalance,
-            policyId, treatmentId, ct);
+            policyId, treatmentId, profile?.NationalId, ct);
         await _allocations.SaveForEmployeeAsync(run.Id, companyId, employee.Id, employee.BranchId,
             run.SalaryFrom, run.SalaryTo,
             attendance.Where(x => x.WorkedHours > 0).Select(x => x.WorkDate).Distinct().ToArray(),

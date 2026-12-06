@@ -32,6 +32,8 @@ public sealed partial class PayrollRunCalculationService
     private readonly PayrollPolicyResolver _policyResolver;
     // حلّ مصادر بيانات المرتبات إلى المزودين (حجوزات/تنفيذ/سطور/عدّاد) + لقطات التوزيع.
     private readonly PayrollDataProviderService _providers;
+    // خضوع الشركة للضريبة/التأمينات/الصحة (0268) — يُقرأ مرة للدورة كلها.
+    private readonly ISettingsService _settings;
 
     public PayrollRunCalculationService(IPayrollRunRepository runs,
         IPayrollFoundationRepository foundation,
@@ -45,7 +47,8 @@ public sealed partial class PayrollRunCalculationService
         PayrollAuditWriter audit,
         IEmployeeAdvanceRepository advances,
         PayrollPolicyResolver policyResolver,
-        PayrollDataProviderService providers)
+        PayrollDataProviderService providers,
+        ISettingsService settings)
     {
         _runs = runs;
         _foundation = foundation;
@@ -60,6 +63,7 @@ public sealed partial class PayrollRunCalculationService
         _advances = advances;
         _policyResolver = policyResolver;
         _providers = providers;
+        _settings = settings;
     }
 
     public async Task<PayrollRunCalculationSummary> CalculateRunAsync(Guid runId,
@@ -96,6 +100,8 @@ public sealed partial class PayrollRunCalculationService
         var healthRule = await _statutory.GetHealthInsuranceRuleAsync(run.SalaryTo, ct);
         var taxSettings = await _statutory.GetTaxSettingsAsync(companyId, run.SalaryTo.Year.ToString("D4"),
             run.SalaryTo, ct);
+        // خضوع الشركة (0268): يُقرأ مرة للدورة كلها ويُمرَّر لكل موظف.
+        var appSettings = await _settings.GetAsync(ct);
         var grossUpRules = (await _statutory.ListGrossUpRulesAsync(companyId, run.SalaryTo, ct))
             .GroupBy(x => x.PayrollItemId).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EffectiveFrom).First());
         // نافذة القراءة تُقصّ عند لحظة القطع ولا تُنشئ نافذة مقلوبة (PayrollWindow).
@@ -156,7 +162,7 @@ public sealed partial class PayrollRunCalculationService
                 try
                 {
                     await CalculateEmployeeAsync(run, employee, companyId, items, versions, formulas,
-                        companyTaxPolicy, exemptions, healthRule, taxSettings, grossUpRules, cutoffDate,
+                        companyTaxPolicy, exemptions, healthRule, taxSettings, appSettings, grossUpRules, cutoffDate,
                         calculationVersion, actor, attendanceSettings, policies, providerContext, ct);
                     calculated++;
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,

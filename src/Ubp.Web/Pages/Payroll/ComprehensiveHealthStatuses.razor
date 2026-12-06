@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollStatutoryRepository Statutory
+@inject ISettingsService CompanySettings
 
 <PageTitle>حالات التأمين الصحي الشامل</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -9,24 +10,29 @@ else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate=
 else
 {
 	<PageHeader Title="حالات التأمين الصحي الشامل" Subtitle="خضوع الموظف للتأمين الصحي الشامل + قاعدة التأمين الصحي الشامل المرتبطة به. لا توجد حالات جاهزة؛ أضفها بنفسك من هنا." />
+	@if (!_subjectToHealth)
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@T.T("payroll.not_subject_health")</MudAlert>
+	}
+
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudText Typo="Typo.subtitle1" Class="mb-3">@(_editing ? "تعديل حالة" : "حالة جديدة")</MudText>
 		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود الحالة" Variant="Variant.Outlined" Disabled="_editing" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_subject" Label="خاضع" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_active" Label="نشطة" /></MudItem>
+			<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود الحالة" Variant="Variant.Outlined" Disabled="@(!_subjectToHealth || _editing)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameAr" Label="الاسم (عربي)" Variant="Variant.Outlined" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_nameEn" Label="الاسم (إنجليزي)" Variant="Variant.Outlined" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_subject" Label="خاضع" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_active" Label="نشطة" Disabled="@(!_subjectToHealth)" /></MudItem>
 			<MudItem xs="12" md="5">
-				<MudSelect T="string" Label="قاعدة التأمين الصحي الشامل" @bind-Value="_ruleCode" Variant="Variant.Outlined" Clearable="true">
+				<MudSelect T="string" Label="قاعدة التأمين الصحي الشامل" @bind-Value="_ruleCode" Variant="Variant.Outlined" Clearable="true" Disabled="@(!_subjectToHealth)">
 					<MudSelectItem T="string" Value="@((string?)null)">بلا قاعدة محددة — قاعدة التاريخ السارية</MudSelectItem>
 					@foreach (var rule in _rules)
 					{ <MudSelectItem T="string" Value="@rule.Code">@rule.Code — @rule.EmployeeRate.ToString("P2") موظف / @rule.EmployerRate.ToString("P2") شركة</MudSelectItem> }
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="5"><MudTextField @bind-Value="_notes" Label="ملاحظات" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ</MudButton></MudItem>
+			<MudItem xs="12" md="5"><MudTextField @bind-Value="_notes" Label="ملاحظات" Variant="Variant.Outlined" Disabled="@(!_subjectToHealth)" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(!_subjectToHealth)">حفظ</MudButton></MudItem>
 			@if (_editing)
 			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">جديد</MudButton></MudItem> }
 		</MudGrid>
@@ -52,9 +58,9 @@ else
 				<MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
 				<MudTd>@(context.Notes ?? "—")</MudTd>
 				<MudTd>
-					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))">تعديل</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))" Disabled="@(!_subjectToHealth)">تعديل</MudButton>
 					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-							   OnClick="@(() => ToggleActiveAsync(context))">@(context.IsActive ? "تعطيل" : "تفعيل")</MudButton>
+							   OnClick="@(() => ToggleActiveAsync(context))" Disabled="@(!_subjectToHealth)">@(context.IsActive ? "تعطيل" : "تفعيل")</MudButton>
 				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد حالات تأمين صحي شامل — أضف حالة من النموذج أعلاه.</MudText></NoRecordsContent>
@@ -71,12 +77,15 @@ else
 	private string _code = "", _nameAr = "", _nameEn = "", _notes = "";
 	private string? _ruleCode;
 	private bool _subject = true, _active = true, _editing;
+	private bool _subjectToHealth = true;
 	protected override string ScreenCode => ScreenCodes.PayrollComprehensiveHealthStatuses;
 
 	protected override async Task OnLoadAsync() => await ReloadAsync();
 
 	private async Task ReloadAsync()
 	{
+		var s = await CompanySettings.GetAsync();
+		_subjectToHealth = s.SubjectToHealthInsurance;
 		_statuses = await Statutory.ListComprehensiveHealthStatusesAsync(true);
 		_rules = await Statutory.ListHealthInsuranceRulesAsync();
 	}

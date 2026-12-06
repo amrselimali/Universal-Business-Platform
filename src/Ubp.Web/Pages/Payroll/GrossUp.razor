@@ -4,6 +4,7 @@
 @inject IPayrollStatutoryRepository Statutory
 @inject PayrollGrossUpService GrossUpService
 @inject IEmployeeOptionsQuery Employees
+@inject ISettingsService CompanySettings
 
 <PageTitle>Gross-up — من الصافي إلى الإجمالي</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -11,6 +12,11 @@ else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate=
 else
 {
 	<PageHeader Title="Gross-up — من الصافي إلى الإجمالي" Subtitle="سياسة الحل + حساب الإجمالي المطلوب لصافٍ مستهدف — قراءة فقط، لا تُكتب نتيجة ولا تُستهلك أرصدة" />
+	@if (!_subjectToTax)
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@T.T("payroll.not_subject_tax")</MudAlert>
+	}
+
 
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudText Typo="Typo.h6" Class="mb-3">سياسة Gross-up</MudText>
@@ -19,16 +25,16 @@ else
 		else if (!_policy.IsApproved)
 		{ <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">السياسة الحالية غير معتمدة (@_policy.Code).</MudAlert> }
 		<MudGrid>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_code" Label="كود السياسة" Variant="Variant.Outlined" Disabled="_editing" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_code" Label="كود السياسة" Variant="Variant.Outlined" Disabled="@(!_subjectToTax || _editing)" /></MudItem>
 			<MudItem xs="12" md="3">
-				<MudSelect T="string" Label="طريقة الحل" @bind-Value="_solver" Variant="Variant.Outlined">
+				<MudSelect T="string" Label="طريقة الحل" @bind-Value="_solver" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)">
 					<MudSelectItem T="string" Value="@(PayrollCalculationEngines.GrossUpSolverBisection)">بحث ثنائي (Bisection)</MudSelectItem>
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_tolerance" Label="التفاوت المسموح" Format="N8" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField T="int?" @bind-Value="_maxIterations" Label="أقصى عدد تكرارات" Min="1" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمدة" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SavePolicyAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="_busy">حفظ السياسة</MudButton></MudItem>
+			<MudItem xs="12" md="2"><MudNumericField T="decimal?" @bind-Value="_tolerance" Label="التفاوت المسموح" Format="N8" Min="0" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudNumericField T="int?" @bind-Value="_maxIterations" Label="أقصى عدد تكرارات" Min="1" Variant="Variant.Outlined" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudCheckBox T="bool" @bind-Value="_approved" Label="معتمدة" Disabled="@(!_subjectToTax)" /></MudItem>
+			<MudItem xs="12" md="2"><MudButton OnClick="SavePolicyAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true" Disabled="@(_busy || !_subjectToTax)">حفظ السياسة</MudButton></MudItem>
 			@if (_editing)
 			{ <MudItem xs="12" md="2"><MudButton OnClick="ClearPolicyForm" Color="Color.Default" Variant="Variant.Outlined" FullWidth="true">سياسة جديدة</MudButton></MudItem> }
 		</MudGrid>

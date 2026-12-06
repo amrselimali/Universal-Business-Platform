@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject AnnualTaxSettlementService Settlement
+@inject ISettingsService CompanySettings
 @inject BranchService Branching
 @inject IDialogService DialogService
 @inject IJSRuntime JS
@@ -19,6 +20,11 @@ else if (Loading)
 else
 {
 	<PageHeader Title="@T.T("payroll.annual_tax_settlement.title")" Subtitle="@T.T("payroll.annual_tax_settlement.subtitle")" />
+	@if (!_subjectToTax)
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">@T.T("payroll.not_subject_tax")</MudAlert>
+	}
+
 
 	<MudAlert Severity="Severity.Info" Class="mb-4">@T.T("payroll.annual_tax_settlement.form9_note")</MudAlert>
 
@@ -42,7 +48,7 @@ else
 				<MudButton OnClick="ExportAsync" Color="Color.Secondary" Variant="Variant.Outlined"
 						   Disabled="@(_summary is null || _exporting)">@T.T("payroll.annual_tax_settlement.export_csv")</MudButton>
 				<MudButton OnClick="RecordAsync" Color="Color.Success" Variant="Variant.Filled"
-						   Disabled="@(_summary is null || _summary.Rows.Count == 0 || _recording)">@T.T("payroll.annual_tax_settlement.record_settlement")</MudButton>
+						   Disabled="@(_summary is null || _summary.Rows.Count == 0 || _recording || !_subjectToTax)">@T.T("payroll.annual_tax_settlement.record_settlement")</MudButton>
 			</MudItem>
 		</MudGrid>
 	</MudPaper>

@@ -116,6 +116,16 @@ public partial class Employees
 			_selected = saved;
 			await LoadAsync();
 			Snackbar.Add("تم حفظ بيانات ملف المرتب.", Severity.Success);
+			// (0269) تحذير ناعم فقط — لا يمنع الحفظ: نفس الرقم القومي على سجل
+			// نشط آخر يعني أن التراكمي الضريبي مشترك بين السجلين.
+			if (!string.IsNullOrWhiteSpace(_nationalId))
+			{
+				var dups = await Profiles.FindNationalIdDuplicatesAsync(_nationalId, saved.EmployeeId);
+				if (dups.Count > 0)
+					Snackbar.Add(T.T("payroll.employee.national_id_duplicate_warning",
+						string.Join("، ", dups.Select(d => $"{d.Code} — {d.NameAr}"))),
+						Severity.Warning);
+			}
 		}
 		catch (AppException ex) { ShowError(ex); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

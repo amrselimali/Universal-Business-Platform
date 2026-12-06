@@ -29,11 +29,14 @@ public partial class GrossUp
 	private DateTime? _asOf = DateTime.Today;
 	private string? _treatmentCode;
 	private bool _busy;
+	private bool _subjectToTax = true;
 
 	protected override string ScreenCode => ScreenCodes.PayrollGrossUp;
 
 	protected override async Task OnLoadAsync()
 	{
+		var s = await CompanySettings.GetAsync();
+		_subjectToTax = s.SubjectToPayrollTax;
 		_employees = await Employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true);
 		_treatments = await Statutory.ListTaxTreatmentsAsync();
 		await ReloadPolicyAsync();

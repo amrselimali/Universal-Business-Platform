@@ -162,18 +162,19 @@ public sealed partial class PayrollPostingService
                 var otherDeductions = result.GrossAmount - result.NetAmount - tax - insurance;
                 var employerShare = Math.Max(0, employerCost - result.GrossAmount);
 
-                // الضريبة والتأمين والخصومات الأخرى بلا احتياطي صامت (المشكلة 7):
+                // الضريبة والخصومات الأخرى بلا احتياطي صامت (المشكلة 7):
                 // غياب أي منها فشل صريح برمز التحقق المسمى — لا ترحيل على حساب
-                // صافي الموظفين (payroll_payable) ولا خلط للالتزامات. كذلك حصة
-                // صاحب العمل (قرار ملزم): حسابها المربوط payroll_employer_payable
-                // غير المضبوط يفشل الترحيل بصوت عالٍ عند وجود حصة فعلاً — بلا
-                // ترحيل احتياطي على payroll_payable وبلا سند يدوي خارج الدورة،
-                // وإلا نتجت دورة مرحّلة لا يمكن دفعها أبداً (الدفع يطلب الحساب
-                // المربوط نفسه). مصروف الحصة وحده يبقى باحتياطيه إلى مصروف
-                // الرواتب (مصروف إلى مصروف — ليس التناقض المبلَّغ عنه، والتصحيح
-                // الملزم يسمّي حساب الالتزام فقط).
+                // صافي الموظفين (payroll_payable) ولا خلط للالتزامات. وحصتا
+                // التأمينات (موظف + صاحب عمل) على الحساب المربوط الواحد
+                // payroll_employer_payable (قرار المستخدم 2026-12-06): حصة
+                // الموظف دائن هذا الحساب ومدينها حساب المرتب (داخل مدين
+                // الإجمالي) — بلا حساب تأمينات مستقل؛ وحصة صاحب العمل حسابها
+                // المربوط غير المضبوط يفشل الترحيل بصوت عالٍ عند وجود حصة فعلية
+                // — بلا ترحيل احتياطي على payroll_payable وبلا سند يدوي خارج
+                // الدورة. مصروف الحصة وحده يبقى باحتياطيه إلى مصروف الرواتب
+                // (مصروف إلى مصروف — ليس التناقض المبلَّغ عنه، والتصحيح الملزم
+                // يسمّي حساب الالتزام فقط).
                 var taxAccount = NeedAccount(defaults, PostingKeys.PayrollTaxPayable);
-                var insuranceAccount = NeedAccount(defaults, PostingKeys.PayrollInsurancePayable);
                 var deductionsAccount = NeedAccount(defaults, PostingKeys.PayrollDeductionsPayable);
 
                 // الأسطر بالإشارة: الصافي السالب (دورة تسوية استقطاعات فقط) يصبح مديناً على حساب المستحق،
@@ -195,16 +196,19 @@ public sealed partial class PayrollPostingService
                 AddSigned(expenseAccount, result.GrossAmount, "Payroll salary expense", credit: false);
                 AddSigned(payableAccount, result.NetAmount, "Payroll net payable", credit: true);
                 AddSigned(taxAccount, tax, "Income tax payable", credit: true);
-                AddSigned(insuranceAccount, insurance, "Social/health insurance payable", credit: true);
                 AddSigned(deductionsAccount, otherDeductions, "Other deductions payable", credit: true);
-                if (employerShare > 0)
+                // النسبتان مختلفتان (موظف/صاحب عمل) وكل حصة بسطرها ومبلغها
+                // المنفصل — لا دمج في المبالغ؛ الحساب الدائن واحد فقط.
+                if (insurance != 0 || employerShare > 0)
                 {
-                    var employerExpense = Optional(defaults, PostingKeys.PayrollEmployerExpense) ?? expenseAccount;
-                    // حساب الالتزام المربوط فقط — بلا احتياطي على payroll_payable
-                    // (قرار ملزم): غيابه مع حصة فعلية فشل صريح برمز التحقق المسمى.
                     var employerPayable = NeedAccount(defaults, PostingKeys.PayrollEmployerPayable);
-                    lines.Add(new() { AccountId = employerExpense, Debit = employerShare, Description = "Employer contributions expense" });
-                    lines.Add(new() { AccountId = employerPayable, Credit = employerShare, Description = "Employer contributions payable" });
+                    AddSigned(employerPayable, insurance, "Social/health insurance payable (employee share)", credit: true);
+                    if (employerShare > 0)
+                    {
+                        var employerExpense = Optional(defaults, PostingKeys.PayrollEmployerExpense) ?? expenseAccount;
+                        lines.Add(new() { AccountId = employerExpense, Debit = employerShare, Description = "Employer contributions expense" });
+                        lines.Add(new() { AccountId = employerPayable, Credit = employerShare, Description = "Employer contributions payable" });
+                    }
                 }
 
                 var entryId = Guid.NewGuid();

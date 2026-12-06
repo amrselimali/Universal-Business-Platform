@@ -37,6 +37,20 @@ public sealed class PayrollEmployeeProfileService
     public Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListAsync(string? status, string? search,
         CancellationToken ct = default) => _foundation.ListProfilesAsync(status, search, ct);
 
+    /// <summary>
+    /// سجلات نشطة أخرى بنفس الرقم القومي (0269) — تحذير ناعم فقط: الحفظ لا يُمنع،
+    /// ونفس الشخص بسجلين يشتركان في التراكمي الضريبي.
+    /// </summary>
+    public Task<IReadOnlyList<PayrollEmployeeProfileRow>> FindNationalIdDuplicatesAsync(
+        string? nationalId, Guid excludeEmployeeId, CancellationToken ct = default)
+    {
+        var nid = string.IsNullOrWhiteSpace(nationalId) ? null : nationalId.Trim();
+        return nid is null
+            ? Task.FromResult<IReadOnlyList<PayrollEmployeeProfileRow>>(
+                Array.Empty<PayrollEmployeeProfileRow>())
+            : _foundation.ListNationalIdDuplicatesAsync(nid, excludeEmployeeId, ct);
+    }
+
     public Task<PayrollEmployeeProfileRow?> GetAsync(Guid employeeId, CancellationToken ct = default) =>
         _foundation.GetProfileRowAsync(employeeId, ct);
 

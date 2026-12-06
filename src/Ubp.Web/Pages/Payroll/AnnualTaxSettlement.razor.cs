@@ -25,11 +25,14 @@ public partial class AnnualTaxSettlement
 	private AnnualTaxSettlementSummary? _summary;
 	private bool _recording;
 	private bool _exporting;
+	private bool _subjectToTax = true;
 
 	protected override string ScreenCode => ScreenCodes.PayrollAnnualTaxSettlement;
 
 	protected override async Task OnLoadAsync()
 	{
+		var s = await CompanySettings.GetAsync();
+		_subjectToTax = s.SubjectToPayrollTax;
 		_years = Enumerable.Range(_taxYear - YearWindow + 1, YearWindow).Reverse().ToList();
 		if (Actor is not null)
 			_branches = await Branching.OptionsAsync(Actor);

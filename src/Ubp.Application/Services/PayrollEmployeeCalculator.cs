@@ -131,10 +131,12 @@ public sealed partial class PayrollEmployeeCalculator
 
         if (input.EmployerBorneAmount > 0) employerBorne += input.EmployerBorneAmount;
 
-        var healthRule = input.HealthInsuranceApplicable ? input.HealthRule : null;
+        var healthRule = input.HealthInsuranceApplicable && input.SubjectToHealthInsurance ? input.HealthRule : null;
         var socialBasis = input.ContractInsurable ?? insurable;
-        var social = _engines.CalculateInsurance(socialBasis, input.InsurancePolicy, input.InsuranceBrackets);
-        if (input.InsurancePolicy is null) notes.Add("PAYROLL_INSURANCE_POLICY_MISSING");
+        var social = input.SubjectToSocialInsurance
+            ? _engines.CalculateInsurance(socialBasis, input.InsurancePolicy, input.InsuranceBrackets)
+            : new InsuranceCalculation(0m, 0m, Math.Max(0, socialBasis));
+        if (input.SubjectToSocialInsurance && input.InsurancePolicy is null) notes.Add("PAYROLL_INSURANCE_POLICY_MISSING");
 
         var healthBasis = gross;
         if (healthRule is not null)
@@ -143,7 +145,7 @@ public sealed partial class PayrollEmployeeCalculator
                 BuildConditionVariables(input, gross, taxable, insurable), gross);
         }
         var healthCalc = _engines.CalculateHealthInsurance(healthBasis, healthRule);
-        if (healthRule is null && input.HealthInsuranceApplicable) notes.Add("PAYROLL_HEALTH_RULE_MISSING");
+        if (healthRule is null && input.HealthInsuranceApplicable && input.SubjectToHealthInsurance) notes.Add("PAYROLL_HEALTH_RULE_MISSING");
 
         var conditionVariables = BuildConditionVariables(input, gross, taxable, insurable);
         // أيام العمل منذ بداية السنة (30/360) للسنوية: القيمة المحسوبة من المتصل
@@ -158,7 +160,13 @@ public sealed partial class PayrollEmployeeCalculator
         var insurancePremiums = input.Inputs.GetValueOrDefault("INSURANCE_PREMIUMS");
         PayrollTaxComputation tax;
         var treatment = input.TaxTreatment;
-        if (treatment is not null)
+        if (!input.SubjectToPayrollTax)
+        {
+            // الشركة غير خاضعة لضريبة المرتبات (0268): الضريبة صفر حتى مع وجود
+            // سياسة ومعادلة وعاء — وبلا رفض لغياب المعادلة.
+            tax = new PayrollTaxComputation();
+        }
+        else if (treatment is not null)
         {
             // معاملة الموظف تحدد طريقة الحساب وسياستها؛ كود غير موجود أو سياسة ناقصة
             // يرفضهما محرك الحل قبل الوصول هنا — لا وقوع صامت على سياسة الشركة.
