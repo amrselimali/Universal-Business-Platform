@@ -1,2 +1,5 @@
-branch: main  sha: dad79f4  run: 97
-build: skipped  test: skipped
+branch: main  sha: 9027db5  run: 98
+build: failure  test: skipped
+
+build errors (2):
+ IPayrollFoundationRepository, IAccountingSettingsRepository, IJournalRepository, IJournalEntryRepository, IJournalPostingRepository, IEmployeeAdvanceRepository, IPayrollPaymentPostingRepository, ITreasuryRepository, PermissionService, IDbConnectionFactory, IPayrollConfigurationRepository)' [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/Ubp.Tests.csproj]
