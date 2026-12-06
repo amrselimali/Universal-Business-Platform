@@ -29,6 +29,8 @@ public partial class Employees
 	private int? _workingHours;
 	private int _dependents, _wives;
 	private bool _salarySuspended, _timeManagement;
+	private bool _subjectToTax = true, _subjectToInsurance = true, _subjectToHealth = true;
+	private string? _hiddenNote;
 	private bool _copyOpen, _copyClassification = true, _copyEmployment = true, _copyFamily, _copyIdentifiers, _copyContract = true;
 	private bool _copyCostCenters, _copyPaymentSettings, _copyOpeningBalances, _copyShiftAssignment;
 	private string _copySourceId = "";
@@ -40,6 +42,12 @@ public partial class Employees
 
 	protected override async Task OnLoadAsync()
 	{
+		// (0268) مفاتيح الخضوع: كل مفتاح مطفي يخفي بنوده من الملف.
+		var appSettings = await CompanySettings.GetAsync();
+		_subjectToTax = appSettings.SubjectToPayrollTax;
+		_subjectToInsurance = appSettings.SubjectToSocialInsurance;
+		_subjectToHealth = appSettings.SubjectToHealthInsurance;
+		_hiddenNote = HiddenAreasNote();
 		_groups = await PayrollConfiguration.ListGroupsAsync();
 		_treatments = await Statutory.ListTaxTreatmentsAsync();
 		_statuses = await Statutory.ListInsuranceStatusesAsync();
@@ -78,8 +86,19 @@ public partial class Employees
 		_salarySuspended = row.SalarySuspended;
 		_timeManagement = row.TimeManagementEnabled;
 		_missing = PayrollEmployeeProfileService.MissingRequiredFields(row,
-			Array.Empty<PayrollEmployeeFieldSetting>(), DateOnly.FromDateTime(DateTime.Today));
+			Array.Empty<PayrollEmployeeFieldSetting>(), DateOnly.FromDateTime(DateTime.Today),
+			_subjectToTax, _subjectToInsurance);
 		return Task.CompletedTask;
+	}
+
+	/// <summary>سطر التنبيه أعلى الملف عند إخفاء أي مجموعة بنود بسبب مفتاح خضوع مطفي.</summary>
+	private string? HiddenAreasNote()
+	{
+		var off = new List<string>();
+		if (!_subjectToTax) off.Add(T.T("payroll.employees.hidden_area_tax"));
+		if (!_subjectToInsurance) off.Add(T.T("payroll.employees.hidden_area_insurance"));
+		if (!_subjectToHealth) off.Add(T.T("payroll.employees.hidden_area_health"));
+		return off.Count == 0 ? null : T.T("payroll.employees.subject_hidden_note", string.Join("، ", off));
 	}
 
 	private async Task RegisterAsync()
@@ -144,7 +163,8 @@ public partial class Employees
 		catch (AppException ex)
 		{
 			_missing = PayrollEmployeeProfileService.MissingRequiredFields(_selected,
-				Array.Empty<PayrollEmployeeFieldSetting>(), DateOnly.FromDateTime(DateTime.Today));
+				Array.Empty<PayrollEmployeeFieldSetting>(), DateOnly.FromDateTime(DateTime.Today),
+				_subjectToTax, _subjectToInsurance);
 			ShowError(ex);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
@@ -189,7 +209,9 @@ public partial class Employees
 
 	private PayrollEmployeeCopyOptions CopyOptions() => new()
 	{
-		CopyClassification = _copyClassification,
+		// (0268) نسخ التصنيف الضريبي/التأميني مقفول عند إطفاء المفاتيح الثلاثة كلها
+		// (خانته مخفاة في النافذة)، وإلا يُنسخ كما هو محدد.
+		CopyClassification = _copyClassification && (_subjectToTax || _subjectToInsurance || _subjectToHealth),
 		CopyEmploymentSettings = _copyEmployment,
 		CopyFamilyData = _copyFamily,
 		CopyPersonalIdentifiers = _copyIdentifiers,

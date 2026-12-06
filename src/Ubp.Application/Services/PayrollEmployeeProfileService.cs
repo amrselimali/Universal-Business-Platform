@@ -24,14 +24,17 @@ public sealed class PayrollEmployeeProfileService
     private readonly IPayrollStatutoryRepository _statutory;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly ISettingsService _settings;
 
     public PayrollEmployeeProfileService(IPayrollFoundationRepository foundation,
-        IPayrollStatutoryRepository statutory, PermissionService permissions, PayrollAuditWriter audit)
+        IPayrollStatutoryRepository statutory, PermissionService permissions, PayrollAuditWriter audit,
+        ISettingsService settings)
     {
         _foundation = foundation;
         _statutory = statutory;
         _permissions = permissions;
         _audit = audit;
+        _settings = settings;
     }
 
     public Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListAsync(string? status, string? search,
@@ -163,7 +166,11 @@ public sealed class PayrollEmployeeProfileService
             throw new ValidationAppException("validation.payroll_employee_terminated");
 
         var settings = await _foundation.ListFieldSettingsAsync(null, ct);
-        var missing = MissingRequiredFields(row, settings, DateOnly.FromDateTime(DateTime.UtcNow));
+        // (0268) مفاتيح الخضوع: الحقل المخفي لا يمنع الاعتماد — المعاملة الضريبية
+        // تُتخطى عند إطفاء الضريبة، والحالة التأمينية عند إطفاء التأمينات.
+        var appSettings = await _settings.GetAsync(ct);
+        var missing = MissingRequiredFields(row, settings, DateOnly.FromDateTime(DateTime.UtcNow),
+            appSettings.SubjectToPayrollTax, appSettings.SubjectToSocialInsurance);
         if (missing.Count > 0)
             throw new ValidationAppException("validation.payroll_employee_missing_fields",
                 new Dictionary<string, string> { ["fields"] = string.Join("، ", missing) });
@@ -215,9 +222,12 @@ public sealed class PayrollEmployeeProfileService
     /// <summary>
     /// الحقول الناقصة المانعة للاعتماد: الحقول المطلوبة السارية من الإعدادات + حقول المحركات
     /// (المعاملة الضريبية والحالة التأمينية). دالة نقية قابلة للاختبار.
+    /// (0268) الحقل المخفي بمفتاح الخضوع لا يمنع الاعتماد: subjectToTax=false تُسقط
+    /// tax_treatment_code، وsubjectToInsurance=false تُسقط insurance_status_code.
     /// </summary>
     public static IReadOnlyList<string> MissingRequiredFields(PayrollEmployeeProfileRow row,
-        IEnumerable<PayrollEmployeeFieldSetting> settings, DateOnly asOf)
+        IEnumerable<PayrollEmployeeFieldSetting> settings, DateOnly asOf,
+        bool subjectToTax = true, bool subjectToInsurance = true)
     {
         var missing = new List<string>();
         var required = settings
@@ -225,7 +235,11 @@ public sealed class PayrollEmployeeProfileService
             .Where(s => s.EffectiveFrom <= asOf && (s.EffectiveTo is null || s.EffectiveTo >= asOf))
             .Select(s => s.FieldCode)
             .Concat(EngineRequiredFields)
-            .Distinct(StringComparer.OrdinalIgnoreCase);
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(f => (subjectToTax
+                    || !string.Equals(f, "tax_treatment_code", StringComparison.OrdinalIgnoreCase))
+                && (subjectToInsurance
+                    || !string.Equals(f, "insurance_status_code", StringComparison.OrdinalIgnoreCase)));
 
         foreach (var field in required)
         {
