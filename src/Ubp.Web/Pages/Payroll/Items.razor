@@ -18,6 +18,8 @@ else
 {
 	<PageHeader Title="بنود المرتبات" Subtitle="تعريف البنود وإصداراتها وخصائص الخضوع">
 		<Actions>
+			<MudButton Variant="Variant.Outlined" Color="Color.Primary"
+			           OnClick="@(() => Navigation.NavigateTo("/payroll/item-policies"))">@T.T("payroll.item_policies.link")</MudButton>
 			<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="ToggleCreate">إضافة بند</MudButton>
 		</Actions>
 	</PageHeader>

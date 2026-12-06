@@ -76,6 +76,10 @@ public static partial class AppRegistry
             GroupPayrollSettings,
             new[] { P(View), P(Create), P(Edit) }, "payroll.items"),
 
+        new(ScreenCodes.PayrollItemPolicies, "/payroll/item-policies", "Rule",
+            "screen.payroll_item_policies", GroupPayrollSettings,
+            new[] { P(View), P(Create), P(Edit) }, "payroll.item_policies"),
+
         new(ScreenCodes.PayrollGroups, "/payroll/groups", "Groups", "screen.payroll_groups",
             GroupPayrollSettings, new[] { P(View), P(Create), P(Edit) }, "payroll.groups"),
 

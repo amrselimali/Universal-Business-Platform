@@ -80,7 +80,23 @@ public sealed class PayrollCalculationOrchestrator
         foreach (var (item, version) in OrderForEvaluation(effective, formulas, orderIndex))
         {
             var amount = values.TryGetValue(item.Code, out var input) ? input : 0m;
-            if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
+            if (version.CalculationType.Equals("percentage", StringComparison.OrdinalIgnoreCase))
+            {
+                // نسبة مئوية من أساس عددي (إجمالي العقد/الراتب التأميني — من سياسة
+                // البند 0270): الأساس متغير عددي معروف قبل التقييم، فيُحسب هنا مباشرة.
+                if (version.Percentage is not { } percent)
+                    throw new InvalidOperationException(
+                        $"No percentage is configured for payroll item '{item.Code}'.");
+                var baseKey = string.Equals(version.PercentageBase, PayrollItemPolicyBases.Insurable,
+                        StringComparison.OrdinalIgnoreCase)
+                    ? "INSURABLE"
+                    : "CONTRACT_GROSS";
+                if (!values.TryGetValue(baseKey, out var baseValue))
+                    throw new InvalidOperationException(
+                        $"Percentage base '{baseKey}' is not available for payroll item '{item.Code}'.");
+                amount = decimal.Round(percent / 100m * baseValue, 2);
+            }
+            else if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
             {
                 if (string.IsNullOrWhiteSpace(version.FormulaCode) || !formulas.TryGetValue(version.FormulaCode, out var formula))
                     throw new InvalidOperationException($"No formula is configured for payroll item '{item.Code}'.");

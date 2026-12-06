@@ -32,6 +32,11 @@ public partial class Employees
 	private bool _subjectToTax = true, _subjectToInsurance = true, _subjectToHealth = true;
 	private string? _hiddenNote;
 	private bool _copyOpen, _copyClassification = true, _copyEmployment = true, _copyFamily, _copyIdentifiers, _copyContract = true;
+	private bool _copyItems = true;
+	private IReadOnlyList<PayrollEmployeeItem> _employeeItems = Array.Empty<PayrollEmployeeItem>();
+	private IReadOnlyList<PayrollItemPolicy> _itemPolicies = Array.Empty<PayrollItemPolicy>();
+	private IReadOnlyList<PayrollItem> _allItems = Array.Empty<PayrollItem>();
+	private HashSet<Guid> _fixedMethodItemIds = new();
 	private bool _copyCostCenters, _copyPaymentSettings, _copyOpeningBalances, _copyShiftAssignment;
 	private string _copySourceId = "";
 	private decimal? _copySalary;
@@ -49,6 +54,8 @@ public partial class Employees
 		_subjectToHealth = appSettings.SubjectToHealthInsurance;
 		_hiddenNote = HiddenAreasNote();
 		_groups = await PayrollConfiguration.ListGroupsAsync();
+		_allItems = await PayrollConfiguration.ListItemsAsync(false);
+		_itemPolicies = await PayrollConfiguration.ListItemPoliciesAsync();
 		_treatments = await Statutory.ListTaxTreatmentsAsync();
 		_statuses = await Statutory.ListInsuranceStatusesAsync();
 		_comprehensiveHealthStatuses = await Statutory.ListComprehensiveHealthStatusesAsync();
@@ -67,7 +74,7 @@ public partial class Employees
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
-	private Task SelectAsync(PayrollEmployeeProfileRow row)
+	private async Task SelectAsync(PayrollEmployeeProfileRow row)
 	{
 		_selected = row;
 		_groupId = row.PayrollGroupId;
@@ -88,7 +95,47 @@ public partial class Employees
 		_missing = PayrollEmployeeProfileService.MissingRequiredFields(row,
 			Array.Empty<PayrollEmployeeFieldSetting>(), DateOnly.FromDateTime(DateTime.Today),
 			_subjectToTax, _subjectToInsurance);
-		return Task.CompletedTask;
+		// بنود المرتب (0270): صفوف ناقصة تُنشأ كسولة عند أول فتح للقسم.
+		try
+		{
+			_employeeItems = await PayrollConfiguration.EnsureEmployeeItemsAsync(row.EmployeeId,
+				Actor?.UserId);
+			var today = DateOnly.FromDateTime(DateTime.Today);
+			_fixedMethodItemIds = _allItems
+				.Where(item =>
+				{
+					var policy = PayrollManualItems.EffectivePolicy(_itemPolicies, item.Id, today);
+					return policy is null ||
+						string.Equals(policy.Method, PayrollItemPolicyMethods.Fixed,
+							StringComparison.OrdinalIgnoreCase);
+				})
+				.Select(item => item.Id)
+				.ToHashSet();
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>حفظ تفعيل بنود المرتب وقيم خلاياها — قيمة سالبة مرفوضة إلا لبند يسمح بالسالب.</summary>
+	private async Task SaveEmployeeItemsAsync()
+	{
+		if (_selected is null || Actor is null) return;
+		foreach (var row in _employeeItems.Where(x => x.IsActive))
+		{
+			var item = _allItems.FirstOrDefault(x => x.Id == row.PayrollItemId);
+			if (row.Amount < 0 && item is not { AllowNegative: true })
+			{
+				Snackbar.Add($"القيمة السالبة غير مسموحة للبند {row.ItemCode}.", Severity.Warning);
+				return;
+			}
+		}
+		try
+		{
+			await PayrollConfiguration.SaveEmployeeItemsAsync(_selected.EmployeeId,
+				_employeeItems, Actor.UserId);
+			Snackbar.Add(T.T("payroll.employee.items_saved"), Severity.Success);
+		}
+		catch (AppException ex) { ShowError(ex); }
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
 	/// <summary>سطر التنبيه أعلى الملف عند إخفاء أي مجموعة بنود بسبب مفتاح خضوع مطفي.</summary>
@@ -216,6 +263,7 @@ public partial class Employees
 		CopyFamilyData = _copyFamily,
 		CopyPersonalIdentifiers = _copyIdentifiers,
 		CopyContract = _copyContract,
+		CopyPayrollItems = _copyItems,
 		CopyCostCenters = _copyCostCenters,
 		CopyPaymentSettings = _copyPaymentSettings,
 		CopyOpeningBalances = _copyOpeningBalances,

@@ -82,6 +82,7 @@ public static class ScreenCodes
     public const string PosReceipts = "POS_RECEIPTS";
     public const string FollowUps = "FOLLOW_UPS";
     public const string PayrollItems = "PAYROLL_ITEMS";
+    public const string PayrollItemPolicies = "PAYROLL_ITEM_POLICIES";
     public const string PayrollRuns = "PAYROLL_RUNS";
     public const string PayrollNetCalculation = "PAYROLL_NET_CALCULATION";
     public const string PayrollAttendance = "PAYROLL_ATTENDANCE";

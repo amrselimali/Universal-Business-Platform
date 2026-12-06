@@ -1,0 +1,190 @@
+@page "/payroll/item-policies"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject PayrollItemPolicyService PolicyService
+@inject IPayrollConfigurationRepository PayrollConfiguration
+
+<PageTitle>@T.T("screen.payroll_item_policies")</PageTitle>
+@if (Denied)
+{
+	<ForbiddenView />
+}
+else if (Loading)
+{
+	<div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+}
+else
+{
+	<PageHeader Title="@T.T("screen.payroll_item_policies")" Subtitle="@T.T("payroll.item_policies.hint")">
+		<Actions>
+			<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="NewPolicy"
+			           Disabled="_selectedItemId is null">@T.T("payroll.policy.new")</MudButton>
+		</Actions>
+	</PageHeader>
+
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudGrid>
+			<MudItem xs="12" md="6">
+				<MudSelect T="Guid?" Label="@T.T("payroll.policy.item")" Value="_selectedItemId"
+				           ValueChanged="OnItemSelected"
+				           Variant="Variant.Outlined" Clearable="true">
+					@foreach (var item in _items)
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">@item.Code — @item.NameAr</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+		</MudGrid>
+	</MudPaper>
+
+	@if (_selectedItemId is not null)
+	{
+		<MudPaper Elevation="0" Class="ubp-card mb-4">
+			@if (_policies.Count == 0)
+			{
+				<MudText Typo="Typo.body2">@T.T("payroll.item_policies.no_policies")</MudText>
+			}
+			else
+			{
+				<MudTable Items="_policies" Dense="true" Hover="true" Striped="true">
+					<HeaderContent>
+						<MudTh>@T.T("payroll.policy.method")</MudTh>
+						<MudTh>@T.T("payroll.policy.summary")</MudTh>
+						<MudTh>@T.T("payroll.policy.effective_from")</MudTh>
+						<MudTh>@T.T("payroll.policy.effective_to")</MudTh>
+						<MudTh>@T.T("payroll.policy.is_active")</MudTh>
+						<MudTh></MudTh>
+					</HeaderContent>
+					<RowTemplate>
+						<MudTd>@MethodLabel(context.Method)</MudTd>
+						<MudTd><span title="@Summary(context)">@Summary(context)</span></MudTd>
+						<MudTd>@context.EffectiveFrom.ToString("yyyy-MM-dd")</MudTd>
+						<MudTd>@(context.EffectiveTo?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
+						<MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
+						<MudTd>
+							<MudStack Row="true" Spacing="1">
+								<MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+								               OnClick="@(() => EditPolicy(context))" />
+								<MudIconButton Icon="@(context.IsActive ? Icons.Material.Filled.Block : Icons.Material.Filled.Check)"
+								               Size="Size.Small"
+								               OnClick="@(() => ToggleActiveAsync(context))" />
+							</MudStack>
+						</MudTd>
+					</RowTemplate>
+				</MudTable>
+			}
+		</MudPaper>
+
+		@if (_editing)
+		{
+			<MudPaper Elevation="0" Class="ubp-card">
+				<MudGrid>
+					<MudItem xs="12" md="3">
+						<MudSelect T="string" Label="@T.T("payroll.policy.method")" @bind-Value="_method"
+						           Variant="Variant.Outlined">
+							@foreach (var method in AllowedMethods(_selectedItemId.Value))
+							{
+								<MudSelectItem T="string" Value="@method">@MethodLabel(method)</MudSelectItem>
+							}
+						</MudSelect>
+					</MudItem>
+					@if (_method == PayrollItemPolicyMethods.Percentage)
+					{
+						<MudItem xs="12" md="3">
+							<MudNumericField T="decimal?" @bind-Value="_percent" Label="@T.T("payroll.policy.percent")"
+							                 Min="0" Max="1000" Format="0.##" Variant="Variant.Outlined" />
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudSelect T="string" Label="@T.T("payroll.policy.base")" @bind-Value="_base"
+							           Variant="Variant.Outlined">
+								<MudSelectItem T="string" Value="@PayrollItemPolicyBases.ContractGross">@T.T("payroll.policy.base_contract_gross")</MudSelectItem>
+								<MudSelectItem T="string" Value="@PayrollItemPolicyBases.Insurable">@T.T("payroll.policy.base_insurable")</MudSelectItem>
+							</MudSelect>
+						</MudItem>
+					}
+					@if (_method == PayrollItemPolicyMethods.Formula)
+					{
+						<MudItem xs="12" md="6">
+							<MudSelect T="string" Label="@T.T("payroll.policy.formula")" @bind-Value="_formulaCode"
+							           Variant="Variant.Outlined" Clearable="true">
+								@foreach (var formula in _formulas)
+								{
+									<MudSelectItem T="string" Value="@formula.Code">@formula.Code — @formula.NameAr</MudSelectItem>
+								}
+							</MudSelect>
+						</MudItem>
+					}
+					@if (_method == PayrollItemPolicyMethods.Overtime)
+					{
+						<MudItem xs="12" md="3">
+							<MudNumericField T="decimal?" @bind-Value="_multiplier" Label="@T.T("payroll.policy.overtime_multiplier")"
+							                 Min="0" Max="10" Format="0.##" Variant="Variant.Outlined" />
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudNumericField T="decimal?" @bind-Value="_hoursPerDay" Label="@T.T("payroll.policy.hours_per_day")"
+							                 Min="0" Max="24" Format="0.##" Variant="Variant.Outlined" />
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudSelect T="string" Label="@T.T("payroll.policy.proration_method")" @bind-Value="_prorationMethod"
+							           Variant="Variant.Outlined">
+								<MudSelectItem T="string" Value="@PayrollProrationMethods.Calendar">@T.T("payroll.policy.proration_calendar")</MudSelectItem>
+								<MudSelectItem T="string" Value="@PayrollProrationMethods.WorkingDays">@T.T("payroll.policy.proration_working_days")</MudSelectItem>
+							</MudSelect>
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudTextField @bind-Value="_weekendDays" Label="@T.T("payroll.policy.weekend_days")"
+							              Variant="Variant.Outlined" Placeholder="Friday,Saturday" />
+						</MudItem>
+					}
+					@if (_method == PayrollItemPolicyMethods.Absence)
+					{
+						<MudItem xs="12" md="3">
+							<MudCheckBox T="bool" @bind-Value="_absenceEnabled" Label="@T.T("payroll.policy.absence_enabled")" />
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudSelect T="string" Label="@T.T("payroll.policy.absence_basis")" @bind-Value="_absenceBasis"
+							           Variant="Variant.Outlined">
+								<MudSelectItem T="string" Value="@PayrollAttendanceBases.Gross">@T.T("payroll.policy.absence_basis_gross")</MudSelectItem>
+								<MudSelectItem T="string" Value="@PayrollAttendanceBases.Insurable">@T.T("payroll.policy.absence_basis_insurable")</MudSelectItem>
+							</MudSelect>
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudNumericField T="decimal?" @bind-Value="_hoursPerDay" Label="@T.T("payroll.policy.hours_per_day")"
+							                 Min="0" Max="24" Format="0.##" Variant="Variant.Outlined" />
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudSelect T="string" Label="@T.T("payroll.policy.proration_method")" @bind-Value="_prorationMethod"
+							           Variant="Variant.Outlined">
+								<MudSelectItem T="string" Value="@PayrollProrationMethods.Calendar">@T.T("payroll.policy.proration_calendar")</MudSelectItem>
+								<MudSelectItem T="string" Value="@PayrollProrationMethods.WorkingDays">@T.T("payroll.policy.proration_working_days")</MudSelectItem>
+							</MudSelect>
+						</MudItem>
+						<MudItem xs="12" md="3">
+							<MudTextField @bind-Value="_weekendDays" Label="@T.T("payroll.policy.weekend_days")"
+							              Variant="Variant.Outlined" Placeholder="Friday,Saturday" />
+						</MudItem>
+					}
+					@if (_method == PayrollItemPolicyMethods.Fixed)
+					{
+						<MudItem xs="12"><MudText Typo="Typo.body2">@T.T("payroll.policy.fixed_note")</MudText></MudItem>
+					}
+					<MudItem xs="12" md="3">
+						<MudDatePicker T="DateTime?" Label="@T.T("payroll.policy.effective_from")" @bind-Date="_effectiveFrom"
+						               DateFormat="yyyy-MM-dd" />
+					</MudItem>
+					<MudItem xs="12" md="3">
+						<MudDatePicker T="DateTime?" Label="@T.T("payroll.policy.effective_to")" @bind-Date="_effectiveTo"
+						               DateFormat="yyyy-MM-dd" Clearable="true" />
+					</MudItem>
+					<MudItem xs="12" md="3" Class="d-flex align-center">
+						<MudCheckBox T="bool" @bind-Value="_isActive" Label="@T.T("payroll.policy.is_active")" />
+					</MudItem>
+					<MudItem xs="12">
+						<MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="SaveAsync">@T.T("payroll.policy.save")</MudButton>
+						<MudButton Variant="Variant.Text" OnClick="CancelEdit">إلغاء</MudButton>
+					</MudItem>
+				</MudGrid>
+			</MudPaper>
+		}
+	}
+}

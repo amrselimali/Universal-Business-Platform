@@ -23,6 +23,8 @@ public sealed class PayrollEmployeeCopyOptions
     public bool CopyOpeningBalances { get; set; }
     /// <summary>آخر إسناد وردية للموظف المصدر — تحتاج صلاحية الحضور.</summary>
     public bool CopyShiftAssignment { get; set; }
+    /// <summary>بنود المرتب (تفعيل البنود + قيم الخلايا) — افتراضياً تُنسخ (0270).</summary>
+    public bool CopyPayrollItems { get; set; } = true;
     public decimal? SalaryOverride { get; set; }
     public DateOnly? ContractEffectiveFrom { get; set; }
 }
@@ -33,6 +35,7 @@ public sealed class PayrollEmployeeCopyResult
     public required PayrollEmployeeCopyPlan Plan { get; init; }
     public int CostCenters { get; init; }
     public int PaymentSettings { get; init; }
+    public int PayrollItems { get; init; }
     public bool OpeningBalance { get; init; }
     public bool ShiftAssignment { get; init; }
     public Guid? ContractId { get; init; }
@@ -76,7 +79,8 @@ public static class PayrollEmployeeCopyPlanner
 
     public static PayrollEmployeeCopyPlan Plan(Guid sourceEmployeeId, Guid targetEmployeeId,
         PayrollEmployeeProfile? source, IReadOnlyList<PayrollEmployeeContract> contracts,
-        PayrollEmployeeCopyOptions options, DateOnly today)
+        PayrollEmployeeCopyOptions options, DateOnly today,
+        IReadOnlyList<PayrollEmployeeItem>? sourceItems = null)
     {
         if (sourceEmployeeId == targetEmployeeId)
             throw new ValidationAppException("validation.payroll_copy_same_employee");
@@ -116,6 +120,12 @@ public static class PayrollEmployeeCopyPlanner
         Add("time_management_enabled", source.TimeManagementEnabled.ToString(), options.CopyEmploymentSettings);
         Add("non_working_wives", source.NonWorkingWives.ToString(), options.CopyFamilyData);
         Add("dependents", source.Dependents.ToString(), options.CopyFamilyData);
+        // بنود المرتب (0270): عدد البنود المفعّلة لدى المصدر وقيمها — تُنسخ كل الصفوف
+        // (المفعّلة وغيرها) فيطابق الهدف المصدر تماماً.
+        if (sourceItems is not null)
+            Add("payroll_items",
+                $"{sourceItems.Count(x => x.IsActive)} active / {sourceItems.Count} total",
+                options.CopyPayrollItems);
 
         var profile = new PayrollEmployeeProfileInput
         {

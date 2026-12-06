@@ -1,3 +1,4 @@
+using Ubp.Core.Contracts;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
@@ -14,6 +15,7 @@ namespace Ubp.Application.Services;
 public sealed class PayrollEmployeeCopyService
 {
     private readonly IPayrollFoundationRepository _foundation;
+    private readonly IPayrollConfigurationRepository _configuration;
     private readonly IPayrollOpeningBalanceRepository _openingBalances;
     private readonly IPayrollStatutoryRepository _statutory;
     private readonly IPayrollShiftRepository _shifts;
@@ -21,10 +23,12 @@ public sealed class PayrollEmployeeCopyService
     private readonly PayrollAuditWriter _audit;
 
     public PayrollEmployeeCopyService(IPayrollFoundationRepository foundation,
+        IPayrollConfigurationRepository configuration,
         IPayrollOpeningBalanceRepository openingBalances, IPayrollStatutoryRepository statutory,
         IPayrollShiftRepository shifts, PermissionService permissions, PayrollAuditWriter audit)
     {
         _foundation = foundation;
+        _configuration = configuration;
         _openingBalances = openingBalances;
         _statutory = statutory;
         _shifts = shifts;
@@ -46,7 +50,8 @@ public sealed class PayrollEmployeeCopyService
         var plan = await BuildPlanAsync(sourceEmployeeId, targetEmployeeId, options, ct);
 
         if (!plan.HasWork && !options.CopyCostCenters && !options.CopyPaymentSettings &&
-            !options.CopyOpeningBalances && !options.CopyShiftAssignment)
+            !options.CopyOpeningBalances && !options.CopyShiftAssignment &&
+            !options.CopyPayrollItems)
             throw new ValidationAppException("validation.payroll_copy_nothing_to_copy");
         if (plan.RequiresSensitivePermission || options.CopyPaymentSettings)
             await EnsureAsync(actor, ScreenCodes.PayrollEmployees, ActionCodes.SensitiveEdit, ct);
@@ -77,6 +82,9 @@ public sealed class PayrollEmployeeCopyService
                              await CopyOpeningBalanceAsync(sourceEmployeeId, targetEmployeeId, ct);
         var shiftAssignment = options.CopyShiftAssignment &&
                               await CopyShiftAssignmentAsync(sourceEmployeeId, targetEmployeeId, ct);
+        var payrollItems = options.CopyPayrollItems
+            ? await _configuration.CopyEmployeeItemsAsync(sourceEmployeeId, targetEmployeeId, ct)
+            : 0;
 
         await _audit.WriteAsync(actor, "payroll_employee_profiles", targetEmployeeId.ToString(), "COPY",
             null, new
@@ -86,12 +94,14 @@ public sealed class PayrollEmployeeCopyService
                 sensitive_copied = plan.RequiresSensitivePermission || options.CopyPaymentSettings,
                 contract_id = contractId, cost_centers = costCenters,
                 payment_settings = paymentSettings, opening_balance = openingBalance,
-                shift_assignment = shiftAssignment, prepared_status = plan.Profile?.Status
+                shift_assignment = shiftAssignment, payroll_items = payrollItems,
+                prepared_status = plan.Profile?.Status
             }, ct);
 
         return new PayrollEmployeeCopyResult
         {
             Plan = plan, CostCenters = costCenters, PaymentSettings = paymentSettings,
+            PayrollItems = payrollItems,
             OpeningBalance = openingBalance, ShiftAssignment = shiftAssignment, ContractId = contractId
         };
     }
@@ -167,8 +177,11 @@ public sealed class PayrollEmployeeCopyService
         var contracts = profile is null
             ? Array.Empty<PayrollEmployeeContract>()
             : await _foundation.ListContractsAsync(sourceEmployeeId, ct);
+        var sourceItems = options.CopyPayrollItems
+            ? await _configuration.ListEmployeeItemsAsync(sourceEmployeeId, ct)
+            : null;
         return PayrollEmployeeCopyPlanner.Plan(sourceEmployeeId, targetEmployeeId, profile, contracts,
-            options, DateOnly.FromDateTime(DateTime.Today));
+            options, DateOnly.FromDateTime(DateTime.Today), sourceItems);
     }
 
     private async Task EnsureAsync(ActorContext actor, string screenCode, string action,

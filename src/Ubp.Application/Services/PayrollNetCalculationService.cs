@@ -87,17 +87,21 @@ public sealed partial class PayrollNetCalculationService
             ?? throw new KeyNotFoundException("PAYROLL_EMPLOYEE_NOT_FOUND");
         var asOf = request.AsOfDate == default ? DateOnly.FromDateTime(DateTime.UtcNow) : request.AsOfDate;
 
-        var contract = (await _foundation.ListContractsAsync(employee.Id, ct))
+        // أساس المرتب اليدوي (0270) كما في الدورة: مجموع البنود الثابتة المفعّلة
+        // يحلّ محل العقد؛ والعقد (إن وُجد) لا يقدّم إلا عملته.
+        var contracts = await _foundation.ListContractsAsync(employee.Id, ct);
+        var contract = contracts
             .Where(x => x.EffectiveFrom <= asOf && (x.EffectiveTo is null || x.EffectiveTo >= asOf))
             .OrderByDescending(x => x.EffectiveFrom)
-            .FirstOrDefault()
-            ?? throw new InvalidOperationException("PAYROLL_CONTRACT_MISSING");
+            .FirstOrDefault();
+        var currencyCode = contract?.CurrencyCode ?? "EGP";
 
         var profile = await _foundation.GetProfileAsync(employee.Id, ct);
         var items = await _configuration.ListItemsAsync(false, ct);
         var versions = new List<PayrollItemVersion>();
         foreach (var item in items) versions.AddRange(await _configuration.ListItemVersionsAsync(item.Id, ct));
         var formulas = await _configuration.ListFormulasAsync(ct);
+        var itemPolicies = await _configuration.ListItemPoliciesAsync(null, ct);
 
         var from = new DateOnly(asOf.Year, asOf.Month, 1);
         var to = from.AddMonths(1).AddDays(-1);
@@ -178,21 +182,27 @@ public sealed partial class PayrollNetCalculationService
         var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var effectiveServiceEnd = request.ServiceEndDateOverride ?? profile?.ServiceEndDate;
         var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
+        var effectiveAttendance = PayrollManualItems.ResolveAttendanceSettings(
+            attendanceSettings, items, itemPolicies, asOf);
         var proration = PayrollProration.Calculate(from, to, hireDate, effectiveServiceEnd,
-            PayrollProration.ResolveMethod(attendanceSettings.ProrationMethod),
-            PayrollProration.ParseWeekendDays(attendanceSettings.WeekendDays));
+            PayrollProration.ResolveMethod(effectiveAttendance.ProrationMethod),
+            PayrollProration.ParseWeekendDays(effectiveAttendance.WeekendDays));
         // أيام العمل منذ بداية السنة الضريبية (30/360) لمعادلة السنوية — المادة 10.
         var daysWorkedYtd = PayrollCalculationEngines.TaxYearDaysWorked(
             new DateOnly(asOf.Year, 1, 1), hireDate, to, effectiveServiceEnd);
-        var grossBase = decimal.Round(
-            (request.ContractGrossOverride ?? contract.GrossSalary) * proration.Factor, 2);
-        var insurableBase = contract.InsurableSalary is { } insurable
-            ? decimal.Round(insurable * proration.Factor, 2)
-            : (decimal?)null;
+        var employeeItems = await _configuration.ListEmployeeItemsAsync(employee.Id, ct);
+        var basis = PayrollManualItems.ComputeBasis(items, employeeItems, itemPolicies,
+            asOf, proration.Factor);
+        // تجاوز الإجمالي في المحاكاة يغلب مجموع الخلايا الثابتة (كما كان يغلب راتب
+        // العقد)؛ وبلا تجاوز يكون الأساس مجموع الخلايا المنسَّبة.
+        var grossBase = request.ContractGrossOverride is { } grossOverride
+            ? decimal.Round(grossOverride * proration.Factor, 2)
+            : basis.ContractGross;
+        var insurableBase = basis.InsurableFixed;
         var policies = await _configuration.ListPoliciesAsync(ct);
         var built = PayrollInputsBuilder.BuildInputs(grossBase, insurableBase,
-            to.DayNumber - from.DayNumber + 1, attendanceSettings, items, attendance, adjustments,
-            dueAdvanceInstallments, duePenalties);
+            to.DayNumber - from.DayNumber + 1, effectiveAttendance, basis.ActivatedItems,
+            attendance, adjustments, dueAdvanceInstallments, duePenalties);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {
@@ -211,6 +221,12 @@ public sealed partial class PayrollNetCalculationService
         var providerValues = await _providers.ResolveForEmployeeAsync(providerContext,
             employee.Id, employee.BranchId, from, to, ct);
         foreach (var pair in providerValues) inputs[pair.Key] = pair.Value;
+        // الخلايا الثابتة المنسَّبة فوق تسويات البند، وقيمة الإضافي باسم كود بندها؛
+        // وتجاوزات البنود في طلب المحاكاة تغلب الخلايا (تُطبَّق بعدها أدناه).
+        foreach (var (code, cell) in basis.CellInputs)
+            inputs[code] = cell + built.Values.GetValueOrDefault(code);
+        inputs[PayrollInputsBuilder.OvertimeItemCode] =
+            built.Values.GetValueOrDefault("OVERTIME_AMOUNT");
         if (request.DeductionOverride is { } extraDeduction && extraDeduction > 0)
             inputs["DEDUCTIONS"] = inputs.GetValueOrDefault("DEDUCTIONS") + extraDeduction;
         if (request.ItemOverrides is not null)
@@ -219,12 +235,18 @@ public sealed partial class PayrollNetCalculationService
         // قاعدة التأمين الصحي الشامل للموظف من حالته الشاملة (أو قاعدة التاريخ كما قبل).
         var (healthRule, healthApplicable) =
             await _statutory.ResolveEmployeeHealthAsync(profile, defaultHealthRule, asOf, ct);
+        var effectiveVersions = basis.ActivatedItems
+            .Select(item => PayrollManualItems.ResolveVersion(item,
+                PayrollManualItems.EffectiveDbVersion(versions, item.Id, asOf),
+                PayrollManualItems.EffectivePolicy(itemPolicies, item.Id, asOf),
+                formulas))
+            .ToList();
         var breakdown = _calculator.Calculate(new PayrollEmployeeCalculationInput
         {
             EmployeeId = employee.Id, EmployeeName = employee.NameAr, BranchId = employee.BranchId,
-            CurrencyCode = contract.CurrencyCode, PeriodFrom = from, PeriodTo = to, AsOfDate = asOf,
+            CurrencyCode = currencyCode, PeriodFrom = from, PeriodTo = to, AsOfDate = asOf,
             CalculationVersion = "simulation", ContractGross = grossBase,
-            ContractInsurable = insurableBase,
+            ContractInsurable = null,
             SalarySuspended = profile?.SalarySuspended ?? false,
             InsuranceStatusCode = profile?.InsuranceStatusCode, NationalityCode = profile?.NationalityCode,
             NonWorkingWives = profile?.NonWorkingWives ?? 0, Dependents = profile?.Dependents ?? 0,
@@ -232,7 +254,7 @@ public sealed partial class PayrollNetCalculationService
             SubjectToPayrollTax = appSettings.SubjectToPayrollTax,
             SubjectToSocialInsurance = appSettings.SubjectToSocialInsurance,
             SubjectToHealthInsurance = appSettings.SubjectToHealthInsurance,
-            Items = items, Versions = versions,
+            Items = basis.ActivatedItems, Versions = effectiveVersions,
             Formulas = formulas, Inputs = inputs,
             NonTaxableAdjustments = built.NonTaxableAdjustments,
             NonInsurableAdjustments = built.NonInsurableAdjustments,

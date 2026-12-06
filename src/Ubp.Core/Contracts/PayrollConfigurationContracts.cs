@@ -34,6 +34,29 @@ public interface IPayrollConfigurationRepository
         Guid? previousSalaryExpense, Guid? salaryExpense, CancellationToken ct = default);
     Task<Guid> AddItemVersionAsync(PayrollItemVersion version, CancellationToken ct = default);
 
+    /// <summary>بنود موظف (payroll_employee_items): التفعيل + قيمة الخلية — 0270.</summary>
+    Task<IReadOnlyList<PayrollEmployeeItem>> ListEmployeeItemsAsync(Guid employeeId,
+        CancellationToken ct = default);
+    /// <summary>إنشاء صفوف بنود الموظف الناقصة (غير مفعّلة، قيمة 0) لكل بند غير نظامي — 0270.</summary>
+    Task<IReadOnlyList<PayrollEmployeeItem>> EnsureEmployeeItemsAsync(Guid employeeId,
+        Guid? userId, CancellationToken ct = default);
+    /// <summary>حفظ تفعيل/قيم بنود موظف (upsert معاملي — بلا حذف) — 0270.</summary>
+    Task SaveEmployeeItemsAsync(Guid employeeId, IReadOnlyList<PayrollEmployeeItem> rows,
+        Guid? userId, CancellationToken ct = default);
+    /// <summary>نسخ بنود موظف (تفعيل + قيم) إلى موظف آخر (upsert — بلا حذف) — 0270.</summary>
+    Task<int> CopyEmployeeItemsAsync(Guid sourceEmployeeId, Guid targetEmployeeId,
+        CancellationToken ct = default);
+
+    /// <summary>سياسات حساب البنود (payroll_item_policies) — كلها أو لبند واحد — 0270.</summary>
+    Task<IReadOnlyList<PayrollItemPolicy>> ListItemPoliciesAsync(Guid? itemId = null,
+        CancellationToken ct = default);
+    /// <summary>حفظ سياسة بند (نفس effective_from = تحديث موضعي، وإلا إدراج) — 0270.</summary>
+    Task<Guid> SaveItemPolicyAsync(PayrollItemPolicy policy, Guid? userId,
+        CancellationToken ct = default);
+    /// <summary>تفعيل/تعطيل سياسة بند بدل حذفها (لا DELETE) — 0270.</summary>
+    Task SetItemPolicyActiveAsync(Guid policyId, bool isActive, Guid? userId,
+        CancellationToken ct = default);
+
     Task<IReadOnlyList<PayrollGroup>> ListGroupsAsync(CancellationToken ct = default);
     Task<Guid> CreateGroupAsync(PayrollGroup group, CancellationToken ct = default);
     Task<Guid> CreateDataSourceAsync(PayrollDataSource source, CancellationToken ct = default);

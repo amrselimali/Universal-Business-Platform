@@ -48,6 +48,7 @@ public static partial class ServiceRegistration
         services.AddScoped<PayrollOpeningBalanceService>();
         services.AddScoped<PayrollEmployeeCopyService>();
         services.AddScoped<PayrollActivityTemplateService>();
+        services.AddScoped<PayrollItemPolicyService>();
         services.AddScoped<PayrollAuditWriter>();
         services.AddScoped<PayrollConfigurationValidationService>();
         services.AddScoped<PayrollRunWorkflow>();

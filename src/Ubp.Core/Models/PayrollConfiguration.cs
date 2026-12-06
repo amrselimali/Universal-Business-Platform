@@ -48,6 +48,10 @@ public sealed class PayrollItemVersion
     public DateOnly? EffectiveTo { get; set; }
     public string CalculationType { get; set; } = "manual";
     public string? FormulaCode { get; set; }
+    /// <summary>نسبة مئوية (لطريقة percentage فقط — تُملأ من سياسة البند في الذاكرة، لا من قاعدة البيانات).</summary>
+    public decimal? Percentage { get; set; }
+    /// <summary>أساس النسبة المئوية (CONTRACT_GROSS/GROSS/INSURABLE — من سياسة البند في الذاكرة).</summary>
+    public string? PercentageBase { get; set; }
     public decimal? MinimumValue { get; set; }
     public decimal? MaximumValue { get; set; }
     public string RoundingMode { get; set; } = "none";

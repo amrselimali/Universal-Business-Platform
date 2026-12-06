@@ -90,9 +90,11 @@ public sealed partial class PayrollRunCalculationService
         var versions = new List<PayrollItemVersion>();
         foreach (var item in items) versions.AddRange(await _configuration.ListItemVersionsAsync(item.Id, ct));
         var formulas = await _configuration.ListFormulasAsync(ct);
-        // قاعدة الغياب/الإضافي والسياسات تُقرآن مرة واحدة للدورة كلها — البندان (أ) و(ج).
+        // قاعدة الغياب/الإضافي والسياسات تُقرآن مرة واحدة للدورة كلها — البندان (أ) و(ج)،
+        // وسياسات البنود (0270) كذلك — تُحلّ لكل موظف داخل CalculateEmployeeAsync.
         var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
         var policies = await _configuration.ListPoliciesAsync(ct);
+        var itemPolicies = await _configuration.ListItemPoliciesAsync(null, ct);
         // سياسة الشركة السارية: وقوع احتياطي للموظفين بلا معاملة ضريبية فقط —
         // الموظف ذو المعاملة تُحلّ سياسته من معاملته داخل CalculateEmployeeAsync.
         var companyTaxPolicy = await _statutory.GetTaxPolicyAsync(run.SalaryTo, ct);
@@ -163,7 +165,7 @@ public sealed partial class PayrollRunCalculationService
                 {
                     await CalculateEmployeeAsync(run, employee, companyId, items, versions, formulas,
                         companyTaxPolicy, exemptions, healthRule, taxSettings, appSettings, grossUpRules, cutoffDate,
-                        calculationVersion, actor, attendanceSettings, policies, providerContext, ct);
+                        calculationVersion, actor, attendanceSettings, policies, itemPolicies, providerContext, ct);
                     calculated++;
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Calculated, employee.BranchId, null,

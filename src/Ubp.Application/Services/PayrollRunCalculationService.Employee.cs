@@ -87,17 +87,20 @@ public sealed partial class PayrollRunCalculationService
         DateOnly cutoffDate,
         string calculationVersion, ActorContext? actor,
         PayrollAttendanceSettings attendanceSettings, IReadOnlyList<PayrollPolicy> policies,
+        IReadOnlyList<PayrollItemPolicy> itemPolicies,
         PayrollDataProviderService.ProviderContext? providerContext,
         CancellationToken ct)
     {
-        var contract = (await _foundation.ListContractsAsync(employee.Id, ct))
+        // أساس المرتب اليدوي (0270): مجموع البنود الثابتة المفعّلة يحلّ محل عقد
+        // الموظف — والعقد (إن وُجد) لا يقدّم إلا عملته؛ فبلا عقد وبلا بنود مفعّلة
+        // يُحسب الموظف بإجمالي صفر بلا رفض (السيناريو 10)، وبلا سطر BASIC احتياطي.
+        var contracts = await _foundation.ListContractsAsync(employee.Id, ct);
+        var contract = contracts
             .Where(x => x.EffectiveFrom <= run.SalaryTo &&
                         (x.EffectiveTo is null || x.EffectiveTo >= run.SalaryFrom))
             .OrderByDescending(x => x.EffectiveFrom)
-            .FirstOrDefault()
-            ?? throw new InvalidOperationException("PAYROLL_CONTRACT_MISSING");
-        if (!contract.IsApproved)
-            throw new InvalidOperationException("PAYROLL_CONTRACT_NOT_APPROVED");
+            .FirstOrDefault();
+        var currencyCode = contract?.CurrencyCode ?? "EGP";
 
         var profile = await _foundation.GetProfileAsync(employee.Id, ct);
         var variablesTo = PayrollWindow.ClampTo(run.VariablesFrom, run.VariablesTo, run.CutoffAt);
@@ -107,6 +110,20 @@ public sealed partial class PayrollRunCalculationService
             employee.Id, run.VariablesFrom, variablesTo, run.Id, ct);
         var duePenalties = await _operations.ListDuePenaltiesAsync(
             employee.Id, run.VariablesFrom, variablesTo, run.Id, ct);
+
+        // قاعدة الحضور الفعالة لهذا الموظف (سياستا الإضافي/الغياب تغلبان العامة)،
+        // ثم التنسيب بها، ثم أساس البنود اليدوية (خلايا ثابتة منسَّبة).
+        var effectiveAttendance = PayrollManualItems.ResolveAttendanceSettings(
+            attendanceSettings, items, itemPolicies, run.SalaryTo);
+        var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
+        var proration = PayrollProration.Calculate(run.SalaryFrom, run.SalaryTo, hireDate,
+            profile?.ServiceEndDate, PayrollProration.ResolveMethod(effectiveAttendance.ProrationMethod),
+            PayrollProration.ParseWeekendDays(effectiveAttendance.WeekendDays));
+        var employeeItems = await _configuration.ListEmployeeItemsAsync(employee.Id, ct);
+        var basis = PayrollManualItems.ComputeBasis(items, employeeItems, itemPolicies,
+            run.SalaryTo, proration.Factor);
+        var proratedGross = basis.ContractGross;
+        var proratedInsurable = basis.InsurableFixed;
 
         var scopeType = taxSettings is not null && PayrollTaxScopes.IsValid(taxSettings.ScopeType)
             ? taxSettings.ScopeType.ToUpperInvariant()
@@ -171,21 +188,14 @@ public sealed partial class PayrollRunCalculationService
         // قاعدة التأمين الصحي الشامل للموظف من حالته الشاملة (أو قاعدة التاريخ كما قبل).
         var (employeeHealthRule, healthApplicable) =
             await _statutory.ResolveEmployeeHealthAsync(profile, healthRule, run.SalaryTo, ct);
-        var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
-        // التنسيب بطريقة إعدادات الحضور وأيام عطلتها (A6): الغياب ← تقويمية + جمعة/سبت.
-        var proration = PayrollProration.Calculate(run.SalaryFrom, run.SalaryTo, hireDate,
-            profile?.ServiceEndDate, PayrollProration.ResolveMethod(attendanceSettings.ProrationMethod),
-            PayrollProration.ParseWeekendDays(attendanceSettings.WeekendDays));
-        var proratedGross = decimal.Round(contract.GrossSalary * proration.Factor, 2);
-        var proratedInsurable = contract.InsurableSalary is { } insurable
-            ? decimal.Round(insurable * proration.Factor, 2)
-            : (decimal?)null;
-
         // مدخلات البنود بالراتب المنسَّب (أيام تقويمية) + خصم الغياب والإضافي — البندان (أ) و(1)؛
         // وسياسات payroll_policies المحلولة كمتغيرات POLICY_<CODE> — البند (ج).
+        // البنود المفعّلة فقط تدخل الحساب (0270)، والخلايا الثابتة المنسَّبة تُضاف
+        // فوق تسويات البند، وقيمة الإضافي المحسوبة تُنشر باسم كود بندها أيضاً.
         var periodDays = run.SalaryTo.DayNumber - run.SalaryFrom.DayNumber + 1;
         var built = PayrollInputsBuilder.BuildInputs(proratedGross, proratedInsurable, periodDays,
-            attendanceSettings, items, attendance, adjustments, dueAdvanceInstallments, duePenalties);
+            effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
+            dueAdvanceInstallments, duePenalties);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {
@@ -196,6 +206,10 @@ public sealed partial class PayrollRunCalculationService
             run.SalaryTo, built.Values);
         var mergedInputs = new Dictionary<string, decimal>(built.Values, StringComparer.OrdinalIgnoreCase);
         foreach (var pair in policyInputs) mergedInputs[pair.Key] = pair.Value;
+        foreach (var (code, cell) in basis.CellInputs)
+            mergedInputs[code] = cell + built.Values.GetValueOrDefault(code);
+        mergedInputs[PayrollInputsBuilder.OvertimeItemCode] =
+            built.Values.GetValueOrDefault("OVERTIME_AMOUNT");
         // قيم مزودي بيانات المرتبات (حجوزات/تنفيذ/سطور/عدّاد) كمتغيرات معادلات
         // بنفس آلية POLICY_* — تُقرأ داخل نافذة المتغيرات المقصوصة عند القطع.
         if (providerContext is not null)
@@ -209,12 +223,22 @@ public sealed partial class PayrollRunCalculationService
         var daysWorkedYtd = PayrollCalculationEngines.TaxYearDaysWorked(
             new DateOnly(run.SalaryTo.Year, 1, 1), hireDate, run.SalaryTo, profile?.ServiceEndDate);
 
+        // الإصدارات الفعالة للبنود المفعّلة: سياسة البند تغلب إصداره المخزّن،
+        // والمخزّن يغلب اليدوي الافتراضي (بلا كتابة) — 0270.
+        var effectiveVersions = basis.ActivatedItems
+            .Select(item => PayrollManualItems.ResolveVersion(item,
+                PayrollManualItems.EffectiveDbVersion(versions, item.Id, run.SalaryTo),
+                PayrollManualItems.EffectivePolicy(itemPolicies, item.Id, run.SalaryTo),
+                formulas))
+            .ToList();
         var breakdown = _calculator.Calculate(new PayrollEmployeeCalculationInput
         {
             EmployeeId = employee.Id, EmployeeName = employee.NameAr, BranchId = employee.BranchId,
-            CurrencyCode = contract.CurrencyCode, PeriodFrom = run.SalaryFrom, PeriodTo = run.SalaryTo,
+            CurrencyCode = currencyCode, PeriodFrom = run.SalaryFrom, PeriodTo = run.SalaryTo,
             AsOfDate = run.SalaryTo, CalculationVersion = calculationVersion,
-            ContractGross = proratedGross, ContractInsurable = proratedInsurable,
+            // الوعاء التأميني = مجموع سطور البنود الخاضعة للتأمين (null هنا فيعتمد
+            // الحاسب على مجموع السطور لا على عقد — 0270).
+            ContractGross = proratedGross, ContractInsurable = null,
             SalarySuspended = profile?.SalarySuspended ?? false,
             TaxTreatmentCode = profile?.TaxTreatmentCode,
             InsuranceStatusCode = profile?.InsuranceStatusCode,
@@ -224,7 +248,7 @@ public sealed partial class PayrollRunCalculationService
             SubjectToPayrollTax = appSettings.SubjectToPayrollTax,
             SubjectToSocialInsurance = appSettings.SubjectToSocialInsurance,
             SubjectToHealthInsurance = appSettings.SubjectToHealthInsurance,
-            Items = items, Versions = versions, Formulas = formulas,
+            Items = basis.ActivatedItems, Versions = effectiveVersions, Formulas = formulas,
             Inputs = mergedInputs,
             NonTaxableAdjustments = built.NonTaxableAdjustments,
             NonInsurableAdjustments = built.NonInsurableAdjustments,

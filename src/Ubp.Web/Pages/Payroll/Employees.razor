@@ -150,6 +150,40 @@ else
 				}
 			</MudGrid>
 
+			<MudDivider Class="my-3" />
+			<MudText Typo="Typo.h6">@T.T("payroll.employee.items_title")</MudText>
+			<MudText Typo="Typo.caption" Class="mb-2">@T.T("payroll.employee.items_hint")</MudText>
+			<MudTable Items="_employeeItems" Dense="true" Hover="true" Striped="true">
+				<HeaderContent>
+					<MudTh>@T.T("payroll.employee.items_code")</MudTh>
+					<MudTh>@T.T("payroll.employee.items_name")</MudTh>
+					<MudTh>@T.T("payroll.employee.items_active")</MudTh>
+					<MudTh>@T.T("payroll.employee.items_amount")</MudTh>
+				</HeaderContent>
+				<RowTemplate>
+					<MudTd><span class="ubp-code" title="@context.ItemCode">@context.ItemCode</span></MudTd>
+					<MudTd><span title="@context.ItemNameAr">@context.ItemNameAr</span></MudTd>
+					<MudTd><MudCheckBox T="bool" @bind-Value="context.IsActive" Dense="true" /></MudTd>
+					<MudTd>
+						@if (context.IsActive && _fixedMethodItemIds.Contains(context.PayrollItemId))
+						{
+							<MudNumericField T="decimal" @bind-Value="context.Amount" Min="0" Format="N2"
+							                  Variant="Variant.Outlined" Dense="true" />
+						}
+						else
+						{
+							<span>—</span>
+						}
+					</MudTd>
+				</RowTemplate>
+				<NoRecordsContent><MudText Class="pa-4">—</MudText></NoRecordsContent>
+			</MudTable>
+			@if (Can(ActionCodes.CompleteData))
+			{
+				<MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Filled" Class="mt-2"
+				           OnClick="SaveEmployeeItemsAsync">@T.T("payroll.employee.items_save")</MudButton>
+			}
+
 			@if (_missing.Count > 0)
 			{
 				<MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
@@ -185,6 +219,7 @@ else
 					<MudCheckBox T="bool" @bind-Value="_copyFamily" Label="بيانات المعالين" />
 					<MudCheckBox T="bool" @bind-Value="_copyIdentifiers" Label="بيانات شخصية حسّاسة" />
 					<MudCheckBox T="bool" @bind-Value="_copyContract" Label="نسخ العقد" />
+					<MudCheckBox T="bool" @bind-Value="_copyItems" Label="@T.T("payroll.employee.copy_items")" />
 				</MudItem>
 				<MudItem xs="12" md="12" Class="d-flex align-center flex-wrap" Style="gap:8px">
 					<MudCheckBox T="bool" @bind-Value="_copyCostCenters" Label="مراكز التكلفة" />
