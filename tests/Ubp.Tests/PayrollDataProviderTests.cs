@@ -1,4 +1,5 @@
 using Dapper;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Ubp.Application.Services;
@@ -167,14 +168,16 @@ public sealed partial class PayrollDataProviderTests : IClassFixture<PayrollData
         ProviderService(), Settings());
 
     private PayrollNetCalculationService NetService() => new(
-        FoundationRepo(), ConfigRepo(), OpsRepo(), StatutoryRepo(), RunRepo(), EmployeeRepo(),
+        FoundationRepo(), ConfigRepo(), OpsRepo(), StatutoryRepo(),
+        new PayrollOpeningBalanceRepository(_db.Factory), RunRepo(), EmployeeRepo(),
         Calculator(), new PayrollSimulationRepository(_db.Factory), new PayrollPolicyResolver(),
         ProviderService(), Settings());
 
     // خضوع الشركة للضريبة/التأمينات/الصحة (0268): الخدمات تقرأ الإعداد الحقيقي من القاعدة.
     private SettingsService Settings() => new(new SettingsRepository(_db.Factory),
         new AuditRepository(_db.Factory),
-        new PermissionService(new PermissionRepository(_db.Factory), _db.Cache), _db.Cache);
+        new PermissionService(new PermissionRepository(_db.Factory), _cache), _cache);
+    private readonly IMemoryCache _cache = new MemoryCache(new MemoryCacheOptions());
 
     private async Task<Guid> CreateEmployeeAsync(string tag, Guid branch)
     {

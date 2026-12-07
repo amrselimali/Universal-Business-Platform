@@ -43,7 +43,8 @@ public sealed partial class PayrollEngineFixesDbTests : IClassFixture<TestDb>
         ProviderService(), Settings());
 
     private PayrollNetCalculationService NetService() => new(
-        FoundationRepo(), ConfigRepo(), OpsRepo(), StatutoryRepo(), RunRepo(), EmployeeRepo(),
+        FoundationRepo(), ConfigRepo(), OpsRepo(), StatutoryRepo(),
+        new PayrollOpeningBalanceRepository(_db.Factory), RunRepo(), EmployeeRepo(),
         Calculator(), new PayrollSimulationRepository(_db.Factory), new PayrollPolicyResolver(),
         ProviderService(), Settings());
 
