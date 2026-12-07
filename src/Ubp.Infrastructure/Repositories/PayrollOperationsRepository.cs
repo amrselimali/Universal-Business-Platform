@@ -80,7 +80,11 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
         var rows = await connection.QueryAsync<PayrollAttendanceDaily>(new CommandDefinition("""
             SELECT id AS Id, employee_id AS EmployeeId, work_date AS WorkDate,
                 worked_hours AS WorkedHours, overtime_hours AS OvertimeHours,
-                absence_hours AS AbsenceHours, status AS Status, version AS Version
+                absence_hours AS AbsenceHours,
+                weekend_overtime_hours AS WeekendOvertimeHours,
+                weekend_overtime_multiplier AS WeekendOvertimeMultiplier,
+                check_in AS CheckIn, check_out AS CheckOut,
+                status AS Status, version AS Version
             FROM attendance_daily
             WHERE work_date BETWEEN @from AND @to AND (@employeeId IS NULL OR employee_id = @employeeId)
             ORDER BY work_date, employee_id
@@ -90,16 +94,23 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
 
     public async Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default)
     {
-        if (attendance.WorkedHours < 0 || attendance.OvertimeHours < 0 || attendance.AbsenceHours < 0)
+        if (attendance.WorkedHours < 0 || attendance.OvertimeHours < 0 || attendance.AbsenceHours < 0
+            || attendance.WeekendOvertimeHours < 0)
             throw new ArgumentOutOfRangeException(nameof(attendance), "Attendance hours cannot be negative.");
         await using var connection = await _factory.OpenAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO attendance_daily
-                (id, employee_id, work_date, worked_hours, overtime_hours, absence_hours, status)
-            VALUES (@Id, @EmployeeId, @WorkDate, @WorkedHours, @OvertimeHours, @AbsenceHours, @Status)
+                (id, employee_id, work_date, worked_hours, overtime_hours, absence_hours,
+                 weekend_overtime_hours, weekend_overtime_multiplier, check_in, check_out, status)
+            VALUES (@Id, @EmployeeId, @WorkDate, @WorkedHours, @OvertimeHours, @AbsenceHours,
+                    @WeekendOvertimeHours, @WeekendOvertimeMultiplier, @CheckIn, @CheckOut, @Status)
             ON CONFLICT (employee_id, work_date) DO UPDATE SET
                 worked_hours = EXCLUDED.worked_hours, overtime_hours = EXCLUDED.overtime_hours,
-                absence_hours = EXCLUDED.absence_hours, status = EXCLUDED.status,
+                absence_hours = EXCLUDED.absence_hours,
+                weekend_overtime_hours = EXCLUDED.weekend_overtime_hours,
+                weekend_overtime_multiplier = EXCLUDED.weekend_overtime_multiplier,
+                check_in = EXCLUDED.check_in, check_out = EXCLUDED.check_out,
+                status = EXCLUDED.status,
                 version = attendance_daily.version + 1
             """, attendance, cancellationToken: ct));
     }

@@ -1,0 +1,114 @@
+@inject IAttendanceDeviceRepository Devices
+@inject IBranchRepository Branches
+@inject AttendanceIngestService Ingest
+@inject AttendanceSyncService Sync
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-2">ماكينات البصمة (الأجهزة)</MudText>
+	<MudText Typo="Typo.caption" Class="ubp-muted mb-3">تسجيل الأجهزة ومفاتيح API — الدفع من الماكينة يتم عبر الإنترنت إلى POST /webhooks/attendance. ربط كود الموظف لدى الماكينة أصبح من <MudLink Href="/payroll/employees">شاشة الموظف</MudLink>، واستيراد البصمة (Pull أون لاين أو ملف Excel) من <MudLink Href="/payroll/attendance">شاشة الحضور والانصراف</MudLink>.</MudText>
+	<MudGrid>
+		<MudItem xs="12" md="2"><MudTextField @bind-Value="_code" Label="كود الجهاز" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="4"><MudTextField @bind-Value="_name" Label="اسم الجهاز" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="Guid?" Label="الفرع (فارغ = كل الفروع)" @bind-Value="_branchId" Variant="Variant.Outlined">
+				<MudSelectItem T="Guid?" Value="@((Guid?)null)">كل الفروع</MudSelectItem>
+				@foreach (var branch in _branches)
+				{ <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3" Class="d-flex align-center"><MudButton OnClick="SaveDeviceAsync" Color="Color.Primary" Variant="Variant.Filled">حفظ الجهاز</MudButton></MudItem>
+	</MudGrid>
+	@if (!string.IsNullOrEmpty(_newApiKey))
+	{
+		<MudAlert Severity="Severity.Warning" Class="mt-3">مفتاح API للجهاز — يُعرض مرة واحدة فقط، انسخه الآن واحفظه في الماكينة (هيدر X-Device-Api-Key): <b>@_newApiKey</b></MudAlert>
+	}
+	<MudButton OnClick="OpenColumnMappingAsync" StartIcon="@Icons.Material.Filled.Link" Color="Color.Secondary"
+			   Variant="Variant.Outlined" Class="mt-3">ربط أعمدة إكسل البصمة بأعمدة النظام</MudButton>
+</MudPaper>
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudTable Items="_devices" Dense="true" Hover="true" Striped="true">
+		<HeaderContent><MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>الفرع</MudTh><MudTh>الحالة</MudTh><MudTh></MudTh></HeaderContent>
+		<RowTemplate>
+			<MudTd><span class="ubp-code">@context.Code</span></MudTd>
+			<MudTd>@context.Name</MudTd>
+			<MudTd>@(context.BranchName ?? "كل الفروع")</MudTd>
+			<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">@(context.IsActive ? "مفعّل" : "موقوف")</MudChip></MudTd>
+			<MudTd>
+				<MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => SelectDeviceAsync(context)">إدارة</MudButton>
+				<MudButton Size="Size.Small" Variant="Variant.Text" Color="@(context.IsActive ? Color.Warning : Color.Success)"
+					OnClick="() => ToggleDeviceAsync(context)">@(context.IsActive ? "إيقاف" : "تفعيل")</MudButton>
+			</MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-4">لا توجد أجهزة — سجّل أول جهاز ثم انسخ مفتاحه إلى الماكينة.</MudText></NoRecordsContent>
+	</MudTable>
+</MudPaper>
+
+@if (_selected is not null)
+{
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-2">
+			<MudText Typo="Typo.h6">إدارة الجهاز وإعدادات المزامنة — @_selected.Name (@_selected.Code)</MudText>
+			<MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small"
+						   OnClick="CloseManage" title="إغلاق" />
+		</MudStack>
+		<MudText Typo="Typo.caption" Class="mb-2">السحب من رابط سحابة البائع أو الماكينة عبر الإنترنت فقط — أي رابط يشير لعنوان محلي/خاص يُرفَض عند الحفظ.</MudText>
+		<MudGrid>
+			<MudItem xs="12" md="8"><MudTextField @bind-Value="_syncUrl" Label="رابط المزامنة (https://…)" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="4">
+				<MudSelect T="string" Label="نوع الاعتماد" @bind-Value="_authKind" Variant="Variant.Outlined">
+					<MudSelectItem T="string" Value="@("none")">بلا اعتماد</MudSelectItem>
+					<MudSelectItem T="string" Value="@("bearer")">Bearer توكن</MudSelectItem>
+					<MudSelectItem T="string" Value="@("basic")">Basic (user:password)</MudSelectItem>
+					<MudSelectItem T="string" Value="@("header")">هيدر مخصص</MudSelectItem>
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="4"><MudTextField @bind-Value="_authSecret" Label="السر (يُخزَّن كما هو — مثل توكن واتساب)" Variant="Variant.Outlined" InputType="InputType.Password" /></MudItem>
+			<MudItem xs="12" md="4"><MudTextField @bind-Value="_authHeaderName" Label="اسم الهيدر (للاعتماد المخصص)" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="4"><MudTextField @bind-Value="_adapterKey" Label="مفتاح المحول" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudNumericField @bind-Value="_intervalMinutes" Label="الفترة بالدقائق (5–1440)" Variant="Variant.Outlined" Min="5" Max="1440" /></MudItem>
+			<MudItem xs="12" md="3" Class="d-flex align-center"><MudCheckBox @bind-Value="_syncEnabled" Label="مزامنة مفعّلة" /></MudItem>
+			<MudItem xs="12" md="6" Class="d-flex align-center gap-2">
+				<MudButton OnClick="SaveAndCloseAsync" Color="Color.Primary" Variant="Variant.Filled"
+						   StartIcon="@Icons.Material.Filled.Save" Disabled="_syncBusy">حفظ التعديلات</MudButton>
+				<MudButton OnClick="SyncNowAsync" Color="Color.Secondary" Variant="Variant.Outlined" Disabled="_syncBusy">مزامنة الآن</MudButton>
+				<MudButton OnClick="CloseManage" Color="Color.Default" Variant="Variant.Text">إلغاء</MudButton>
+				<MudLink Href="/payroll/attendance">استيراد البصمة من شاشة الحضور</MudLink>
+			</MudItem>
+		</MudGrid>
+		@if (!string.IsNullOrEmpty(_syncMessage))
+		{
+			<MudAlert Severity="@(_syncOk ? Severity.Success : Severity.Warning)" Class="mt-3">@_syncMessage</MudAlert>
+		}
+		@if (_syncRuns.Count > 0)
+		{
+			<MudTable Items="_syncRuns" Dense="true" Hover="true" Striped="true" Class="mt-3">
+				<HeaderContent><MudTh>الوقت</MudTh><MudTh>التشغيل</MudTh><MudTh>الحالة</MudTh><MudTh>مقبول</MudTh><MudTh>مرفوض</MudTh><MudTh>الرسالة</MudTh></HeaderContent>
+				<RowTemplate>
+					<MudTd>@context.StartedAt.ToString("yyyy-MM-dd HH:mm")</MudTd>
+					<MudTd>@(context.TriggeredBy == "manual" ? "يدوي" : "مجدول")</MudTd>
+					<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == "ok" ? Color.Success : Color.Error)">@context.Status</MudChip></MudTd>
+					<MudTd>@context.Accepted</MudTd>
+					<MudTd>@context.Rejected</MudTd>
+					<MudTd>@(context.Message ?? "—")</MudTd>
+				</RowTemplate>
+			</MudTable>
+		}
+	</MudPaper>
+
+	<MudPaper Elevation="0" Class="ubp-card">
+		<MudText Typo="Typo.h6" Class="mb-2">سجل الاستقبال الأخير — @_selected.Name</MudText>
+		<MudTable Items="_log" Dense="true" Hover="true" Striped="true">
+			<HeaderContent><MudTh>وقت الاستقبال</MudTh><MudTh>كود الماكينة</MudTh><MudTh>الحدث</MudTh><MudTh>الاتجاه</MudTh><MudTh>الحالة</MudTh><MudTh>السبب</MudTh></HeaderContent>
+			<RowTemplate>
+				<MudTd>@context.ReceivedAt.ToString("yyyy-MM-dd HH:mm")</MudTd>
+				<MudTd><span class="ubp-code">@context.DeviceEmployeeCode</span></MudTd>
+				<MudTd>@context.EventTimestamp.ToString("yyyy-MM-dd HH:mm")</MudTd>
+				<MudTd>@(context.Direction == "in" ? "دخول" : "خروج")</MudTd>
+				<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == "accepted" ? Color.Success : Color.Error)">@(context.Status == "accepted" ? "مقبول" : "مرفوض")</MudChip></MudTd>
+				<MudTd>@context.Reason</MudTd>
+			</RowTemplate>
+			<NoRecordsContent><MudText Class="pa-4">لا توجد أحداث واردة بعد من هذا الجهاز.</MudText></NoRecordsContent>
+		</MudTable>
+	</MudPaper>
+}

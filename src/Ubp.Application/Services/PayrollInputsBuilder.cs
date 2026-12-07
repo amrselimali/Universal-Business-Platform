@@ -28,6 +28,10 @@ public static class PayrollInputsBuilder
     /// خصم الغياب = ساعات الغياب × الأجر الساعي مقفولاً بالراتب الإجمالي المنسَّب،
     /// ومبلغ الإضافي = ساعات الإضافي × الأجر الساعي × معامل الإضافي.
     /// قيمة يدوية مدخلة لبند الإضافي (تسوية مرتبطة بالبند) تغلب على المحسوب.
+    /// (0275) أفعال الوردية — حضور العطلة إضافي، ومعامل العطلة، ومفتاحا «لا إضافي»/«لا خصم
+    /// تأخيرات» — تُطبَّق في <see cref="PayrollShiftService"/> الذي يكتب **لقطة** ساعات
+    /// العطلة ومعاملها على صف اليومية؛ وهنا تُسعَّر تلك الساعات بمعاملها المسجَّل، وتُقرأ
+    /// ساعات اليوم كما هي (الساعات المصفَّرة لا تُخصم ولا تُدفع).
     /// قاعدة الغياب بلا سجل (موثقة — فخ 5): التقييم يدور على صفوف
     /// attendance_daily فقط؛ يوم بلا صف يومية وبلا إجازة معتمدة لا يُعامل
     /// غياباً (قد يعني غير مجدول أو بلا بيانات، وخصمه ظلم)، ويوم إجازة
@@ -71,6 +75,7 @@ public static class PayrollInputsBuilder
 
         // خصم الغياب — يُحسب فقط عند التفعيل، ومقفول بالراتب الإجمالي المنسَّب كحد أقصى.
         // ساعات الأيام المفقودة (0271) تُضاف إلى ساعات الغياب المسجلة — نفس الحساب والقفل.
+        // المفتاح العام «لا يوجد خصم تأخيرات» (0274) يلغي الخصم كلياً.
         var absenceDeduction = 0m;
         var totalAbsenceHours = attendance.Sum(x => x.AbsenceHours) + missingAbsenceHours;
         if (settings.AbsenceDeductionEnabled)
@@ -80,17 +85,21 @@ public static class PayrollInputsBuilder
         }
 
         // الإضافي — قيمة يدوية مدخلة لبند الإضافي تغلب على المحسوب (لا تُكسر سلوك الإدخال اليدوي).
+        // «لا يوجد إضافي» (0274) يصفّر المبلغ كلياً بما فيه المدخل يدوياً.
         var overtimeAmount = 0m;
+        var overtimeHours = attendance.Sum(x => x.OvertimeHours);
+        var weekendOvertimeHours = attendance.Sum(x => x.WeekendOvertimeHours);
+        var weekendWeightedHours = attendance.Sum(x =>
+            x.WeekendOvertimeHours * Math.Max(0, x.WeekendOvertimeMultiplier));
         var overtimeItem = items.FirstOrDefault(x =>
             string.Equals(x.Code, OvertimeItemCode, StringComparison.OrdinalIgnoreCase));
         var manualOvertime = overtimeItem is null
             ? 0m
             : adjustments.Where(x => x.PayrollItemId == overtimeItem.Id).Sum(x => x.Amount);
-        if (manualOvertime != 0m)
-            overtimeAmount = manualOvertime;
-        else
-            overtimeAmount = decimal.Round(
-                attendance.Sum(x => x.OvertimeHours) * hourlyRate * overtimeMultiplier, 2);
+        overtimeAmount = manualOvertime != 0m
+            ? manualOvertime
+            : decimal.Round(
+                (overtimeHours * overtimeMultiplier + weekendWeightedHours) * hourlyRate, 2);
 
         var inputs = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
         {
@@ -98,7 +107,7 @@ public static class PayrollInputsBuilder
             ["GROSS"] = proratedGross,
             ["CONTRACT_GROSS"] = proratedGross,
             ["WORKED_HOURS"] = attendance.Sum(x => x.WorkedHours),
-            ["OVERTIME_HOURS"] = attendance.Sum(x => x.OvertimeHours),
+            ["OVERTIME_HOURS"] = overtimeHours + weekendOvertimeHours,
             ["ABSENCE_HOURS"] = totalAbsenceHours,
             ["ADJUSTMENTS"] = adjustments.Where(x => x.Amount > 0).Sum(x => x.Amount),
             ["DEDUCTIONS"] = adjustments.Where(x => x.Amount < 0).Sum(x => -x.Amount),

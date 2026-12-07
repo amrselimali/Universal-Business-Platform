@@ -68,12 +68,14 @@ public sealed class PayrollMenuLinkTests
             .Select(s => s.Code).ToArray();
         Assert.Equal(new[]
         {
-            ScreenCodes.PayrollItems, ScreenCodes.PayrollGroups,
+            ScreenCodes.PayrollItems, ScreenCodes.PayrollItemPolicies, ScreenCodes.PayrollGroups,
             ScreenCodes.PayrollAttendanceDevices,
             ScreenCodes.PayrollFormulaRules,
             ScreenCodes.PayrollDataSourceMapping, ScreenCodes.PayrollDistributionRules,
-            ScreenCodes.PayrollTaxConfiguration, ScreenCodes.PayrollInsuranceConfiguration,
-            ScreenCodes.PayrollHealthInsurance
+            ScreenCodes.PayrollTaxConfiguration, ScreenCodes.PayrollTaxTreatments,
+            ScreenCodes.PayrollInsuranceStatuses,
+            ScreenCodes.PayrollInsuranceConfiguration,
+            ScreenCodes.PayrollHealthInsurance, ScreenCodes.PayrollComprehensiveHealthStatuses
         }, codes);
     }
 

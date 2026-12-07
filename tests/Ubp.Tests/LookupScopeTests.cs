@@ -119,4 +119,38 @@ public sealed class LookupScopeTests : IClassFixture<TestDb>
         Assert.Contains(await _lookup.TreasuriesAsync(actor, branchA),
             t => t.Id == treasuryId);
     }
+
+    /// <summary>
+    /// خلية «العميل المحوَّل منه» في تحويل الخدمات تبدأ بالعميل المحدد في الفاتورة:
+    /// القوائم القصيرة (حتى 25 سطرًا) لا تكفي لإرجاعه لو كان خارج الصفحة الأولى،
+    /// لذلك تُجلب القيمة المسبقة بمعرّفها منفردةً.
+    /// </summary>
+    [Fact]
+    public async Task Partner_can_be_fetched_by_id_even_when_beyond_the_short_lookup_page()
+    {
+        var branch = await _db.CreateBranchAsync("LK-C-B1", "فرع عميل التحويل");
+        var target = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
+        {
+            Code = "LK-C-TARGET", NameAr = "عميل الفاتورة المحوَّل منه", Phone = "01000000001"
+        });
+        for (var i = 0; i < 30; i++)
+        {
+            await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
+            {
+                Code = $"LK-C-FILL-{i:00}", NameAr = $"عميل تعبئة {i:00}"
+            });
+        }
+
+        var actor = ReceptionActor(branch);
+        var page = await _lookup.PartnersAsync(actor, PartnerKind.Customer, "LK-C-");
+        Assert.DoesNotContain(page, p => p.Id == target.Id);
+
+        var single = await _lookup.PartnerAsync(actor, PartnerKind.Customer, target.Id);
+        Assert.NotNull(single);
+        Assert.Equal("LK-C-TARGET", single!.Code);
+        Assert.Equal("عميل الفاتورة المحوَّل منه", single.NameAr);
+        Assert.Equal("01000000001", single.Phone);
+
+        Assert.Null(await _lookup.PartnerAsync(actor, PartnerKind.Customer, Guid.Empty));
+    }
 }

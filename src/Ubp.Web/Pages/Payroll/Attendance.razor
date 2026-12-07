@@ -2,288 +2,122 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject IPayrollAttendanceQueries Operations
-@inject PayrollShiftService Shifts
+@inject IBranchRepository Branches
+@inject IEmployeeOptionsQuery EmployeeOptions
 
-<PageTitle>الحضور والانصراف والورديات</PageTitle>
+<PageTitle>الحضور والانصراف</PageTitle>
 @if (Denied) { <ForbiddenView /> }
 else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
 else
 {
-	<PageHeader Title="الحضور والانصراف والورديات" Subtitle="تسجيل اليوميات + قواعد الوردية (سماح/غياب/إضافي)" />
+	<PageHeader Title="الحضور والانصراف" Subtitle="تسجيل يومية الحضور يدوياً (فرع/موظف/من-إلى) + استيراد البصمة — اليوميات تظهر في الجدول أسفل الشاشة" />
 
+	@* (1) التسجيل اليدوي: فرع ← موظف (بحث) ← تاريخ ← من/إلى. *@
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
-		<MudText Typo="Typo.subtitle1" Class="mb-3">تسجيل يومية حضور</MudText>
+		<MudText Typo="Typo.subtitle1" Class="mb-3">تسجيل يومية حضور (يدوي)</MudText>
 		<MudGrid>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_employeeIdText" Label="معرف الموظف" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_workDateText" Label="التاريخ" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField @bind-Value="_workedHours" Label="ساعات العمل" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField @bind-Value="_overtimeHours" Label="الإضافي" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField @bind-Value="_absenceHours" Label="الغياب" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled">حفظ</MudButton></MudItem>
-		</MudGrid>
-		<MudButton OnClick="ApproveAsync" Color="Color.Success" Variant="Variant.Outlined" Class="mt-3"
-				   StartIcon="@Icons.Material.Filled.DoneAll">اعتماد يوميات آخر 31 يوماً</MudButton>
-	</MudPaper>
-
-	<MudPaper Elevation="0" Class="ubp-card mb-4">
-		<MudText Typo="Typo.h6" Class="mb-3">الورديات وقواعدها</MudText>
-		<MudGrid>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_shiftCode" Label="كود الوردية" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudTextField @bind-Value="_shiftName" Label="اسم الوردية" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudTextField @bind-Value="_shiftStart" Label="من HH:mm" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudTextField @bind-Value="_shiftEnd" Label="إلى HH:mm" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudNumericField @bind-Value="_shiftBreak" Label="راحة/د" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudNumericField @bind-Value="_shiftGrace" Label="سماح/د" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1"><MudNumericField @bind-Value="_shiftOt" Label="إضافي بعد/د" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="1" Class="d-flex align-center"><MudCheckBox T="bool" @bind-Value="_shiftNight" Label="ليلية" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="SaveShiftAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ الوردية</MudButton></MudItem>
-		</MudGrid>
-
-		<MudDivider Class="my-3" />
-		<MudGrid>
-			<MudItem xs="12" md="3"><MudTextField @bind-Value="_assignEmp" Label="معرف الموظف" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" Label="الفرع" Value="_entryBranchId" ValueChanged="OnEntryBranchChanged"
+						   Variant="Variant.Outlined" Clearable="true">
+					@foreach (var branch in _branches)
+					{ <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
 			<MudItem xs="12" md="4">
-				<MudSelect T="Guid?" Label="الوردية" @bind-Value="_assignShiftId" Variant="Variant.Outlined">
-					@foreach (var shift in _shifts)
-					{ <MudSelectItem T="Guid?" Value="@shift.Id">@shift.Code — @shift.NameAr</MudSelectItem> }
-				</MudSelect>
+				<MudAutocomplete T="Employee" Label="الموظف (بحث بالكود أو الاسم)" @bind-Value="_entryEmployee"
+								 SearchFunc="SearchEntryEmployees" ToStringFunc="@EmployeeLabel"
+								 Variant="Variant.Outlined" ResetValueOnEmptyText="true"
+								 CoerceText="true" CoerceValue="true" Dense="true" />
 			</MudItem>
-			<MudItem xs="12" md="3"><MudDatePicker T="DateTime?" Label="سريان من" @bind-Date="_assignFrom" DateFormat="yyyy-MM-dd" /></MudItem>
-			<MudItem xs="12" md="2"><MudButton OnClick="AssignShiftAsync" Color="Color.Info" Variant="Variant.Outlined" FullWidth="true">إسناد</MudButton></MudItem>
+			<MudItem xs="12" md="2">
+				<MudDatePicker T="DateTime?" Label="التاريخ" @bind-Date="_entryDate" DateFormat="yyyy-MM-dd"
+							   Variant="Variant.Outlined" />
+			</MudItem>
+			<MudItem xs="12" md="1">
+				<MudTimePicker T="TimeOnly?" Label="من" @bind-Time="_checkIn" TimeFormat="HH:mm"
+							   Variant="Variant.Outlined" />
+			</MudItem>
+			<MudItem xs="12" md="1">
+				<MudTimePicker T="TimeOnly?" Label="إلى" @bind-Time="_checkOut" TimeFormat="HH:mm"
+							   Variant="Variant.Outlined" />
+			</MudItem>
+			<MudItem xs="12" md="1" Class="d-flex align-center">
+				<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true"
+						   Disabled="_busy">حفظ</MudButton>
+			</MudItem>
 		</MudGrid>
-
-		<MudButton OnClick="ApplyShiftAsync" Color="Color.Success" Variant="Variant.Filled" Class="mt-3"
-				   StartIcon="@Icons.Material.Filled.PlayArrow">تطبيق قواعد الوردية على آخر 31 يوماً</MudButton>
-
-		<MudTable Items="_shifts" Dense="true" Hover="true" Class="mt-3">
-			<HeaderContent><MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>من</MudTh><MudTh>إلى</MudTh><MudTh>راحة</MudTh><MudTh>سماح</MudTh><MudTh>إضافي بعد</MudTh><MudTh>ليلية</MudTh><MudTh>دقائق مجدولة</MudTh></HeaderContent>
-			<RowTemplate>
-				<MudTd>@context.Code</MudTd><MudTd>@context.NameAr</MudTd>
-				<MudTd>@context.StartTime</MudTd><MudTd>@context.EndTime</MudTd>
-				<MudTd>@context.BreakMinutes</MudTd><MudTd>@context.GraceMinutes</MudTd>
-				<MudTd>@context.OvertimeAfterMinutes</MudTd><MudTd>@(context.CrossesMidnight ? "نعم" : "لا")</MudTd>
-				<MudTd>@context.ScheduledMinutes</MudTd>
-			</RowTemplate>
-			<NoRecordsContent><MudText Class="pa-4">لا توجد ورديات معرّفة.</MudText></NoRecordsContent>
-		</MudTable>
+		<MudText Typo="Typo.caption" Class="ubp-muted">
+			ساعات العمل المحسوبة من الوقتين = @(ComputedWorkedHours is { } hours ? $"{hours:N2} ساعة" : "—") — إن كان «إلى» قبل «من» يُحتسب دواماً ليلياً (+24 ساعة).
+		</MudText>
 	</MudPaper>
 
-	<MudPaper Elevation="0" Class="ubp-card mb-4">
-		<MudText Typo="Typo.h6" Class="mb-3">قاعدة خصم الغياب والإضافي</MudText>
-		<MudText Typo="Typo.body2" Class="mb-3">الأجر اليومي = راتب الأساس المنسَّب ÷ أيام الفترة التقويمية؛ والأجر الساعي = الأجر اليومي ÷ ساعات يوم العمل. خصم الغياب = ساعات الغياب × الأجر الساعي (بحد أقصى الراتب الإجمالي المنسَّب)، ومبلغ الإضافي = ساعات الإضافي × الأجر الساعي × معامل الإضافي — وتغلب قيمة يدوية مدخلة لبند الإضافي إن وُجدت.</MudText>
-		<MudGrid>
-			<MudItem xs="12" md="2" Class="d-flex align-center"><MudCheckBox T="bool" @bind-Value="_setAbsenceEnabled" Label="تفعيل خصم الغياب" /></MudItem>
-			<MudItem xs="12" md="3">
-				<MudSelect T="string" Label="أساس الاحتساب" @bind-Value="_setAbsenceBasis" Variant="Variant.Outlined">
-					<MudSelectItem T="string" Value="@PayrollAttendanceBases.Gross">الراتب الإجمالي</MudSelectItem>
-					<MudSelectItem T="string" Value="@PayrollAttendanceBases.Insurable">الراتب التأميني</MudSelectItem>
-				</MudSelect>
-			</MudItem>
-			<MudItem xs="12" md="2"><MudNumericField @bind-Value="_setHoursPerDay" Label="ساعات يوم العمل" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="2"><MudNumericField @bind-Value="_setOvertimeMultiplier" Label="معامل الإضافي" Min="0" Variant="Variant.Outlined" /></MudItem>
-			<MudItem xs="12" md="3" Class="d-flex align-center"><MudButton OnClick="SaveAttendanceSettingsAsync" Color="Color.Primary" Variant="Variant.Filled">حفظ القاعدة</MudButton></MudItem>
-		</MudGrid>
-		<MudGrid Class="mt-1">
-			<MudItem xs="12" md="3">
-				<MudSelect T="string" Label="طريقة تنسيب الشهر الجزئي" @bind-Value="_setProrationMethod" Variant="Variant.Outlined">
-					<MudSelectItem T="string" Value="@PayrollProrationMethods.Calendar">أيام تقويمية</MudSelectItem>
-					<MudSelectItem T="string" Value="@PayrollProrationMethods.WorkingDays">أيام عمل</MudSelectItem>
-				</MudSelect>
-			</MudItem>
-			<MudItem xs="12" md="5">
-				<MudSelect T="DayOfWeek" Label="أيام عطلة نهاية الأسبوع" SelectedValues="_setWeekendDays"
-						   SelectedValuesChanged="OnWeekendDaysChanged" MultiSelection="true" SelectAll="true"
-						   SelectAllText="الكل" ToStringFunc="@WeekendLabel" Variant="Variant.Outlined">
-					@foreach (var day in Enum.GetValues<DayOfWeek>())
-					{ <MudSelectItem T="DayOfWeek" Value="@day">@WeekendLabel(day)</MudSelectItem> }
-				</MudSelect>
-			</MudItem>
-		</MudGrid>
-	</MudPaper>
+	@* (2) الاستيراد: يدوي أو بصمة — كلاهما يظهر في جزء اليوميات. *@
+	<AttendanceImportPanel Actor="Actor" OnImported="LoadRowsAsync" />
 
+	@* (3) اليوميات: فترة المتغيرات من دورة المرتبات + فلترة الفرع/الموظف/الأيام. *@
 	<MudPaper Elevation="0" Class="ubp-card">
-		<MudTable Items="_rows" Dense="true" Hover="true" Striped="true">
-			<HeaderContent><MudTh>الموظف</MudTh><MudTh>التاريخ</MudTh><MudTh>العمل</MudTh><MudTh>الإضافي</MudTh><MudTh>الغياب</MudTh><MudTh>الحالة</MudTh></HeaderContent>
+		<MudText Typo="Typo.h6" Class="mb-2">يوميات الحضور</MudText>
+		<MudGrid>
+			<MudItem xs="12" md="6">
+				<MudSelect T="Guid?" Label="فترة المتغيرات من دورة المرتبات" Value="_selectedRunId"
+						   ValueChanged="OnRunSelected" Variant="Variant.Outlined" Clearable="true">
+					@foreach (var run in _runs)
+					{ <MudSelectItem T="Guid?" Value="@((Guid?)run.Id)">@run.Display</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="6" Class="d-flex align-center">
+				<MudText Typo="Typo.caption" Class="ubp-muted">@RunWindowText</MudText>
+			</MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" Label="فلترة بالفرع" @bind-Value="_filterBranchId" Variant="Variant.Outlined"
+						   Clearable="true">
+					@foreach (var branch in _branches)
+					{ <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3">
+				<MudAutocomplete T="Employee" Label="فلترة بالموظف" @bind-Value="_filterEmployee"
+								 SearchFunc="SearchFilterEmployees" ToStringFunc="@EmployeeLabel"
+								 Variant="Variant.Outlined" ResetValueOnEmptyText="true"
+								 CoerceText="true" CoerceValue="true" Dense="true" />
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudDatePicker T="DateTime?" Label="من تاريخ" @bind-Date="_filterFrom" DateFormat="yyyy-MM-dd"
+							   Variant="Variant.Outlined" />
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudDatePicker T="DateTime?" Label="إلى تاريخ" @bind-Date="_filterTo" DateFormat="yyyy-MM-dd"
+							   Variant="Variant.Outlined" />
+			</MudItem>
+			<MudItem xs="12" md="2" Class="d-flex align-center">
+				<MudButton OnClick="LoadRowsAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true"
+						   Disabled="_busy">عرض</MudButton>
+			</MudItem>
+		</MudGrid>
+
+		<MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Class="mt-3">
+			<HeaderContent>
+				<MudTh>الفرع</MudTh><MudTh>الموظف</MudTh><MudTh>التاريخ</MudTh><MudTh>من</MudTh><MudTh>إلى</MudTh>
+				<MudTh>ساعات العمل</MudTh><MudTh>ساعات الإضافي</MudTh><MudTh>ساعات التأخير</MudTh>
+				<MudTh>أيام الغياب</MudTh><MudTh>الحالة</MudTh><MudTh></MudTh>
+			</HeaderContent>
 			<RowTemplate>
-				<MudTd>@context.EmployeeId</MudTd><MudTd>@context.WorkDate</MudTd>
-				<MudTd>@context.WorkedHours.ToString("N2")</MudTd><MudTd>@context.OvertimeHours.ToString("N2")</MudTd>
-				<MudTd>@context.AbsenceHours.ToString("N2")</MudTd><MudTd>@context.Status</MudTd>
+				<MudTd>@(context.BranchName ?? "—")</MudTd>
+				<MudTd><span class="ubp-code">@context.EmployeeCode</span> — @context.EmployeeName</MudTd>
+				<MudTd>@context.WorkDate.ToString("yyyy-MM-dd")</MudTd>
+				<MudTd>@(context.CheckIn?.ToString("HH:mm") ?? "—")</MudTd>
+				<MudTd>@(context.CheckOut?.ToString("HH:mm") ?? "—")</MudTd>
+				<MudTd>@context.WorkedHours.ToString("N2")</MudTd>
+				<MudTd>@context.TotalOvertimeHours.ToString("N2")</MudTd>
+				<MudTd>@context.AbsenceHours.ToString("N2")</MudTd>
+				<MudTd>@context.AbsenceDays.ToString("N2")</MudTd>
+				<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == "processed" ? Color.Success : Color.Default)">@StatusLabel(context.Status)</MudChip></MudTd>
+				<MudTd><MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => EditRow(context)">تعديل</MudButton></MudTd>
 			</RowTemplate>
+			<NoRecordsContent><MudText Class="pa-4">لا توجد يوميات في الفترة المحددة — سجّل يدوياً أو استورد البصمة.</MudText></NoRecordsContent>
 		</MudTable>
+
+		<MudButton OnClick="ApproveAsync" Color="Color.Success" Variant="Variant.Outlined" Class="mt-3"
+				   StartIcon="@Icons.Material.Filled.DoneAll" Disabled="_busy">اعتماد اليوميات في الفترة المعروضة</MudButton>
 	</MudPaper>
-}
-
-@code {
-	private IReadOnlyList<PayrollAttendanceDaily> _rows = Array.Empty<PayrollAttendanceDaily>();
-	private IReadOnlyList<AttendanceShift> _shifts = Array.Empty<AttendanceShift>();
-	private string _employeeIdText = "";
-	private string _workDateText = DateTime.Today.ToString("yyyy-MM-dd");
-	private decimal _workedHours;
-	private decimal _overtimeHours;
-	private decimal _absenceHours;
-	private string _shiftCode = "";
-	private string _shiftName = "";
-	private string _shiftStart = "09:00";
-	private string _shiftEnd = "17:00";
-	private int _shiftBreak;
-	private int _shiftGrace = 10;
-	private int _shiftOt = 15;
-	private bool _shiftNight;
-	private string _assignEmp = "";
-	private Guid? _assignShiftId;
-	private DateTime? _assignFrom = DateTime.Today;
-	// قاعدة خصم الغياب والإضافي (0253) — قيم الحقول تُحمَّل من الصف الواحد وتُحفظ منه.
-	private bool _setAbsenceEnabled = true;
-	private string _setAbsenceBasis = PayrollAttendanceBases.Gross;
-	private decimal _setHoursPerDay = 8m;
-	private decimal _setOvertimeMultiplier = 1m;
-	private string _setProrationMethod = PayrollProrationMethods.Calendar;
-	private HashSet<DayOfWeek> _setWeekendDays = new(PayrollWeekendDays.Default);
-	protected override string ScreenCode => ScreenCodes.PayrollAttendance;
-	protected override async Task OnLoadAsync() => await LoadAsync();
-
-	private async Task LoadAsync()
-	{
-		var date = DateOnly.FromDateTime(DateTime.Today);
-		_rows = await Operations.ListAttendanceAsync(date.AddDays(-31), date);
-		_shifts = await Shifts.ListAsync();
-		await LoadAttendanceSettingsAsync();
-	}
-
-	private async Task LoadAttendanceSettingsAsync()
-	{
-		var settings = await Shifts.GetAttendanceSettingsAsync();
-		_setAbsenceEnabled = settings.AbsenceDeductionEnabled;
-		_setAbsenceBasis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis);
-		// الـ 8 قيمة أولية للعرض فقط عند غياب صف محفوظ (صفر = غير مضبوطة) — لا بديل حسابي.
-		_setHoursPerDay = settings.HoursPerDay > 0 ? settings.HoursPerDay : 8m;
-		_setOvertimeMultiplier = settings.OvertimeMultiplier;
-		_setProrationMethod = PayrollProrationMethods.Normalize(settings.ProrationMethod);
-		var weekend = PayrollWeekendDays.Parse(settings.WeekendDays);
-		_setWeekendDays = new HashSet<DayOfWeek>(weekend.Count > 0 ? weekend : PayrollWeekendDays.Default);
-	}
-
-	private static string WeekendLabel(DayOfWeek day) => day switch
-	{
-		DayOfWeek.Saturday => "السبت",
-		DayOfWeek.Sunday => "الأحد",
-		DayOfWeek.Monday => "الاثنين",
-		DayOfWeek.Tuesday => "الثلاثاء",
-		DayOfWeek.Wednesday => "الأربعاء",
-		DayOfWeek.Thursday => "الخميس",
-		DayOfWeek.Friday => "الجمعة",
-		_ => day.ToString()
-	};
-
-	private void OnWeekendDaysChanged(IEnumerable<DayOfWeek> days) =>
-		_setWeekendDays = new HashSet<DayOfWeek>(days);
-
-	private async Task SaveAttendanceSettingsAsync()
-	{
-		if (Actor is null) return;
-		// ساعات يوم العمل إلزامية: رفض الحفظ برسالة واضحة قبل الوصول إلى المستودع.
-		if (_setHoursPerDay <= 0)
-		{ Snackbar.Add("ساعات يوم العمل إلزامية — أدخل قيمة أكبر من صفر قبل حفظ القاعدة.", Severity.Warning); return; }
-		try
-		{
-			var saved = await Shifts.SaveAttendanceSettingsAsync(new PayrollAttendanceSettings
-			{
-				AbsenceDeductionEnabled = _setAbsenceEnabled,
-				AbsenceBasis = _setAbsenceBasis,
-				HoursPerDay = _setHoursPerDay,
-				OvertimeMultiplier = _setOvertimeMultiplier,
-				ProrationMethod = _setProrationMethod,
-				WeekendDays = PayrollWeekendDays.Format(_setWeekendDays)
-			}, Actor);
-			_setAbsenceEnabled = saved.AbsenceDeductionEnabled;
-			_setAbsenceBasis = saved.AbsenceBasis;
-			_setHoursPerDay = saved.HoursPerDay;
-			_setOvertimeMultiplier = saved.OvertimeMultiplier;
-			_setProrationMethod = PayrollProrationMethods.Normalize(saved.ProrationMethod);
-			var weekend = PayrollWeekendDays.Parse(saved.WeekendDays);
-			_setWeekendDays = new HashSet<DayOfWeek>(weekend.Count > 0 ? weekend : PayrollWeekendDays.Default);
-			Snackbar.Add("تم حفظ قاعدة خصم الغياب والإضافي.", Severity.Success);
-		}
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
-
-	private async Task SaveAsync()
-	{
-		if (!Guid.TryParse(_employeeIdText, out var employeeId) || !DateOnly.TryParse(_workDateText, out var workDate))
-		{ Snackbar.Add("أدخل معرف موظف وتاريخاً صحيحاً.", Severity.Error); return; }
-		try
-		{
-			await Operations.UpsertAttendanceAsync(new PayrollAttendanceDaily
-			{
-				Id = Guid.NewGuid(), EmployeeId = employeeId, WorkDate = workDate,
-				WorkedHours = _workedHours, OvertimeHours = _overtimeHours,
-				AbsenceHours = _absenceHours, Status = "processed"
-			});
-			await LoadAsync();
-			Snackbar.Add("تم حفظ حركة الحضور.", Severity.Success);
-		}
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
-
-	private async Task ApproveAsync()
-	{
-		if (Actor is null) return;
-		try
-		{
-			var date = DateOnly.FromDateTime(DateTime.Today);
-			var count = await Operations.ApproveAttendanceAsync(date.AddDays(-31), date, null, Actor.UserId);
-			await LoadAsync();
-			Snackbar.Add($"تم اعتماد {count} يومية.", Severity.Success);
-		}
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
-
-	private async Task SaveShiftAsync()
-	{
-		if (Actor is null) return;
-		try
-		{
-			await Shifts.UpsertAsync(new AttendanceShift
-			{
-				Id = Guid.NewGuid(), Code = _shiftCode.Trim(), NameAr = _shiftName.Trim(),
-				StartTime = _shiftStart.Trim(), EndTime = _shiftEnd.Trim(),
-				BreakMinutes = _shiftBreak, GraceMinutes = _shiftGrace,
-				OvertimeAfterMinutes = _shiftOt, CrossesMidnight = _shiftNight
-			}, Actor);
-			await LoadAsync();
-			Snackbar.Add("تم حفظ الوردية.", Severity.Success);
-		}
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
-
-	private async Task AssignShiftAsync()
-	{
-		if (Actor is null) return;
-		if (!Guid.TryParse(_assignEmp, out var employeeId) || _assignShiftId is not { } shiftId)
-		{ Snackbar.Add("أدخل معرف الموظف واختر الوردية.", Severity.Warning); return; }
-		try
-		{
-			await Shifts.AssignAsync(new AttendanceShiftAssignment
-			{
-				Id = Guid.NewGuid(), EmployeeId = employeeId, ShiftId = shiftId,
-				EffectiveFrom = _assignFrom is null ? DateOnly.FromDateTime(DateTime.Today) : DateOnly.FromDateTime(_assignFrom.Value)
-			}, Actor);
-			Snackbar.Add("تم إسناد الوردية.", Severity.Success);
-		}
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
-
-	private async Task ApplyShiftAsync()
-	{
-		if (Actor is null || !Guid.TryParse(_employeeIdText, out var employeeId))
-		{ Snackbar.Add("أدخل معرف الموظف أولاً.", Severity.Warning); return; }
-		try
-		{
-			var date = DateOnly.FromDateTime(DateTime.Today);
-			var applied = await Shifts.ApplyAsync(employeeId, date.AddDays(-31), date, Actor);
-			await LoadAsync();
-			Snackbar.Add($"تم تطبيق الوردية على {applied} يوم.", Severity.Success);
-		}
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
 }

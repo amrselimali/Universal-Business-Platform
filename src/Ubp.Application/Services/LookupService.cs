@@ -46,6 +46,19 @@ public sealed class LookupService
             .ToList();
     }
 
+    /// <summary>
+    /// طرف واحد بمعرّفه — لتثبيت قيمة اختيار مسبقة التحديد في خلية بحث (مثل «العميل المحوَّل
+    /// منه» في تحويل الخدمات الذي يأتي جاهزًا من الفاتورة). لا يعتمد على صفحة القوائم القصيرة
+    /// (حد 25 سطرًا) حتى لا تضيع القيمة لو كان العميل خارج أول صفحة.
+    /// </summary>
+    public async Task<Partner?> PartnerAsync(ActorContext actor, PartnerKind kind, Guid id,
+        CancellationToken ct = default)
+    {
+        EnsureActor(actor);
+        if (id == Guid.Empty) return null;
+        return await _partners.GetAsync(kind, id, ct);
+    }
+
     /// <summary>عملاء مربوطون بدكتور خارجي في الفرع (لاختيار عميل شفت الدكتور الخارجي).</summary>
     public async Task<IReadOnlyList<Partner>> ExternalDoctorsAsync(ActorContext actor,
         Guid branchId, CancellationToken ct = default)

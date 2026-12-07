@@ -56,6 +56,33 @@ public static class PayrollAttendanceBases
 }
 
 /// <summary>
+/// معامل يوم عطلة نهاية الأسبوع عند احتساب حضور العطلة إضافياً — 0274:
+/// double = 2 (ضعف)، overtime = نفس معامل الإضافي المضبوط، normal = دون مضاعفة (1).
+/// </summary>
+public static class PayrollWeekendMultiplierModes
+{
+    public const string Double = "double";
+    public const string Overtime = "overtime";
+    public const string Normal = "normal";
+
+    public static readonly IReadOnlyList<string> All = new[] { Double, Overtime, Normal };
+
+    public static bool IsValid(string? value) =>
+        value is Double or Overtime or Normal;
+
+    public static string Normalize(string? value) => IsValid(value) ? value! : Double;
+
+    /// <summary>المعامل الفعلي: 2 أو معامل الإضافي أو 1 — ولا يكون سالباً.</summary>
+    public static decimal Resolve(string? mode, decimal overtimeMultiplier) =>
+        Normalize(mode) switch
+        {
+            Double => 2m,
+            Overtime => Math.Max(0, overtimeMultiplier),
+            _ => 1m
+        };
+}
+
+/// <summary>
 /// قاعدة خصم الغياب وأثر الإضافي — صف واحد على مستوى الشركة (جدول
 /// payroll_attendance_settings، 0253)، على نمط payroll_loan_settings.
 /// القاعدة الموثقة (أيام تقويمية، متسقة مع التنسيب القائم):
@@ -85,6 +112,7 @@ public sealed class PayrollAttendanceSettings
     public string ProrationMethod { get; set; } = PayrollProrationMethods.Calendar;
     /// <summary>أيام عطلة نهاية الأسبوع بأسماء إنجليزية مفصولة بفاصلة، مثال "Friday,Saturday".</summary>
     public string? WeekendDays { get; set; } = "Friday,Saturday";
+
     public Guid? UpdatedBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
 

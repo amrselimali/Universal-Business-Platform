@@ -1,0 +1,70 @@
+@inject PayrollShiftService Shifts
+@inject IAttendanceDeviceRepository Devices
+
+<MudPaper Elevation="0" Class="ubp-card mt-3">
+	<MudText Typo="Typo.h6" Class="mb-2">الوردية وربط ماكينة البصمة — @EmployeeName</MudText>
+	<MudText Typo="Typo.caption" Class="ubp-muted mb-3">إسناد الوردية لهذا الموظف وتطبيق قواعدها على يومياته، وربط كود الموظف في كل ماكينة بصمة بموظف النظام. تعريف الورديات نفسها في شاشة إعدادات الحضور.</MudText>
+
+	<MudText Typo="Typo.subtitle2" Class="mb-2">إسناد الوردية</MudText>
+	<MudGrid>
+		<MudItem xs="12" md="4">
+			<MudSelect T="Guid?" Label="الوردية" @bind-Value="_shiftId" Variant="Variant.Outlined"
+					   Disabled="@(!CanAssignShifts)">
+				@foreach (var shift in _shifts)
+				{ <MudSelectItem T="Guid?" Value="@((Guid?)shift.Id)">@shift.Code — @shift.NameAr</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudDatePicker T="DateTime?" Label="سريان من" @bind-Date="_effectiveFrom" DateFormat="yyyy-MM-dd"
+						   Disabled="@(!CanAssignShifts)" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudButton OnClick="AssignAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true"
+					   Disabled="@(!CanAssignShifts || _shiftId is null || _busy)">إسناد</MudButton>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudButton OnClick="ApplyRulesAsync" Color="Color.Success" Variant="Variant.Outlined" FullWidth="true"
+					   StartIcon="@Icons.Material.Filled.PlayArrow" Disabled="@(!CanAssignShifts || _busy)">تطبيق القواعد (31 يوماً)</MudButton>
+		</MudItem>
+	</MudGrid>
+
+	<MudTable Items="_assignments" Dense="true" Hover="true" Class="mt-2">
+		<HeaderContent><MudTh>الوردية</MudTh><MudTh>سريان من</MudTh><MudTh>سريان إلى</MudTh></HeaderContent>
+		<RowTemplate>
+			<MudTd>@context.ShiftCode</MudTd>
+			<MudTd>@context.EffectiveFrom.ToString("yyyy-MM-dd")</MudTd>
+			<MudTd>@(context.EffectiveTo?.ToString("yyyy-MM-dd") ?? "مفتوح")</MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-3">لا يوجد إسناد وردية لهذا الموظف — بلا إسناد لا تُحسب قواعد الوردية.</MudText></NoRecordsContent>
+	</MudTable>
+
+	<MudDivider Class="my-3" />
+	<MudText Typo="Typo.subtitle2" Class="mb-2">كود الموظف في ماكينات البصمة</MudText>
+	<MudText Typo="Typo.caption" Class="ubp-muted mb-2">الكود نفسه لو كان مربوطاً بموظف آخر يُحوَّل إلى هذا الموظف عند الحفظ — كل كود فريد داخل الماكينة.</MudText>
+	<MudGrid>
+		<MudItem xs="12" md="4">
+			<MudSelect T="Guid?" Label="الماكينة" @bind-Value="_deviceId" Variant="Variant.Outlined"
+					   Disabled="@(!CanEditDeviceCodes)">
+				@foreach (var device in _devices)
+				{ <MudSelectItem T="Guid?" Value="@((Guid?)device.Id)">@device.Code — @device.Name</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="4">
+			<MudTextField @bind-Value="_deviceEmployeeCode" Label="كود الموظف لدى الماكينة" Variant="Variant.Outlined"
+						  Disabled="@(!CanEditDeviceCodes)" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudButton OnClick="SaveDeviceCodeAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true"
+					   Disabled="@(!CanEditDeviceCodes || _deviceId is null || _busy)">حفظ الربط</MudButton>
+		</MudItem>
+	</MudGrid>
+
+	<MudTable Items="_mappings" Dense="true" Hover="true" Class="mt-2">
+		<HeaderContent><MudTh>الماكينة</MudTh><MudTh>كود الموظف لدى الماكينة</MudTh></HeaderContent>
+		<RowTemplate>
+			<MudTd>@(context.DeviceCode ?? "—") — @context.DeviceName</MudTd>
+			<MudTd><span class="ubp-code">@context.DeviceEmployeeCode</span></MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-3">لا يوجد ربط بعد — بلا ربط تُرفَض أحداث هذا الموظف من الماكينة (unknown_employee_code).</MudText></NoRecordsContent>
+	</MudTable>
+</MudPaper>

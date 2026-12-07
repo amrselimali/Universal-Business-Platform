@@ -13,11 +13,13 @@ public interface IPayrollConfigurationRepository
     Task<IReadOnlyList<PayrollFormula>> ListFormulasAsync(CancellationToken ct = default);
     /// <summary>سياسات المرتبات (payroll_policies) كلها — يحلّها PayrollPolicyResolver لكل موظف أثناء الحساب.</summary>
     Task<IReadOnlyList<PayrollPolicy>> ListPoliciesAsync(CancellationToken ct = default);
-    /// <summary>قاعدة خصم الغياب والإضافي — الصف الواحد، أو الافتراضيات عند غيابه.</summary>
-    Task<PayrollAttendanceSettings> GetAttendanceSettingsAsync(CancellationToken ct = default);
-    /// <summary>حفظ قاعدة خصم الغياب والإضافي (الصف الواحد: تحديث أو إدراج).</summary>
-    Task<PayrollAttendanceSettings> SaveAttendanceSettingsAsync(PayrollAttendanceSettings settings,
-        Guid userId, CancellationToken ct = default);
+    /// <summary>
+    /// سياسة الحضور الفعالة للموظف من الوردية السارية في التاريخ (0276) — بديل القاعدة
+    /// الواحدة الملغاة: خصم الغياب وأساسه، ساعات يوم العمل المشتقة من الوردية، معامل
+    /// الإضافي، طريقة التنسيب، وأيام العطلة. بلا إسناد وردية تُستعمل القيم الافتراضية.
+    /// </summary>
+    Task<PayrollAttendanceSettings> GetEmployeeAttendancePolicyAsync(Guid employeeId, DateOnly asOf,
+        CancellationToken ct = default);
     Task<Guid> CreateItemAsync(PayrollItem item, CancellationToken ct = default);
     /// <summary>تعديل طبيعة البند وحسابه المربوط من شجرة الحسابات — 0236.</summary>
     Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,

@@ -24,6 +24,9 @@ public sealed class AttendanceDeviceEmployeeCode
     public Guid EmployeeId { get; set; }
     public string? EmployeeCode { get; set; }
     public string? EmployeeName { get; set; }
+    /// <summary>كود الماكينة/اسمها — لعرض ربط الموظف لكل ماكينة من شاشة الموظف.</summary>
+    public string? DeviceCode { get; set; }
+    public string? DeviceName { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 

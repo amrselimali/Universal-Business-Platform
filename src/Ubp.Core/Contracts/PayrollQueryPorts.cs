@@ -12,6 +12,15 @@ public interface IPayrollAttendanceQueries
 {
     Task<IReadOnlyList<PayrollAttendanceDaily>> ListAttendanceAsync(DateOnly from, DateOnly to,
         Guid? employeeId = null, CancellationToken ct = default);
+    /// <summary>
+    /// يوميات الحضور للعرض (0277): الموظف وفرعه ووقتا الدخول/الخروج والساعات المحسوبة
+    /// وساعات يوم عمل الموظف — مفلترة بالفرع/الموظف/الأيام.
+    /// </summary>
+    Task<IReadOnlyList<PayrollAttendanceDayRow>> ListAttendanceDaysAsync(DateOnly from, DateOnly to,
+        Guid? branchId = null, Guid? employeeId = null, CancellationToken ct = default);
+    /// <summary>دورات المرتبات الأخيرة (فترة المرتب والمتغيرات) لاختيار فترة المتغيرات.</summary>
+    Task<IReadOnlyList<PayrollRunWindow>> ListRunWindowsAsync(int limit = 24,
+        CancellationToken ct = default);
     Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default);
     Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId, Guid userId,
         CancellationToken ct = default);

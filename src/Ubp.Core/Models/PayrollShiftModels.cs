@@ -1,6 +1,28 @@
 namespace Ubp.Core.Models;
 
-/// <summary>تعريف وردية عمل (attendance_shifts): أوقات، سماح، راحة، وبداية الإضافي.</summary>
+/// <summary>أساس حساب المجدول في الوردية: توقيت الوردية أو مواعيد الموظفين — 0272/0273.</summary>
+public static class AttendanceShiftBases
+{
+    /// <summary>المجدول من توقيت الوردية نفسها (بداية/نهاية − راحة) — الافتراضي.</summary>
+    public const string Shift = "shift";
+
+    /// <summary>
+    /// المجدول من نوافذ دوام الموظف المسجلة في شاشة مواعيد الموظفين (appointments):
+    /// تُجمع دقائق مواعيد اليوم (غير الملغاة وغير الإجازة).
+    /// </summary>
+    public const string Appointments = "appointments";
+
+    public static readonly IReadOnlyList<string> All = new[] { Shift, Appointments };
+
+    /// <summary>يعيد قيمة معتمدة؛ أي قيمة أخرى تعود إلى «توقيت الوردية».</summary>
+    public static string Normalize(string? value) =>
+        string.Equals(value?.Trim(), Appointments, StringComparison.OrdinalIgnoreCase) ? Appointments : Shift;
+
+    /// <summary>هل يُحسب المجدول من مواعيد الموظفين بدل توقيت الوردية؟</summary>
+    public static bool UsesAppointments(string? value) => Normalize(value) == Appointments;
+}
+
+/// <summary>تعريف وردية عمل (attendance_shifts): أوقات، سماح، راحة، وأساسا التأخير والإضافي.</summary>
 public sealed class AttendanceShift
 {
     public Guid Id { get; set; }
@@ -14,6 +36,51 @@ public sealed class AttendanceShift
     public int BreakMinutes { get; set; }
     public int GraceMinutes { get; set; }
     public int OvertimeAfterMinutes { get; set; }
+    /// <summary>
+    /// أساس حساب **التأخير/الغياب** فقط: shift (توقيت الوردية) أو appointments
+    /// (مواعيد الموظفين). لا يؤثر على حساب الإضافي — 0273.
+    /// </summary>
+    public string LateBasis { get; set; } = AttendanceShiftBases.Shift;
+
+    /// <summary>
+    /// أساس حساب **الإضافي** فقط: shift (بعد عدد ساعات الوردية) أو appointments
+    /// (بعد مواعيد الموظفين). لا يؤثر على حساب التأخير — 0273.
+    /// </summary>
+    public string OvertimeBasis { get; set; } = AttendanceShiftBases.Shift;
+
+    /// <summary>
+    /// حضور يوم عطلة نهاية الأسبوع يُحتسب **ساعات إضافي** بمعامل العطلة (ولا غياب فيه) — 0275.
+    /// الافتراضي false فلا تغيير لأي وردية قائمة.
+    /// </summary>
+    public bool WeekendAsOvertime { get; set; }
+
+    /// <summary>
+    /// معامل يوم العطلة: 'double' (2)، 'overtime' (نفس معامل الإضافي من قاعدة الحضور)،
+    /// 'normal' (بلا مضاعفة) — 0275.
+    /// </summary>
+    public string WeekendMultiplierMode { get; set; } = PayrollWeekendMultiplierModes.Double;
+
+    /// <summary>مفتاح الوردية: false = «لا يوجد إضافي» لهذه الوردية — 0275.</summary>
+    public bool OvertimeEnabled { get; set; } = true;
+
+    /// <summary>مفتاح الوردية: false = «لا يوجد خصم تأخيرات» لهذه الوردية — 0275.</summary>
+    public bool LatenessDeductionEnabled { get; set; } = true;
+
+    /// <summary>تفعيل خصم الغياب لهذه السياسة (0276 — كان في القاعدة الواحدة).</summary>
+    public bool AbsenceDeductionEnabled { get; set; } = true;
+
+    /// <summary>'gross' (الراتب الإجمالي) أو 'insurable' (الراتب التأميني) — 0276.</summary>
+    public string AbsenceBasis { get; set; } = PayrollAttendanceBases.Gross;
+
+    /// <summary>معامل أجر ساعة الإضافي لهذه السياسة (0276).</summary>
+    public decimal OvertimeMultiplier { get; set; } = 1m;
+
+    /// <summary>'calendar' (أيام تقويمية) أو 'working_days' (أيام عمل) — 0276.</summary>
+    public string ProrationMethod { get; set; } = PayrollProrationMethods.Calendar;
+
+    /// <summary>أيام عطلة نهاية الأسبوع لهذه السياسة (أسماء إنجليزية مفصولة بفاصلة) — 0276.</summary>
+    public string? WeekendDays { get; set; } = "Friday,Saturday";
+
     public bool IsActive { get; set; } = true;
     public int Version { get; set; }
 
@@ -44,6 +111,39 @@ public sealed class AttendanceShiftAssignment
     public DateOnly? EffectiveTo { get; set; }
 }
 
+/// <summary>دقائق الدوام المجدولة لموظف في يوم من شاشة مواعيد الموظفين (appointments) — 0272.</summary>
+public sealed record EmployeeAppointmentMinutes(DateOnly WorkDate, int Minutes);
+
+/// <summary>
+/// تحويل سياسة الوردية (attendance_shifts) إلى قاعدة الحضور المحسوبة (0276):
+/// القاعدة الواحدة payroll_attendance_settings أُلغيت، وكل الأسعار والتقويم صارت على
+/// الوردية. ساعات يوم العمل تُشتق من دقائق الوردية المجدولة (ناقص الراحة) ÷ 60،
+/// وبلا إسناد وردية للموظف تُستعمل القيم الافتراضية (8 ساعات) بدل الفشل الصامت.
+/// </summary>
+public static class PayrollShiftPolicies
+{
+    public const decimal DefaultHoursPerDay = 8m;
+
+    public static PayrollAttendanceSettings ResolveSettings(AttendanceShift? shift)
+    {
+        if (shift is null)
+            return new PayrollAttendanceSettings { HoursPerDay = DefaultHoursPerDay };
+
+        var hoursPerDay = shift.ScheduledMinutes > 0
+            ? decimal.Round(shift.ScheduledMinutes / 60m, 2)
+            : 0m;
+        return new PayrollAttendanceSettings
+        {
+            AbsenceDeductionEnabled = shift.AbsenceDeductionEnabled,
+            AbsenceBasis = PayrollAttendanceBases.Normalize(shift.AbsenceBasis),
+            HoursPerDay = hoursPerDay,
+            OvertimeMultiplier = Math.Clamp(shift.OvertimeMultiplier, 0m, 10m),
+            ProrationMethod = PayrollProrationMethods.Normalize(shift.ProrationMethod),
+            WeekendDays = shift.WeekendDays
+        };
+    }
+}
+
 /// <summary>نتيجة تطبيق قاعدة الوردية على يوم حضور واحد.</summary>
 public sealed class ShiftDayEvaluation
 {
@@ -55,5 +155,9 @@ public sealed class ShiftDayEvaluation
     public int WorkedMinutes { get; init; }
     public decimal AbsenceHours { get; init; }
     public decimal OvertimeHours { get; init; }
+    /// <summary>ساعات حضور يوم العطلة المحتسبة إضافياً (قاعدة الوردية) — 0275.</summary>
+    public decimal WeekendOvertimeHours { get; init; }
+    /// <summary>معامل ساعات العطلة المطبَّق لحظة التطبيق — 0275.</summary>
+    public decimal WeekendOvertimeMultiplier { get; init; } = 1m;
     public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
 }

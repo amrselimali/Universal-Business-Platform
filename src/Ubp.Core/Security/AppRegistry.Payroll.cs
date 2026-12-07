@@ -83,7 +83,7 @@ public static partial class AppRegistry
         new(ScreenCodes.PayrollGroups, "/payroll/groups", "Groups", "screen.payroll_groups",
             GroupPayrollSettings, new[] { P(View), P(Create), P(Edit) }, "payroll.groups"),
 
-        new(ScreenCodes.PayrollAttendanceDevices, "/payroll/attendance-devices", "Fingerprint",
+        new(ScreenCodes.PayrollAttendanceDevices, "/payroll/attendance-settings", "Fingerprint",
             "screen.payroll_attendance_devices",
             GroupPayrollSettings, new[] { P(View), P(Create), P(Edit) }, "payroll.attendance_devices"),
 

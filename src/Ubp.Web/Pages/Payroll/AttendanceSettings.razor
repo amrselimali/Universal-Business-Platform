@@ -1,0 +1,18 @@
+@page "/payroll/attendance-settings"
+@* المسار القديم محفوظ كاسم بديل حتى لا تنكسر الروابط المحفوظة (نفس الشاشة ونفس الصلاحية). *@
+@page "/payroll/attendance-devices"
+@attribute [Authorize]
+@inherits SecurePageBase
+
+<PageTitle>إعدادات الحضور</PageTitle>
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+	<PageHeader Title="إعدادات الحضور"
+				Subtitle="ماكينات البصمة وإعدادات المزامنة عبر الإنترنت + سياسات الحضور والانصراف (كل قواعد الحساب والأسعار على الوردية) — التسجيل اليدوي والاستيراد (Pull / Excel) من شاشة الحضور والانصراف" />
+
+	@* الأقسام مكوّنات مستقلة: كل قسم يحمّل بياناته ويحفظها بنفسه، والصفحة تجمعها فقط. *@
+	<AttendanceDevicePanel Actor="Actor" />
+	<AttendanceShiftPanel Actor="Actor" />
+}

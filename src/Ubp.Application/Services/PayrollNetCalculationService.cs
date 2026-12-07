@@ -178,12 +178,13 @@ public sealed partial class PayrollNetCalculationService
 
         // التنسيب في المحاكاة مثل التشغيل: التعيين داخل الشهر أو انتهاء
         // الخدمة وسطه ينسبان الراتب — وتجاوز نهاية الخدمة (من التسوية النهائية) يغلب.
-        // الطريقة وأيام العطلة من إعدادات الحضور (A6): الغياب ← تقويمية + جمعة/سبت.
+        // سياسة الحضور من وردية الموظف السارية (0276): الطريقة وأيام العطلة والتنسيب.
+        var shiftPolicy = await _configuration.GetEmployeeAttendancePolicyAsync(
+            employee.Id, asOf, ct);
+        var effectiveAttendance = PayrollManualItems.ResolveAttendanceSettings(
+            shiftPolicy, items, itemPolicies, asOf);
         var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var effectiveServiceEnd = request.ServiceEndDateOverride ?? profile?.ServiceEndDate;
-        var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
-        var effectiveAttendance = PayrollManualItems.ResolveAttendanceSettings(
-            attendanceSettings, items, itemPolicies, asOf);
         var proration = PayrollProration.Calculate(from, to, hireDate, effectiveServiceEnd,
             PayrollProration.ResolveMethod(effectiveAttendance.ProrationMethod),
             PayrollProration.ParseWeekendDays(effectiveAttendance.WeekendDays));

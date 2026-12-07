@@ -1,0 +1,117 @@
+@inject PayrollShiftService Shifts
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-3">@(_editingId is null ? "سياسات الحضور والانصراف" : $"تعديل سياسة الحضور والانصراف — {_shiftCode}")</MudText>
+	<MudText Typo="Typo.caption" Class="ubp-muted mb-3">كل سياسة تُعرَّف على وردية: أوقاتها (بداية/نهاية/راحة/سماح/بداية الإضافي) وكل قواعد الحساب — «أساس حساب التأخير/الغياب» و«أساس حساب الإضافي» (توقيت الشفت أو مواعيد الموظفين المتغيرة)، و«حضور العطلة → ساعات إضافي» مع معامل العطلة، ومفتاحا «لا يوجد إضافي» و«لا يوجد خصم تأخيرات». تُستثنى الإجازة والمواعيد الملغاة، والسماح وبداية الإضافي من هذه الإعدادات. ربط الموظف بالسياسة (الوردية) وتطبيق قواعدها من شاشة الموظف (ملف الموظف).</MudText>
+	<MudGrid>
+		<MudItem xs="12" md="2"><MudTextField @bind-Value="_shiftCode" Label="كود الوردية" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="2"><MudTextField @bind-Value="_shiftName" Label="اسم الوردية" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="1"><MudTextField @bind-Value="_shiftStart" Label="من HH:mm" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="1"><MudTextField @bind-Value="_shiftEnd" Label="إلى HH:mm" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="1"><MudNumericField @bind-Value="_shiftBreak" Label="راحة/د" Min="0" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="1"><MudNumericField @bind-Value="_shiftGrace" Label="سماح/د" Min="0" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="1"><MudNumericField @bind-Value="_shiftOt" Label="إضافي بعد/د" Min="0" Variant="Variant.Outlined" /></MudItem>
+		<MudItem xs="12" md="1" Class="d-flex align-center"><MudCheckBox T="bool" @bind-Value="_shiftNight" Label="ليلية" /></MudItem>
+		<MudItem xs="12" md="1" Class="d-flex align-center"><MudCheckBox T="bool" @bind-Value="_shiftActive" Label="مفعّلة" /></MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" Label="أساس حساب التأخير/الغياب" @bind-Value="_shiftLateBasis" Variant="Variant.Outlined">
+				<MudSelectItem T="string" Value="@AttendanceShiftBases.Shift">توقيت الشفت</MudSelectItem>
+				<MudSelectItem T="string" Value="@AttendanceShiftBases.Appointments">مواعيد الموظفين (المتغيرة)</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" Label="أساس حساب الإضافي" @bind-Value="_shiftOvertimeBasis" Variant="Variant.Outlined">
+				<MudSelectItem T="string" Value="@AttendanceShiftBases.Shift">بعد عدد ساعات الوردية</MudSelectItem>
+				<MudSelectItem T="string" Value="@AttendanceShiftBases.Appointments">بعد مواعيد الموظفين (المتغيرة)</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="2" Class="d-flex align-center gap-2">
+			<MudButton OnClick="SaveShiftAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">
+				@(_editingId is null ? "حفظ الوردية" : "تحديث الوردية")
+			</MudButton>
+			@if (_editingId is not null)
+			{ <MudButton OnClick="CancelEdit" Color="Color.Default" Variant="Variant.Text">إلغاء</MudButton> }
+		</MudItem>
+	</MudGrid>
+
+	<MudGrid Class="mt-1">
+		<MudItem xs="12" md="3" Class="d-flex align-center">
+			<MudCheckBox T="bool" @bind-Value="_shiftWeekendAsOvertime" Label="حضور العطلة → ساعات إضافي" />
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" Label="معامل يوم العطلة" @bind-Value="_shiftWeekendMultiplierMode"
+					   Variant="Variant.Outlined" Disabled="@(!_shiftWeekendAsOvertime)">
+				<MudSelectItem T="string" Value="@PayrollWeekendMultiplierModes.Double">2 (ضعف)</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollWeekendMultiplierModes.Overtime">نفس معامل الإضافي</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollWeekendMultiplierModes.Normal">نفس الأجر الساعي (بلا مضاعفة)</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3" Class="d-flex align-center">
+			<MudCheckBox T="bool" @bind-Value="_shiftOvertimeEnabled" Label="احتساب الإضافي (إلغاء التحديد = لا يوجد إضافي)" />
+		</MudItem>
+		<MudItem xs="12" md="3" Class="d-flex align-center">
+			<MudCheckBox T="bool" @bind-Value="_shiftLatenessEnabled" Label="خصم التأخيرات (إلغاء التحديد = لا يوجد خصم)" />
+		</MudItem>
+	</MudGrid>
+
+	<MudGrid Class="mt-1">
+		<MudItem xs="12" md="3" Class="d-flex align-center">
+			<MudCheckBox T="bool" @bind-Value="_shiftAbsenceEnabled" Label="تفعيل خصم الغياب" />
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" Label="أساس احتساب الخصم" @bind-Value="_shiftAbsenceBasis" Variant="Variant.Outlined"
+					   Disabled="@(!_shiftAbsenceEnabled)">
+				<MudSelectItem T="string" Value="@PayrollAttendanceBases.Gross">الراتب الإجمالي</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollAttendanceBases.Insurable">الراتب التأميني</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudNumericField @bind-Value="_shiftOvertimeMultiplier" Label="معامل الإضافي" Min="0" Max="10"
+							 Variant="Variant.Outlined" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudSelect T="string" Label="تنسيب الشهر الجزئي" @bind-Value="_shiftProrationMethod" Variant="Variant.Outlined">
+				<MudSelectItem T="string" Value="@PayrollProrationMethods.Calendar">أيام تقويمية</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollProrationMethods.WorkingDays">أيام عمل</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudSelect T="DayOfWeek" Label="أيام عطلة نهاية الأسبوع" SelectedValues="_shiftWeekendDays"
+					   SelectedValuesChanged="OnShiftWeekendDaysChanged" MultiSelection="true" SelectAll="true"
+					   SelectAllText="الكل" ToStringFunc="@WeekendDayLabel" Variant="Variant.Outlined">
+				@foreach (var day in Enum.GetValues<DayOfWeek>())
+				{ <MudSelectItem T="DayOfWeek" Value="@day">@WeekendDayLabel(day)</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+	</MudGrid>
+	<MudText Typo="Typo.caption" Class="ubp-muted">ساعات يوم العمل تُشتق من الوردية نفسها: (دقائق الوردية − الراحة) ÷ 60 = @ShiftHoursPerDay ساعة.</MudText>
+
+	<MudTable Items="_shifts" Dense="true" Hover="true" Class="mt-3">
+		<HeaderContent>
+			<MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>من</MudTh><MudTh>إلى</MudTh><MudTh>راحة</MudTh>
+			<MudTh>سماح</MudTh><MudTh>إضافي بعد</MudTh><MudTh>ليلية</MudTh><MudTh>دقائق مجدولة</MudTh>
+			<MudTh>أساس التأخير</MudTh><MudTh>أساس الإضافي</MudTh><MudTh>حضور العطلة</MudTh>
+			<MudTh>الإضافي</MudTh><MudTh>خصم التأخير</MudTh>
+			<MudTh>خصم الغياب</MudTh><MudTh>معامل الإضافي</MudTh><MudTh>التنسيب/العطلة</MudTh>
+			<MudTh>الحالة</MudTh><MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@context.Code</MudTd><MudTd>@context.NameAr</MudTd>
+			<MudTd>@context.StartTime</MudTd><MudTd>@context.EndTime</MudTd>
+			<MudTd>@context.BreakMinutes</MudTd><MudTd>@context.GraceMinutes</MudTd>
+			<MudTd>@context.OvertimeAfterMinutes</MudTd><MudTd>@(context.CrossesMidnight ? "نعم" : "لا")</MudTd>
+			<MudTd>@context.ScheduledMinutes</MudTd>
+			<MudTd>@BasisLabel(context.LateBasis)</MudTd>
+			<MudTd>@BasisLabel(context.OvertimeBasis)</MudTd>
+			<MudTd>@WeekendSummary(context)</MudTd>
+			<MudTd>@(context.OvertimeEnabled ? "مفعّل" : "لا يوجد")</MudTd>
+			<MudTd>@(context.LatenessDeductionEnabled ? "مفعّل" : "لا يوجد")</MudTd>
+			<MudTd>@AbsenceSummary(context)</MudTd>
+			<MudTd>@context.OvertimeMultiplier</MudTd>
+			<MudTd>@ProrationSummary(context)</MudTd>
+			<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.IsActive ? Color.Success : Color.Default)">@(context.IsActive ? "مفعّلة" : "موقوفة")</MudChip></MudTd>
+			<MudTd><MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => EditShiftAsync(context)">تعديل</MudButton></MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-4">لا توجد ورديات معرّفة.</MudText></NoRecordsContent>
+	</MudTable>
+</MudPaper>

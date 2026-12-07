@@ -1,0 +1,94 @@
+@inject IAttendanceDeviceRepository Devices
+@inject AttendanceSyncService Sync
+@inject AttendanceFileImportService FileImport
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" class="mb-2">استيراد البصمة — سحب أون لاين (Pull) أو ملف Excel / CSV</MudText>
+	<MudText Typo="Typo.caption" class="ubp-muted mb-3">الطريقتان تمرّان على نفس خدمة الاستقبال: نفس منع التكرار ونفس سجل الاستقبال ونفس اليوميات. السحب أون لاين يشترط رابط مزامنة إنترنت محفوظاً للجهاز من شاشة إعدادات الحضور.</MudText>
+	<MudGrid>
+		<MudItem xs="12" md="5">
+			<MudSelect T="Guid?" Label="الجهاز" Value="_deviceId" ValueChanged="OnDeviceChangedAsync" Variant="Variant.Outlined">
+				@foreach (var device in _devices)
+				{ <MudSelectItem T="Guid?" Value="@((Guid?)device.Id)">@device.Code — @device.Name</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="7" class="d-flex align-center gap-2">
+			<MudButton OnClick="PullAsync" Color="Color.Primary" Variant="Variant.Filled"
+					   Disabled="@(_pullBusy || _deviceId is null)"
+					   StartIcon="@Icons.Material.Filled.CloudDownload">استيراد أون لاين (Pull)</MudButton>
+			<MudLink Href="/api/v1/payroll/attendance-devices/import-template" Target="_blank">تنزيل قالب الملف (XLSX)</MudLink>
+		</MudItem>
+	</MudGrid>
+	@if (!string.IsNullOrEmpty(_pullMessage))
+	{
+		<MudAlert Severity="@(_pullOk ? Severity.Success : Severity.Warning)" Class="mt-3">@_pullMessage</MudAlert>
+	}
+	@if (_devices.Count == 0)
+	{
+		<MudAlert Severity="Severity.Info" Class="mt-3">لا توجد أجهزة مفعّلة — سجّل الماكينة أولاً من شاشة <MudLink Href="/payroll/attendance-settings">إعدادات الحضور</MudLink>.</MudAlert>
+	}
+
+	<MudDivider Class="my-3" />
+	<MudText Typo="Typo.subtitle2" class="mb-2">استيراد من ملف Excel / CSV</MudText>
+	<MudGrid>
+		<MudItem xs="12" md="6">
+			<InputFile OnChange="OnImportFileAsync" accept=".xlsx,.csv" class="ubp-file-input" />
+			<MudText Typo="Typo.caption" class="ubp-muted mt-2">@(_importFileName ?? "اختر ملف ‎.xlsx أو ‎.csv — المعاينة أولاً، والتنفيذ بعد معاينة بلا أخطاء فقط.")</MudText>
+		</MudItem>
+		<MudItem xs="12" md="6" class="d-flex align-center gap-2">
+			<MudButton OnClick="SaveImportProfileAsync" Color="Color.Primary" Variant="Variant.Outlined"
+					   Disabled="@(_importPreview is null || _importBytes is null || _deviceId is null)">حفظ ربط الأعمدة كملف افتراضي</MudButton>
+			<MudButton OnClick="ExecuteImportAsync" Color="Color.Primary" Variant="Variant.Filled"
+					   Disabled="@(_importBusy || _importPreview is null || _importPreview.HasErrors || _importPreview.ValidEvents.Count == 0 || _deviceId is null)">تنفيذ الاستيراد</MudButton>
+		</MudItem>
+	</MudGrid>
+	@if (_importPreview is not null)
+	{
+		<MudAlert Severity="@(_importPreview.HasErrors ? Severity.Warning : Severity.Success)" Variant="Variant.Outlined" Class="mt-3">
+			الملف: @_importPreview.FileName · الصفوف: @_importPreview.TotalRows · صالح: @_importPreview.ValidEvents.Count · أخطاء: @_importPreview.Errors.Count
+		</MudAlert>
+		@if (_importPreview.Headers.Count > 0)
+		{
+			<MudGrid Class="mt-2">
+				@foreach (var field in AttendanceFileImportFields.All)
+				{
+					var current = _mapping.TryGetValue(field, out var mapped) ? mapped : "";
+					<MudItem xs="12" md="3">
+						<MudSelect T="string" Label="@($"عمود «{field}»{(AttendanceFileImportFields.Required.Contains(field) ? " (مطلوب)" : "")}")"
+								   Value="current" ValueChanged="v => OnMappingChanged(field, v)" Variant="Variant.Outlined">
+							@if (!AttendanceFileImportFields.Required.Contains(field))
+							{ <MudSelectItem T="string" Value="@("")">بلا ربط</MudSelectItem> }
+							@foreach (var header in _importPreview.Headers)
+							{ <MudSelectItem T="string" Value="@header">@header</MudSelectItem> }
+						</MudSelect>
+					</MudItem>
+				}
+			</MudGrid>
+		}
+		@if (_importPreview.Errors.Count > 0)
+		{
+			<MudSimpleTable Dense="true" Class="mt-2">
+				<thead><tr><th>السطر</th><th>الخطأ</th></tr></thead>
+				<tbody>
+				@foreach (var error in _importPreview.Errors.Take(50))
+				{
+					<tr><td>@(error.Row == 0 ? "—" : error.Row.ToString())</td><td>@error.Message</td></tr>
+				}
+				</tbody>
+			</MudSimpleTable>
+		}
+		@if (_importPreview.PreviewRows.Count > 0)
+		{
+			<MudTable Items="_importPreview.PreviewRows" Dense="true" Hover="true" Striped="true" Class="mt-2">
+				<HeaderContent><MudTh>كود الماكينة</MudTh><MudTh>الوقت</MudTh><MudTh>الاتجاه</MudTh><MudTh>رقم السجل</MudTh></HeaderContent>
+				<RowTemplate>
+					<MudTd><span class="ubp-code">@context.DeviceEmployeeCode</span></MudTd>
+					<MudTd>@context.EventTime?.ToString("yyyy-MM-dd HH:mm")</MudTd>
+					<MudTd>@(context.Direction == "in" ? "دخول" : "خروج")</MudTd>
+					<MudTd>@(context.DeviceRecordNo ?? "—")</MudTd>
+				</RowTemplate>
+			</MudTable>
+		}
+	}
+
+</MudPaper>

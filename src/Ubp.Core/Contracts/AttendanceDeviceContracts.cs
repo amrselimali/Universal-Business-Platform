@@ -11,6 +11,8 @@ public interface IAttendanceDeviceRepository
     Task<Guid> CreateDeviceAsync(AttendanceDevice device, Guid? createdBy, CancellationToken ct = default);
     Task<bool> SetDeviceActiveAsync(Guid deviceId, bool isActive, CancellationToken ct = default);
     Task<IReadOnlyList<AttendanceDeviceEmployeeCode>> ListMappingsAsync(Guid deviceId, CancellationToken ct = default);
+    /// <summary>روابط هذا الموظف في كل ماكينات البصمة — شاشة الموظف (0252).</summary>
+    Task<IReadOnlyList<AttendanceDeviceEmployeeCode>> ListMappingsByEmployeeAsync(Guid employeeId, CancellationToken ct = default);
     Task UpsertMappingAsync(Guid deviceId, string deviceEmployeeCode, Guid employeeId, Guid? createdBy, CancellationToken ct = default);
     Task<Guid?> ResolveEmployeeAsync(Guid deviceId, string deviceEmployeeCode, CancellationToken ct = default);
     Task<bool> HasAcceptedEventAsync(Guid deviceId, string deviceEmployeeCode, DateTimeOffset eventTimestamp, string direction, CancellationToken ct = default);

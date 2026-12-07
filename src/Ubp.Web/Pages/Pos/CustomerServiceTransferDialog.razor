@@ -9,25 +9,30 @@
         <MudText Typo="Typo.h6">تحويل خدمات بين العملاء</MudText>
     </TitleContent>
     <DialogContent>
+        @* خليتا العميل بنفس بحث خلية العميل في الفاتورة (نقطة البيع): MudAutocomplete
+           ببحث من الخادم داخل فرع الفاتورة، تأجيل 350ms، حرف واحد كحد أدنى، ونفس نص العرض. *@
         <MudGrid Spacing="2" Class="mb-2">
             <MudItem xs="12" md="6">
-                <MudSelect T="Guid" Value="_fromCustomerId" Label="العميل المحوَّل منه"
-                           Variant="Variant.Outlined" Margin="Margin.Dense"
-                           ValueChanged="OnFromChanged">
-                    @foreach (var c in _customers)
-                    {
-                        <MudSelectItem T="Guid" Value="@c.Id">@Display(c)</MudSelectItem>
-                    }
-                </MudSelect>
+                <MudAutocomplete T="Partner" Value="_fromCustomer"
+                                 ValueChanged="OnFromCustomerPickedAsync"
+                                 SearchFunc="SearchCustomersAsync" ToStringFunc="CustomerLabel"
+                                 Label="العميل المحوَّل منه" Placeholder="@T.T("pos.search_customer")"
+                                 Adornment="Adornment.Start"
+                                 AdornmentIcon="@Icons.Material.Filled.Search"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 DebounceInterval="350" MinCharacters="1"
+                                 ResetValueOnEmptyText="true" CoerceValue="true" />
             </MudItem>
             <MudItem xs="12" md="6">
-                <MudSelect T="Guid" @bind-Value="_toCustomerId" Label="العميل المحوَّل إليه"
-                           Variant="Variant.Outlined" Margin="Margin.Dense">
-                    @foreach (var c in _customers)
-                    {
-                        <MudSelectItem T="Guid" Value="@c.Id">@Display(c)</MudSelectItem>
-                    }
-                </MudSelect>
+                <MudAutocomplete T="Partner" Value="_toCustomer"
+                                 ValueChanged="OnToCustomerPicked"
+                                 SearchFunc="SearchCustomersAsync" ToStringFunc="CustomerLabel"
+                                 Label="العميل المحوَّل إليه" Placeholder="@T.T("pos.search_customer")"
+                                 Adornment="Adornment.Start"
+                                 AdornmentIcon="@Icons.Material.Filled.Search"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 DebounceInterval="350" MinCharacters="1"
+                                 ResetValueOnEmptyText="true" CoerceValue="true" />
             </MudItem>
         </MudGrid>
 
@@ -85,15 +90,37 @@
         public decimal Qty { get; set; }
     }
 
-    private IReadOnlyList<Partner> _customers = Array.Empty<Partner>();
     private readonly List<LineRow> _rows = new();
+    private ActorContext? _actor;
+    /// <summary>العميل المختار في خلية «المحوَّل منه» — الافتراضي هو عميل الفاتورة.</summary>
+    private Partner? _fromCustomer;
+    /// <summary>العميل المختار في خلية «المحوَّل إليه» — يبدأ فارغًا.</summary>
+    private Partner? _toCustomer;
     private Guid _fromCustomerId;
     private Guid _toCustomerId;
     private bool _loading;
     private bool _busy;
 
-    private string Display(Partner c) =>
-        string.IsNullOrWhiteSpace(c.Phone) ? $"{c.Code} — {c.NameAr}" : $"{c.Code} — {c.NameAr} — {c.Phone}";
+    /// <summary>نص عرض العميل في الخليتين — نفس نص خلية عميل الفاتورة حرفيًا.</summary>
+    private static string CustomerLabel(Partner? customer)
+    {
+        if (customer is null) return "";
+        var label = $"{customer.Code} — {customer.NameAr}";
+        if (!string.IsNullOrWhiteSpace(customer.Phone)) label += $" — {customer.Phone}";
+        return label;
+    }
+
+    /// <summary>
+    /// بحث العملاء في الخليتين — نفس بحث خلية العميل في الفاتورة: استعلام من الخادم
+    /// بنفس نطاق فرع الفاتورة (عملاء الشركة + عملاء الفرع)، والتأجيل والحد الأدنى للأحرف
+    /// مضبوطان على خلية البحث نفسها.
+    /// </summary>
+    private async Task<IEnumerable<Partner>> SearchCustomersAsync(string? search, CancellationToken ct)
+    {
+        if (_actor is null) return Array.Empty<Partner>();
+        return await Lookup.PartnersAsync(_actor, PartnerKind.Customer, search, ct,
+            BranchId == Guid.Empty ? null : BranchId);
+    }
 
     private bool CannotSave => _busy || _loading || _fromCustomerId == Guid.Empty ||
                                _toCustomerId == Guid.Empty || _fromCustomerId == _toCustomerId ||
@@ -103,17 +130,26 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var actor = await UserContext.RequireAsync();
-        _customers = await Lookup.PartnersAsync(actor, PartnerKind.Customer);
+        _actor = await UserContext.RequireAsync();
+        // الافتراضي: «المحوَّل منه» = العميل المحدد في الفاتورة، و«المحوَّل إليه» فارغ.
         _fromCustomerId = FromCustomerId;
-        await LoadAvailableAsync(actor);
+        if (_fromCustomerId != Guid.Empty)
+            _fromCustomer = await Lookup.PartnerAsync(_actor, PartnerKind.Customer, _fromCustomerId);
+        await LoadAvailableAsync(_actor);
     }
 
-    private async Task OnFromChanged(Guid value)
+    private async Task OnFromCustomerPickedAsync(Partner? customer)
     {
-        _fromCustomerId = value;
-        var actor = await UserContext.RequireAsync();
-        await LoadAvailableAsync(actor);
+        _fromCustomer = customer;
+        _fromCustomerId = customer?.Id ?? Guid.Empty;
+        if (_actor is null) return;
+        await LoadAvailableAsync(_actor);
+    }
+
+    private void OnToCustomerPicked(Partner? customer)
+    {
+        _toCustomer = customer;
+        _toCustomerId = customer?.Id ?? Guid.Empty;
     }
 
     private async Task LoadAvailableAsync(ActorContext actor)

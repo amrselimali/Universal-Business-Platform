@@ -112,12 +112,12 @@ public sealed partial class PayrollSettlementService
         var hireDate = employee?.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var monthFrom = new DateOnly(terminationDate.Year, terminationDate.Month, 1);
         var monthTo = monthFrom.AddMonths(1).AddDays(-1);
-        // قاسم الأجر اليومي بطريقة تنسيب إعدادات الحضور وأيام عطلتها (A6) —
-        // الغياب ← تقويمية + جمعة/سبت.
-        var attendanceSettings = await _configuration.GetAttendanceSettingsAsync(ct);
+        // قاسم الأجر اليومي بطريقة تنسيب **سياسة وردية الموظف** وأيام عطلتها (0276).
+        var shiftPolicy = await _configuration.GetEmployeeAttendancePolicyAsync(
+            employeeId, terminationDate, ct);
         var proration = PayrollProration.Calculate(monthFrom, monthTo, hireDate, terminationDate,
-            PayrollProration.ResolveMethod(attendanceSettings.ProrationMethod),
-            PayrollProration.ParseWeekendDays(attendanceSettings.WeekendDays));
+            PayrollProration.ResolveMethod(shiftPolicy.ProrationMethod),
+            PayrollProration.ParseWeekendDays(shiftPolicy.WeekendDays));
         var denominatorDays = proration.ApplicableDays > 0 ? proration.ApplicableDays : proration.PeriodDays;
         var dailyRate = denominatorDays == 0 ? 0m : breakdown.NetAmount / denominatorDays;
         var leavePayment = decimal.Round(dailyRate * Math.Max(0, leaveDays), 2);

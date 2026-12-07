@@ -86,7 +86,7 @@ public sealed partial class PayrollRunCalculationService
         IReadOnlyDictionary<Guid, PayrollGrossUpItemRule> grossUpRules,
         DateOnly cutoffDate,
         string calculationVersion, ActorContext? actor,
-        PayrollAttendanceSettings attendanceSettings, IReadOnlyList<PayrollPolicy> policies,
+        IReadOnlyList<PayrollPolicy> policies,
         IReadOnlyList<PayrollItemPolicy> itemPolicies,
         PayrollDataProviderService.ProviderContext? providerContext,
         CancellationToken ct)
@@ -111,10 +111,12 @@ public sealed partial class PayrollRunCalculationService
         var duePenalties = await _operations.ListDuePenaltiesAsync(
             employee.Id, run.VariablesFrom, variablesTo, run.Id, ct);
 
-        // قاعدة الحضور الفعالة لهذا الموظف (سياستا الإضافي/الغياب تغلبان العامة)،
-        // ثم التنسيب بها، ثم أساس البنود اليدوية (خلايا ثابتة منسَّبة).
+        // سياسة الحضور الفعالة لهذا الموظف من **ورديته السارية** (0276)، ثم سياسات
+        // البنود (سياستا الإضافي/الغياب تغلبانها)، ثم التنسيب بها، ثم أساس البنود اليدوية.
+        var shiftPolicy = await _configuration.GetEmployeeAttendancePolicyAsync(
+            employee.Id, run.SalaryTo, ct);
         var effectiveAttendance = PayrollManualItems.ResolveAttendanceSettings(
-            attendanceSettings, items, itemPolicies, run.SalaryTo);
+            shiftPolicy, items, itemPolicies, run.SalaryTo);
         var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var proration = PayrollProration.Calculate(run.SalaryFrom, run.SalaryTo, hireDate,
             profile?.ServiceEndDate, PayrollProration.ResolveMethod(effectiveAttendance.ProrationMethod),

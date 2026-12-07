@@ -184,6 +184,11 @@ else
 				           OnClick="SaveEmployeeItemsAsync">@T.T("payroll.employee.items_save")</MudButton>
 			}
 
+			@* الوردية وربط ماكينة البصمة: يخصان الموظف — انتقلا من شاشة إعدادات الحضور. *@
+			<EmployeeAttendanceLinkPanel EmployeeId="_selected.EmployeeId" EmployeeName="_selected.NameAr" Actor="Actor"
+										 CanAssignShifts="Can(ScreenCodes.PayrollAttendance, ActionCodes.Edit)"
+										 CanEditDeviceCodes="Can(ScreenCodes.PayrollAttendanceDevices, ActionCodes.Edit)" />
+
 			@if (_missing.Count > 0)
 			{
 				<MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">

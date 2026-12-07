@@ -7,6 +7,25 @@ namespace Ubp.Infrastructure.Repositories;
 /// <summary>جزء من AttendanceDeviceRepository — تقسيم لسقف 300 سطر (السلوك لم يتغير).</summary>
 public sealed partial class AttendanceDeviceRepository
 {
+    /// <summary>روابط الموظف في كل الماكينات (شاشة الموظف) — مع كود الماكينة واسمها للعرض.</summary>
+    public async Task<IReadOnlyList<AttendanceDeviceEmployeeCode>> ListMappingsByEmployeeAsync(
+        Guid employeeId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<AttendanceDeviceEmployeeCode>(new CommandDefinition("""
+            SELECT m.id AS Id, m.device_id AS DeviceId,
+                m.device_employee_code AS DeviceEmployeeCode, m.employee_id AS EmployeeId,
+                e.code AS EmployeeCode, e.name_ar AS EmployeeName,
+                d.code AS DeviceCode, d.name AS DeviceName, m.created_at AS CreatedAt
+            FROM attendance_device_employee_codes m
+            JOIN employees e ON e.id = m.employee_id
+            JOIN attendance_devices d ON d.id = m.device_id
+            WHERE m.employee_id = @employeeId
+            ORDER BY d.code
+            """, new { employeeId }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
     public async Task<IReadOnlyList<AttendanceDeviceSyncSettings>> ListEnabledSyncSettingsAsync(CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);

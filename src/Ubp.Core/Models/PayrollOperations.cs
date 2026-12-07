@@ -8,8 +8,86 @@ public sealed class PayrollAttendanceDaily
     public decimal WorkedHours { get; set; }
     public decimal OvertimeHours { get; set; }
     public decimal AbsenceHours { get; set; }
+    /// <summary>ساعات حضور يوم العطلة المحتسبة إضافياً — لقطة من قواعد الوردية (0275).</summary>
+    public decimal WeekendOvertimeHours { get; set; }
+    /// <summary>معامل ساعات العطلة المطبَّق وقت التطبيق (2/معامل الإضافي/1) — 0275.</summary>
+    public decimal WeekendOvertimeMultiplier { get; set; } = 1m;
+    /// <summary>وقت الدخول في التسجيل اليدوي (0277) — NULL للصفوف المستوردة/القديمة.</summary>
+    public TimeOnly? CheckIn { get; set; }
+    /// <summary>وقت الخروج في التسجيل اليدوي (0277).</summary>
+    public TimeOnly? CheckOut { get; set; }
     public string Status { get; set; } = "raw";
     public int Version { get; set; }
+}
+
+/// <summary>حساب ساعات العمل من وقتَي الدخول والخروج (0277) — يدعم الوردية الليلية.</summary>
+public static class PayrollAttendanceHours
+{
+    /// <summary>
+    /// ساعات العمل بين الوقتين؛ إن كان الخروج لا يلي الدخول (نفس الدقيقة أو قبلها)
+    /// فهو دوام ليلي فيُضاف 24 ساعة. يرجع null إن غاب أحد الوقتين.
+    /// </summary>
+    public static decimal? FromTimes(TimeOnly? checkIn, TimeOnly? checkOut)
+    {
+        if (checkIn is not { } start || checkOut is not { } end) return null;
+        var minutes = end.Hour * 60 + end.Minute - (start.Hour * 60 + start.Minute);
+        if (minutes <= 0) minutes += 24 * 60;
+        return decimal.Round(minutes / 60m, 2);
+    }
+}
+
+/// <summary>
+/// سطر يومية حضور للعرض في شاشة الحضور (0277): الموظف وفرعه + وقتا الدخول والخروج
+/// + الساعات المحسوبة + ساعات يوم عمل الموظف (من سياسة ورديته) لحساب أيام الغياب.
+/// </summary>
+public sealed class PayrollAttendanceDayRow
+{
+    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string? EmployeeCode { get; set; }
+    public string? EmployeeName { get; set; }
+    public Guid? BranchId { get; set; }
+    public string? BranchName { get; set; }
+    public DateOnly WorkDate { get; set; }
+    public TimeOnly? CheckIn { get; set; }
+    public TimeOnly? CheckOut { get; set; }
+    public decimal WorkedHours { get; set; }
+    public decimal OvertimeHours { get; set; }
+    public decimal AbsenceHours { get; set; }
+    public decimal WeekendOvertimeHours { get; set; }
+    /// <summary>معامل ساعات العطلة المسجَّل على الصف (لحفظه عند التعديل اليدوي).</summary>
+    public decimal WeekendOvertimeMultiplier { get; set; } = 1m;
+    public decimal HoursPerDay { get; set; } = 8m;
+    public string Status { get; set; } = "raw";
+
+    /// <summary>ساعات الإضافي المعروضة = إضافي اليوم + ساعات العطلة المحتسبة إضافياً.</summary>
+    public decimal TotalOvertimeHours => OvertimeHours + WeekendOvertimeHours;
+
+    /// <summary>أيام الغياب = ساعات الغياب ÷ ساعات يوم عمل الموظف (سياسة ورديته).</summary>
+    public decimal AbsenceDays => HoursPerDay <= 0
+        ? 0m
+        : decimal.Round(AbsenceHours / HoursPerDay, 2, MidpointRounding.AwayFromZero);
+}
+
+/// <summary>دورة مرتبات لاختيار فترة المتغيرات في شاشة الحضور (0277).</summary>
+public sealed class PayrollRunWindow
+{
+    public Guid Id { get; set; }
+    public string Status { get; set; } = "";
+    public Guid? BranchId { get; set; }
+    public string? BranchName { get; set; }
+    public string? GroupName { get; set; }
+    public DateOnly SalaryFrom { get; set; }
+    public DateOnly SalaryTo { get; set; }
+    public DateOnly VariablesFrom { get; set; }
+    public DateOnly VariablesTo { get; set; }
+
+    /// <summary>وصف مختصر للقائمة: الفرع — فترة المرتب — فترة المتغيرات.</summary>
+    public string Display =>
+        $"{(string.IsNullOrWhiteSpace(BranchName) ? "كل الفروع" : BranchName)} · " +
+        $"مرتب {SalaryFrom:yyyy-MM-dd} → {SalaryTo:yyyy-MM-dd} · " +
+        $"متغيرات {VariablesFrom:yyyy-MM-dd} → {VariablesTo:yyyy-MM-dd}" +
+        $"{(string.IsNullOrWhiteSpace(GroupName) ? "" : $" · {GroupName}")}";
 }
 
 public sealed class PayrollLeaveRequest

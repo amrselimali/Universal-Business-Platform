@@ -1,0 +1,89 @@
+@inherits ComponentBase
+@inject IAttendanceDeviceRepository Devices
+@inject AttendanceFileImportService FileImport
+@inject UserContext UserContext
+@inject ISnackbar Snackbar
+
+<MudDialog>
+	<TitleContent>
+		<MudText Typo="Typo.h6">ربط أعمدة إكسل ماكينة البصمة بأعمدة النظام</MudText>
+	</TitleContent>
+	<DialogContent>
+		<MudGrid>
+			<MudItem xs="12" md="6">
+				<MudSelect T="Guid?" Label="الماكينة" Value="_deviceId" ValueChanged="OnDeviceChangedAsync"
+						   Variant="Variant.Outlined">
+					@foreach (var device in _devices)
+					{ <MudSelectItem T="Guid?" Value="@((Guid?)device.Id)">@device.Code — @device.Name</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="6">
+				<InputFile OnChange="OnFileSelectedAsync" accept=".xlsx,.csv" class="ubp-file-input" />
+				<MudText Typo="Typo.caption" Class="ubp-muted mt-1">
+					@(_fileName ?? "ارفع شيت المصدر (يمكن أن يكون فارغاً بالترويسة فقط) لاستخراج أعمدته وأرقامها (ID).")
+				</MudText>
+			</MudItem>
+		</MudGrid>
+
+		@if (_headers.Count > 0)
+		{
+			<MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">الأعمدة المطلوبة في النظام ومقابلها من الملف</MudText>
+			<MudSimpleTable Dense="true" Class="mt-1">
+				<thead>
+					<tr><th>الحقل في النظام</th><th>مطلوب</th><th>عمود المصدر (ID — الاسم)</th><th>ID العمود</th></tr>
+				</thead>
+				<tbody>
+					@foreach (var field in AttendanceFileImportFields.All)
+					{
+						var required = AttendanceFileImportFields.Required.Contains(field);
+						var current = _mapping.TryGetValue(field, out var mapped) ? mapped : "";
+						<tr>
+							<td>@FieldLabel(field)</td>
+							<td>@(required ? "نعم" : "لا")</td>
+							<td>
+								<MudSelect T="string" Value="current" ValueChanged="v => OnMappingChanged(field, v)"
+										   Variant="Variant.Outlined" Dense="true">
+									@if (!required)
+									{ <MudSelectItem T="string" Value="@("")">بلا ربط</MudSelectItem> }
+									@foreach (var header in _headers)
+									{ <MudSelectItem T="string" Value="@header">@ColumnId(header) — @header</MudSelectItem> }
+								</MudSelect>
+							</td>
+							<td>@(string.IsNullOrWhiteSpace(current) ? "—" : ColumnId(current))</td>
+						</tr>
+					}
+				</tbody>
+			</MudSimpleTable>
+
+			<MudText Typo="Typo.subtitle2" Class="mt-3 mb-1">أعمدة الملف وأرقامها</MudText>
+			<MudTable Items="_headers" Dense="true" Hover="true" Striped="true">
+				<HeaderContent><MudTh>ID العمود</MudTh><MudTh>اسم العمود في الملف</MudTh><MudTh>مربوط بالحقل</MudTh></HeaderContent>
+				<RowTemplate>
+					<MudTd>@ColumnId(context)</MudTd>
+					<MudTd>@context</MudTd>
+					<MudTd>@MappedField(context)</MudTd>
+				</RowTemplate>
+			</MudTable>
+
+			@if (MissingRequired.Count > 0)
+			{
+				<MudAlert Severity="Severity.Warning" Class="mt-2">
+					حقول مطلوبة بلا عمود: @string.Join("، ", MissingRequired.Select(FieldLabel))
+				</MudAlert>
+			}
+			else
+			{
+				<MudAlert Severity="Severity.Success" Class="mt-2">كل الحقول المطلوبة مربوطة بأعمدة الملف.</MudAlert>
+			}
+		}
+		else
+		{
+			<MudAlert Severity="Severity.Info" Class="mt-2">ارفع شيت المصدر أولاً لتظهر أعمدته وأرقامها وربطها بأعمدة النظام.</MudAlert>
+		}
+	</DialogContent>
+	<DialogActions>
+		<MudButton OnClick="Cancel" Disabled="_busy">إلغاء</MudButton>
+		<MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+				   Disabled="@(_busy || _deviceId is null || _headers.Count == 0 || MissingRequired.Count > 0)">حفظ الربط</MudButton>
+	</DialogActions>
+</MudDialog>
