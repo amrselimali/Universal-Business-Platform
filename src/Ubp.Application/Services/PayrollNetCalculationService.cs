@@ -3,41 +3,6 @@ using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
 
-public sealed class PayrollSimulationRequest
-{
-    public Guid EmployeeId { get; init; }
-    /// <summary>current | historical | temporary</summary>
-    public string Mode { get; init; } = "current";
-    public DateOnly AsOfDate { get; init; }
-    public Guid? RunId { get; init; }
-    public decimal? ContractGrossOverride { get; init; }
-    public decimal? DeductionOverride { get; init; }
-    public IReadOnlyDictionary<string, decimal>? ItemOverrides { get; init; }
-    /// <summary>
-    /// نهاية خدمة مفروضة للتنسيب (تستخدمها التسوية النهائية: تاريخ الإنهاء هو نهاية
-    /// الخدمة الفعلية قبل أن تُثبَّت على الملف عند الاعتماد) — وإلا تاريخ نهاية الخدمة في الملف.
-    /// </summary>
-    public DateOnly? ServiceEndDateOverride { get; init; }
-}
-
-public sealed class PayrollSimulationDifference
-{
-    public string Code { get; init; } = "";
-    public decimal Original { get; init; }
-    public decimal Simulated { get; init; }
-    public decimal Difference => Simulated - Original;
-}
-
-public sealed class PayrollSimulationResult
-{
-    public string Mode { get; init; } = "current";
-    public PayrollCalculationBreakdown Breakdown { get; init; } = new();
-    public PayrollCalculationBreakdown? Original { get; init; }
-    public IReadOnlyList<PayrollSimulationDifference> Differences { get; init; } =
-        Array.Empty<PayrollSimulationDifference>();
-    public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
-}
-
 /// <summary>
 /// شاشة احتساب صافي المرتب: ثلاثة أوضاع (حالي/مستقبلي، إعادة حساب تاريخي، محاكاة تعديل مؤقت)
 /// تستخدم نفس محرك التشغيل ولا تكتب أي شيء — لا نتائج ولا أرصدة ولا أقساط ولا إعفاءات مستهلكة.
@@ -301,54 +266,4 @@ public sealed partial class PayrollNetCalculationService
             Differences = differences, Notes = notes
         };
     }
-
-    /// <summary>
-    /// يحفظ السيناريو كمرجع مع المستخدم والوقت والإعدادات المستخدمة (بند 14.2) —
-    /// بلا ترحيل وبلا أي تأثير على النتائج المعتمدة أو الأرصدة.
-    /// </summary>
-    public async Task<Guid> SaveScenarioAsync(PayrollSimulationRequest request,
-        PayrollSimulationResult result, Ubp.Core.Security.ActorContext actor, CancellationToken ct = default)
-    {
-        var companyId = await _statutory.GetCompanyIdAsync(ct);
-        var overrides = new List<PayrollSimulationOverrideInput>();
-        if (request.ContractGrossOverride is { } gross)
-            overrides.Add(new PayrollSimulationOverrideInput("CONTRACT_GROSS", null,
-                gross.ToString("0.00"), "temporary-simulation"));
-        if (request.DeductionOverride is { } deduction)
-            overrides.Add(new PayrollSimulationOverrideInput("DEDUCTIONS", null,
-                deduction.ToString("0.00"), "temporary-simulation"));
-        if (request.ItemOverrides is not null)
-            foreach (var pair in request.ItemOverrides)
-                overrides.Add(new PayrollSimulationOverrideInput(pair.Key, null,
-                    pair.Value.ToString("0.00"), "item-override"));
-
-        var breakdown = result.Breakdown;
-        var components = new List<PayrollSimulationResultInput>
-        {
-            new("GROSS", breakdown.GrossAmount), new("DEDUCTIONS", breakdown.DeductionsAmount),
-            new("TAX", breakdown.TaxCurrent), new("INSURANCE", breakdown.EmployeeInsurance),
-            new("HEALTH_INSURANCE", breakdown.EmployeeHealthInsurance), new("NET", breakdown.NetAmount),
-            new("EMPLOYER_COST", breakdown.EmployerCost)
-        };
-
-        return await _simulations.SaveAsync(companyId, new PayrollSimulationSave
-        {
-            EmployeeId = request.EmployeeId,
-            RunId = request.RunId,
-            SimulationType = request.Mode.ToUpperInvariant() switch
-            {
-                "HISTORICAL" => "HISTORICAL",
-                "TEMPORARY" => "TEMPORARY",
-                _ => "CURRENT"
-            },
-            OriginalNet = result.Original?.NetAmount,
-            SimulatedNet = breakdown.NetAmount,
-            ChangedBy = actor.UserId,
-            Overrides = overrides,
-            Results = components
-        }, ct);
-    }
-
-    public Task<IReadOnlyList<PayrollSimulationSummary>> ListScenariosAsync(Guid? employeeId,
-        CancellationToken ct = default) => _simulations.ListAsync(employeeId, ct);
 }
