@@ -164,12 +164,17 @@ public sealed partial class PayrollDataProviderTests : IClassFixture<PayrollData
         new PayrollAllocationService(new PayrollAllocationRepository(_db.Factory)),
         new PayrollAuditWriter(new AuditService(new AuditRepository(_db.Factory))),
         new EmployeeAdvanceRepository(_db.Factory), new PayrollPolicyResolver(),
-        ProviderService());
+        ProviderService(), Settings());
 
     private PayrollNetCalculationService NetService() => new(
         FoundationRepo(), ConfigRepo(), OpsRepo(), StatutoryRepo(), RunRepo(), EmployeeRepo(),
         Calculator(), new PayrollSimulationRepository(_db.Factory), new PayrollPolicyResolver(),
-        ProviderService());
+        ProviderService(), Settings());
+
+    // خضوع الشركة للضريبة/التأمينات/الصحة (0268): الخدمات تقرأ الإعداد الحقيقي من القاعدة.
+    private SettingsService Settings() => new(new SettingsRepository(_db.Factory),
+        new AuditRepository(_db.Factory),
+        new PermissionService(new PermissionRepository(_db.Factory), _db.Cache), _db.Cache);
 
     private async Task<Guid> CreateEmployeeAsync(string tag, Guid branch)
     {

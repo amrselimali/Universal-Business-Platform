@@ -104,8 +104,6 @@ public sealed partial class PayrollDataProviderTests
     [Fact]
     public async Task RunWithoutSourcesCalculatesAsBefore()
     {
-        await ConfigRepo().SaveAttendanceSettingsAsync(
-            PayrollAttendanceSettings.Defaults(), (await _db.AdminActorAsync()).UserId);
         var branch = await _db.CreateBranchAsync("PDP-B9", "فرع بلا مصادر");
         var employeeId = await CreateEmployeeAsync("B9", branch);
         await ApproveEmployeeAsync(employeeId, 30000m);
