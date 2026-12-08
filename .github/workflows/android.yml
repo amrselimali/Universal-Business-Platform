@@ -112,7 +112,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           for i in 1 2 3; do
-            git fetch -q origin apk-builds 2>/dev/null && git reset -q --soft FETCH_HEAD || true
+            git fetch -q origin apk-builds 2>/dev/null && git reset -q --mixed FETCH_HEAD || true
             git add "$name"
             git commit -q -m "APK ${BRANCH_NAME} run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" || true
             git push -q origin HEAD:apk-builds && exit 0
