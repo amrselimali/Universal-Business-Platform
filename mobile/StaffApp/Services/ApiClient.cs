@@ -32,6 +32,24 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         session.LastUsername = username;
     }
 
+    /// <summary>يحدّث لون الأبلكيشن من إعدادات الويب؛ يرجّع true لو اللون اتغير.</summary>
+    public async Task<bool> RefreshThemeAsync()
+    {
+        try
+        {
+            using var response = await SendRawAsync(HttpMethod.Get, "api/v1/mobile/theme", null, auth: false);
+            if (!response.IsSuccessStatusCode) return false;
+            var color = (await response.Content.ReadFromJsonAsync<ThemeDto>(Json))?.Color;
+            if (color is null || !System.Text.RegularExpressions.Regex.IsMatch(color, "^#[0-9A-Fa-f]{6}$")
+                || color == session.ThemeColor) return false;
+            session.ThemeColor = color;
+            return true;
+        }
+        catch { return false; }
+    }
+
+    private sealed class ThemeDto { public string? Color { get; set; } }
+
     /// <summary>استئناف الجلسة عند فتح الأبلكيشن بالرمز المحفوظ (بدون كتابة الباسورد).</summary>
     public async Task<bool> TryResumeAsync()
     {

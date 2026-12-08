@@ -1,2 +1,10 @@
 @inherits LayoutComponentBase
-<div class="bare">@Body</div>
+@inject ApiClient Api
+@inject SessionStore Session
+<div class="bare" style="--brand:@Session.ThemeColor">@Body</div>
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        if (await Api.RefreshThemeAsync()) StateHasChanged();
+    }
+}

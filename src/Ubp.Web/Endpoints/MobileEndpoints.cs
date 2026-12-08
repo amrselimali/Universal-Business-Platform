@@ -15,6 +15,13 @@ public static class MobileEndpoints
 {
     public static IEndpointRouteBuilder MapMobileEndpoints(this IEndpointRouteBuilder app)
     {
+        // لون البرنامج العام من الإعدادات (شاشة الإعدادات العامة) — قبل الدخول، بلا أي بيانات أخرى.
+        app.MapGet("/api/v1/mobile/theme", async (ISettingsService settings, CancellationToken ct) =>
+        {
+            var s = await settings.GetAsync(ct);
+            return Results.Ok(new { color = s.ThemeColor });
+        }).AllowAnonymous();
+
         var api = app.MapGroup("/api/v1/mobile").DisableAntiforgery().RequireAuthorization()
             .AddEndpointFilter(TranslateErrorsAsync);
 

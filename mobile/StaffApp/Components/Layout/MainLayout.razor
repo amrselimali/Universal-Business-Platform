@@ -4,7 +4,7 @@
 @inject NavigationManager Nav
 
 @* إطار الشاشات بعد الدخول: يستأنف الجلسة المحفوظة ويحمّل الشاشات المسموحة لليوزر من إعدادات الويب. *@
-<div class="shell">
+<div class="shell" style="--brand:@Session.ThemeColor">
     <header class="topbar">
         <div>
             <div class="title">@(Session.Profile?.Name ?? "")</div>
@@ -32,7 +32,16 @@
     private bool _ready;
     private string? _error;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        _ = RefreshThemeAsync();
+        await LoadAsync();
+    }
+
+    private async Task RefreshThemeAsync()
+    {
+        if (await Api.RefreshThemeAsync()) await InvokeAsync(StateHasChanged);
+    }
 
     private async Task LoadAsync()
     {
