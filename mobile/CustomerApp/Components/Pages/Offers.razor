@@ -1,0 +1,75 @@
+@page "/offers"
+@inject ApiClient Api
+@inject NavigationManager Nav
+@implements IDisposable
+
+@* العروض بعدّاد تنازلي؛ العرض المقفول بيبان للمستوى الأعلى عشان تعرفي توصليله. *@
+<h2>العروض</h2>
+@if (_branches.Count > 1)
+{
+    <label>الفرع اللي هتدفعي فيه
+        <select @bind="_branchId">@foreach (var b in _branches) { <option value="@b.Id">@b.Name</option> }</select>
+    </label>
+}
+@if (_message is not null) { <div class="@(_ok ? "success" : "error")">@_message</div> }
+@if (_items is null) { <div class="spinner"></div> }
+else if (_items.Count == 0) { <p class="empty">مفيش عروض دلوقتي. تابعينا 💜</p> }
+else
+{
+    @foreach (var o in _items)
+    {
+        <div class="card @(o.Locked ? "" : "hero")">
+            <div class="row"><span class="name">@o.Title</span>
+                <span class="chip @(o.Locked ? "" : "warn")">⏳ @Fmt.Remaining(o.EndsAt)</span></div>
+            @if (!string.IsNullOrWhiteSpace(o.Body)) { <span class="@(o.Locked ? "muted" : "")">@o.Body</span> }
+            <div class="row">
+                <span>@if (o.Price is { } p) { <span class="big" style="font-size:22px">@Fmt.Money(p)</span> }
+                    @if (o.OldPrice is { } old) { <span class="strike"> @Fmt.Money(old)</span> }</span>
+                @if (o.Locked) { <span class="chip">🔒 لمستوى @Fmt.Tier(o.MinTier)</span> }
+                else { <button class="ghost" style="background:#fff" disabled="@_busy" @onclick="() => OrderAsync(o)">اطلبي العرض</button> }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private List<OfferDto>? _items;
+    private List<BranchDto> _branches = new();
+    private string? _message;
+    private Guid _branchId;
+    private bool _busy, _ok;
+    private Timer? _timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _items = await Api.OffersAsync();
+            _branches = await Api.BranchesAsync();
+            if (_branches.Count > 0) _branchId = _branches[0].Id;
+        }
+        catch (ApiException ex) { _items ??= new(); Fail(ex); }
+        _timer = new Timer(_ => InvokeAsync(StateHasChanged), null, 60_000, 60_000);
+    }
+
+    private async Task OrderAsync(OfferDto o)
+    {
+        if (_branches.Count == 0) { _ok = false; _message = "مفيش فروع متاحة."; return; }
+        _busy = true; _message = null;
+        try
+        {
+            await Api.RequestPurchaseAsync(_branchId, o.CatalogId, o.Id, null);
+            _ok = true; _message = $"طلبتي عرض «{o.Title}» ✓ — هتدفعي في الفرع.";
+        }
+        catch (ApiException ex) { Fail(ex); }
+        finally { _busy = false; }
+    }
+
+    private void Fail(ApiException ex)
+    {
+        _ok = false; _message = ex.Message;
+        if (ex.Unauthorized) Nav.NavigateTo("login", replace: true);
+    }
+
+    public void Dispose() => _timer?.Dispose();
+}

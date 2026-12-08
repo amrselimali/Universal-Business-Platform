@@ -16,10 +16,10 @@
     {
         <nav class="tabs">
             <NavLink href="" Match="NavLinkMatch.All">🏠<span>الرئيسية</span></NavLink>
-            @if (_config.Screens.Packages) { <NavLink href="packages">🎁<span>باقاتي</span></NavLink> }
-            @if (_config.Screens.Sessions) { <NavLink href="sessions">✔️<span>جلساتي</span></NavLink> }
-            @if (_config.Screens.Appointments) { <NavLink href="appointments">📅<span>مواعيدي</span></NavLink> }
-            @if (_config.Screens.Payments) { <NavLink href="payments">💳<span>مدفوعاتي</span></NavLink> }
+            @if (_config.Screens.Booking) { <NavLink href="book">📅<span>احجزي</span></NavLink> }
+            @if (_config.Screens.Shop) { <NavLink href="shop">🛍️<span>الباقات</span></NavLink> }
+            @if (_config.Screens.Packages) { <NavLink href="packages">🎁<span>رصيدي</span></NavLink> }
+            <NavLink href="account">👤<span>حسابي</span></NavLink>
         </nav>
     }
 </div>

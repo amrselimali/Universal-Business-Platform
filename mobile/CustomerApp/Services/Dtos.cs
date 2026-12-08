@@ -15,6 +15,11 @@ public sealed class ScreensDto
     public bool Payments { get; set; } = true;
     public bool Appointments { get; set; } = true;
     public bool Balance { get; set; } = true;
+    public bool Booking { get; set; } = true;
+    public bool Shop { get; set; } = true;
+    public bool Offers { get; set; } = true;
+    public bool Calculator { get; set; } = true;
+    public bool Referral { get; set; } = true;
 }
 
 public sealed class LoginDto
@@ -74,4 +79,76 @@ public sealed class AppointmentDto
     public string Status { get; set; } = "";
     public string? BranchName { get; set; }
     public string? EmployeeName { get; set; }
+}
+
+public sealed class BranchDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+}
+
+public sealed class CatalogDto
+{
+    public Guid Id { get; set; }
+    public string Kind { get; set; } = "package";
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal Price { get; set; }
+    public decimal? OldPrice { get; set; }
+    public int? ValidityDays { get; set; }
+    public bool Shareable { get; set; }
+}
+
+public sealed class OfferDto
+{
+    public Guid Id { get; set; }
+    public string Title { get; set; } = "";
+    public string? Body { get; set; }
+    public Guid? CatalogId { get; set; }
+    public decimal? Price { get; set; }
+    public decimal? OldPrice { get; set; }
+    public DateTimeOffset EndsAt { get; set; }
+    public string? MinTier { get; set; }
+    public bool Locked { get; set; }
+}
+
+public sealed class CalculatorDto
+{
+    public decimal PulsePrice { get; set; }
+    public List<AreaDto> Areas { get; set; } = new();
+}
+
+public sealed class AreaDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public int Pulses { get; set; }
+}
+
+public sealed class MembershipDto
+{
+    public string Tier { get; set; } = "member";
+    public decimal PaidLast12Months { get; set; }
+    public string? NextTier { get; set; }
+    public decimal? RemainingToNext { get; set; }
+    public string? ReferralCode { get; set; }
+    public string? ReferralRewardText { get; set; }
+}
+
+public sealed class RequestDto
+{
+    public Guid Id { get; set; }
+    public string Kind { get; set; } = "";
+    public string? BranchName { get; set; }
+    public string? Title { get; set; }
+    public DateTimeOffset? RequestedStart { get; set; }
+    public string Status { get; set; } = "";
+    public string? StaffNote { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed class IdDto
+{
+    public Guid Id { get; set; }
 }

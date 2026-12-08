@@ -54,6 +54,22 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
     public Task<List<AppointmentDto>> AppointmentsAsync() =>
         SendAsync<List<AppointmentDto>>(HttpMethod.Get, "appointments", null);
 
+    public Task<List<BranchDto>> BranchesAsync() => SendAsync<List<BranchDto>>(HttpMethod.Get, "branches", null);
+    public Task<List<DateTimeOffset>> SlotsAsync(Guid branchId, DateOnly day) =>
+        SendAsync<List<DateTimeOffset>>(HttpMethod.Get, $"slots?branchId={branchId}&day={day:yyyy-MM-dd}", null);
+    public Task<IdDto> RequestBookingAsync(Guid branchId, DateTimeOffset start, string? service, string? notes) =>
+        SendAsync<IdDto>(HttpMethod.Post, "requests/booking", new { branchId, start, service, notes });
+    public Task<IdDto> RequestPurchaseAsync(Guid branchId, Guid? catalogId, Guid? offerId, string? notes) =>
+        SendAsync<IdDto>(HttpMethod.Post, "requests/purchase", new { branchId, catalogId, offerId, notes });
+    public Task<List<RequestDto>> RequestsAsync() => SendAsync<List<RequestDto>>(HttpMethod.Get, "requests", null);
+    public Task CancelRequestAsync(Guid id) => SendAsync<JsonElement>(HttpMethod.Post, $"requests/{id}/cancel", null);
+    public Task<List<CatalogDto>> CatalogAsync() => SendAsync<List<CatalogDto>>(HttpMethod.Get, "catalog", null);
+    public Task<List<OfferDto>> OffersAsync() => SendAsync<List<OfferDto>>(HttpMethod.Get, "offers", null);
+    public Task<CalculatorDto> CalculatorAsync() => SendAsync<CalculatorDto>(HttpMethod.Get, "calculator", null);
+    public Task<MembershipDto> MembershipAsync() => SendAsync<MembershipDto>(HttpMethod.Get, "membership", null);
+    public Task ReferAsync(string name, string phone) =>
+        SendAsync<JsonElement>(HttpMethod.Post, "referrals", new { name, phone });
+
     private async Task<T> SendAsync<T>(HttpMethod method, string path, object? body, bool auth = true)
     {
         using var request = new HttpRequestMessage(method, Base + path);
@@ -96,6 +112,17 @@ public sealed class ApiClient(HttpClient http, SessionStore session)
         "customer_app.current_password_wrong" => "كلمة المرور الحالية غير صحيحة.",
         "customer_app.password_same" => "اختر كلمة مرور مختلفة عن الحالية.",
         "customer_app.section_disabled" => "هذه الشاشة غير متاحة.",
+        "customer_app.slot_unavailable" => "المعاد ده اتحجز أو مبقاش متاح. اختاري معاد تاني.",
+        "customer_app.too_many_requests" => "عندك طلبات كتير مستنية رد العيادة. استني الرد أو الغي طلب.",
+        "customer_app.request_not_pending" => "الطلب ده اتعامل معاه خلاص.",
+        "customer_app.item_unavailable" => "الباقة دي مش متاحة دلوقتي.",
+        "customer_app.offer_expired" => "العرض ده خلص.",
+        "customer_app.offer_tier" => "العرض ده لمستوى عضوية أعلى.",
+        "customer_app.branch_invalid" => "اختاري الفرع.",
+        "customer_app.friend_name_required" => "اكتبي اسم صاحبتك.",
+        "customer_app.phone_invalid" => "رقم الموبايل غير صحيح.",
+        "customer_app.refer_self" => "ماينفعش تدعي نفسك 🙂",
+        "customer_app.friend_exists" => "الرقم ده متسجل قبل كده.",
         _ when status == HttpStatusCode.TooManyRequests => "محاولات كثيرة. انتظر دقيقة وحاول مرة أخرى.",
         _ => "حدث خطأ غير متوقع. حاول مرة أخرى."
     };
