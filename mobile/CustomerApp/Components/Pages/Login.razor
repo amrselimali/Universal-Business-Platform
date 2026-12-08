@@ -1,0 +1,38 @@
+@page "/login"
+@layout BareLayout
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<div class="login">
+    <div class="logo">👤</div>
+    <h1>@(string.IsNullOrWhiteSpace(_appName) ? "حسابي" : _appName)</h1>
+    <p class="muted">ادخل برقم موبايلك وكلمة المرور اللي وصلتك من العيادة</p>
+    <label>رقم الموبايل<input type="tel" inputmode="tel" dir="ltr" @bind="_phone" placeholder="01xxxxxxxxx" /></label>
+    <label>كلمة المرور<input type="password" dir="ltr" @bind="_password" /></label>
+    @if (_error is not null) { <div class="error">@_error</div> }
+    <button class="primary" disabled="@_busy" @onclick="LoginAsync">@(_busy ? "جاري الدخول…" : "دخول")</button>
+    <p class="muted small">نسيت كلمة المرور؟ تواصل مع العيادة لإعادة تعيينها.</p>
+</div>
+
+@code {
+    private string _phone = "", _password = "";
+    private string? _error, _appName;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _appName = (await Api.GetConfigAsync()).AppName; } catch (ApiException) { }
+    }
+
+    private async Task LoginAsync()
+    {
+        _error = null; _busy = true;
+        try
+        {
+            var result = await Api.LoginAsync(_phone, _password);
+            Nav.NavigateTo(result.MustChangePassword ? "change-password" : "", replace: true);
+        }
+        catch (ApiException ex) { _error = ex.Message; }
+        finally { _busy = false; }
+    }
+}

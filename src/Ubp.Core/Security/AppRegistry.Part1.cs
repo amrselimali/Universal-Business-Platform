@@ -54,7 +54,8 @@ public static partial class AppRegistry
             new[] { A(ActionCodes.View), A(ActionCodes.Add), A(ActionCodes.AddOpeningBalances),
                     A(ActionCodes.EditOpeningBalances),
                     A(ActionCodes.Edit), A(ActionCodes.EditContact), A(ActionCodes.Delete),
-                    A(ActionCodes.ToggleActive), A(ActionCodes.ManageCategories) }),
+                    A(ActionCodes.ToggleActive), A(ActionCodes.ManageCategories),
+                    A(ActionCodes.ManageCustomerApp) }),
 
         new(ScreenCodes.Suppliers, "/partners/suppliers", "LocalShipping", "screen.suppliers", GroupPartners,
             new[] { A(ActionCodes.View), A(ActionCodes.Add), A(ActionCodes.Edit),

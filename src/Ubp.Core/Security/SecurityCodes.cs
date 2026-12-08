@@ -128,6 +128,8 @@ public static class ActionCodes
     public const string EditOpeningBalances = "EDIT_OPENING_BALANCES";
     /// <summary>تعديل جزئي لبيانات اتصال العميل (الهاتف/واتساب) دون صلاحية التعديل الكاملة.</summary>
     public const string EditContact = "EDIT_CONTACT";
+    /// <summary>تفعيل/إعادة تعيين/إيقاف حساب العميل في تطبيق العملاء — 0225.</summary>
+    public const string ManageCustomerApp = "MANAGE_CUSTOMER_APP";
     public const string Edit = "EDIT";
     public const string Delete = "DELETE";
     public const string ToggleActive = "TOGGLE_ACTIVE";

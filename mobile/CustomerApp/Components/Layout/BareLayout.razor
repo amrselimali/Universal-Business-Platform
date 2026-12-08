@@ -1,0 +1,10 @@
+@inherits LayoutComponentBase
+@inject ApiClient Api
+<div class="bare" style="--brand:@_color">@Body</div>
+@code {
+    private string _color = "#E91E8C";
+    protected override async Task OnInitializedAsync()
+    {
+        try { _color = (await Api.GetConfigAsync()).PrimaryColor; } catch (ApiException) { }
+    }
+}

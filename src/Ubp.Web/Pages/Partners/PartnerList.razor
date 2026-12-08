@@ -118,6 +118,11 @@ else
                                 تعديل بيانات الاتصال
                             </MudMenuItem>
                         }
+                        @if (Kind == PartnerKind.Customer && Can(ActionCodes.ManageCustomerApp))
+                        {
+                            <MudMenuItem OnClick="@(() => CustomerAppAsync(context))"
+                                         Icon="@Icons.Material.Filled.PhoneAndroid">حساب تطبيق العملاء</MudMenuItem>
+                        }
                         @if (Kind == PartnerKind.Customer && Can(ActionCodes.EditOpeningBalances))
                         {
                             <MudMenuItem OnClick="@(() => EditOpeningBalancesAsync(context))"

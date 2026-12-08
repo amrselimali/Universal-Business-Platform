@@ -1,0 +1,44 @@
+@inherits LayoutComponentBase
+@inject ApiClient Api
+@inject SessionStore Session
+@inject NavigationManager Nav
+
+@* إطار الشاشات بعد الدخول: شريط علوي + قائمة سفلية بالشاشات المفعّلة من إعدادات الشركة. *@
+<div class="shell" style="--brand:@(_config?.PrimaryColor ?? "#E91E8C")">
+    <header class="topbar">
+        <span class="title">@(string.IsNullOrWhiteSpace(_config?.AppName) ? "حسابي" : _config!.AppName)</span>
+        <button class="link" @onclick="LogoutAsync">خروج</button>
+    </header>
+    <main class="content">
+        @if (_ready) { @Body } else { <div class="spinner"></div> }
+    </main>
+    @if (_ready && _config is not null)
+    {
+        <nav class="tabs">
+            <NavLink href="" Match="NavLinkMatch.All">🏠<span>الرئيسية</span></NavLink>
+            @if (_config.Screens.Packages) { <NavLink href="packages">🎁<span>باقاتي</span></NavLink> }
+            @if (_config.Screens.Sessions) { <NavLink href="sessions">✔️<span>جلساتي</span></NavLink> }
+            @if (_config.Screens.Appointments) { <NavLink href="appointments">📅<span>مواعيدي</span></NavLink> }
+            @if (_config.Screens.Payments) { <NavLink href="payments">💳<span>مدفوعاتي</span></NavLink> }
+        </nav>
+    }
+</div>
+
+@code {
+    private AppConfigDto? _config;
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _config = await Api.GetConfigAsync(); } catch (ApiException) { }
+        if (string.IsNullOrEmpty(await Session.GetTokenAsync())) { Nav.NavigateTo("login", replace: true); return; }
+        if (Session.MustChangePassword) { Nav.NavigateTo("change-password", replace: true); return; }
+        _ready = true;
+    }
+
+    private async Task LogoutAsync()
+    {
+        await Api.LogoutAsync();
+        Nav.NavigateTo("login", replace: true);
+    }
+}

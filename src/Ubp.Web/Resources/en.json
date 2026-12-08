@@ -2919,5 +2919,10 @@
   "validation.payroll_policy_base": "Unknown percentage base — choose contract gross or insurable salary.",
   "validation.payroll_policy_formula": "Choose an existing formula from the formulas screen.",
   "validation.payroll_policy_method": "Unknown calculation method, or not allowed for this item.",
-  "validation.payroll_policy_system_item": "This is a system item and is calculated automatically — no manual policy or value is allowed for it."
+  "validation.payroll_policy_system_item": "This is a system item and is calculated automatically — no manual policy or value is allowed for it.",
+  "action.manage_customer_app": "Manage customer app account",
+  "customer_app.phone_invalid": "The customer's phone number is not valid for the app — fix it first.",
+  "customer_app.not_activated": "The customer has no app account yet.",
+  "customer_app.color_invalid": "Color must be in #RRGGBB format",
+  "customer_app.download_url_invalid": "Download link must start with https://"
 }

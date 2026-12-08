@@ -40,6 +40,7 @@ builder.Host.UseSerilog((context, config) => config
     .Enrich.FromLogContext());
 
 builder.Services.AddUbpServices(builder.Configuration);
+builder.Services.AddCustomerApp();
 builder.Services.AddMobileApp();
 
 var app = builder.Build();
@@ -84,6 +85,7 @@ app.MapWhatsAppWebhookEndpoints();
 app.MapAttendanceWebhookEndpoints();
 app.MapAttendanceDeviceImportEndpoints();
 app.MapPayrollReportEndpoints();
+app.MapCustomerAppEndpoints();
 app.MapMobileEndpoints();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
