@@ -21,6 +21,25 @@ public sealed class CustomerAppSettings
     public bool ShowPaidAndDue { get; set; } = true;
     public bool ShowExpiry { get; set; } = true;
     public bool ShowEmployee { get; set; }
+
+    // المتجر والحجز (0279) — الدفع في الفرع.
+    public bool ShowBooking { get; set; } = true;
+    public bool ShowShop { get; set; } = true;
+    public bool ShowOffers { get; set; } = true;
+    public bool ShowCalculator { get; set; } = true;
+    public bool ShowReferral { get; set; } = true;
+    /// <summary>سعر البلص في حاسبة الليزر (جنيه).</summary>
+    public decimal PulsePrice { get; set; } = 1.5m;
+    /// <summary>طول خانة الحجز بالدقائق.</summary>
+    public int SlotMinutes { get; set; } = 30;
+    /// <summary>أقصى عدد أيام قدّام للحجز.</summary>
+    public int BookingDaysAhead { get; set; } = 14;
+    /// <summary>حدود مستويات العضوية بإجمالي المدفوع آخر 12 شهر.</summary>
+    public decimal SilverFrom { get; set; } = 5000m;
+    public decimal GoldFrom { get; set; } = 15000m;
+    public decimal PlatinumFrom { get; set; } = 40000m;
+    /// <summary>نص مكافأة الإحالة كما يظهر للعميل.</summary>
+    public string? ReferralRewardText { get; set; }
 }
 
 /// <summary>حالة حساب التطبيق لسجل عميل (تُعرض للاستقبال).</summary>

@@ -1,0 +1,29 @@
+@page "/sessions"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<h2>جلساتي</h2>
+@if (_error is not null) { <div class="error">@_error</div> }
+else if (_items is null) { <div class="spinner"></div> }
+else if (_items.Count == 0) { <p class="empty">لسه مفيش جلسات متسجلة.</p> }
+else
+{
+    @foreach (var s in _items)
+    {
+        <div class="card">
+            <div class="row"><span class="name">@s.ItemName</span><span class="chip brand">@Fmt.Qty(s.Quantity)</span></div>
+            <div class="row muted small"><span>@s.Date.ToString("d MMM yyyy", Fmt.Ar)</span>
+                <span>@s.BranchName @(s.EmployeeName is null ? "" : "— " + s.EmployeeName)</span></div>
+        </div>
+    }
+}
+
+@code {
+    private List<SessionDto>? _items;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = await Api.SessionsAsync(); }
+        catch (ApiException ex) { _error = ex.Message; if (ex.Unauthorized) Nav.NavigateTo("login", replace: true); }
+    }
+}

@@ -37,6 +37,7 @@ public static class ScreenCodes
     public const string ItemCategories = "ITEM_CATEGORIES";
     public const string Items = "ITEMS";
     public const string Customers = "CUSTOMERS";
+    public const string CustomerAppRequests = "CUSTOMER_APP_REQUESTS";
     public const string Suppliers = "SUPPLIERS";
     public const string StockDocuments = "STOCK_DOCUMENTS";
     public const string Stocktake = "STOCKTAKE";

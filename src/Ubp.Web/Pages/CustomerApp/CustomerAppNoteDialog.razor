@@ -1,0 +1,15 @@
+<MudDialog>
+    <DialogContent>
+        <MudTextField @bind-Value="_note" Label="@Label" Lines="3" MaxLength="500" Variant="Variant.Outlined" AutoFocus="true" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">إلغاء</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="() => Dialog.Close(DialogResult.Ok(_note ?? string.Empty))">حفظ</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Parameter] public string Label { get; set; } = "";
+    private string? _note;
+}

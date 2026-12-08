@@ -43,6 +43,31 @@
             <MudCheckBox @bind-Value="_model.ShowEmployee" Label="اسم الدكتور / الموظف" Disabled="@(!CanEdit)" />
         </div>
 
+        <MudText Typo="Typo.subtitle2" Class="mt-3">الحجز والمتجر (الدفع في الفرع)</MudText>
+        <div class="ubp-form-grid">
+            <MudCheckBox @bind-Value="_model.ShowBooking" Label="حجز موعد" Disabled="@(!CanEdit)" />
+            <MudCheckBox @bind-Value="_model.ShowShop" Label="الباقات والكروت" Disabled="@(!CanEdit)" />
+            <MudCheckBox @bind-Value="_model.ShowOffers" Label="العروض" Disabled="@(!CanEdit)" />
+            <MudCheckBox @bind-Value="_model.ShowCalculator" Label="حاسبة الليزر" Disabled="@(!CanEdit)" />
+            <MudCheckBox @bind-Value="_model.ShowReferral" Label="ادعي صاحبتك" Disabled="@(!CanEdit)" />
+        </div>
+        <div class="ubp-form-grid mt-2">
+            <MudNumericField @bind-Value="_model.PulsePrice" Label="سعر البلص في الحاسبة (جنيه)" Min="0"
+                             Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+            <MudNumericField @bind-Value="_model.SlotMinutes" Label="مدة خانة الحجز (دقيقة)" Min="15" Max="120"
+                             Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+            <MudNumericField @bind-Value="_model.BookingDaysAhead" Label="الحجز لحد كام يوم قدّام" Min="1" Max="60"
+                             Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+            <MudTextField @bind-Value="_model.ReferralRewardText" Label="مكافأة الإحالة (نص يظهر للعميل)"
+                          Variant="Variant.Outlined" Disabled="@(!CanEdit)" MaxLength="200" />
+        </div>
+        <MudText Typo="Typo.subtitle2" Class="mt-3">مستويات العضوية (إجمالي المدفوع آخر 12 شهر)</MudText>
+        <div class="ubp-form-grid">
+            <MudNumericField @bind-Value="_model.SilverFrom" Label="فضي من" Min="0" Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+            <MudNumericField @bind-Value="_model.GoldFrom" Label="ذهبي من" Min="0" Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+            <MudNumericField @bind-Value="_model.PlatinumFrom" Label="بلاتيني من" Min="0" Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+        </div>
+
         <div class="ubp-form-footer">
             <span></span>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"

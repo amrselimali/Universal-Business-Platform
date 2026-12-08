@@ -1,0 +1,106 @@
+@* طلبات الحجز والشراء من التطبيق — تأكيد أو رفض مع ملاحظة تظهر للعميلة. *@
+<MudPaper Elevation="0" Class="ubp-card">
+    <div class="d-flex gap-3 align-center flex-wrap">
+        <MudSelect T="string" Value="_status" ValueChanged="OnStatusChanged" Label="الحالة" Dense="true"
+                   Variant="Variant.Outlined" Style="max-width:220px">
+            <MudSelectItem Value="@("pending")">معلّقة</MudSelectItem>
+            <MudSelectItem Value="@("confirmed")">مؤكدة</MudSelectItem>
+            <MudSelectItem Value="@("rejected")">مرفوضة</MudSelectItem>
+            <MudSelectItem Value="@("cancelled")">ألغتها العميلة</MudSelectItem>
+            <MudSelectItem Value="@("")">الكل</MudSelectItem>
+        </MudSelect>
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync" StartIcon="@Icons.Material.Filled.Refresh">تحديث</MudButton>
+    </div>
+    @if (_rows is null) { <MudProgressLinear Indeterminate="true" Class="mt-3" /> }
+    else if (_rows.Count == 0) { <MudText Class="ubp-muted mt-4">مفيش طلبات.</MudText> }
+    else
+    {
+        <MudTable Items="_rows" Dense="true" Hover="true" Class="mt-3" Breakpoint="Breakpoint.Sm">
+            <HeaderContent>
+                <MudTh>النوع</MudTh><MudTh>العميلة</MudTh><MudTh>الفرع</MudTh><MudTh>المطلوب</MudTh>
+                <MudTh>الموعد المطلوب</MudTh><MudTh>ملاحظات</MudTh><MudTh>الحالة</MudTh><MudTh></MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@(context.Kind == "booking" ? "حجز موعد" : "شراء")</MudTd>
+                <MudTd>@context.CustomerName<br /><span class="ubp-muted" dir="ltr">@context.Phone</span></MudTd>
+                <MudTd>@context.BranchName</MudTd>
+                <MudTd>@(context.OfferTitle ?? context.CatalogTitle ?? context.ServiceText)</MudTd>
+                <MudTd dir="ltr">@(context.RequestedStart is { } s ? Fmt(s) : "—")</MudTd>
+                <MudTd>@context.Notes</MudTd>
+                <MudTd><MudChip T="string" Size="Size.Small" Color="@Color(context.Status)">@Label(context.Status)</MudChip></MudTd>
+                <MudTd>
+                    @if (CanHandle && context.Status == "pending")
+                    {
+                        <MudButton Size="Size.Small" Color="MudBlazor.Color.Success" OnClick="@(() => HandleAsync(context, true))">تأكيد</MudButton>
+                        <MudButton Size="Size.Small" Color="MudBlazor.Color.Error" OnClick="@(() => HandleAsync(context, false))">رفض</MudButton>
+                    }
+                    else if (!string.IsNullOrEmpty(context.StaffNote)) { <span class="ubp-muted">@context.StaffNote</span> }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public bool CanHandle { get; set; }
+    [Inject] private CustomerAppStoreAdminService Store { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private IDialogService Dialogs { get; set; } = default!;
+    [Inject] private IDisplayFormatter Display { get; set; } = default!;
+
+    private List<CustomerAppRequest>? _rows;
+    private string _status = "pending";
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task OnStatusChanged(string value) { _status = value; await LoadAsync(); }
+
+    private async Task LoadAsync()
+    {
+        _rows = null;
+        try
+        {
+            _rows = (await Store.ListRequestsAsync(await UserContext.RequireAsync(),
+                string.IsNullOrEmpty(_status) ? null : _status, null)).ToList();
+        }
+        catch (AppException ex) { _rows = new(); Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task HandleAsync(CustomerAppRequest row, bool confirm)
+    {
+        var note = await PromptAsync(confirm
+            ? "ملاحظة للعميلة (اختياري) — مثال: اتأكد الحجز الساعة 5 مع د/ ..."
+            : "سبب الرفض أو موعد بديل (يظهر للعميلة)");
+        if (note is null) return;
+        try
+        {
+            await Store.HandleRequestAsync(await UserContext.RequireAsync(), row.Id, confirm, note);
+            Snackbar.Add(confirm ? "اتأكد — سجّلي الحجز من شاشة الحجوزات" : "اترفض", Severity.Success);
+            await LoadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task<string?> PromptAsync(string label)
+    {
+        var parameters = new DialogParameters<CustomerAppNoteDialog> { { x => x.Label, label } };
+        var dialog = await Dialogs.ShowAsync<CustomerAppNoteDialog>("ملاحظة", parameters);
+        var result = await dialog.Result;
+        return result is { Canceled: false } ? result.Data as string ?? "" : null;
+    }
+
+    private string Fmt(DateTimeOffset value) => Display.DateTime(value);
+
+    private static string Label(string status) => status switch
+    {
+        "pending" => "معلّق", "confirmed" => "مؤكد", "rejected" => "مرفوض", "cancelled" => "ملغي", _ => status
+    };
+
+    private static Color Color(string status) => status switch
+    {
+        "pending" => MudBlazor.Color.Warning, "confirmed" => MudBlazor.Color.Success,
+        "rejected" => MudBlazor.Color.Error, _ => MudBlazor.Color.Default
+    };
+}

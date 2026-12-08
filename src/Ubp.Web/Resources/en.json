@@ -2924,5 +2924,14 @@
   "customer_app.phone_invalid": "The customer's phone number is not valid for the app — fix it first.",
   "customer_app.not_activated": "The customer has no app account yet.",
   "customer_app.color_invalid": "Color must be in #RRGGBB format",
-  "customer_app.download_url_invalid": "Download link must start with https://"
+  "customer_app.download_url_invalid": "Download link must start with https://",
+  "screen.customer_app": "Customer app requests",
+  "customer_app.request_not_pending": "This request was already handled.",
+  "customer_app.status_invalid": "Invalid status.",
+  "customer_app.title_required": "Name is required (max 150 characters).",
+  "customer_app.kind_invalid": "Type must be package or card.",
+  "customer_app.amount_invalid": "Invalid value.",
+  "customer_app.offer_range_invalid": "Offer end must be after its start.",
+  "customer_app.tier_invalid": "Invalid membership tier.",
+  "customer_app.tiers_invalid": "Tier thresholds must be silver ≤ gold ≤ platinum."
 }

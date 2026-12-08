@@ -57,6 +57,10 @@ public static partial class AppRegistry
                     A(ActionCodes.ToggleActive), A(ActionCodes.ManageCategories),
                     A(ActionCodes.ManageCustomerApp) }),
 
+        new(ScreenCodes.CustomerAppRequests, "/partners/customer-app", "PhoneIphone", "screen.customer_app",
+            GroupPartners,
+            new[] { A(ActionCodes.View), A(ActionCodes.ManageCustomerApp) }),
+
         new(ScreenCodes.Suppliers, "/partners/suppliers", "LocalShipping", "screen.suppliers", GroupPartners,
             new[] { A(ActionCodes.View), A(ActionCodes.Add), A(ActionCodes.Edit),
                     A(ActionCodes.Delete), A(ActionCodes.ToggleActive),

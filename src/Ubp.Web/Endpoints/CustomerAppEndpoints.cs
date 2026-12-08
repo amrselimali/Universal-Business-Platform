@@ -37,6 +37,7 @@ public static class CustomerAppEndpoints
             s.ListPaymentsAsync(Identity(c), ct));
         secured.MapGet("/appointments", (HttpContext c, CustomerAppService s, CancellationToken ct) =>
             s.ListAppointmentsAsync(Identity(c), ct));
+        secured.MapCustomerAppStoreEndpoints();
         return app;
     }
 
@@ -49,7 +50,9 @@ public static class CustomerAppEndpoints
             screens = new
             {
                 packages = s.ShowPackages, sessions = s.ShowSessions, payments = s.ShowPayments,
-                appointments = s.ShowAppointments, balance = s.ShowBalance
+                appointments = s.ShowAppointments, balance = s.ShowBalance,
+                booking = s.ShowBooking, shop = s.ShowShop, offers = s.ShowOffers,
+                calculator = s.ShowCalculator, referral = s.ShowReferral
             }
         });
     }
@@ -95,7 +98,7 @@ public static class CustomerAppEndpoints
         return await next(ctx);
     }
 
-    private static CustomerAppIdentity Identity(HttpContext context) =>
+    internal static CustomerAppIdentity Identity(HttpContext context) =>
         context.Items[IdentityKey] as CustomerAppIdentity
         ?? throw new InvalidOperationException("Customer identity missing.");
 }

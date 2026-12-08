@@ -1,0 +1,35 @@
+@page "/partners/customer-app"
+@attribute [Authorize]
+@inherits SecurePageBase
+<PageTitle>@T.T("screen.customer_app")</PageTitle>
+
+@* طلبات تطبيق العملاء (0279): طلبات الحجز والشراء من التطبيق، والكتالوج والعروض والحاسبة والإحالة. *@
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+    <PageHeader Title="@T.T("screen.customer_app")"
+                Subtitle="العميلة بتطلب من التطبيق، والاستقبال يأكد ويسجّل الحجز بالطريقة المعتادة. الدفع في الفرع." />
+    <MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pt-3">
+        <MudTabPanel Text="الطلبات">
+            <CustomerAppRequestsTab CanHandle="@Can(ActionCodes.ManageCustomerApp)" />
+        </MudTabPanel>
+        <MudTabPanel Text="الباقات والكروت">
+            <CustomerAppCatalogTab CanEdit="@Can(ScreenCodes.SettingsGeneral, ActionCodes.Edit)" />
+        </MudTabPanel>
+        <MudTabPanel Text="العروض">
+            <CustomerAppOffersTab CanEdit="@Can(ScreenCodes.SettingsGeneral, ActionCodes.Edit)" />
+        </MudTabPanel>
+        <MudTabPanel Text="حاسبة الليزر">
+            <CustomerAppAreasTab CanEdit="@Can(ScreenCodes.SettingsGeneral, ActionCodes.Edit)" />
+        </MudTabPanel>
+        <MudTabPanel Text="الإحالات">
+            <CustomerAppReferralsTab CanHandle="@Can(ActionCodes.ManageCustomerApp)" />
+        </MudTabPanel>
+    </MudTabs>
+}
+
+@code {
+    protected override string ScreenCode => ScreenCodes.CustomerAppRequests;
+    protected override Task OnLoadAsync() => Task.CompletedTask;
+}

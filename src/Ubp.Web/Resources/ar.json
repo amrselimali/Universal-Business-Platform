@@ -2924,5 +2924,14 @@
   "customer_app.phone_invalid": "رقم هاتف العميل غير صالح لتطبيق العملاء — عدّله أولًا.",
   "customer_app.not_activated": "العميل ليس له حساب في التطبيق بعد.",
   "customer_app.color_invalid": "اللون يجب أن يكون بصيغة #RRGGBB",
-  "customer_app.download_url_invalid": "رابط التحميل يجب أن يبدأ بـ https://"
+  "customer_app.download_url_invalid": "رابط التحميل يجب أن يبدأ بـ https://",
+  "screen.customer_app": "طلبات تطبيق العملاء",
+  "customer_app.request_not_pending": "الطلب ده اتعامل معاه قبل كده.",
+  "customer_app.status_invalid": "حالة غير صحيحة.",
+  "customer_app.title_required": "الاسم مطلوب (بحد أقصى 150 حرف).",
+  "customer_app.kind_invalid": "النوع لازم يكون باقة أو كارت.",
+  "customer_app.amount_invalid": "قيمة غير صحيحة.",
+  "customer_app.offer_range_invalid": "تاريخ نهاية العرض لازم يكون بعد البداية.",
+  "customer_app.tier_invalid": "مستوى العضوية غير صحيح.",
+  "customer_app.tiers_invalid": "حدود المستويات لازم تكون فضي ≤ ذهبي ≤ بلاتيني."
 }

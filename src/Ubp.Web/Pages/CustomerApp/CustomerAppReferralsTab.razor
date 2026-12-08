@@ -1,0 +1,54 @@
+@* الإحالات: صاحبة اتدعت من عميلة. الاستقبال يغيّر الحالة لما تيجي وتتسجل، ويقرر المكافأة يدويًا. *@
+<MudPaper Elevation="0" Class="ubp-card">
+    @if (_rows is null) { <MudProgressLinear Indeterminate="true" /> }
+    else if (_rows.Count == 0) { <MudText Class="ubp-muted">مفيش إحالات لسه.</MudText> }
+    else
+    {
+        <MudTable Items="_rows" Dense="true" Hover="true">
+            <HeaderContent><MudTh>الصاحبة</MudTh><MudTh>موبايلها</MudTh><MudTh>دعتها</MudTh><MudTh>التاريخ</MudTh><MudTh>الحالة</MudTh></HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.FriendName</MudTd>
+                <MudTd dir="ltr">@context.FriendPhone</MudTd>
+                <MudTd dir="ltr">@context.ReferrerPhone</MudTd>
+                <MudTd>@Display.Date(context.CreatedAt)</MudTd>
+                <MudTd>
+                    <MudSelect T="string" Value="context.Status" Dense="true" Disabled="@(!CanHandle)"
+                               ValueChanged="@(v => SetAsync(context, v))" Variant="Variant.Outlined">
+                        <MudSelectItem Value="@("pending")">جديدة</MudSelectItem>
+                        <MudSelectItem Value="@("joined")">اتسجلت</MudSelectItem>
+                        <MudSelectItem Value="@("rewarded")">أخدت المكافأة</MudSelectItem>
+                        <MudSelectItem Value="@("rejected")">مرفوضة</MudSelectItem>
+                    </MudSelect>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public bool CanHandle { get; set; }
+    [Inject] private CustomerAppStoreAdminService Store { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private IDisplayFormatter Display { get; set; } = default!;
+
+    private List<CustomerAppReferral>? _rows;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _rows = (await Store.ListReferralsAsync(await UserContext.RequireAsync())).ToList(); }
+        catch (AppException ex) { _rows = new(); Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task SetAsync(CustomerAppReferral row, string status)
+    {
+        try
+        {
+            await Store.SetReferralStatusAsync(await UserContext.RequireAsync(), row.Id, status);
+            row.Status = status;
+            Snackbar.Add(T.T("common.saved"), Severity.Success);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+}

@@ -107,6 +107,14 @@ public sealed class CustomerAppAdminService
             !(Uri.TryCreate(settings.DownloadUrl, UriKind.Absolute, out var uri) &&
               uri.Scheme == Uri.UriSchemeHttps))
             throw new ValidationAppException("customer_app.download_url_invalid");
+        if (settings.PulsePrice < 0 || settings.SlotMinutes is < 15 or > 120 ||
+            settings.BookingDaysAhead is < 1 or > 60)
+            throw new ValidationAppException("customer_app.amount_invalid");
+        if (settings.SilverFrom < 0 || settings.GoldFrom < settings.SilverFrom ||
+            settings.PlatinumFrom < settings.GoldFrom)
+            throw new ValidationAppException("customer_app.tiers_invalid");
+        settings.ReferralRewardText = string.IsNullOrWhiteSpace(settings.ReferralRewardText)
+            ? null : settings.ReferralRewardText.Trim();
         var old = await GetSettingsCoreAsync(ct);
         await _repository.SaveSettingsJsonAsync(JsonSerializer.Serialize(settings, Json),
             actor.UserId, ct);

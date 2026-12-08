@@ -11,6 +11,9 @@ public static class CustomerAppRegistration
         services.AddScoped<ICustomerAppRepository, CustomerAppRepository>();
         services.AddScoped<CustomerAppAdminService>();
         services.AddScoped<CustomerAppService>();
+        services.AddScoped<ICustomerAppStoreRepository, CustomerAppStoreRepository>();
+        services.AddScoped<CustomerAppStoreService>();
+        services.AddScoped<CustomerAppStoreAdminService>();
         return services;
     }
 }

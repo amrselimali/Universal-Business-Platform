@@ -1,0 +1,53 @@
+@page "/"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@* الرئيسية: ملخص الرصيد والموعد الجاي واختصارات الحجز والعروض. *@
+@if (_error is not null) { <div class="error">@_error</div> }
+else if (_home is null) { <div class="spinner"></div> }
+else
+{
+    <div class="card hero">
+        <span class="muted">أهلاً</span>
+        <span class="big">@_home.Name</span>
+        @if (_home.NextAppointment is { } next)
+        {
+            <span>📅 موعدك الجاي: @next.StartsAt.ToLocalTime().ToString("dddd d MMM — h:mm tt", Fmt.Ar)</span>
+            <span class="muted small">@next.BranchName @(next.EmployeeName is null ? "" : "— " + next.EmployeeName)</span>
+        }
+        else { <span class="muted">مفيش مواعيد قادمة</span> }
+    </div>
+
+    <div class="stats">
+        <div class="stat"><b>@Fmt.Qty(_home.RemainingSessions)</b><span>جلسات/بلصات باقية</span></div>
+        <div class="stat"><b>@_home.ActivePackages</b><span>باقات سارية</span></div>
+        <div class="stat"><b>@(_home.DueAmount is { } d ? Fmt.Money(d) : "—")</b><span>متبقي للسداد</span></div>
+    </div>
+
+    @if (_home.ExpiringSoon > 0)
+    {
+        <div class="card"><span class="chip warn">تنبيه</span>
+            <span>عندك @_home.ExpiringSoon باقة هتنتهي قريب — احجزي جلستك قبل الانتهاء.</span></div>
+    }
+
+    <div class="grid2">
+        <button class="primary" @onclick='() => Nav.NavigateTo("book")'>احجزي موعد</button>
+        <button class="ghost" @onclick='() => Nav.NavigateTo("shop")'>الباقات والكروت</button>
+    </div>
+    <div class="grid2">
+        <button class="ghost" @onclick='() => Nav.NavigateTo("calculator")'>حاسبة الليزر</button>
+        <button class="ghost" @onclick='() => Nav.NavigateTo("offers")'>العروض</button>
+    </div>
+    <button class="link" @onclick='() => Nav.NavigateTo("refer")'>🎁 ادعي صاحبتك واكسبي رصيد</button>
+}
+
+@code {
+    private HomeDto? _home;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _home = await Api.HomeAsync(); }
+        catch (ApiException ex) { _error = ex.Message; if (ex.Unauthorized) Nav.NavigateTo("login", replace: true); }
+    }
+}
