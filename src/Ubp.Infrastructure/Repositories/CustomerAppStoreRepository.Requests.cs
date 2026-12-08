@@ -36,7 +36,7 @@ public sealed partial class CustomerAppStoreRepository
         int take, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return (await connection.QueryAsync<CustomerAppRequest>(new CommandDefinition(RequestSelect + """
+        return (await connection.QueryAsync<CustomerAppRequest>(new CommandDefinition(RequestSelect + "\n" + """
             WHERE r.account_id = @accountId
             ORDER BY r.created_at DESC
             LIMIT @take
@@ -56,7 +56,7 @@ public sealed partial class CustomerAppStoreRepository
         int take, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return (await connection.QueryAsync<CustomerAppRequest>(new CommandDefinition(RequestSelect + """
+        return (await connection.QueryAsync<CustomerAppRequest>(new CommandDefinition(RequestSelect + "\n" + """
             WHERE (@status::text IS NULL OR r.status = @status)
               AND (@branchId::uuid IS NULL OR r.branch_id = @branchId)
             ORDER BY (r.status = 'pending') DESC, r.created_at DESC

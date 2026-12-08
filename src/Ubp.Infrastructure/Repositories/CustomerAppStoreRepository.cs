@@ -54,7 +54,7 @@ public sealed partial class CustomerAppStoreRepository : ICustomerAppStoreReposi
         CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return (await connection.QueryAsync<CustomerAppCatalogItem>(new CommandDefinition(CatalogSelect + """
+        return (await connection.QueryAsync<CustomerAppCatalogItem>(new CommandDefinition(CatalogSelect + "\n" + """
             WHERE (NOT @activeOnly OR c.is_active)
             ORDER BY c.sort_order, c.title
             """, new { activeOnly }, cancellationToken: ct))).ToList();
@@ -92,7 +92,7 @@ public sealed partial class CustomerAppStoreRepository : ICustomerAppStoreReposi
         CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return (await connection.QueryAsync<CustomerAppOffer>(new CommandDefinition(OfferSelect + """
+        return (await connection.QueryAsync<CustomerAppOffer>(new CommandDefinition(OfferSelect + "\n" + """
             WHERE @liveAt::timestamptz IS NULL
                OR (o.is_active AND o.starts_at <= @liveAt AND o.ends_at > @liveAt)
             ORDER BY o.ends_at
