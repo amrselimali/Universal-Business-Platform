@@ -53,7 +53,8 @@ public sealed class CustomerAppStoreTests : IClassFixture<TestDb>
                 """, new
             {
                 branch, employee, customer = customer.Id, date = day.ToDateTime(TimeOnly.MinValue),
-                s1 = At(10), e1 = At(14), s2 = At(11), e2 = At(12)
+                s1 = At(10).ToUniversalTime(), e1 = At(14).ToUniversalTime(),
+                s2 = At(11).ToUniversalTime(), e2 = At(12).ToUniversalTime()
             });
         }
 

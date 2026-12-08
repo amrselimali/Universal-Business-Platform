@@ -1,5 +1,6 @@
 using Dapper;
 using Ubp.Core.Models;
+using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -15,7 +16,12 @@ public sealed partial class CustomerAppStoreRepository
             VALUES (@Kind, @AccountId, @CustomerId, @BranchId, @CatalogId, @OfferId, @ServiceText,
                 @RequestedStart, @Notes)
             RETURNING id
-            """, request, cancellationToken: ct));
+            """, new
+        {
+            request.Kind, request.AccountId, request.CustomerId, request.BranchId, request.CatalogId,
+            request.OfferId, request.ServiceText, RequestedStart = DbTime.Utc(request.RequestedStart),
+            request.Notes
+        }, cancellationToken: ct));
     }
 
     public async Task<int> CountPendingRequestsAsync(Guid accountId, CancellationToken ct = default)

@@ -82,6 +82,7 @@ public sealed class CustomerAppTests : IClassFixture<TestDb>
                 Lines = { new BookingLineInput { ItemId = item.Id, UnitId = item.BaseUnitId,
                     WarehouseId = warehouse, Quantity = qty, UnitPrice = 100 } }
             });
+            await _db.BookingRepo.ConfirmAsync(booking.Id, actor.UserId, reserveStock: false);
             var line = (await _db.BookingService().GetAsync(actor, booking.Id)).Lines.Single();
             await _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
             { BookingLineId = line.Id, Quantity = 2, EmployeeId = executor });

@@ -96,7 +96,7 @@ public sealed partial class CustomerAppStoreRepository : ICustomerAppStoreReposi
             WHERE @liveAt::timestamptz IS NULL
                OR (o.is_active AND o.starts_at <= @liveAt AND o.ends_at > @liveAt)
             ORDER BY o.ends_at
-            """, new { liveAt }, cancellationToken: ct))).ToList();
+            """, new { liveAt = DbTime.Utc(liveAt) }, cancellationToken: ct))).ToList();
     }
 
     public async Task<CustomerAppOffer?> GetOfferAsync(Guid id, CancellationToken ct = default)
@@ -121,7 +121,8 @@ public sealed partial class CustomerAppStoreRepository : ICustomerAppStoreReposi
             """, new
         {
             offer.Id, offer.Title, offer.Body, offer.CatalogId, offer.Price, offer.OldPrice,
-            offer.StartsAt, offer.EndsAt, offer.MinTier, offer.IsActive, userId
+            StartsAt = DbTime.Utc(offer.StartsAt), EndsAt = DbTime.Utc(offer.EndsAt), offer.MinTier,
+            offer.IsActive, userId
         }, cancellationToken: ct));
     }
 
@@ -175,7 +176,7 @@ public sealed partial class CustomerAppStoreRepository : ICustomerAppStoreReposi
               AND b.starts_at IS NOT NULL AND b.ends_at IS NOT NULL
               AND b.status NOT IN ('cancelled', 'expired')
               AND b.starts_at < @to AND b.ends_at > @from
-            """, new { branchId, from, to }, cancellationToken: ct))).ToList();
+            """, new { branchId, from = DbTime.Utc(from), to = DbTime.Utc(to) }, cancellationToken: ct))).ToList();
     }
 
     private const string CatalogSelect = """
