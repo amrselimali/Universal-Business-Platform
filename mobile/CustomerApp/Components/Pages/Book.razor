@@ -1,0 +1,102 @@
+@page "/book"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@* حجز موعد: الفرع ← اليوم ← المعاد المتاح ← الخدمة. الطلب بيروح للاستقبال يأكده. *@
+<h2>احجزي موعد</h2>
+@if (_done) {
+    <div class="card"><span class="success">طلبك وصل للعيادة ✓</span>
+        <span>هيوصلك التأكيد هنا في «حسابي ← طلباتي». الدفع في الفرع.</span>
+        <button class="primary" @onclick='() => Nav.NavigateTo("account")'>طلباتي</button></div>
+}
+else
+{
+    @if (_error is not null) { <div class="error">@_error</div> }
+    <label>الفرع
+        <select @onchange="OnBranchAsync">
+            <option value="">اختاري الفرع</option>
+            @foreach (var b in _branches) { <option value="@b.Id">@b.Name</option> }
+        </select>
+    </label>
+    @if (_branchId is not null)
+    {
+        <div class="pills">
+            @foreach (var d in _days)
+            {
+                <button class="@(d == _day ? "on" : "")" @onclick="() => OnDayAsync(d)">@d.ToString("ddd d/M", Fmt.Ar)</button>
+            }
+        </div>
+        @if (_loadingSlots) { <div class="spinner" style="margin:20px auto"></div> }
+        else if (_slots.Count == 0) { <p class="empty">مفيش مواعيد متاحة في اليوم ده. جربي يوم تاني.</p> }
+        else
+        {
+            <div class="slots">
+                @foreach (var s in _slots)
+                {
+                    <button class="@(s == _slot ? "on" : "")" @onclick="() => _slot = s">@s.ToLocalTime().ToString("h:mm tt")</button>
+                }
+            </div>
+        }
+    }
+    @if (_slot is not null)
+    {
+        <label>الخدمة<input @bind="_service" placeholder="مثال: ليزر فل بودي / جلسة تنظيف" maxlength="200" /></label>
+        <label>ملاحظات (اختياري)<input @bind="_notes" maxlength="500" /></label>
+        <button class="primary" disabled="@_busy" @onclick="SubmitAsync">@(_busy ? "جاري الإرسال…" : "ابعتي طلب الحجز")</button>
+        <p class="muted small">الموعد بيتأكد من العيادة. الدفع في الفرع.</p>
+    }
+}
+
+@code {
+    private List<BranchDto> _branches = new();
+    private readonly List<DateOnly> _days = Enumerable.Range(0, 14)
+        .Select(i => DateOnly.FromDateTime(DateTime.Today.AddDays(i))).ToList();
+    private List<DateTimeOffset> _slots = new();
+    private Guid? _branchId;
+    private DateOnly _day = DateOnly.FromDateTime(DateTime.Today);
+    private DateTimeOffset? _slot;
+    private string? _service, _notes, _error;
+    private bool _busy, _loadingSlots, _done;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _branches = await Api.BranchesAsync();
+            if (_branches.Count == 1) { _branchId = _branches[0].Id; await LoadSlotsAsync(); }
+        }
+        catch (ApiException ex) { Fail(ex); }
+    }
+
+    private async Task OnBranchAsync(ChangeEventArgs e)
+    {
+        _branchId = Guid.TryParse(e.Value?.ToString(), out var id) ? id : null;
+        await LoadSlotsAsync();
+    }
+
+    private async Task OnDayAsync(DateOnly day) { _day = day; await LoadSlotsAsync(); }
+
+    private async Task LoadSlotsAsync()
+    {
+        _slot = null; _slots = new();
+        if (_branchId is null) return;
+        _loadingSlots = true;
+        try { _slots = await Api.SlotsAsync(_branchId.Value, _day); }
+        catch (ApiException ex) { Fail(ex); }
+        finally { _loadingSlots = false; }
+    }
+
+    private async Task SubmitAsync()
+    {
+        _error = null; _busy = true;
+        try { await Api.RequestBookingAsync(_branchId!.Value, _slot!.Value, _service, _notes); _done = true; }
+        catch (ApiException ex) { Fail(ex); await LoadSlotsAsync(); }
+        finally { _busy = false; }
+    }
+
+    private void Fail(ApiException ex)
+    {
+        _error = ex.Message;
+        if (ex.Unauthorized) Nav.NavigateTo("login", replace: true);
+    }
+}

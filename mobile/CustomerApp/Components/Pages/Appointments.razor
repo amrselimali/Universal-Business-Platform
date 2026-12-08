@@ -1,0 +1,33 @@
+@page "/appointments"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<div class="row" style="display:flex;justify-content:space-between;align-items:center">
+    <h2>مواعيدي</h2><button class="link" @onclick='() => Nav.NavigateTo("book")'>+ حجز جديد</button>
+</div>
+@if (_error is not null) { <div class="error">@_error</div> }
+else if (_items is null) { <div class="spinner"></div> }
+else if (_items.Count == 0) { <p class="empty">مفيش مواعيد. احجزي من «حجز جديد».</p> }
+else
+{
+    @foreach (var a in _items)
+    {
+        var upcoming = a.StartsAt > DateTimeOffset.Now;
+        <div class="card">
+            <div class="row"><span class="name">@a.StartsAt.ToLocalTime().ToString("dddd d MMM", Fmt.Ar)</span>
+                <span class="chip @(upcoming ? "ok" : "")">@Fmt.Status(a.Status, upcoming)</span></div>
+            <div class="row muted small" dir="rtl"><span>@a.StartsAt.ToLocalTime().ToString("h:mm tt", Fmt.Ar) — @a.EndsAt.ToLocalTime().ToString("h:mm tt", Fmt.Ar)</span>
+                <span>@a.BranchName @(a.EmployeeName is null ? "" : "— " + a.EmployeeName)</span></div>
+        </div>
+    }
+}
+
+@code {
+    private List<AppointmentDto>? _items;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = (await Api.AppointmentsAsync()).OrderByDescending(x => x.StartsAt).ToList(); }
+        catch (ApiException ex) { _error = ex.Message; if (ex.Unauthorized) Nav.NavigateTo("login", replace: true); }
+    }
+}

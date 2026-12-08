@@ -1,0 +1,91 @@
+@* الباقات والكروت المعروضة في التطبيق. الكارت «مشترك» = ممكن تستخدمه العيلة من نفس الرصيد. *@
+<MudPaper Elevation="0" Class="ubp-card">
+    @if (_edit is not null)
+    {
+        <MudText Typo="Typo.subtitle1" Class="mb-2">@(_edit.Id == Guid.Empty ? "إضافة" : "تعديل")</MudText>
+        <div class="ubp-form-grid">
+            <MudSelect @bind-Value="_edit.Kind" Label="النوع" Variant="Variant.Outlined">
+                <MudSelectItem Value="@("package")">باقة</MudSelectItem>
+                <MudSelectItem Value="@("card")">كارت مدفوع مقدمًا</MudSelectItem>
+            </MudSelect>
+            <MudTextField @bind-Value="_edit.Title" Label="الاسم" MaxLength="150" Variant="Variant.Outlined" />
+            <MudNumericField @bind-Value="_edit.Quantity" Label="عدد الجلسات / البلصات" Min="0.01m" Variant="Variant.Outlined" />
+            <MudNumericField @bind-Value="_edit.Price" Label="السعر" Min="0m" Variant="Variant.Outlined" />
+            <MudNumericField @bind-Value="_edit.OldPrice" Label="السعر قبل الخصم (اختياري)" Min="0m" Variant="Variant.Outlined" />
+            <MudNumericField @bind-Value="_edit.ValidityDays" Label="الصلاحية بالأيام (اختياري)" Min="1" Variant="Variant.Outlined" />
+            <MudNumericField @bind-Value="_edit.SortOrder" Label="الترتيب" Variant="Variant.Outlined" />
+            <MudTextField @bind-Value="_edit.Description" Label="الوصف" Lines="2" MaxLength="1000" Variant="Variant.Outlined" Class="ubp-span-2" />
+            <MudCheckBox @bind-Value="_edit.Shareable" Label="ممكن تشاركه مع العيلة" />
+            <MudCheckBox @bind-Value="_edit.IsActive" Label="ظاهر في التطبيق" />
+        </div>
+        <div class="ubp-form-footer">
+            <MudButton OnClick="() => _edit = null">إلغاء</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">حفظ</MudButton>
+        </div>
+    }
+    else
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanEdit)" StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="@(() => _edit = new CustomerAppCatalogItem())">إضافة باقة أو كارت</MudButton>
+        @if (_rows is null) { <MudProgressLinear Indeterminate="true" Class="mt-3" /> }
+        else
+        {
+            <MudTable Items="_rows" Dense="true" Hover="true" Class="mt-3">
+                <HeaderContent><MudTh>النوع</MudTh><MudTh>الاسم</MudTh><MudTh>الكمية</MudTh><MudTh>السعر</MudTh>
+                    <MudTh>الصلاحية</MudTh><MudTh>مشترك</MudTh><MudTh>ظاهر</MudTh><MudTh></MudTh></HeaderContent>
+                <RowTemplate>
+                    <MudTd>@(context.Kind == "card" ? "كارت" : "باقة")</MudTd>
+                    <MudTd>@context.Title</MudTd>
+                    <MudTd>@context.Quantity.ToString("0.##")</MudTd>
+                    <MudTd>@context.Price.ToString("#,0.##") @(context.OldPrice is { } o ? $"(بدل {o:#,0.##})" : "")</MudTd>
+                    <MudTd>@(context.ValidityDays is { } d ? $"{d} يوم" : "—")</MudTd>
+                    <MudTd>@(context.Shareable ? "نعم" : "لا")</MudTd>
+                    <MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
+                    <MudTd><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="@(!CanEdit)"
+                                         OnClick="@(() => _edit = Copy(context))" /></MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public bool CanEdit { get; set; }
+    [Inject] private CustomerAppStoreAdminService Store { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private List<CustomerAppCatalogItem>? _rows;
+    private CustomerAppCatalogItem? _edit;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _rows = (await Store.ListCatalogAsync(await UserContext.RequireAsync())).ToList(); }
+        catch (AppException ex) { _rows = new(); Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Store.SaveCatalogAsync(await UserContext.RequireAsync(), _edit!);
+            Snackbar.Add(T.T("common.saved"), Severity.Success);
+            _edit = null;
+            await LoadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private static CustomerAppCatalogItem Copy(CustomerAppCatalogItem x) => new()
+    {
+        Id = x.Id, Kind = x.Kind, Title = x.Title, Description = x.Description, ItemId = x.ItemId,
+        Quantity = x.Quantity, Price = x.Price, OldPrice = x.OldPrice, ValidityDays = x.ValidityDays,
+        Shareable = x.Shareable, IsActive = x.IsActive, SortOrder = x.SortOrder
+    };
+}

@@ -1,0 +1,44 @@
+@page "/calculator"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@* حاسبة الليزر: اختاري المناطق أو اكتبي عدد البلصات، وشوفي السعر التقريبي. *@
+<h2>حاسبة الليزر</h2>
+@if (_error is not null) { <div class="error">@_error</div> }
+@if (_data is null) { <div class="spinner"></div> }
+else
+{
+    <p class="muted small">اختاري المناطق، أو اكتبي عدد البلصات مباشرة. السعر تقريبي والنهائي بعد الكشف.</p>
+    <div class="grid2">
+        @foreach (var a in _data.Areas)
+        {
+            var on = _picked.Contains(a.Id);
+            <button class="@(on ? "primary" : "ghost")" @onclick="() => Toggle(a.Id)">@a.Name<br /><small>~@a.Pulses بلص</small></button>
+        }
+    </div>
+    <label>أو عدد البلصات<input type="number" inputmode="numeric" min="0" @bind="_manual" @bind:event="oninput" /></label>
+    <div class="card hero">
+        <span class="muted">إجمالي البلصات</span><span class="big">@Pulses</span>
+        <span class="muted">السعر التقريبي (@Fmt.Money(_data.PulsePrice) للبلص)</span>
+        <span class="big">@Fmt.Money(Pulses * _data.PulsePrice)</span>
+    </div>
+    <button class="primary" @onclick='() => Nav.NavigateTo("shop")'>شوفي الكروت والباقات اللي توفرلك</button>
+}
+
+@code {
+    private CalculatorDto? _data;
+    private readonly HashSet<Guid> _picked = new();
+    private int? _manual;
+    private string? _error;
+
+    private int Pulses => _manual is > 0 ? _manual.Value
+        : _data?.Areas.Where(a => _picked.Contains(a.Id)).Sum(a => a.Pulses) ?? 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _data = await Api.CalculatorAsync(); }
+        catch (ApiException ex) { _error = ex.Message; if (ex.Unauthorized) Nav.NavigateTo("login", replace: true); }
+    }
+
+    private void Toggle(Guid id) { _manual = null; if (!_picked.Remove(id)) _picked.Add(id); }
+}

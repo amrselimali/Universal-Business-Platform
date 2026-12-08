@@ -1,0 +1,29 @@
+@page "/payments"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<h2>مدفوعاتي</h2>
+@if (_error is not null) { <div class="error">@_error</div> }
+else if (_items is null) { <div class="spinner"></div> }
+else if (_items.Count == 0) { <p class="empty">مفيش مدفوعات.</p> }
+else
+{
+    <div class="card"><div class="row"><span>الإجمالي</span><span class="price">@Fmt.Money(_items.Sum(x => x.Amount))</span></div></div>
+    @foreach (var p in _items)
+    {
+        <div class="card">
+            <div class="row"><span class="name">@Fmt.Money(p.Amount)</span><span class="muted small">@p.DocNo</span></div>
+            <div class="row muted small"><span>@p.Date.ToString("d MMM yyyy", Fmt.Ar)</span><span>@p.BranchName</span></div>
+        </div>
+    }
+}
+
+@code {
+    private List<PaymentDto>? _items;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = await Api.PaymentsAsync(); }
+        catch (ApiException ex) { _error = ex.Message; if (ex.Unauthorized) Nav.NavigateTo("login", replace: true); }
+    }
+}

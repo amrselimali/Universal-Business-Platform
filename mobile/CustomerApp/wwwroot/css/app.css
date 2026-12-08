@@ -1,0 +1,74 @@
+/* تطبيق العملاء — ألوان الشركة من الإعدادات عبر --brand؛ الباقي محايد. */
+:root { --brand: #E91E8C; --ink: #2a1630; --muted: #7a6b80; --bg: #f7f2f8; --card: #fff; --line: #ecdff0; --ok: #1f8a5b; --warn: #c26a00; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font-family: "Cairo", "Segoe UI", Tahoma, sans-serif; font-size: 15px; }
+button, input, select { font: inherit; }
+
+.spinner { width: 34px; height: 34px; margin: 40vh auto; border: 3px solid var(--line);
+  border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#blazor-error-ui { display: none; position: fixed; bottom: 0; inset-inline: 0; padding: 12px; background: #fde8ec; }
+
+/* الدخول */
+.bare { min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(160deg, var(--brand), #4a1d5a); padding: 20px; }
+.login { width: 100%; max-width: 380px; background: var(--card); border-radius: 22px; padding: 26px 22px;
+  display: flex; flex-direction: column; gap: 12px; box-shadow: 0 18px 40px rgba(0,0,0,.18); }
+.login .logo { font-size: 40px; text-align: center; }
+.login h1 { margin: 0; text-align: center; font-size: 22px; }
+label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+input, select { padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); }
+input:focus, select:focus { outline: 2px solid var(--brand); border-color: transparent; }
+.primary { background: var(--brand); color: #fff; border: 0; border-radius: 14px; padding: 13px; font-weight: 700; }
+.primary:disabled { opacity: .55; }
+.ghost { background: transparent; color: var(--brand); border: 1px solid var(--brand); border-radius: 14px; padding: 11px; font-weight: 700; }
+.link { background: none; border: 0; color: var(--brand); padding: 6px; }
+.muted { color: var(--muted); margin: 0; }
+.small { font-size: 12px; }
+.error { background: #fde8ec; color: #a3122f; padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+.success { background: #e6f6ee; color: var(--ok); padding: 10px 12px; border-radius: 10px; font-size: 13px; }
+
+/* الإطار */
+.shell { min-height: 100vh; display: flex; flex-direction: column; }
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; justify-content: space-between;
+  padding: calc(env(safe-area-inset-top) + 12px) 16px 12px; background: var(--card); border-bottom: 1px solid var(--line); }
+.topbar .title { font-weight: 800; color: var(--brand); font-size: 18px; }
+.content { flex: 1; padding: 14px 14px 96px; display: flex; flex-direction: column; gap: 12px; }
+.tabs { position: fixed; bottom: 0; inset-inline: 0; display: flex; background: var(--card);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+.tabs a { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px;
+  color: var(--muted); text-decoration: none; font-size: 18px; }
+.tabs a span { font-size: 11px; }
+.tabs a.active { color: var(--brand); }
+
+/* البطاقات */
+h2 { margin: 6px 2px 0; font-size: 17px; }
+.card { background: var(--card); border-radius: 18px; padding: 14px 16px; border: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 6px; }
+.card .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.card .name { font-weight: 700; }
+.hero { background: linear-gradient(150deg, var(--brand), #4a1d5a); color: #fff; border: 0; }
+.hero .muted { color: rgba(255,255,255,.8); }
+.big { font-size: 30px; font-weight: 800; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px 8px; text-align: center; }
+.stat b { display: block; font-size: 20px; color: var(--brand); }
+.stat span { font-size: 11px; color: var(--muted); }
+.bar { height: 8px; background: var(--line); border-radius: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--brand); border-radius: 8px; }
+.chip { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; background: var(--line); color: var(--ink); }
+.chip.ok { background: #e6f6ee; color: var(--ok); }
+.chip.warn { background: #fff1de; color: var(--warn); }
+.chip.brand { background: var(--brand); color: #fff; }
+.empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pills { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.pills button { white-space: nowrap; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  border-radius: 20px; padding: 8px 14px; }
+.pills button.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.slots button { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 0; direction: ltr; }
+.slots button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.price { font-weight: 800; color: var(--brand); }
+.strike { text-decoration: line-through; color: var(--muted); font-size: 12px; }

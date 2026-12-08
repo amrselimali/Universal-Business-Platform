@@ -1,0 +1,86 @@
+@page "/shop"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@* الباقات والكروت: العميلة تختار وتبعت طلب، والدفع في الفرع. *@
+<h2>الباقات والكروت</h2>
+<div class="pills">
+    <button class="@(_kind == null ? "on" : "")" @onclick="() => _kind = null">الكل</button>
+    <button class="@(_kind == "package" ? "on" : "")" @onclick='() => _kind = "package"'>باقات</button>
+    <button class="@(_kind == "card" ? "on" : "")" @onclick='() => _kind = "card"'>كروت مدفوعة مقدمًا</button>
+</div>
+<button class="link" @onclick='() => Nav.NavigateTo("calculator")'>🧮 مش عارفة تختاري؟ احسبي بالحاسبة</button>
+@if (_message is not null) { <div class="@(_ok ? "success" : "error")">@_message</div> }
+@if (_items is null) { <div class="spinner"></div> }
+else if (!Shown.Any()) { <p class="empty">مفيش حاجة معروضة دلوقتي.</p> }
+else
+{
+    @foreach (var c in Shown)
+    {
+        <div class="card">
+            <div class="row"><span class="name">@c.Title</span>
+                <span class="chip @(c.Kind == "card" ? "brand" : "")">@(c.Kind == "card" ? "كارت" : "باقة")</span></div>
+            @if (!string.IsNullOrWhiteSpace(c.Description)) { <span class="muted small">@c.Description</span> }
+            <div class="row small"><span>@Fmt.Qty(c.Quantity) @(c.Kind == "card" ? "جلسة/بلص" : "جلسة")</span>
+                @if (c.ValidityDays is { } d) { <span>صالح @d يوم</span> }
+                @if (c.Shareable) { <span class="chip ok">ينفع للعيلة</span> }</div>
+            <div class="row">
+                <span><span class="price">@Fmt.Money(c.Price)</span>
+                    @if (c.OldPrice is { } o && o > c.Price) { <span class="strike"> @Fmt.Money(o)</span> }</span>
+                <button class="primary" style="padding:9px 16px" disabled="@_busy" @onclick="() => Pick(c)">اطلبي</button>
+            </div>
+            @if (_picked == c.Id)
+            {
+                <label>الفرع اللي هتدفعي فيه
+                    <select @bind="_branchId">
+                        @foreach (var b in _branches) { <option value="@b.Id">@b.Name</option> }
+                    </select>
+                </label>
+                <button class="primary" disabled="@_busy" @onclick="() => OrderAsync(c)">تأكيد الطلب</button>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<CatalogDto>? _items;
+    private List<BranchDto> _branches = new();
+    private string? _kind, _message;
+    private Guid? _picked;
+    private Guid _branchId;
+    private bool _busy, _ok;
+
+    private IEnumerable<CatalogDto> Shown => (_items ?? new()).Where(x => _kind is null || x.Kind == _kind);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _items = await Api.CatalogAsync();
+            _branches = await Api.BranchesAsync();
+            if (_branches.Count > 0) _branchId = _branches[0].Id;
+        }
+        catch (ApiException ex) { _items = new(); Fail(ex); }
+    }
+
+    private void Pick(CatalogDto c) { _picked = c.Id; _message = null; }
+
+    private async Task OrderAsync(CatalogDto c)
+    {
+        _busy = true; _message = null;
+        try
+        {
+            await Api.RequestPurchaseAsync(_branchId, c.Id, null, null);
+            _ok = true; _message = $"طلبتي «{c.Title}» ✓ — هتدفعي في الفرع، والعيادة هتأكد معاكي.";
+            _picked = null;
+        }
+        catch (ApiException ex) { Fail(ex); }
+        finally { _busy = false; }
+    }
+
+    private void Fail(ApiException ex)
+    {
+        _ok = false; _message = ex.Message;
+        if (ex.Unauthorized) Nav.NavigateTo("login", replace: true);
+    }
+}

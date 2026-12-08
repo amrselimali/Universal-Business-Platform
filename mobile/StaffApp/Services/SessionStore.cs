@@ -8,6 +8,7 @@ public sealed class SessionStore
 {
     private const string RefreshKey = "staff_refresh";
     private const string NameKey = "staff_name";
+    private const string ThemeKey = "staff_theme";
 
     public string? AccessToken { get; set; }
     public ProfileDto? Profile { get; set; }
@@ -22,6 +23,13 @@ public sealed class SessionStore
     {
         AccessToken = accessToken;
         try { await SecureStorage.Default.SetAsync(RefreshKey, refreshToken); } catch { }
+    }
+
+    /// <summary>لون البرنامج من الويب (الإعدادات العامة)، محفوظ عشان يظهر من أول شاشة.</summary>
+    public string ThemeColor
+    {
+        get => Preferences.Default.Get(ThemeKey, "#E91E8C");
+        set => Preferences.Default.Set(ThemeKey, value);
     }
 
     public string? LastUsername

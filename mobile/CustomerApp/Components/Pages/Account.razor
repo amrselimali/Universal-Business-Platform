@@ -1,0 +1,95 @@
+@page "/account"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@* حسابي: مستوى العضوية، كود الدعوة وادعي صاحبتك، طلباتي، وروابط السجل. *@
+@if (_error is not null) { <div class="error">@_error</div> }
+@if (_m is not null)
+{
+    <div class="card hero">
+        <div class="row"><span class="muted">مستوى العضوية</span><span class="chip brand" style="background:#fff;color:var(--brand)">@Fmt.Tier(_m.Tier)</span></div>
+        <span class="muted small">مدفوعاتك آخر 12 شهر: @Fmt.Money(_m.PaidLast12Months)</span>
+        @if (_m.NextTier is not null && _m.RemainingToNext is { } left)
+        {
+            var target = _m.PaidLast12Months + left;
+            var pct = target <= 0 ? 0 : (int)Math.Round(_m.PaidLast12Months / target * 100);
+            <div class="bar" style="background:rgba(255,255,255,.3)"><i style="width:@(pct)%;background:#fff"></i></div>
+            <span class="small">باقي @Fmt.Money(left) وتوصلي @Fmt.Tier(_m.NextTier)</span>
+        }
+    </div>
+
+    @if (_m.ReferralCode is not null)
+    {
+        <div class="card">
+            <span class="name">🎁 ادعي صاحبتك</span>
+            @if (!string.IsNullOrWhiteSpace(_m.ReferralRewardText)) { <span class="muted small">@_m.ReferralRewardText</span> }
+            <div class="row"><span class="muted small">كودك</span><span class="chip brand" dir="ltr">@_m.ReferralCode</span></div>
+            <label>اسم صاحبتك<input @bind="_friendName" maxlength="100" /></label>
+            <label>موبايلها<input type="tel" inputmode="tel" dir="ltr" @bind="_friendPhone" placeholder="01xxxxxxxxx" /></label>
+            @if (_referMsg is not null) { <div class="@(_referOk ? "success" : "error")">@_referMsg</div> }
+            <button class="primary" disabled="@_busy" @onclick="ReferAsync">ابعتي الدعوة للعيادة</button>
+        </div>
+    }
+}
+
+<h2>طلباتي</h2>
+@if (_requests is null) { <div class="spinner" style="margin:20px auto"></div> }
+else if (_requests.Count == 0) { <p class="empty">مفيش طلبات.</p> }
+else
+{
+    @foreach (var r in _requests)
+    {
+        <div class="card">
+            <div class="row"><span class="name">@(r.Kind == "booking" ? "حجز موعد" : "طلب شراء")@(r.Title is null ? "" : " — " + r.Title)</span>
+                <span class="chip @(r.Status == "confirmed" ? "ok" : r.Status == "pending" ? "warn" : "")">@Fmt.RequestStatus(r.Status)</span></div>
+            @if (r.RequestedStart is { } s) { <span class="small">📅 @s.ToLocalTime().ToString("dddd d MMM — h:mm tt", Fmt.Ar)</span> }
+            <span class="muted small">@r.BranchName</span>
+            @if (!string.IsNullOrWhiteSpace(r.StaffNote)) { <span class="small">💬 @r.StaffNote</span> }
+            @if (r.Status == "pending") { <button class="link" @onclick="() => CancelAsync(r)">إلغاء الطلب</button> }
+        </div>
+    }
+}
+
+<div class="grid2">
+    <button class="ghost" @onclick='() => Nav.NavigateTo("sessions")'>جلساتي</button>
+    <button class="ghost" @onclick='() => Nav.NavigateTo("payments")'>مدفوعاتي</button>
+    <button class="ghost" @onclick='() => Nav.NavigateTo("appointments")'>مواعيدي</button>
+    <button class="ghost" @onclick='() => Nav.NavigateTo("change-password")'>كلمة المرور</button>
+</div>
+
+@code {
+    private MembershipDto? _m;
+    private List<RequestDto>? _requests;
+    private string? _error, _friendName, _friendPhone, _referMsg;
+    private bool _busy, _referOk;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { _m = await Api.MembershipAsync(); _requests = await Api.RequestsAsync(); }
+        catch (ApiException ex) { _requests ??= new(); Fail(ex); }
+    }
+
+    private async Task ReferAsync()
+    {
+        _busy = true; _referMsg = null;
+        try
+        {
+            await Api.ReferAsync(_friendName ?? "", _friendPhone ?? "");
+            _referOk = true; _referMsg = "الدعوة وصلت للعيادة ✓"; _friendName = _friendPhone = null;
+        }
+        catch (ApiException ex) { _referOk = false; _referMsg = ex.Message; }
+        finally { _busy = false; }
+    }
+
+    private async Task CancelAsync(RequestDto r)
+    {
+        try { await Api.CancelRequestAsync(r.Id); r.Status = "cancelled"; }
+        catch (ApiException ex) { Fail(ex); }
+    }
+
+    private void Fail(ApiException ex)
+    {
+        _error = ex.Message;
+        if (ex.Unauthorized) Nav.NavigateTo("login", replace: true);
+    }
+}

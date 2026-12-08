@@ -55,15 +55,34 @@ jobs:
           -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
           -p:AcceptAndroidSDKLicenses=True
 
+      # مفتاح توقيع ثابت من Secrets: كل نسخة جديدة تتثبت «تحديث» فوق القديمة بدل ما تتطلب حذفها.
+      # لو الـSecrets مش موجودة، البناء يكمل بمفتاح مؤقت (ونسخته محتاجة حذف القديمة قبل التثبيت).
+      - name: Prepare release signing key
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEY_ALIAS" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            echo "args=-p:AndroidKeyStore=true -p:AndroidSigningKeyStore=$RUNNER_TEMP/release.keystore -p:AndroidSigningKeyAlias=$KEY_ALIAS -p:AndroidSigningKeyPass=env:ANDROID_KEYSTORE_PASSWORD -p:AndroidSigningStorePass=env:ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_OUTPUT"
+            echo "Signing with the fixed release key."
+          else
+            echo "::warning::ANDROID_KEYSTORE_B64 / ANDROID_KEY_ALIAS secrets are missing — APK signed with a temporary key (install will require uninstalling the old app)."
+          fi
+
       - name: Build APK
         env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           APP_TITLE: ${{ inputs.app_title || 'Barbie Staff' }}
           APP_ID: ${{ inputs.app_id || 'online.barbieeg.staff' }}
         run: >
           dotnet publish mobile/StaffApp/StaffApp.csproj -f net10.0-android -c Release -o out
           -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
           -p:ApplicationTitle="$APP_TITLE" -p:ApplicationId="$APP_ID"
-          -p:ApplicationVersion=${{ github.run_number }}
+          -p:ApplicationVersion=$((1000 + ${{ github.run_number }}))
+          -p:ApplicationDisplayVersion=1.0.${{ github.run_number }}
+          ${{ steps.sign.outputs.args }}
 
       - name: Collect APK
         run: |
@@ -93,7 +112,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           for i in 1 2 3; do
-            git fetch -q origin apk-builds 2>/dev/null && git reset -q --soft FETCH_HEAD || true
+            git fetch -q origin apk-builds 2>/dev/null && git reset -q --mixed FETCH_HEAD || true
             git add "$name"
             git commit -q -m "APK ${BRANCH_NAME} run ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" || true
             git push -q origin HEAD:apk-builds && exit 0

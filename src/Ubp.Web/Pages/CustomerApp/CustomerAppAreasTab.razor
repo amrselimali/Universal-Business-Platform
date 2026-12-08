@@ -1,0 +1,60 @@
+@* مناطق حاسبة الليزر: عدد البلصات التقريبي لكل منطقة. سعر البلص من إعدادات التطبيق. *@
+<MudPaper Elevation="0" Class="ubp-card">
+    <MudText Typo="Typo.caption" Class="ubp-muted">سعر البلص نفسه بيتظبط من الإعدادات العامة ← تطبيق العملاء.</MudText>
+    <div class="ubp-form-grid mt-2">
+        <MudTextField @bind-Value="_edit.Name" Label="المنطقة" MaxLength="100" Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+        <MudNumericField @bind-Value="_edit.Pulses" Label="عدد البلصات التقريبي" Min="1" Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+        <MudNumericField @bind-Value="_edit.SortOrder" Label="الترتيب" Variant="Variant.Outlined" Disabled="@(!CanEdit)" />
+        <MudCheckBox @bind-Value="_edit.IsActive" Label="ظاهرة" Disabled="@(!CanEdit)" />
+    </div>
+    <div class="ubp-form-footer">
+        <MudButton OnClick="@(() => _edit = new CustomerAppLaserArea())" Disabled="@(!CanEdit)">جديد</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(!CanEdit || _busy)">حفظ</MudButton>
+    </div>
+    @if (_rows is not null)
+    {
+        <MudTable Items="_rows" Dense="true" Hover="true" Class="mt-3">
+            <HeaderContent><MudTh>المنطقة</MudTh><MudTh>البلصات</MudTh><MudTh>الترتيب</MudTh><MudTh>ظاهرة</MudTh><MudTh></MudTh></HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Name</MudTd><MudTd>@context.Pulses</MudTd><MudTd>@context.SortOrder</MudTd>
+                <MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
+                <MudTd><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="@(!CanEdit)"
+                                     OnClick="@(() => _edit = new CustomerAppLaserArea { Id = context.Id, Name = context.Name, Pulses = context.Pulses, SortOrder = context.SortOrder, IsActive = context.IsActive })" /></MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public bool CanEdit { get; set; }
+    [Inject] private CustomerAppStoreAdminService Store { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private List<CustomerAppLaserArea>? _rows;
+    private CustomerAppLaserArea _edit = new();
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _rows = (await Store.ListAreasAsync(await UserContext.RequireAsync())).ToList(); }
+        catch (AppException ex) { _rows = new(); Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Store.SaveAreaAsync(await UserContext.RequireAsync(), _edit);
+            Snackbar.Add(T.T("common.saved"), Severity.Success);
+            _edit = new CustomerAppLaserArea();
+            await LoadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

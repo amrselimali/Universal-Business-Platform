@@ -1,0 +1,111 @@
+@* العروض: تظهر في التطبيق بعدّاد تنازلي لحد تاريخ النهاية؛ ممكن تتقفل على مستوى عضوية. *@
+<MudPaper Elevation="0" Class="ubp-card">
+    @if (_edit is not null)
+    {
+        <div class="ubp-form-grid">
+            <MudTextField @bind-Value="_edit.Title" Label="عنوان العرض" MaxLength="150" Variant="Variant.Outlined" />
+            <MudSelect T="Guid?" @bind-Value="_edit.CatalogId" Label="مرتبط بباقة/كارت (اختياري)" Variant="Variant.Outlined" Clearable="true">
+                @foreach (var c in _catalog) { <MudSelectItem T="Guid?" Value="@c.Id">@c.Title</MudSelectItem> }
+            </MudSelect>
+            <MudNumericField @bind-Value="_edit.Price" Label="سعر العرض" Min="0m" Variant="Variant.Outlined" />
+            <MudNumericField @bind-Value="_edit.OldPrice" Label="السعر قبل العرض" Min="0m" Variant="Variant.Outlined" />
+            <MudDatePicker @bind-Date="_from" Label="من" Variant="Variant.Outlined" />
+            <MudDatePicker @bind-Date="_to" Label="لحد (آخر يوم)" Variant="Variant.Outlined" />
+            <MudSelect T="string" @bind-Value="_edit.MinTier" Label="لمستوى عضوية" Variant="Variant.Outlined" Clearable="true">
+                <MudSelectItem T="string" Value="@("silver")">فضي وأعلى</MudSelectItem>
+                <MudSelectItem T="string" Value="@("gold")">ذهبي وأعلى</MudSelectItem>
+                <MudSelectItem T="string" Value="@("platinum")">بلاتيني</MudSelectItem>
+            </MudSelect>
+            <MudCheckBox @bind-Value="_edit.IsActive" Label="مفعّل" />
+            <MudTextField @bind-Value="_edit.Body" Label="التفاصيل" Lines="3" MaxLength="1000" Variant="Variant.Outlined" Class="ubp-span-2" />
+        </div>
+        <div class="ubp-form-footer">
+            <MudButton OnClick="() => _edit = null">إلغاء</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="_busy">حفظ</MudButton>
+        </div>
+    }
+    else
+    {
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!CanEdit)" StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="NewOffer">إضافة عرض</MudButton>
+        @if (_rows is null) { <MudProgressLinear Indeterminate="true" Class="mt-3" /> }
+        else
+        {
+            <MudTable Items="_rows" Dense="true" Hover="true" Class="mt-3">
+                <HeaderContent><MudTh>العرض</MudTh><MudTh>السعر</MudTh><MudTh>من</MudTh><MudTh>لحد</MudTh>
+                    <MudTh>المستوى</MudTh><MudTh>مفعّل</MudTh><MudTh></MudTh></HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.Title</MudTd>
+                    <MudTd>@(context.Price?.ToString("#,0.##") ?? "—")</MudTd>
+                    <MudTd>@Display.Date(context.StartsAt)</MudTd>
+                    <MudTd>@Display.Date(context.EndsAt.AddSeconds(-1))</MudTd>
+                    <MudTd>@(context.MinTier ?? "الكل")</MudTd>
+                    <MudTd>@(context.IsActive ? "نعم" : "لا")</MudTd>
+                    <MudTd><MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Disabled="@(!CanEdit)"
+                                         OnClick="@(() => EditOffer(context))" /></MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public bool CanEdit { get; set; }
+    [Inject] private CustomerAppStoreAdminService Store { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+    [Inject] private IDisplayFormatter Display { get; set; } = default!;
+
+    private List<CustomerAppOffer>? _rows;
+    private List<CustomerAppCatalogItem> _catalog = new();
+    private CustomerAppOffer? _edit;
+    private DateTime? _from, _to;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _catalog = (await Store.ListCatalogAsync(actor)).ToList();
+            _rows = (await Store.ListOffersAsync(actor)).ToList();
+        }
+        catch (AppException ex) { _rows = new(); Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private void NewOffer()
+    {
+        _edit = new CustomerAppOffer();
+        _from = Display.Today; _to = Display.Today.AddDays(6);
+    }
+
+    private void EditOffer(CustomerAppOffer o)
+    {
+        _edit = new CustomerAppOffer
+        {
+            Id = o.Id, Title = o.Title, Body = o.Body, CatalogId = o.CatalogId, Price = o.Price,
+            OldPrice = o.OldPrice, MinTier = o.MinTier, IsActive = o.IsActive
+        };
+        _from = Display.ToUserTime(o.StartsAt).Date;
+        _to = Display.ToUserTime(o.EndsAt.AddSeconds(-1)).Date;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_from is null || _to is null) { Snackbar.Add("حدد تاريخ البداية والنهاية", Severity.Warning); return; }
+        _edit!.StartsAt = Display.StartOfDay(_from.Value);
+        _edit.EndsAt = Display.StartOfDay(_to.Value.AddDays(1));
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            await Store.SaveOfferAsync(actor, _edit);
+            Snackbar.Add(T.T("common.saved"), Severity.Success);
+            _edit = null;
+            _rows = (await Store.ListOffersAsync(actor)).ToList();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

@@ -120,6 +120,10 @@ public partial class PartnerList
         if ((await dialog.Result) is { Canceled: false }) { await ReloadAsync(); ShowSuccess("common.saved"); }
     }
 
+    private async Task CustomerAppAsync(Partner partner) =>
+        await DialogService.ShowAsync<CustomerAppAccountDialog>("حساب تطبيق العملاء",
+            new DialogParameters { ["Model"] = partner });
+
     /// <summary>
     /// تعديل مباشر لأرصدة العميل الافتتاحية بصلاحية مستقلة: بلا أي أثر محاسبي،
     /// وبمنع البنود التي نُفّذت أو حُصّلت أو حُوّلت أو سُوّيت.

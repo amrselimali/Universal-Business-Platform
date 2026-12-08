@@ -13,7 +13,6 @@ public sealed partial class PayrollEngineFixesDbTests
 {
     private async Task GroupPolicyBodyAsync()
     {
-        await ResetAttendanceSettingsAsync();
         var branch = await _db.CreateBranchAsync("ENG-P1", "فرع اختبار السياسات");
         var groupId = await ConfigRepo().CreateGroupAsync(new PayrollGroup
         {
@@ -83,7 +82,6 @@ public sealed partial class PayrollEngineFixesDbTests
     [Fact]
     public async Task FinalSettlementUsesProratedNetAndPeriodDaysDenominator()
     {
-        await ResetAttendanceSettingsAsync();
         var branch = await _db.CreateBranchAsync("ENG-F1", "فرع اختبار التسوية");
         var employeeId = await CreateEmployeeAsync("F1", branch, new DateTime(2026, 1, 1));
         await ApproveEmployeeAsync(employeeId, 31000m);

@@ -1,0 +1,40 @@
+@page "/packages"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<h2>باقاتي ورصيدي</h2>
+@if (_error is not null) { <div class="error">@_error</div> }
+else if (_items is null) { <div class="spinner"></div> }
+else if (_items.Count == 0) { <p class="empty">مفيش باقات أو خدمات محجوزة.</p> }
+else
+{
+    @foreach (var p in _items)
+    {
+        var pct = p.BookedQty <= 0 ? 0 : (int)Math.Round(p.ConsumedQty / p.BookedQty * 100);
+        <div class="card">
+            <div class="row"><span class="name">@p.ItemName</span>
+                @if (p.RemainingQty > 0) { <span class="chip ok">باقي @Fmt.Qty(p.RemainingQty)</span> }
+                else { <span class="chip">خلصت</span> }</div>
+            <div class="bar"><i style="width:@(pct)%"></i></div>
+            <div class="row muted small"><span>استخدمتي @Fmt.Qty(p.ConsumedQty) من @Fmt.Qty(p.BookedQty)</span>
+                <span>@p.BranchName</span></div>
+            @if (p.PackageValue is { } v)
+            {
+                <div class="row small"><span>القيمة @Fmt.Money(v)</span>
+                    <span>مدفوع @Fmt.Money(p.PaidAmount ?? 0)</span>
+                    @if ((p.DueAmount ?? 0) > 0) { <span class="chip warn">متبقي @Fmt.Money(p.DueAmount!.Value)</span> }</div>
+            }
+            @if (p.ExpiresAt is { } exp) { <span class="muted small">صالحة لحد @exp.ToLocalTime().ToString("d MMM yyyy", Fmt.Ar)</span> }
+        </div>
+    }
+}
+
+@code {
+    private List<PackageDto>? _items;
+    private string? _error;
+    protected override async Task OnInitializedAsync()
+    {
+        try { _items = await Api.PackagesAsync(); }
+        catch (ApiException ex) { _error = ex.Message; if (ex.Unauthorized) Nav.NavigateTo("login", replace: true); }
+    }
+}

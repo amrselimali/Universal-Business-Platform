@@ -1,0 +1,136 @@
+@using Ubp.Core.Results
+@inherits ComponentBase
+
+@* حساب العميل في تطبيق العملاء: تفعيل، إعادة تعيين كلمة المرور، إيقاف/تشغيل — 0278. *@
+<MudDialog>
+    <TitleContent><MudText Typo="Typo.h6">حساب تطبيق العملاء — @Model.NameAr</MudText></TitleContent>
+    <DialogContent>
+        @if (_status is null)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Class="mb-3">
+                <tbody>
+                    <tr><td>الحالة</td><td><MudChip T="string" Size="Size.Small" Color="@StatusColor">@StatusText</MudChip></td></tr>
+                    <tr><td>رقم الدخول</td><td>@(_status.Phone ?? Model.Phone ?? "—")</td></tr>
+                    @if (_status.AccountId is not null)
+                    {
+                        <tr><td>آخر دخول</td><td>@(_status.LastLoginAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "لم يدخل بعد")</td></tr>
+                        @if (_status.LinkedCustomers > 1)
+                        {
+                            <tr><td>الفروع المربوطة</td><td>@_status.LinkedCustomers</td></tr>
+                        }
+                    }
+                </tbody>
+            </MudSimpleTable>
+
+            @if (_activation is not null)
+            {
+                @if (string.IsNullOrEmpty(_activation.TemporaryPassword))
+                {
+                    <MudAlert Severity="Severity.Success" Dense="true">
+                        للرقم حساب قائم في فرع آخر، وتم ربط العميل به. يدخل العميل بنفس كلمة مروره الحالية.
+                    </MudAlert>
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Success" Dense="true" Class="mb-2">
+                        كلمة المرور المؤقتة (تظهر مرة واحدة فقط):
+                        <b style="font-size:1.4rem;letter-spacing:4px;direction:ltr;display:inline-block">@_activation.TemporaryPassword</b>
+                    </MudAlert>
+                    <MudButton Href="@_activation.WhatsAppUrl" Target="_blank" Variant="Variant.Filled"
+                               Color="Color.Success" StartIcon="@Icons.Custom.Brands.WhatsApp" FullWidth="true">
+                        إرسال البيانات للعميل على واتساب
+                    </MudButton>
+                    <MudText Typo="Typo.caption" Class="ubp-muted mt-1">
+                        يفتح واتساب على جهازك برسالة جاهزة؛ راجعها ثم اضغط إرسال. سيُطلب من العميل تغيير كلمة المرور عند أول دخول.
+                    </MudText>
+                }
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close" Disabled="_busy">@T.T("common.close")</MudButton>
+        @if (_status is not null && _activation is null)
+        {
+            @if (_status.AccountId is null)
+            {
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy"
+                           OnClick="@(() => ActivateAsync(false))">تفعيل الحساب</MudButton>
+            }
+            else
+            {
+                <MudButton Color="@(_status.IsActive ? Color.Error : Color.Success)" Variant="Variant.Text"
+                           Disabled="_busy" OnClick="ToggleAsync">@(_status.IsActive ? "إيقاف الحساب" : "تشغيل الحساب")</MudButton>
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy"
+                           OnClick="@(() => ActivateAsync(true))">إعادة تعيين كلمة المرور</MudButton>
+            }
+        }
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter, EditorRequired] public Partner Model { get; set; } = default!;
+    [Inject] private CustomerAppAdminService CustomerApp { get; set; } = default!;
+    [Inject] private UserContext UserContext { get; set; } = default!;
+    [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    private CustomerAppAccountStatus? _status;
+    private CustomerAppActivation? _activation;
+    private bool _busy;
+
+    private bool Locked => _status?.LockedUntil is { } until && until > DateTimeOffset.UtcNow;
+    private string StatusText => _status switch
+    {
+        { AccountId: null } => "غير مفعّل",
+        { IsActive: false } => "موقوف",
+        _ when Locked => "مقفول مؤقتًا (محاولات خاطئة)",
+        { MustChangePassword: true } => "مفعّل — لم يغيّر كلمة المرور المؤقتة",
+        _ => "مفعّل"
+    };
+    private Color StatusColor => _status switch
+    {
+        { AccountId: null } => Color.Default,
+        { IsActive: false } => Color.Error,
+        _ when Locked => Color.Warning,
+        _ => Color.Success
+    };
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _status = await CustomerApp.GetStatusAsync(await UserContext.RequireAsync(), Model.Id); }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); MudDialog.Cancel(); }
+    }
+
+    private async Task ActivateAsync(bool reset)
+    {
+        _busy = true;
+        try
+        {
+            _activation = await CustomerApp.ActivateAsync(await UserContext.RequireAsync(), Model.Id, reset);
+            await LoadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task ToggleAsync()
+    {
+        _busy = true;
+        try
+        {
+            await CustomerApp.SetActiveAsync(await UserContext.RequireAsync(), Model.Id, !_status!.IsActive);
+            await LoadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private void Close() => MudDialog.Close();
+}

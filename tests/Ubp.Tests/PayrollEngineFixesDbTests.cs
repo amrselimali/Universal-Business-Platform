@@ -40,12 +40,18 @@ public sealed partial class PayrollEngineFixesDbTests : IClassFixture<TestDb>
         new PayrollAllocationService(new PayrollAllocationRepository(_db.Factory)),
         new PayrollAuditWriter(new AuditService(new AuditRepository(_db.Factory))),
         new EmployeeAdvanceRepository(_db.Factory), new PayrollPolicyResolver(),
-        ProviderService());
+        ProviderService(), Settings());
 
     private PayrollNetCalculationService NetService() => new(
-        FoundationRepo(), ConfigRepo(), OpsRepo(), StatutoryRepo(), RunRepo(), EmployeeRepo(),
+        FoundationRepo(), ConfigRepo(), OpsRepo(), StatutoryRepo(),
+        new PayrollOpeningBalanceRepository(_db.Factory), RunRepo(), EmployeeRepo(),
         Calculator(), new PayrollSimulationRepository(_db.Factory), new PayrollPolicyResolver(),
-        ProviderService());
+        ProviderService(), Settings());
+
+    // خضوع الشركة للضريبة/التأمينات/الصحة (0268): الخدمات تقرأ الإعداد الحقيقي من القاعدة.
+    private SettingsService Settings() => new(new SettingsRepository(_db.Factory),
+        new AuditRepository(_db.Factory),
+        new PermissionService(new PermissionRepository(_db.Factory), _db.Cache), _db.Cache);
 
     private PayrollSettlementService SettlementService() => new(
         NetService(), OpsRepo(), new PayrollSettlementRepository(_db.Factory), StatutoryRepo(),
@@ -55,7 +61,8 @@ public sealed partial class PayrollEngineFixesDbTests : IClassFixture<TestDb>
         new JournalEntryRepository(_db.Factory), new JournalPostingRepository(_db.Factory),
         new EmployeeAdvanceRepository(_db.Factory),
         new PayrollPaymentPostingRepository(_db.Factory), new TreasuryRepository(_db.Factory),
-        new PermissionService(new PermissionRepository(_db.Factory), _db.Cache), _db.Factory);
+        new PermissionService(new PermissionRepository(_db.Factory), _db.Cache), _db.Factory,
+        ConfigRepo());
 
     private async Task<Guid> CreateEmployeeAsync(string tag, Guid branch, DateTime? hireDate, bool active = true)
     {
@@ -84,43 +91,17 @@ public sealed partial class PayrollEngineFixesDbTests : IClassFixture<TestDb>
         }, actor.UserId);
     }
 
-    private async Task ResetAttendanceSettingsAsync()
-    {
-        var actor = await _db.AdminActorAsync();
-        await ConfigRepo().SaveAttendanceSettingsAsync(
-            PayrollAttendanceSettings.Defaults(), actor.UserId);
-    }
-
+    // 0276: أُلغيت القاعدة الواحدة payroll_attendance_settings وانتقلت قواعدها إلى
+    // سياسة الوردية؛ والموظف بلا وردية سارية يأخذ القيم الافتراضية.
     [Fact]
-    public async Task AttendanceSettingsSeededAndRoundTripsWithValidation()
+    public async Task EmployeeWithoutShiftGetsDefaultAttendancePolicy()
     {
-        var actor = await _db.AdminActorAsync();
-        var repo = ConfigRepo();
-        var defaults = await repo.GetAttendanceSettingsAsync();
-        Assert.True(defaults.AbsenceDeductionEnabled);
-        Assert.Equal("gross", defaults.AbsenceBasis);
-        Assert.Equal(8m, defaults.HoursPerDay);
-        Assert.Equal(1m, defaults.OvertimeMultiplier);
-
-        var saved = await repo.SaveAttendanceSettingsAsync(new PayrollAttendanceSettings
-        {
-            AbsenceDeductionEnabled = false, AbsenceBasis = "insurable",
-            HoursPerDay = 7.5m, OvertimeMultiplier = 1.5m
-        }, actor.UserId);
-        Assert.False(saved.AbsenceDeductionEnabled);
-        Assert.Equal("insurable", saved.AbsenceBasis);
-        Assert.Equal(7.5m, saved.HoursPerDay);
-        Assert.Equal(1.5m, saved.OvertimeMultiplier);
-
-        var reloaded = await repo.GetAttendanceSettingsAsync();
-        Assert.Equal(7.5m, reloaded.HoursPerDay);
-
-        await Assert.ThrowsAsync<ValidationAppException>(() =>
-            repo.SaveAttendanceSettingsAsync(
-                new PayrollAttendanceSettings { HoursPerDay = 0 }, actor.UserId));
-        await Assert.ThrowsAsync<ValidationAppException>(() =>
-            repo.SaveAttendanceSettingsAsync(
-                new PayrollAttendanceSettings { OvertimeMultiplier = -1 }, actor.UserId));
+        var policy = await ConfigRepo().GetEmployeeAttendancePolicyAsync(
+            Guid.NewGuid(), new DateOnly(2026, 1, 15));
+        Assert.True(policy.AbsenceDeductionEnabled);
+        Assert.Equal("gross", policy.AbsenceBasis);
+        Assert.Equal(8m, policy.HoursPerDay);
+        Assert.Equal(1m, policy.OvertimeMultiplier);
     }
 
     [Fact]
@@ -137,7 +118,6 @@ public sealed partial class PayrollEngineFixesDbTests : IClassFixture<TestDb>
     [Fact]
     public async Task TerminatedEmployeeIsRecordedAsSkippedWithTerminatedReason()
     {
-        await ResetAttendanceSettingsAsync();
         var actor = await _db.AdminActorAsync();
         var branch = await _db.CreateBranchAsync("ENG-R1", "فرع اختبار الدورة");
         var activeId = await CreateEmployeeAsync("R1A", branch, new DateTime(2025, 1, 1));
@@ -191,7 +171,6 @@ public sealed partial class PayrollEngineFixesDbTests : IClassFixture<TestDb>
     [Fact]
     public async Task SimulationAppliesProrationAndAbsenceRuleLikeTheRun()
     {
-        await ResetAttendanceSettingsAsync();
         // نسخ البنود المزروعة فعّالة من CURRENT_DATE (نمط 0239/0240)؛ فترة
         // الاختبار يناير 2026 أقدم من ذلك، فنرجع تاريخ السريان في إعداد
         // الاختبار فقط (UPDATE لا DELETE) حتى تُحتسب البنود في الفترة.
