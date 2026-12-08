@@ -159,16 +159,22 @@ public sealed partial class CustomerAppStoreRepository : ICustomerAppStoreReposi
     public async Task<IReadOnlyList<CustomerAppWorkWindow>> ListWorkWindowsAsync(Guid branchId,
         DateTimeOffset from, DateTimeOffset to, CancellationToken ct = default)
     {
-        // فترات العمل = مواعيد الموظفين بلا عميل ولا حجز؛ والمشغول = مواعيد مرتبطة بعميل أو حجز.
+        // فترات العمل = شاشة المواعيد (بلا الإجازات)؛ والمشغول = حجوزات بوقت جلسة وموظف مسند.
         await using var connection = await _factory.OpenAsync(ct);
         return (await connection.QueryAsync<CustomerAppWorkWindow>(new CommandDefinition("""
-            SELECT a.employee_id AS EmployeeId,
-                   (a.customer_id IS NOT NULL OR a.booking_id IS NOT NULL) AS IsBusy,
+            SELECT a.employee_id AS EmployeeId, false AS IsBusy,
                    a.starts_at AS StartsAt, a.ends_at AS EndsAt
             FROM appointments a
             WHERE a.branch_id = @branchId AND a.is_active AND NOT a.is_leave
               AND a.status NOT IN ('cancelled', 'no_show')
               AND a.starts_at < @to AND a.ends_at > @from
+            UNION ALL
+            SELECT b.assigned_employee_id, true, b.starts_at, b.ends_at
+            FROM bookings b
+            WHERE b.assigned_employee_id IS NOT NULL
+              AND b.starts_at IS NOT NULL AND b.ends_at IS NOT NULL
+              AND b.status NOT IN ('cancelled', 'expired')
+              AND b.starts_at < @to AND b.ends_at > @from
             """, new { branchId, from, to }, cancellationToken: ct))).ToList();
     }
 

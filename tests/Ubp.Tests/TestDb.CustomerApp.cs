@@ -13,4 +13,11 @@ public sealed partial class TestDb
 
     public CustomerAppService CustomerApp() => new(CustomerAppRepo,
         new ReservationRepository(Factory), CustomerAppAdmin(), new PasswordHasher());
+
+    public CustomerAppStoreRepository CustomerAppStoreRepo => new(Factory);
+
+    public CustomerAppStoreService CustomerAppStore() => new(CustomerAppStoreRepo, CustomerAppAdmin());
+
+    public CustomerAppStoreAdminService CustomerAppStoreAdmin() => new(CustomerAppStoreRepo, Permissions(),
+        new AuditService(AuditRepo));
 }

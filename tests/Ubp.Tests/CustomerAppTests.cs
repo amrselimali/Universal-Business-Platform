@@ -65,6 +65,13 @@ public sealed class CustomerAppTests : IClassFixture<TestDb>
                 "UPDATE items SET item_type = 'SERVICE', execution_mode = 'reserved' WHERE id = @id",
                 new { id = item.Id });
         }
+        // التنفيذ يحتاج موظفًا منفّذًا وشفتًا مفتوحًا للفرع (قواعد لاحقة على 0278).
+        var executor = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(executor, new EmployeeInput
+        {
+            Code = "CA-E-1", NameAr = "منفّذ تطبيق", BranchId = branch, IsServiceExecutor = true
+        }, actor.UserId);
+        await _db.TreasuryService().OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = branch });
         var mine = await CustomerAsync(actor, branch, "1A", "01055500001");
         var other = await CustomerAsync(actor, branch, "1B", "01055500002");
         foreach (var (customer, qty) in new[] { (mine, 5m), (other, 8m) })
@@ -77,7 +84,7 @@ public sealed class CustomerAppTests : IClassFixture<TestDb>
             });
             var line = (await _db.BookingService().GetAsync(actor, booking.Id)).Lines.Single();
             await _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
-            { BookingLineId = line.Id, Quantity = 2 });
+            { BookingLineId = line.Id, Quantity = 2, EmployeeId = executor });
         }
 
         var admin = _db.CustomerAppAdmin();

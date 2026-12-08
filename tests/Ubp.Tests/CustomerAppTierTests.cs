@@ -12,14 +12,14 @@ public class CustomerAppTierTests
     };
 
     [Theory]
-    [InlineData(0, "member", "silver", 5000)]
+    [InlineData(0.0, "member", "silver", 5000.0)]
     [InlineData(4999.99, "member", "silver", 0.01)]
-    [InlineData(5000, "silver", "gold", 10000)]
-    [InlineData(20000, "gold", "platinum", 20000)]
-    [InlineData(40000, "platinum", null, null)]
-    public void TierAndRemainingFollowThresholds(decimal paid, string tier, string? next, double? remaining)
+    [InlineData(5000.0, "silver", "gold", 10000.0)]
+    [InlineData(20000.0, "gold", "platinum", 20000.0)]
+    [InlineData(40000.0, "platinum", null, null)]
+    public void TierAndRemainingFollowThresholds(double paidValue, string tier, string? next, double? remaining)
     {
-        var m = CustomerAppTiers.Resolve(paid, Settings);
+        var m = CustomerAppTiers.Resolve((decimal)paidValue, Settings);
         Assert.Equal(tier, m.Tier);
         Assert.Equal(next, m.NextTier);
         Assert.Equal(remaining is null ? null : (decimal)remaining.Value, m.RemainingToNext);
