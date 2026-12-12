@@ -77,6 +77,7 @@ public static class ScreenCodes
     public const string SalesReturns = "SALES_RETURNS";
     public const string SalesSettlements = "SALES_SETTLEMENTS";
     public const string SalesExpiredBookings = "SALES_EXPIRED_BOOKINGS";
+    public const string SalesDueCollections = "SALES_DUE_COLLECTIONS";
     public const string AgingReport = "AGING_REPORT";
     public const string PostingCenter = "POSTING_CENTER";
     public const string PosTerminal = "POS_TERMINAL";

@@ -49,6 +49,26 @@ public sealed class SalesFinanceService
             asOf ?? DateTime.UtcNow, ct);
     }
 
+    /// <summary>
+    /// شاشة «تحصيلات مستحقة» — قراءة فقط: الخدمات المنفذة ولم تُسدد كلياً أو
+    /// جزئياً، بنفس نطاق فرع الحجوزات المنتهية (غير السوبر أدمن مقيد بفروعه).
+    /// </summary>
+    public async Task<IReadOnlyList<DueCollectionRow>> ListDueCollectionsAsync(
+        ActorContext actor, DueCollectionsFilter filter, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.SalesDueCollections,
+            ActionCodes.View, ct: ct);
+        var branchId = filter.BranchId;
+        if (branchId is { } requested) BranchScope.Ensure(actor, requested);
+        if (!actor.IsSuperAdmin) branchId = BranchScope.Effective(actor, branchId);
+
+        var branches = actor.IsSuperAdmin
+            ? (branchId is { } b ? new[] { b } : Array.Empty<Guid>())
+            : (branchId is { } b2 ? new[] { b2 } : actor.AllowedBranchIds.Distinct().ToArray());
+        var allBranches = actor.IsSuperAdmin && branchId is null;
+        return await _finance.ListDueCollectionsAsync(branches, allBranches, filter, ct);
+    }
+
     public async Task<Settlement> GetSettlementAsync(ActorContext actor, Guid id,
         CancellationToken ct = default)
     {

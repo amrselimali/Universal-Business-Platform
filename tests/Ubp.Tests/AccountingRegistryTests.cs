@@ -48,6 +48,7 @@ public sealed class AccountingRegistryTests : IClassFixture<TestDb>
             ["SalesReturns.razor"] = ScreenCodes.SalesReturns,
             ["Settlements.razor"] = ScreenCodes.SalesSettlements,
             ["ExpiredBookings.razor"] = ScreenCodes.SalesExpiredBookings,
+            ["DueCollections.razor"] = ScreenCodes.SalesDueCollections,
             ["Aging.razor"] = ScreenCodes.AgingReport,
             ["PostingCenter.razor"] = ScreenCodes.PostingCenter,
             ["Terminal.razor"] = ScreenCodes.PosTerminal,

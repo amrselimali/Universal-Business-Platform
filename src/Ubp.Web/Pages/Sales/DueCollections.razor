@@ -1,0 +1,146 @@
+@page "/sales/due-collections"
+@attribute [Authorize]
+@inherits SecurePageBase
+<PageTitle>@T.T("screen.sales_due_collections")</PageTitle>
+
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+    <PageHeader Title="@T.T("screen.sales_due_collections")"
+                Subtitle="@T.T("sales.due_collections_hint")" />
+
+    <MudPaper Elevation="0" Class="ubp-card">
+        <div class="ubp-toolbar">
+            <MudSelect ToStringFunc="@BranchLabel" T="Guid?" Value="_branchId"
+                       Label="@T.T("common.branch")" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" Clearable="@Actor!.IsSuperAdmin"
+                       ValueChanged="OnBranchChanged">
+                @if (Actor!.IsSuperAdmin)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)null)">
+                        @T.T("accounting.all_branches")
+                    </MudSelectItem>
+                }
+                @foreach (var branch in _branches)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudDatePicker Date="_from" Label="@T.T("common.from_date")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateChanged="OnFromChanged" />
+            <MudDatePicker Date="_to" Label="@T.T("common.to_date")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateChanged="OnToChanged" />
+            <MudAutocomplete T="Partner" Value="_customer" ValueChanged="OnCustomerChanged"
+                             SearchFunc="SearchCustomers" ToStringFunc="CustomerLabel"
+                             Placeholder="@T.T("pos.search_customer")"
+                             Label="@T.T("sales.customer")"
+                             Adornment="Adornment.Start"
+                             AdornmentIcon="@Icons.Material.Filled.Search"
+                             Variant="Variant.Outlined" Margin="Margin.Dense"
+                             DebounceInterval="350" MinCharacters="1"
+                             ResetValueOnEmptyText="true" CoerceValue="true"
+                             Clearable="true" />
+            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh"
+                       OnClick="@(() => RunAsync(ReloadAsync))">@T.T("common.refresh")</MudButton>
+        </div>
+
+        <div class="ubp-toolbar">
+            <MudText Typo="Typo.body2">@T.T("sales.due_view_mode"):</MudText>
+            <MudRadioGroup T="DueCollectionViewMode" Value="_viewMode"
+                           ValueChanged="OnViewModeChanged">
+                <MudRadio T="DueCollectionViewMode" Value="DueCollectionViewMode.PerSession">
+                    @T.T("sales.due_view_per_session")
+                </MudRadio>
+                <MudRadio T="DueCollectionViewMode" Value="DueCollectionViewMode.Aggregated">
+                    @T.T("sales.due_view_aggregated")
+                </MudRadio>
+            </MudRadioGroup>
+            <MudText Typo="Typo.body2">@T.T("sales.due_criterion"):</MudText>
+            <MudRadioGroup T="DueCollectionCriterion" Value="_criterion"
+                           ValueChanged="OnCriterionChanged">
+                <MudRadio T="DueCollectionCriterion"
+                          Value="DueCollectionCriterion.ExecutedExceedsPaid">
+                    @T.T("sales.due_criterion_executed")
+                </MudRadio>
+                <MudRadio T="DueCollectionCriterion"
+                          Value="DueCollectionCriterion.AnyRemainingDue">
+                    @T.T("sales.due_criterion_any_remaining")
+                </MudRadio>
+            </MudRadioGroup>
+        </div>
+
+        @if (_items.Count == 0)
+        {
+            <MudAlert Severity="Severity.Success" Dense="true" Class="ma-3">
+                @T.T("sales.due_collections_empty")
+            </MudAlert>
+        }
+        else
+        {
+            <MudTable Items="_items" Dense="true" Hover="true" Striped="true" Elevation="0"
+                      RowsPerPage="25" Class="ubp-table">
+                <HeaderContent>
+                    <MudTh>@T.T("sales.execution_date")</MudTh>
+                    <MudTh>@T.T("common.branch")</MudTh>
+                    <MudTh>@T.T("sales.customer")</MudTh>
+                    <MudTh>@T.T("sales.reserved_service")</MudTh>
+                    <MudTh>@T.T("sales.booking_no")</MudTh>
+                    <MudTh>@T.T("treasury.service_purchase_date")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.sessions_since_purchase")</MudTh>
+                    <MudTh Align="Right">@T.T("execution.quantity")</MudTh>
+                    <MudTh Align="Right">@T.T("inventory.unit_price")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.executed_value")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.booking_total")</MudTh>
+                    <MudTh Align="Right">@T.T("pos.paid_amount")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.due_for_executed")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.booking_remaining")</MudTh>
+                    <MudTh>@T.T("treasury.payment_status")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        <span class="ubp-cell-main">@context.ExecutionDate.ToString("yyyy-MM-dd")</span>
+                        @if (_viewMode == DueCollectionViewMode.Aggregated)
+                        {
+                            <span class="ubp-cell-sub">
+                                @context.FirstExecutionDate.ToString("yyyy-MM-dd") —
+                                @T.T("sales.period_sessions"): @context.PeriodSessionCount
+                            </span>
+                        }
+                    </MudTd>
+                    <MudTd>@context.BranchName</MudTd>
+                    <MudTd>@context.CustomerName</MudTd>
+                    <MudTd>@context.ItemName</MudTd>
+                    <MudTd><span class="ubp-code">@(context.BookingNo ?? "—")</span></MudTd>
+                    <MudTd>@context.BookingDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd Align="Right">@context.SessionsSincePurchase</MudTd>
+                    <MudTd Align="Right">@Fmt.Decimal(context.ExecutedQty)</MudTd>
+                    <MudTd Align="Right">@context.UnitPrice.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.ExecutedValue.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.BookingTotal.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.PaidAmount.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.DueForExecuted.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.RemainingDue.ToString("N2")</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@StatusColor(context)">
+                            @StatusText(context)
+                        </MudChip>
+                    </MudTd>
+                </RowTemplate>
+                <FooterContent>
+                    <MudTd colspan="9"><b>@T.T("accounting.total")</b></MudTd>
+                    <MudTd Align="Right">
+                        <b>@_items.Sum(r => r.ExecutedValue).ToString("N2")</b>
+                    </MudTd>
+                    <MudTd colspan="5"></MudTd>
+                </FooterContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new[] { 25, 50 }" />
+                </PagerContent>
+            </MudTable>
+        }
+    </MudPaper>
+}

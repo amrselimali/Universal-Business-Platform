@@ -18,6 +18,9 @@ public interface ISalesFinanceRepository
     Task<IReadOnlyList<ExpiredBookingRow>> ListExpiredBookingsAsync(
         IReadOnlyCollection<Guid> branchIds, bool allBranches, DateTime asOf,
         CancellationToken ct = default);
+    Task<IReadOnlyList<DueCollectionRow>> ListDueCollectionsAsync(
+        IReadOnlyCollection<Guid> branchIds, bool allBranches, DueCollectionsFilter filter,
+        CancellationToken ct = default);
 
     Task<IReadOnlyList<AgingBucketRow>> CustomerAgingAsync(Guid? branchId, DateTime asOf,
         string? search = null, CancellationToken ct = default);
