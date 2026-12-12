@@ -84,14 +84,11 @@ else
                       RowsPerPage="25" Class="ubp-table">
                 <HeaderContent>
                     <MudTh>@T.T("sales.execution_date")</MudTh>
-                    <MudTh>@T.T("common.branch")</MudTh>
                     <MudTh>@T.T("sales.customer")</MudTh>
                     <MudTh>@T.T("sales.reserved_service")</MudTh>
                     <MudTh>@T.T("sales.booking_no")</MudTh>
-                    <MudTh>@T.T("treasury.service_purchase_date")</MudTh>
                     <MudTh Align="Right">@T.T("sales.sessions_since_purchase")</MudTh>
                     <MudTh Align="Right">@T.T("execution.quantity")</MudTh>
-                    <MudTh Align="Right">@T.T("inventory.unit_price")</MudTh>
                     <MudTh Align="Right">@T.T("sales.executed_value")</MudTh>
                     <MudTh Align="Right">@T.T("sales.booking_total")</MudTh>
                     <MudTh Align="Right">@T.T("pos.paid_amount")</MudTh>
@@ -104,20 +101,26 @@ else
                         <span class="ubp-cell-main">@context.ExecutionDate.ToString("yyyy-MM-dd")</span>
                         @if (_viewMode == DueCollectionViewMode.Aggregated)
                         {
-                            <span class="ubp-cell-sub">
+                            <span style="display:block;font-size:.7rem;line-height:1.15;color:var(--mud-palette-text-secondary)">
                                 @context.FirstExecutionDate.ToString("yyyy-MM-dd") —
                                 @T.T("sales.period_sessions"): @context.PeriodSessionCount
                             </span>
                         }
                     </MudTd>
-                    <MudTd>@context.BranchName</MudTd>
-                    <MudTd>@context.CustomerName</MudTd>
+                    <MudTd>
+                        @context.CustomerName
+                        <span style="display:block;font-size:.7rem;line-height:1.15;color:var(--mud-palette-text-secondary)">@context.BranchName</span>
+                    </MudTd>
                     <MudTd>@context.ItemName</MudTd>
-                    <MudTd><span class="ubp-code">@(context.BookingNo ?? "—")</span></MudTd>
-                    <MudTd>@context.BookingDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd>
+                        <span class="ubp-code">@(context.BookingNo ?? "—")</span>
+                        <span style="display:block;font-size:.7rem;line-height:1.15;color:var(--mud-palette-text-secondary)">@context.BookingDate.ToString("yyyy-MM-dd")</span>
+                    </MudTd>
                     <MudTd Align="Right">@context.SessionsSincePurchase</MudTd>
-                    <MudTd Align="Right">@Fmt.Decimal(context.ExecutedQty)</MudTd>
-                    <MudTd Align="Right">@context.UnitPrice.ToString("N2")</MudTd>
+                    <MudTd Align="Right">
+                        @Fmt.Decimal(context.ExecutedQty)
+                        <span style="display:block;font-size:.7rem;line-height:1.15;color:var(--mud-palette-text-secondary)">@context.UnitPrice.ToString("N2")</span>
+                    </MudTd>
                     <MudTd Align="Right">@context.ExecutedValue.ToString("N2")</MudTd>
                     <MudTd Align="Right">@context.BookingTotal.ToString("N2")</MudTd>
                     <MudTd Align="Right">@context.PaidAmount.ToString("N2")</MudTd>
@@ -131,7 +134,7 @@ else
                     </MudTd>
                 </RowTemplate>
                 <FooterContent>
-                    <MudTd colspan="9"><b>@T.T("accounting.total")</b></MudTd>
+                    <MudTd colspan="6"><b>@T.T("accounting.total")</b></MudTd>
                     <MudTd Align="Right">
                         <b>@_items.Sum(r => r.ExecutedValue).ToString("N2")</b>
                     </MudTd>
