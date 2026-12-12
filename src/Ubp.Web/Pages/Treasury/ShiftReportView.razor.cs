@@ -195,6 +195,15 @@ public partial class ShiftReportView : IDisposable
     private string TreasuryLabel(string? code, string? name, string? type) =>
         string.IsNullOrWhiteSpace(name) ? TreasuryTypeText(type) : name!;
 
+    /// <summary>حالة السداد كنص ملوّن بجوار سعر الوحدة (بنفس حجم خط سعر الوحدة) — 0281.</summary>
+    private string PaymentStatusText(string? status) => T.T(
+        status == ShiftPaymentStatuses.Unpaid ? "treasury.unpaid" : "treasury.paid");
+
+    private static string PaymentStatusColorCss(string? status) =>
+        status == ShiftPaymentStatuses.Unpaid
+            ? "var(--mud-palette-error)"
+            : "var(--mud-palette-success)";
+
     /// <summary>
     /// لون سطر التحصيلات/الإيرادات حسب مصدر الحركة: تحصيل أخضر فاتح، إيراد أزرق فاتح،
     /// علاج كهرماني فاتح. أي مصدر تاني (دفعة مقدمة، تسوية، جلسة هدية...) بلا لون.

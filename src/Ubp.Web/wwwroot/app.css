@@ -203,6 +203,32 @@ a { color: inherit; text-decoration: none; }
 .ubp-shift-report .ubp-sec-meters { color: #7C3AED; }
 .ubp-shift-report .ubp-sec-cash { color: #15803D; }
 .ubp-shift-report .ubp-sec-notes { color: #475569; }
+/* 0281: خدمات غير مسددة تُعرض في قسم الملاحظات — ملاحظة آلية غير قابلة للتعديل. */
+.ubp-shift-unpaid {
+    border: 1px solid color-mix(in srgb, var(--mud-palette-error) 35%, transparent);
+    background: color-mix(in srgb, var(--mud-palette-error) 6%, transparent);
+    border-radius: 6px;
+    padding: 6px 8px;
+    margin-bottom: 8px;
+}
+.ubp-shift-unpaid-title {
+    font-weight: 600;
+    font-size: 0.8rem;
+    color: var(--mud-palette-error);
+    margin-bottom: 2px;
+}
+.ubp-shift-unpaid-line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+.ubp-shift-unpaid-customer { font-weight: 600; }
+.ubp-shift-unpaid-status {
+    color: var(--mud-palette-error);
+    font-weight: 700;
+}
 .ubp-shift-report .ubp-sec-tomorrow { color: #1D4ED8; }
 /* هيدر كل جدول بلون سيكشنه الفاتح + نص غامق — أخف على العين من اللون الثابت
    الغامق بنص أبيض. !important عشان يهزم قاعدة التمييز المتبادل للهيدر اللي فوق. */
@@ -326,9 +352,7 @@ a { color: inherit; text-decoration: none; }
     .ubp-shift-report .ubp-shift-collections td:nth-child(4),
     .ubp-shift-report .ubp-shift-collections td:nth-child(5),
     .ubp-shift-report .ubp-shift-collections td:nth-child(6),
-    .ubp-shift-report .ubp-shift-expenses td:nth-child(3),
-    .ubp-shift-report .ubp-shift-expenses td:nth-child(4),
-    .ubp-shift-report .ubp-shift-expenses td:nth-child(5),
+    .ubp-shift-report .ubp-shift-expenses td:nth-child(2),
     .ubp-shift-report .ubp-shift-meters td:nth-child(2),
     .ubp-shift-report .ubp-shift-meters td:nth-child(3),
     .ubp-shift-report .ubp-shift-meters td:nth-child(4),
@@ -477,6 +501,14 @@ a { color: inherit; text-decoration: none; }
 .pos-amount .mud-input { text-align: end; direction: ltr; font-variant-numeric: tabular-nums; font-size: .82rem; }
 .pos-amount-total .mud-input { font-weight: 800; }
 .pos-invoice-foot { flex: none; }
+/* جلسات الموظفين داخل جزء الفاتورة — 0280 (ستايل مستقل، لا يعدّل أي ستايل قائم) */
+.pos-sessions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.pos-sessions .pos-line { border-style: dashed; }
+.pos-session-meta { font-size: .74rem; line-height: 1.2; color: var(--mud-palette-text-secondary); }
+.pos-sessions-total { display: flex; justify-content: space-between; gap: 8px; font-size: .8rem; }
+.pos-sessions-total b { direction: ltr; font-variant-numeric: tabular-nums; }
+/* زر جلسات الموظفين: أيقونة صغيرة في نفس سطر أزرار الفاتورة وعلى أقصى اليسار (نهاية السطر) */
+.pos-sessions-launch { display: inline-flex; margin-inline-start: auto; }
 .pos-totals2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
 .pos-totals-col > div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
 .pos-totals-col b, .pos-grand-card b { direction: ltr; font-variant-numeric: tabular-nums; white-space: nowrap; }

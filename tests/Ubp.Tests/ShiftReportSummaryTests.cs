@@ -241,5 +241,11 @@ public sealed class ShiftReportSummaryTests : IClassFixture<TestDb>
         var expense = Assert.Single(report.Expenses);
         Assert.Equal(cash.TreasuryCode, expense.TreasuryCode);
         Assert.Equal(cash.TreasuryName, expense.TreasuryName);
+        // الملاحظات = اسم الزر (مصروف) + البيان + اسم البند + الكمية + سعر الوحدة + المورد.
+        Assert.StartsWith("مصروف", expense.Description);
+        Assert.Contains("مصروف اختبار اسم الخزينة", expense.Description);
+        Assert.Contains("الكمية: 1", expense.Description);
+        Assert.Contains("سعر الوحدة: 60.00", expense.Description);
+        Assert.Contains("مورد اسم الخزينة", expense.Description);
     }
 }

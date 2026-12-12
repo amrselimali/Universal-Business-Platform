@@ -226,6 +226,12 @@ public static class ActionCodes
     public const string Calculate = "CALCULATE";
     /// <summary>صرف المرتبات (منفصل عن الاعتماد والترحيل).</summary>
     public const string Pay = "PAY";
+    /// <summary>
+    /// التحكم في حقول السلفة الحساسة عند إضافة سلفة: مصدر الصرف (خزينة/حساب)،
+    /// تاريخ المستند، وعدد الأقساط. بلا الصلاحية: الحقول لا تظهر، والمصدر خزينة الفرع،
+    /// والتاريخ يوم التسجيل، والأقساط 1 — 0280.
+    /// </summary>
+    public const string AdvanceSourceControl = "ADVANCE_SOURCE_CONTROL";
     /// <summary>تجاوز ملاحظة/رفع خصم — بصلاحية مستقلة وسبب.</summary>
     public const string Override = "OVERRIDE";
     /// <summary>عرض تفاصيل مرتب موظف (بيانات حساسة).</summary>

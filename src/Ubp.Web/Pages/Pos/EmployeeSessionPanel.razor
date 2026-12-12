@@ -1,0 +1,37 @@
+@using Ubp.Core.Models
+@inject UiCulture T
+
+@* جلسات الموظفين داخل جزء الفاتورة — 0280: عرض فقط بنفس ستايل سطور الفاتورة. *@
+<div class="pos-sessions">
+    @foreach (var session in Sessions)
+    {
+        <div class="pos-line">
+            <div class="pos-line-main">
+                <div class="pos-line-name">@session.ItemName</div>
+                <div class="pos-session-meta">
+                    @session.EmployeeName — @session.Qty2.ToString("0.##") ×
+                    @session.UnitPrice.ToString("N2")
+                </div>
+            </div>
+            <div class="pos-line-amounts">
+                <span class="pos-amount pos-amount-total">@session.TotalAmount.ToString("N2")</span>
+            </div>
+            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                           Disabled="@(Busy || session.Status != EmployeeSessionStatuses.Draft)"
+                           OnClick="@(() => OnDelete.InvokeAsync(session))" />
+        </div>
+    }
+    <div class="pos-sessions-total">
+        <span>@T.T("pos.employee_sessions_total")</span>
+        <b>@Total.ToString("N2")</b>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<EmployeeSession> Sessions { get; set; } =
+        Array.Empty<EmployeeSession>();
+    [Parameter] public bool Busy { get; set; }
+    /// <summary>إجمالي مبالغ الجلسات (على حساب الموظف — خارج إجمالي الفاتورة).</summary>
+    [Parameter] public decimal Total { get; set; }
+    [Parameter] public EventCallback<EmployeeSession> OnDelete { get; set; }
+}

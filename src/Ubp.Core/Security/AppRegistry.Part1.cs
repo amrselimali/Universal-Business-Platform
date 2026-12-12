@@ -134,7 +134,8 @@ public static partial class AppRegistry
         new(ScreenCodes.OperatingExpenses, "/expenses/operating", "RequestQuote",
             "screen.operating_expenses", GroupAccounting,
             new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Post),
-                    A(ActionCodes.Delete), A(ActionCodes.Print) }),
+                    A(ActionCodes.Delete), A(ActionCodes.Print),
+                    A(ActionCodes.AdvanceSourceControl) }),
 
         new(ScreenCodes.LedgerReport, "/reports/accounting/ledger", "FormatListNumbered",
             "screen.ledger", GroupReports,

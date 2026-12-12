@@ -22,6 +22,42 @@ public sealed class ShiftCollectionRow
     public string? Source { get; set; }
     /// <summary>الموظف المتسبب في شكوى مرتبطة بالخدمة (يختلف عن منفّذ الخدمة).</summary>
     public string? ComplaintEmployeeName { get; set; }
+
+    // ---- حالة سداد الخدمة المحجوزة (0281) ----
+    /// <summary>بند الحجز المرتبط بالسطر (لربط سطر التنفيذ بحالة سداده).</summary>
+    public Guid? BookingLineId { get; set; }
+    public Guid? BookingId { get; set; }
+    /// <summary>paid / unpaid — يُحسب من: (المتبقي × سعر الوحدة) مقابل متبقي الحجز.</summary>
+    public string? PaymentStatus { get; set; }
+    /// <summary>المستحق على العميل لنفس الخدمة = متبقي الحجز بالكامل (كما اتُّفق).</summary>
+    public decimal DueAmount { get; set; }
+    /// <summary>تاريخ شراء الخدمة (تاريخ الحجز).</summary>
+    public DateTime? PurchaseDate { get; set; }
+    public bool IsUnpaid => PaymentStatus == ShiftPaymentStatuses.Unpaid;
+}
+
+/// <summary>حالات سداد الخدمة في تقرير الشفت — 0281.</summary>
+public static class ShiftPaymentStatuses
+{
+    public const string Paid = "paid";
+    public const string Unpaid = "unpaid";
+}
+
+/// <summary>
+/// خدمة محجوزة غير مسددة تُعرض في قسم الملاحظات أسفل تقرير الشفت (0281):
+/// اسم العميل، الخدمة، تاريخ الشراء، والمبلغ المستحق على العميل — بلا تعديل من المستخدم.
+/// </summary>
+public sealed class ShiftUnpaidServiceRow
+{
+    public Guid BookingLineId { get; set; }
+    public Guid BookingId { get; set; }
+    public string? CustomerName { get; set; }
+    public string? ItemName { get; set; }
+    public string? EmployeeName { get; set; }
+    public DateTime? PurchaseDate { get; set; }
+    public decimal RemainingQty { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal DueAmount { get; set; }
 }
 
 public sealed class ShiftExpenseRow

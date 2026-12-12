@@ -2,6 +2,7 @@
 @inject LookupService Lookup
 @inject MasterDataService MasterData
 @inject BranchService Branching
+@inject PermissionService Permissions
 @inject UserContext UserContext
 @inject UiCulture T
 @inject ISnackbar Snackbar
@@ -19,25 +20,25 @@
                     <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
                 }
             </MudSelect>
-            <MudSelect T="Guid" Value="_employeeId" Label="@T.T("payroll.loans.employee")"
-                       Required="true" Variant="Variant.Outlined"
-                       ValueChanged="@(v => _employeeId = v)">
-                @foreach (var employee in _employees)
-                {
-                    <MudSelectItem T="Guid" Value="@employee.Id">
-                        @employee.Code â€” @employee.NameAr
+            <MudAutocomplete T="Employee" Value="_employee" ValueChanged="OnEmployeePicked"
+                             SearchFunc="SearchEmployeesAsync" ToStringFunc="EmployeeLabel"
+                             Label="@T.T("payroll.loans.employee")"
+                             Placeholder="@T.T("pos.search_employee")"
+                             Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                             Variant="Variant.Outlined" DebounceInterval="250" MinCharacters="0"
+                             ResetValueOnEmptyText="true" CoerceValue="true" Required="true" />
+            @if (_canControl)
+            {
+                <MudSelect T="string" Value="_source" Label="@T.T("payroll.loans.paid_from")"
+                           Variant="Variant.Outlined" ValueChanged="OnSourceChanged">
+                    <MudSelectItem T="string" Value="@("treasury")">
+                        @T.T("payroll.loans.from_treasury")
                     </MudSelectItem>
-                }
-            </MudSelect>
-            <MudSelect T="string" Value="_source" Label="@T.T("payroll.loans.paid_from")"
-                       Variant="Variant.Outlined" ValueChanged="OnSourceChanged">
-                <MudSelectItem T="string" Value="@("treasury")">
-                    @T.T("payroll.loans.from_treasury")
-                </MudSelectItem>
-                <MudSelectItem T="string" Value="@("account")">
-                    @T.T("payroll.loans.from_account")
-                </MudSelectItem>
-            </MudSelect>
+                    <MudSelectItem T="string" Value="@("account")">
+                        @T.T("payroll.loans.from_account")
+                    </MudSelectItem>
+                </MudSelect>
+            }
             @if (_source == "account")
             {
                 <MudSelect T="Guid?" Value="_accountId" Label="@T.T("payroll.loans.credit_account")"
@@ -46,29 +47,32 @@
                     @foreach (var account in _accounts)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
-                            @account.Code â€” @(T.IsRtl ? account.NameAr : account.NameEn ?? account.NameAr)
+                            @account.Code — @(T.IsRtl ? account.NameAr : account.NameEn ?? account.NameAr)
                         </MudSelectItem>
                     }
                 </MudSelect>
             }
             else
             {
-                <MudSelect T="Guid" Value="_treasuryId" Label="@T.T("payroll.loans.treasury")"
-                           Variant="Variant.Outlined" ValueChanged="@(v => _treasuryId = v)">
-                    @foreach (var treasury in _treasuries)
-                    {
-                        <MudSelectItem T="Guid" Value="@treasury.Id">@treasury.NameAr</MudSelectItem>
-                    }
-                </MudSelect>
+                <MudAutocomplete T="Treasury" Value="_treasury" ValueChanged="OnTreasuryPicked"
+                                 SearchFunc="SearchTreasuriesAsync" ToStringFunc="TreasuryLabel"
+                                 Label="@T.T("payroll.loans.treasury")"
+                                 Placeholder="@T.T("pos.search_treasury")"
+                                 Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                 Variant="Variant.Outlined" DebounceInterval="200" MinCharacters="0"
+                                 ResetValueOnEmptyText="true" CoerceValue="true" Required="true" />
             }
             <MudNumericField T="decimal" @bind-Value="_amount"
                              Label="@T.T("payroll.loans.advance_amount")"
                              Variant="Variant.Outlined" Min="0.01m" Format="N2" Required="true" />
-            <MudDatePicker @bind-Date="_docDate" Label="@T.T("payroll.loans.doc_date")"
-                           Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
-            <MudNumericField T="int?" @bind-Value="_installments" Clearable="true"
-                             Label="@T.T("payroll.loans.installments_count")"
-                             Variant="Variant.Outlined" Min="1" Max="120" />
+            @if (_canControl)
+            {
+                <MudDatePicker @bind-Date="_docDate" Label="@T.T("payroll.loans.doc_date")"
+                               Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
+                <MudNumericField T="int?" @bind-Value="_installments" Clearable="true"
+                                 Label="@T.T("payroll.loans.installments_count")"
+                                 Variant="Variant.Outlined" Min="1" Max="120" />
+            }
             <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
                           Variant="Variant.Outlined" MaxLength="500" />
         </div>
@@ -103,48 +107,58 @@
     private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
     private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
     private Guid? _branchId;
-    private Guid _employeeId;
-    private Guid _treasuryId;
+    /// <summary>الموظف المختار — الوضع الافتراضي فارغ، والبحث بالاسم أو الكود.</summary>
+    private Employee? _employee;
+    /// <summary>الخزينة المختارة — الوضع الافتراضي فارغ، والبحث داخل خزائن الفرع.</summary>
+    private Treasury? _treasury;
     private Guid? _accountId;
     private string _source = "treasury";
     private decimal _amount;
     private DateTime? _docDate = DateTime.Today;
-    private int? _installments;
+    private int? _installments = 1;
     private string? _notes;
     private bool _busy;
+    /// <summary>
+    /// صلاحية التحكم في «مصدر الصرف/تاريخ المستند/عدد الأقساط»: بلا الصلاحية
+    /// لا تظهر الحقول الثلاثة، ويُعتمد مصدر خزينة الفرع، وتاريخ يوم التسجيل، وقسط واحد.
+    /// </summary>
+    private bool _canControl;
 
     protected override async Task OnInitializedAsync()
     {
         try
         {
             var actor = await UserContext.RequireAsync();
+            // صلاحية التحكم في المصدر/التاريخ/الأقساط — حسب الشاشة التي فُتحت منها النافذة.
+            _canControl = await Permissions.HasAsync(actor,
+                FromLoans ? ScreenCodes.PayrollLoans : ScreenCodes.OperatingExpenses,
+                ActionCodes.AdvanceSourceControl);
+            if (!_canControl)
+            {
+                _source = "treasury";
+                _docDate = DateTime.Today;
+                _installments = 1;
+            }
             _branches = await Branching.OptionsAsync(actor);
             // الفرع الافتراضي فرع الشاشة المختار في الفلتر إن وُجد، وإلا فارغ
             // (البند 8 — بلا اختيار تلقائي).
             _branchId = BranchId;
             _accounts = await Lookup.PostableAccountsAsync(actor);
             await ReloadBranchDataAsync();
-            // عدد الأقساط الافتراضي من سياسة السلف؛ وإن تعذّر تحميلها يبقى
-            // الحقل فارغاً فيستخدم الصرف افتراضي الإعدادات (البند 9).
-            try
-            {
-                _installments = (await Advances.GetLoanSettingsAsync(actor)).DefaultInstallments;
-            }
-            catch (AppException) { _installments = null; }
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
 
-    /// <summary>ظ…ظˆط¸ظپظˆ ط§ظ„ظپط±ط¹ ط§ظ„ظ†ط´ط·ظˆظ† + ط®ط²ط§ط¦ظ†ظ‡ (0093) ط¨ط¹ط¯ طھط؛ظٹظٹط± ط§ظ„ظپط±ط¹ â€” 0232.</summary>
+    /// <summary>موظفو الفرع النشطون + خزائن الفرع (0093) بعد تغيير الفرع — 0232.</summary>
     private async Task ReloadBranchDataAsync()
     {
         var actor = await UserContext.RequireAsync();
         _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId);
         _treasuries = await Lookup.TreasuriesAsync(actor, _branchId);
         // بلا اختيار تلقائي (البند 8): الموظف والخزينة يبدآن فارغين ويجب
-        // اختيارهما صراحةً.
-        _treasuryId = Guid.Empty;
-        _employeeId = Guid.Empty;
+        // اختيارهما صراحةً (أو بالبحث).
+        _employee = null;
+        _treasury = null;
     }
 
     private async Task OnBranchChanged(Guid? branchId)
@@ -154,6 +168,42 @@
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
 
+    private void OnEmployeePicked(Employee? employee) => _employee = employee;
+
+    private void OnTreasuryPicked(Treasury? treasury) => _treasury = treasury;
+
+    private static string EmployeeLabel(Employee? employee) =>
+        employee is null ? "" : $"{employee.Code} — {employee.NameAr}";
+
+    private static string TreasuryLabel(Treasury? treasury) => treasury?.NameAr ?? "";
+
+    /// <summary>بحث الموظف بالاسم أو الكود — بنفس إعدادات بحث شاشة جلسات الموظفين.</summary>
+    private Task<IEnumerable<Employee>> SearchEmployeesAsync(string? search, CancellationToken ct)
+    {
+        var text = search?.Trim() ?? "";
+        var items = string.IsNullOrEmpty(text)
+            ? _employees
+            : _employees.Where(e =>
+                    e.NameAr.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                    (e.NameEn?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    e.Code.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        return Task.FromResult<IEnumerable<Employee>>(items.Take(50).ToList());
+    }
+
+    /// <summary>بحث الخزائن داخل خزائن الفرع بالاسم أو الكود.</summary>
+    private Task<IEnumerable<Treasury>> SearchTreasuriesAsync(string? search, CancellationToken ct)
+    {
+        var text = search?.Trim() ?? "";
+        var items = string.IsNullOrEmpty(text)
+            ? _treasuries
+            : _treasuries.Where(t =>
+                    t.NameAr.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                    t.Code.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        return Task.FromResult<IEnumerable<Treasury>>(items.Take(50).ToList());
+    }
+
     private void OnSourceChanged(string source) => _source = source;
 
     private void Cancel() => MudDialog.Cancel();
@@ -161,9 +211,9 @@
     private async Task SaveAsync()
     {
         var sourceReady = _source == "treasury"
-            ? _treasuryId != Guid.Empty
+            ? _treasury is not null
             : _accountId is not null;
-        if (_branchId is null || _employeeId == Guid.Empty || _amount <= 0 || !sourceReady)
+        if (_branchId is null || _employee is null || _amount <= 0 || !sourceReady)
         {
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
             return;
@@ -174,13 +224,15 @@
             var actor = await UserContext.RequireAsync();
             var input = new EmployeeAdvanceInput
             {
-                BranchId = _branchId.Value, EmployeeId = _employeeId,
-                // ظ…طµط¯ط± ط§ظ„طµط±ظپ: ط®ط²ظٹظ†ط© ط§ظ„ظپط±ط¹طŒ ط£ظˆ ط­ط³ط§ط¨ ظ…ظ† ط´ط¬ط±ط© ط§ظ„ط­ط³ط§ط¨ط§طھ â€” 0232.
-                TreasuryId = _source == "treasury" ? _treasuryId : Guid.Empty,
+                BranchId = _branchId.Value, EmployeeId = _employee.Id,
+                // مصدر الصرف: خزينة الفرع، أو حساب من شجرة الحسابات — 0232.
+                TreasuryId = _source == "treasury" ? _treasury!.Id : Guid.Empty,
                 CreditAccountId = _source == "account" ? _accountId : null,
                 ChargeAccountId = null, Amount = _amount,
-                DocDate = _docDate ?? DateTime.Today, Notes = _notes,
-                RequestedInstallments = _installments,
+                // بلا صلاحية التحكم: تاريخ يوم التسجيل وقسط واحد (الخادم يثبّتها أيضاً).
+                DocDate = _canControl ? _docDate ?? DateTime.Today : DateTime.Today,
+                Notes = _notes,
+                RequestedInstallments = _canControl ? _installments : 1,
                 PostImmediately = PostImmediately
             };
             var advance = FromLoans

@@ -39,6 +39,7 @@ public sealed partial class ShiftEditRepository
                 userId, ct),
             "booking_execution" => throw new ValidationAppException(
                 "validation.shift_delete_execution_line"),
+            "employee_session" => await DeleteEmployeeSessionAsync(connection, tx, input, ct),
             _ => throw new ValidationAppException("validation.review_field_not_editable")
         };
         await tx.CommitAsync(ct);

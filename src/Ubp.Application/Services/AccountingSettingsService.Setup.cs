@@ -63,10 +63,14 @@ public sealed partial class AccountingSettingsService
     {
         if (account.IsGroup || !account.IsActive)
             throw new ValidationAppException("validation.account_not_postable");
-        if (IsPayrollPostingKey(settingKey)
+        if ((IsPayrollPostingKey(settingKey) || IsEmployeeSessionKey(settingKey))
             && account.AccountType is AccountTypes.AssetReceivable or AccountTypes.LiabilityPayable)
             throw new ValidationAppException("validation.offset_account_party_required");
     }
+
+    /// <summary>مفتاح جلسات الموظفين: قيوده بلا طرف (لا عميل/مورّد) فلا يُربط بحساب أطراف — 0280.</summary>
+    private static bool IsEmployeeSessionKey(string settingKey) =>
+        string.Equals(settingKey, PostingKeys.EmployeeSessions, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>مفاتيح ترحيل المرتبات: قيودها بلا طرف، فلا يُربط أي منها
     /// بحساب أطراف (asset_receivable / liability_payable) — انظر الرفض أعلاه.</summary>
@@ -196,6 +200,7 @@ public sealed partial class AccountingSettingsService
             [PostingKeys.PayrollDeductionsPayable] = "2280",
             [PostingKeys.EmployeeAdvances] = "1150",
             [PostingKeys.EmployeePenalties] = "1150",
+            [PostingKeys.EmployeeSessions] = "1150",
             [PostingKeys.EmployeePenaltyRevenue] = "4910",
             [PostingKeys.MeterAdjustmentRevenue] = "4920"
         };

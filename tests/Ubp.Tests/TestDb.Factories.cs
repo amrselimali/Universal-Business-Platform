@@ -57,6 +57,7 @@ public sealed partial class TestDb
     public SalesInvoiceRepository SalesRepo => new(Factory);
     public SalesFinanceRepository SalesFinanceRepo => new(Factory);
     public PosRepository PosRepo => new(Factory);
+    public EmployeeSessionRepository EmployeeSessionRepo => new(Factory);
     public FollowUpRepository FollowUpRepo => new(Factory);
     public ServiceTransferRepository ServiceTransferRepo => new(Factory);
     public ShiftEditRepository ShiftEditRepo => new(Factory);
@@ -96,6 +97,9 @@ public sealed partial class TestDb
     public PosService Pos() => new(
         PosRepo, TreasuryRepo, Settings(), Permissions(), new AuditService(AuditRepo),
         new NullReceiptNotifier());
+
+    public EmployeeSessionService EmployeeSessions() => new(
+        EmployeeSessionRepo, TreasuryRepo, Permissions(), new AuditService(AuditRepo));
 
     public OperatingExpenseRepository OperatingExpensesRepo => new(Factory);
 

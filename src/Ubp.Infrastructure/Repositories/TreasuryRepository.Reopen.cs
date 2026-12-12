@@ -56,6 +56,11 @@ public sealed partial class TreasuryRepository
             throw new ValidationAppException("validation.shift_already_open");
         }
 
+        // 0281: إعادة الفتح تُلغي لقطة حالة سداد الخدمات — تُعاد عند الإغلاق التالي.
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM shift_service_status WHERE shift_id = @shiftId", new { shiftId }, tx,
+            cancellationToken: ct));
+
         // إعادة فتح الشفت: المتوقع يعود لأول المدة — وصفر للخزينة غير المتابَعة
         // (نفس قاعدة تقرير الشفت والإغلاق)؛ القيمة المخزّنة opening_cash لا تُمسّ.
         await connection.ExecuteAsync(new CommandDefinition("""

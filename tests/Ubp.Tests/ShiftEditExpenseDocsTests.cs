@@ -176,7 +176,7 @@ public sealed class ShiftEditExpenseDocsTests : IClassFixture<TestDb>
         Assert.Equal(cashBefore, await BalanceAsync("1101", f.Branch));
 
         var report = await _db.TreasuryService().GetShiftReportAsync(actor, f.ShiftId);
-        Assert.DoesNotContain(report.Expenses, e => e.Description?.Contains("سلفة موظف") == true);
+        Assert.DoesNotContain(report.Expenses, e => e.Description?.Contains("صرف سلفة") == true);
         Assert.DoesNotContain(await _db.ShiftEdit().ListAsync(actor, f.ShiftId),
             r => r.EntityType == "employee_advance");
     }
@@ -201,5 +201,29 @@ public sealed class ShiftEditExpenseDocsTests : IClassFixture<TestDb>
         Assert.Equal(cashBefore, await BalanceAsync("1101", f.Branch));
         Assert.Equal(clearingBefore, await BalanceAsync("1130", f.Branch));
         Assert.Equal(feeBefore, await BalanceAsync("5200", f.Branch));
+    }
+
+    /// <summary>
+    /// عمود الملاحظات في تقرير الشفت: اسم الزر + اسم الموظف/البيان + ملاحظات المستند
+    /// (صرف سلفة، تسليم نقدية) — 0280.
+    /// </summary>
+    [Fact]
+    public async Task Report_expense_notes_start_with_the_button_name_and_details()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("5");
+        await CreateAdvanceAsync(f, 300);
+        await CreateHandoverAsync(f, 400, commission: 0);
+
+        var report = await _db.TreasuryService().GetShiftReportAsync(actor, f.ShiftId);
+
+        var advance = Assert.Single(report.Expenses,
+            e => e.Description!.StartsWith("صرف سلفة"));
+        Assert.Contains("موظف سلفة 5", advance.Description);
+        Assert.Contains("سلفة اختبار", advance.Description);
+
+        var handover = Assert.Single(report.Expenses,
+            e => e.Description!.StartsWith("تسليم نقدية"));
+        Assert.Contains("تسليم اختبار", handover.Description);
     }
 }

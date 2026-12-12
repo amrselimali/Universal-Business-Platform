@@ -14,7 +14,7 @@ else
             @if (Can(ActionCodes.Create))
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Add" Disabled="@_busy" OnClick="AddAsync">@T.T("common.add")</MudButton>
+                           StartIcon="@Icons.Material.Filled.Add" Disabled="@_busy" OnClick="AddAsync">@T.T("expenses.new_expense")</MudButton>
                 <MudButton Variant="Variant.Outlined" Color="Color.Warning"
                            StartIcon="@Icons.Material.Filled.Payments" Disabled="@_busy"
                            OnClick="HandoverAsync">@T.T("expenses.cash_handover")</MudButton>

@@ -45,7 +45,7 @@ public sealed partial class TreasuryRepository
                        CASE WHEN v.is_shift_settlement THEN 'تسوية دكتور خارجى'::varchar
                             WHEN v.receipt_type = 'ADVANCE' THEN 'دفعة مقدمة'::varchar
                             ELSE 'تحصيل/قبض'::varchar END AS Source,
-                       NULL::text AS ComplaintEmployeeName
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'receipt'
@@ -59,7 +59,8 @@ public sealed partial class TreasuryRepository
                        0::numeric AS Collected,
                        d.total AS Revenue, 0::numeric AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, NULL::text AS ItemName, 0::numeric AS UnitPrice,
-                       'فاتورة بيع'::varchar AS Source, NULL::text AS ComplaintEmployeeName
+                       'فاتورة بيع'::varchar AS Source, NULL::text AS ComplaintEmployeeName,
+                       NULL::uuid AS BookingLineId
                 FROM commercial_documents d
                 LEFT JOIN customers c ON c.id = d.customer_id
                 WHERE d.branch_id = @branchId AND d.doc_type = 'sales_invoice'
@@ -79,7 +80,8 @@ public sealed partial class TreasuryRepository
                             WHEN bl.operation_type = 'gift' THEN 'جلسة هدية'
                             ELSE 'تنفيذ خدمة محجوزة' END AS Source,
                        CASE WHEN bl.operation_type = 'treatment' THEN cause.name_ar END
-                           AS ComplaintEmployeeName
+                           AS ComplaintEmployeeName,
+                       bl.id AS BookingLineId
                 FROM booking_executions be
                 JOIN booking_execution_lines el ON el.execution_id = be.id
                 JOIN booking_lines bl ON bl.id = el.booking_line_id
@@ -106,7 +108,7 @@ public sealed partial class TreasuryRepository
                        (-stl.quantity) AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, i.name_ar AS ItemName,
                        stl.unit_price AS UnitPrice, 'خدمات محولة'::varchar AS Source,
-                       NULL::text AS ComplaintEmployeeName
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
@@ -118,7 +120,7 @@ public sealed partial class TreasuryRepository
                 -- المحوَّل إليه: كمية وقيمة بالموجب (إضافة) في سطر مستقل — الصافي = صفر.
                 SELECT tc.name_ar, NULL::varchar, NULL::varchar, NULL::varchar, 0::numeric, stl.amount,
                        stl.quantity, 0::numeric, NULL::text, i.name_ar, stl.unit_price,
-                       'خدمات محولة'::varchar, NULL::text
+                       'خدمات محولة'::varchar, NULL::text, NULL::uuid
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
@@ -175,7 +177,7 @@ public sealed partial class TreasuryRepository
                        COALESCE(tot.quantity, 0) AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, items.item_name AS ItemName,
                        0::numeric AS UnitPrice, 'تسوية حساب عميل'::varchar AS Source,
-                       NULL::text AS ComplaintEmployeeName
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
                 FROM settlement_cash cash
                 JOIN customers c ON c.id = cash.customer_id
                 LEFT JOIN settlement_totals tot ON tot.customer_id = cash.customer_id
@@ -188,13 +190,43 @@ public sealed partial class TreasuryRepository
                        0::numeric AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, NULL::text AS ItemName,
                        0::numeric AS UnitPrice, 'تسوية دكتور خارجى'::varchar AS Source,
-                       NULL::text AS ComplaintEmployeeName
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'payment'
                   AND v.is_shift_settlement AND v.status <> 'cancelled'
                   AND v.created_at >= @openedAt
                   AND (@until::timestamptz IS NULL OR v.created_at <= @until::timestamptz)
+            ), employee_sessions_rows AS (
+                -- جلسة الموظف (0280): سطر إيراد + سطر تحصيل على حساب الموظف، كل سطر مستقل،
+                -- والتحصيل هنا ليس نقدية ولا يمس أي خزينة — يُضاف لإجمالي تحصيلات الشفت فقط.
+                SELECT COALESCE(c.name_ar, '—') AS CustomerName,
+                       NULL::varchar AS TreasuryType, NULL::varchar AS TreasuryCode,
+                       NULL::varchar AS TreasuryName,
+                       0::numeric AS Collected, es.net_amount AS Revenue,
+                       es.quantity AS Quantity, 0::numeric AS MeterUnits,
+                       es.employee_name AS EmployeeName, es.item_name AS ItemName,
+                       es.unit_price AS UnitPrice, 'جلسة موظف — إيراد'::varchar AS Source,
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
+                FROM employee_sessions es
+                LEFT JOIN customers c ON c.id = es.customer_id
+                WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
+                  AND (es.shift_id = @shiftId
+                       OR (es.shift_id IS NULL AND es.created_at >= @openedAt
+                           AND (@until::timestamptz IS NULL
+                                OR es.created_at <= @until::timestamptz)))
+                UNION ALL
+                SELECT COALESCE(c.name_ar, '—'), NULL::varchar, NULL::varchar, NULL::varchar,
+                       es.total_amount, 0::numeric, es.quantity, 0::numeric,
+                       es.employee_name, es.item_name, es.unit_price,
+                       'جلسة موظف — تحصيل'::varchar, NULL::text, NULL::uuid
+                FROM employee_sessions es
+                LEFT JOIN customers c ON c.id = es.customer_id
+                WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
+                  AND (es.shift_id = @shiftId
+                       OR (es.shift_id IS NULL AND es.created_at >= @openedAt
+                           AND (@until::timestamptz IS NULL
+                                OR es.created_at <= @until::timestamptz)))
             )
             SELECT * FROM receipts
             UNION ALL SELECT * FROM revenues
@@ -202,8 +234,46 @@ public sealed partial class TreasuryRepository
             UNION ALL SELECT * FROM transfers
             UNION ALL SELECT * FROM settlements
             UNION ALL SELECT * FROM doctor_refunds
+            UNION ALL SELECT * FROM employee_sessions_rows
             ORDER BY CustomerName
             """, args, cancellationToken: ct))).ToList();
+
+        // ---- 0281: حالة سداد الخدمات المحجوزة + سطر لكل خدمة محجوزة ----
+        // الشفت المفتوح: حساب حي (آخر موقف عند كل تحميل). المغلق: لقطة الإغلاق المبدئي.
+        var serviceLines = shift.IsOpen
+            ? await LoadShiftServiceLinesAsync(connection, null, shiftId, shift.BranchId,
+                shift.OpenedAt, null, ct)
+            : await LoadFrozenServiceLinesAsync(connection, shiftId, ct);
+        // شفت مغلق قبل الترحيل 0281 (لا لقطة) ⇒ حساب حي حتى لحظة الإغلاق.
+        if (!shift.IsOpen && serviceLines.Count == 0)
+            serviceLines = await LoadShiftServiceLinesAsync(connection, null, shiftId,
+                shift.BranchId, shift.OpenedAt, shift.ClosedAt, ct);
+
+        var serviceByLine = serviceLines.ToDictionary(l => l.BookingLineId);
+        foreach (var row in report.Lines)
+        {
+            if (row.BookingLineId is not { } lineId
+                || !serviceByLine.TryGetValue(lineId, out var info)) continue;
+            row.BookingId = info.BookingId;
+            row.PaymentStatus = info.IsPaid
+                ? ShiftPaymentStatuses.Paid : ShiftPaymentStatuses.Unpaid;
+            row.DueAmount = info.DueAmount;
+            row.PurchaseDate = info.PurchaseDate;
+        }
+
+        // الخدمات غير المسددة → قسم الملاحظات أسفل التقرير (لا تُضاف لجدول التحصيل/الإيراد).
+        report.UnpaidServices = serviceLines.Where(l => !l.IsPaid)
+            .Select(l => new ShiftUnpaidServiceRow
+            {
+                BookingLineId = l.BookingLineId, BookingId = l.BookingId,
+                CustomerName = l.CustomerName, ItemName = l.ItemName,
+                EmployeeName = l.EmployeeName, PurchaseDate = l.PurchaseDate,
+                RemainingQty = l.RemainingQty, UnitPrice = l.UnitPrice,
+                DueAmount = l.DueAmount
+            })
+            .OrderBy(l => l.CustomerName, StringComparer.CurrentCulture)
+            .ThenBy(l => l.PurchaseDate)
+            .ToList();
 
         // ضمان ظهور كل خزائن الفرع النشطة (متابَعة أو لا) حتى للشفتات المفتوحة قبل الترحيل 0076.
         await connection.ExecuteAsync(new CommandDefinition("""
@@ -393,12 +463,22 @@ public sealed partial class TreasuryRepository
         report.Expenses = (await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    el.amount AS Amount, i.name_ar AS ItemName, el.quantity AS Quantity,
-                   el.unit_price AS UnitPrice, COALESCE(el.description, o.notes) AS Description,
+                   el.unit_price AS UnitPrice,
+                   -- عمود الملاحظات: اسم الزر (مصروف) + البيان + اسم البند + الكمية +
+                   -- سعر الوحدة + اسم المورد — 0280/طلبات الشفت.
+                   concat_ws(' — ',
+                       'مصروف',
+                       NULLIF(TRIM(COALESCE(el.description, o.notes)), ''),
+                       i.name_ar,
+                       'الكمية: ' || trim(to_char(el.quantity, 'FM999999990.##')),
+                       'سعر الوحدة: ' || trim(to_char(el.unit_price, 'FM999999990.00')),
+                       s.name_ar) AS Description,
                    o.status AS Status
             FROM operating_expenses o
             JOIN operating_expense_lines el ON el.expense_id = o.id
             LEFT JOIN treasuries t ON t.id = o.treasury_id
             LEFT JOIN items i ON i.id = el.item_id
+            LEFT JOIN suppliers s ON s.id = o.supplier_id
             WHERE o.branch_id = @branchId AND o.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR o.created_at <= @until::timestamptz)
             ORDER BY o.doc_date, o.doc_no, el.line_no
@@ -409,7 +489,13 @@ public sealed partial class TreasuryRepository
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    -prl.amount AS Amount, i.name_ar AS ItemName, prl.quantity AS Quantity,
                    prl.unit_price AS UnitPrice,
-                   ('مرتجع مشتريات ' || COALESCE(pr.doc_no, '')) AS Description,
+                   -- الملاحظات تحمل الصنف والكمية وسعر الوحدة (الأعمدة أُزيلت من الجدول).
+                   concat_ws(' — ',
+                       'مرتجع مشتريات ' || COALESCE(pr.doc_no, ''),
+                       i.name_ar,
+                       'الكمية: ' || trim(to_char(prl.quantity, 'FM999999990.##')),
+                       'سعر الوحدة: ' || trim(to_char(prl.unit_price, 'FM999999990.00')))
+                       AS Description,
                    pr.status AS Status
             FROM purchase_returns pr
             JOIN purchase_return_lines prl ON prl.return_id = pr.id
@@ -425,7 +511,9 @@ public sealed partial class TreasuryRepository
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    h.amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
                    0::numeric AS UnitPrice,
-                   COALESCE(h.notes, 'تسليم نقدية إلى ' || a.name_ar) AS Description,
+                   -- عمود الملاحظات: اسم الزر (تسليم نقدية) + ملاحظات التسليم.
+                   'تسليم نقدية' || COALESCE(' — ' || NULLIF(TRIM(h.notes), ''),
+                                              ' إلى ' || a.name_ar) AS Description,
                    'POSTED'::varchar AS Status
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
@@ -473,7 +561,10 @@ public sealed partial class TreasuryRepository
         report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    a.amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
-                   0::numeric AS UnitPrice, 'سلفة موظف ' || e.name_ar AS Description,
+                   0::numeric AS UnitPrice,
+                   -- عمود الملاحظات: اسم الزر (صرف سلفة) + اسم الموظف + ملاحظات السلفة.
+                   'صرف سلفة — ' || e.name_ar ||
+                       COALESCE(' — ' || NULLIF(TRIM(a.notes), ''), '') AS Description,
                    'POSTED'::varchar AS Status
             FROM employee_advances a
             JOIN treasuries t ON t.id = a.treasury_id

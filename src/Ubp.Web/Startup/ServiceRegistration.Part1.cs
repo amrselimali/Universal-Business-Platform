@@ -130,6 +130,7 @@ public static partial class ServiceRegistration
         services.AddScoped<SalesInvoiceService>();
         services.AddScoped<SalesFinanceService>();
         services.AddScoped<PosService>();
+        services.AddScoped<EmployeeSessionService>();
         services.AddScoped<FollowUpService>();
         services.AddScoped<OperatingExpenseService>();
         services.AddScoped<IPurchaseReturnRepository, PurchaseReturnRepository>();

@@ -1,0 +1,119 @@
+using Dapper;
+using Npgsql;
+using Ubp.Core.Models;
+using Ubp.Core.Results;
+
+namespace Ubp.Infrastructure.Repositories;
+
+/// <summary>إنشاء جلسة موظف وقيدها المسودة المربوط بالشفت — 0280.</summary>
+public sealed partial class EmployeeSessionRepository
+{
+    public async Task<EmployeeSession> CreateAsync(EmployeeSessionInput input, Guid userId,
+        CancellationToken ct = default)
+    {
+        if (input.BranchId == Guid.Empty || input.EmployeeId == Guid.Empty ||
+            input.ItemId == Guid.Empty)
+            throw new ValidationAppException("validation.required_fields");
+        if (input.Quantity <= 1)
+            throw new ValidationAppException("validation.employee_session_quantity");
+
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+
+        // الجلسة تُسجَّل داخل الشفت المفتوح للفرع — الترحيل معه بعد المراجعة.
+        var shiftId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT id FROM cashier_shifts
+            WHERE branch_id = @branchId AND status = 'open'
+            ORDER BY opened_at DESC LIMIT 1
+            """, new { branchId = input.BranchId }, tx, cancellationToken: ct));
+        if (shiftId is null) throw new ValidationAppException("pos.open_shift_first");
+
+        // الموظف النشط في **فرع الشفت** فقط (موظفو الشركة بلا فرع لا يظهرون هنا).
+        var employee = await connection.QuerySingleOrDefaultAsync<SessionEmployee>(
+            new CommandDefinition("""
+            SELECT id AS Id, name_ar AS NameAr FROM employees
+            WHERE id = @id AND is_active AND branch_id = @branchId
+            """, new { id = input.EmployeeId, branchId = input.BranchId }, tx,
+            cancellationToken: ct))
+            ?? throw new ValidationAppException("validation.employee_not_found");
+
+        var item = await connection.QuerySingleOrDefaultAsync<SessionItem>(new CommandDefinition("""
+            SELECT i.id AS Id, i.name_ar AS NameAr, i.base_unit_id AS UnitId,
+                   i.price_includes_tax AS PriceIncludesTax,
+                   COALESCE(i.default_price,
+                            (SELECT iu.sale_price FROM item_units iu
+                             WHERE iu.item_id = i.id AND iu.unit_id = i.base_unit_id), 0)
+                       AS DefaultPrice,
+                   COALESCE((SELECT t.rate FROM taxes t WHERE t.id = i.tax_id), 0) AS TaxRate
+            FROM items i
+            WHERE i.id = @id AND i.is_active AND i.item_type = 'SERVICE'
+              AND (i.branch_id IS NULL OR i.branch_id = @branchId)
+            """, new { id = input.ItemId, branchId = input.BranchId }, tx,
+            cancellationToken: ct))
+            ?? throw new ValidationAppException("validation.item_not_found");
+
+        var accountId = await NeedAccountAsync(connection, tx, PostingKeys.EmployeeSessions, ct);
+        var price = input.UnitPrice > 0 ? input.UnitPrice : item.DefaultPrice;
+        // السعر إجباري وأكبر من صفر (وإلا قد تُسجَّل جلسة بلا قيمة على حساب الموظف).
+        if (price <= 0)
+            throw new ValidationAppException("validation.employee_session_price");
+        var (net, tax, total) = Amounts(input.Quantity, price, item.TaxRate,
+            item.PriceIncludesTax);
+        // إجمالي الجلسة بعد التقريب لازم يكون أكبر من صفر: قيد اليومية يرفض أي سطر بقيمة صفر
+        // (ck_journal_line_amounts) — سعر صغير جدًا × كمية يُقرَّب لصفر فلا تُنشأ جلسة بلا قيمة.
+        if (total <= 0)
+            throw new ValidationAppException("validation.employee_session_amount");
+
+        var id = Guid.CreateVersion7();
+        var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
+            SELECT next_document_number('EMPLOYEE_SESSION'::varchar, @branchId::uuid,
+                                        @date::date, 'ES'::varchar, 6::smallint)
+            """, new { branchId = input.BranchId, date = input.DocDate.Date }, tx,
+            cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO employee_sessions
+                (id, branch_id, shift_id, customer_id, cart_token, doc_no, session_date,
+                 employee_id, employee_name, item_id, item_name, unit_id, quantity, unit_price,
+                 tax_rate, price_includes_tax, net_amount, tax_amount, total_amount, account_id,
+                 status, notes, created_by)
+            VALUES (@id, @branchId, @shiftId, @customerId, @cartToken, @docNo, @date,
+                    @employeeId, @employeeName, @itemId, @itemName, @unitId, @quantity, @price,
+                    @taxRate, @priceIncludesTax, @net, @tax, @total, @accountId,
+                    'draft', @notes, @userId)
+            """, new
+        {
+            id, branchId = input.BranchId, shiftId = shiftId.Value,
+            customerId = input.CustomerId == Guid.Empty ? null : input.CustomerId,
+            cartToken = input.CartToken == Guid.Empty ? null : input.CartToken, docNo,
+            date = input.DocDate.Date, employeeId = employee.Id, employeeName = employee.NameAr,
+            itemId = item.Id, itemName = item.NameAr, unitId = item.UnitId,
+            quantity = input.Quantity, price, taxRate = item.TaxRate,
+            priceIncludesTax = item.PriceIncludesTax, net, tax, total, accountId,
+            notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes!.Trim(), userId
+        }, tx, cancellationToken: ct));
+
+        var entryId = await WriteEntryAsync(connection, tx, input.BranchId, shiftId.Value,
+            input.DocDate.Date, docNo, id, employee.NameAr, item.NameAr, input.Quantity,
+            accountId, net, tax, total, employee.Id, userId, ct);
+
+        await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE employee_sessions SET journal_entry_id = @entryId WHERE id = @id",
+            new { entryId, id }, tx, cancellationToken: ct));
+
+        await tx.CommitAsync(ct);
+
+        return new EmployeeSession
+        {
+            Id = id, BranchId = input.BranchId, ShiftId = shiftId,
+            CustomerId = input.CustomerId, CartToken = input.CartToken, DocNo = docNo,
+            SessionDate = input.DocDate.Date, EmployeeId = employee.Id,
+            EmployeeName = employee.NameAr, ItemId = item.Id, ItemName = item.NameAr,
+            UnitId = item.UnitId, Quantity = input.Quantity, UnitPrice = price,
+            TaxRate = item.TaxRate, PriceIncludesTax = item.PriceIncludesTax,
+            NetAmount = net, TaxAmount = tax, TotalAmount = total, AccountId = accountId,
+            JournalEntryId = entryId, Status = EmployeeSessionStatuses.Draft,
+            Notes = input.Notes, CreatedAt = DateTimeOffset.UtcNow
+        };
+    }
+}
+

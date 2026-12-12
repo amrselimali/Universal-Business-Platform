@@ -76,6 +76,11 @@ public sealed partial class TreasuryRepository
                            AND v.status <> 'cancelled'
                            AND v.created_at >= s.opened_at
                            AND (s.closed_at IS NULL OR v.created_at <= s.closed_at)), 0)
+                   -- تحصيلات جلسات الموظفين (على حساب الموظف، ليست نقدية) تُضاف لإجمالي
+                   -- التحصيلات بجانب تحصيلات الخزائن — 0280.
+                   + COALESCE((SELECT SUM(es.total_amount) FROM employee_sessions es
+                               WHERE es.branch_id = s.branch_id AND es.shift_id = s.id
+                                 AND es.status <> 'cancelled'), 0)
                    AS ReceiptsTotal,
                COALESCE((SELECT SUM(COALESCE(c.counted_cash, c.expected_cash))
                          FROM shift_cash_counts c WHERE c.shift_id = s.id), 0) AS TreasuryBalance

@@ -22,6 +22,9 @@ public partial class PosFinalReceipt
     /// </summary>
     [Parameter] public bool ShowExpiryDate { get; set; }
     [Parameter] public decimal Net { get; set; }
+    /// <summary>جلسات الموظفين المسجلة مع هذه الفاتورة (على حساب الموظف — خارج إجمالي العميل) — 0280.</summary>
+    [Parameter] public IReadOnlyList<EmployeeSession> EmployeeSessions { get; set; } =
+        Array.Empty<EmployeeSession>();
     [Parameter] public string? WhatsAppUrl { get; set; }
     [Parameter] public EventCallback OnPrint { get; set; }
 

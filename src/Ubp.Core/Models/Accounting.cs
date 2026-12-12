@@ -73,6 +73,8 @@ public static class PostingKeys
     public const string CustomerAdvances = "customer_advances";
     public const string SupplierAdvances = "supplier_advances";
     public const string EmployeeAdvances = "employee_advances";
+    /// <summary>حساب **جلسات الموظفين** (مدين — ذمم موظفين) من نقطة البيع — 0280.</summary>
+    public const string EmployeeSessions = "employee_sessions";
     public const string PaymentFees = "payment_fees";
     public const string CashOverShort = "cash_over_short";
     public const string InterBranchClearing = "inter_branch_clearing";
@@ -108,7 +110,8 @@ public static class PostingKeys
         OpeningEquity, Rounding, SalesRevenue, MeterAdjustmentRevenue, EmployeePenaltyRevenue,
         VatOutput, VatInput, CustomerReceivable,
         SupplierPayable, PurchaseVariance, RoundingDifference, CustomerAdvances,
-        SupplierAdvances, EmployeeAdvances, EmployeePenalties, PaymentFees, CashOverShort, InterBranchClearing,
+        SupplierAdvances, EmployeeAdvances, EmployeePenalties, EmployeeSessions, PaymentFees,
+        CashOverShort, InterBranchClearing,
         BookingForfeitIncome, CashClearing, CashHandoverCommission, OperatingExpense,
         ExternalDoctor, PayrollSalaryExpense, PayrollLeaveExpense, PayrollGratuityExpense,
         PayrollPayable, PayrollTaxPayable,

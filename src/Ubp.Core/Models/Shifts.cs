@@ -216,6 +216,11 @@ public sealed class ShiftReport
     public Shift Shift { get; set; } = new();
     /// <summary>التحصيلات والإيرادات في جدول واحد مرتب بالعميل (0077).</summary>
     public List<ShiftCollectionRow> Lines { get; set; } = new();
+    /// <summary>
+    /// الخدمات المحجوزة غير المسددة (0281) — تُعرض في قسم الملاحظات أسفل التقرير،
+    /// غير قابلة للتعديل، وتُجمَّد مع الإغلاق المبدئي.
+    /// </summary>
+    public List<ShiftUnpaidServiceRow> UnpaidServices { get; set; } = new();
     /// <summary>عدد عملاء بلا متابعة أو حجز مستقبلي (يُعرض عدداً فقط) — 0094.</summary>
     public int IdleCustomersCount { get; set; }
     /// <summary>عدد حجوزات الغد المؤكدة فقط (يُعرض عدداً فقط) — 0094.</summary>

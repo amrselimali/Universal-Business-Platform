@@ -8,6 +8,7 @@
 @inject IJSRuntime JS
 @inject MasterDataService MasterData
 @inject BookingCollectionService Collections
+@inject EmployeeSessionService Sessions
 <PageTitle>@T.T("screen.pos_terminal")</PageTitle>
 
 @if (Denied) { <ForbiddenView /> }
@@ -103,7 +104,8 @@ else
                     </div>
                 }
 
-                @if (Can(ActionCodes.Collect) || Can(ActionCodes.TransferService))
+                @if (Can(ActionCodes.Collect) || Can(ActionCodes.TransferService) ||
+                     Can(ActionCodes.View))
                 {
                     <div class="d-flex gap-2 mb-2">
                         @if (Can(ActionCodes.Collect))
@@ -127,13 +129,33 @@ else
                                                OnClick="OpenTransferAsync" Disabled="@(_busy || _customerId == Guid.Empty)" />
                             </MudTooltip>
                         }
+                        @if (Can(ActionCodes.View))
+                        {
+                            @* جلسات الموظفين: أيقونة صغيرة بنفس فورمات زر تحويل الخدمات،
+                               في نفس السطر وعلى أقصى اليسار (نهاية السطر في RTL) — 0280. *@
+                            <span class="pos-sessions-launch">
+                                <MudTooltip Text="@T.T("pos.employee_sessions")">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Groups" Color="Color.Primary" Size="Size.Small"
+                                                   OnClick="OpenEmployeeSessionAsync"
+                                                   Disabled="@(_busy || _branchId == Guid.Empty)" />
+                                </MudTooltip>
+                            </span>
+                        }
                     </div>
-                    @if (_customerId == Guid.Empty)
+                    @if (_customerId == Guid.Empty &&
+                         (Can(ActionCodes.Collect) || Can(ActionCodes.TransferService)))
                     {
                         <MudText Typo="Typo.caption" Class="ubp-muted mb-2">
                             اختر العميل أولًا لتفعيل تحصيل الخدمات المحجوزة وتحويل الخدمات.
                         </MudText>
                     }
+                }
+
+                @if (VisibleEmployeeSessions.Count > 0)
+                {
+                    <EmployeeSessionPanel Sessions="VisibleEmployeeSessions" Busy="_busy"
+                                          Total="EmployeeSessionsTotal"
+                                          OnDelete="DeleteEmployeeSessionAsync" />
                 }
 
                 <MudButton Variant="Variant.Text" Size="Size.Small" FullWidth="true" Class="pos-details-toggle"
@@ -270,7 +292,7 @@ else
                             @if (Can(ActionCodes.Checkout))
                             {
                                 <MudButton Color="Color.Primary" Variant="Variant.Filled" Size="Size.Large" FullWidth="true"
-                                           OnClick="CheckoutAsync" Disabled="@(_busy || _cart.Count == 0)">
+                                           OnClick="@(() => CheckoutWithSessionsAsync(false))" Disabled="@(_busy || _cart.Count == 0)">
                                     @T.T("pos.checkout")
                                 </MudButton>
                             }
@@ -278,7 +300,7 @@ else
                                 @if (Can(ActionCodes.SendWhatsApp))
                                 {
                                     <MudButton Color="Color.Success" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true"
-                                               StartIcon="@Icons.Material.Filled.Send" OnClick="CheckoutAndSendAsync"
+                                               StartIcon="@Icons.Material.Filled.Send" OnClick="@(() => CheckoutWithSessionsAsync(true))"
                                                Disabled="@(_busy || _cart.Count == 0)">
                                         @T.T("pos.save_and_send_whatsapp")
                                     </MudButton>
@@ -286,7 +308,7 @@ else
                                 @if (Can(ActionCodes.SaveDraft))
                                 {
                                     <MudButton Color="Color.Warning" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true"
-                                               StartIcon="@Icons.Material.Filled.Save" OnClick="DraftAsync"
+                                               StartIcon="@Icons.Material.Filled.Save" OnClick="@(() => CheckoutWithSessionsAsync(false, true))"
                                                Disabled="@(_busy || _cart.Count == 0)">
                                         @T.T("pos.save_draft_only")
                                     </MudButton>
@@ -305,6 +327,7 @@ else
             <PosFinalReceipt Receipt="_lastReceipt" Lines="_lastLines.Select(l => new PosReceiptLine(l.Name, l.Qty2, l.Total)).ToList()" CustomerName="_customerName"
                              ReceiptNo="@ReceiptNo" BookingNo="@(_lastReceipt?.BookingNo)" Net="_lastNet" WhatsAppUrl="WhatsAppUrl"
                              ShowExpiryDate="@(_lastReceipt?.HasReservedLines == true)"
+                             EmployeeSessions="_lastSessions"
                              OnPrint="PrintAsync" />
         </MudItem>
     </MudGrid>

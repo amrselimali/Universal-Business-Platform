@@ -96,6 +96,9 @@ public sealed partial class TreasuryRepository
             variance = Math.Round(totalVariance, 2), userId, autoClosed, shiftId
         }, tx, cancellationToken: ct));
 
+        // 0281: لقطة حالة سداد الخدمات المحجوزة عند الإغلاق المبدئي (لا تتغير بعدها).
+        await SnapshotServiceStatusAsync(connection, tx, shiftId, userId, ct);
+
         await tx.CommitAsync(ct);
         return (await GetShiftAsync(shiftId, ct))!;
     }

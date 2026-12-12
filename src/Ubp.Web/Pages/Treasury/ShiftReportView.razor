@@ -83,6 +83,14 @@
                 {
                     <span class="ubp-cell-sub" title="@T.T("inventory.unit_price"): @context.UnitPrice.ToString("N2")">@context.UnitPrice.ToString("N2")</span>
                 }
+                @* 0281: حالة سداد الخدمة بجوار سعر الوحدة — أخضر مسدد / أحمر غير مسدد. *@
+                @if (!string.IsNullOrWhiteSpace(context.PaymentStatus))
+                {
+                    <span class="ubp-cell-sub" style="color:@PaymentStatusColorCss(context.PaymentStatus)"
+                          title="@T.T("treasury.payment_status")">
+                        @PaymentStatusText(context.PaymentStatus)
+                    </span>
+                }
             </MudTd>
             <MudTd Align="Right">@context.Quantity.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.MeterUnits.ToString("N2")</MudTd>
@@ -100,21 +108,16 @@
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-expenses">@T.T("expenses.title")</MudText>
     <MudTable Items="Report.Expenses" Dense="true" Elevation="0" Class="ubp-table ubp-shift-expenses">
         <ColGroup>
-            <col /><col /><col /><col /><col /><col />
+            <col /><col /><col />
         </ColGroup>
         <HeaderContent>
-            <MudTh Style="width:14%">@T.T("treasury.type")</MudTh>
-            <MudTh Style="width:24%">@T.T("sales.item")</MudTh>
-            <MudTh Style="width:10%" Align="Right">@T.T("common.quantity")</MudTh>
-            <MudTh Style="width:14%" Align="Right">@T.T("inventory.unit_price")</MudTh>
-            <MudTh Style="width:14%" Align="Right">@T.T("accounting.total")</MudTh>
-            <MudTh Style="width:24%">@T.T("common.notes")</MudTh>
+            <MudTh Style="width:20%">@T.T("treasury.type")</MudTh>
+            <MudTh Style="width:16%" Align="Right">@T.T("accounting.total")</MudTh>
+            @* الصنف والكمية وسعر الوحدة أصبحوا مُدرجين داخل عمود الملاحظات — 0280. *@
+            <MudTh Style="width:64%">@T.T("common.notes")</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)">@TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType)</span></MudTd>
-            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.ItemName">@context.ItemName</span></MudTd>
-            <MudTd Align="Right">@(context.ItemName is null ? "—" : context.Quantity.ToString("N2"))</MudTd>
-            <MudTd Align="Right">@(context.ItemName is null ? "—" : context.UnitPrice.ToString("N2"))</MudTd>
             <MudTd Align="Right">@context.Amount.ToString("N2")</MudTd>
             <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.Description">@context.Description</span></MudTd>
         </RowTemplate>
@@ -229,6 +232,27 @@
     <MudDivider Class="my-2" />
 
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-notes">@T.T("common.notes")</MudText>
+    @* 0281: الخدمات المحجوزة غير المسددة — ملاحظة آلية غير قابلة للتعديل تُقفل مع الإغلاق،
+       ثم تُعرض ملاحظات المستخدم بعدها. *@
+    @if (Report.UnpaidServices.Count > 0)
+    {
+        <div class="ubp-shift-unpaid">
+            <div class="ubp-shift-unpaid-title">@T.T("treasury.unpaid_services")</div>
+            @foreach (var service in Report.UnpaidServices)
+            {
+                <div class="ubp-shift-unpaid-line">
+                    <span class="ubp-shift-unpaid-customer">@service.CustomerName</span>
+                    <span>— @service.ItemName</span>
+                    <span class="ubp-shift-unpaid-status">@T.T("treasury.unpaid")</span>
+                    <span>— @T.T("treasury.due_amount"): @service.DueAmount.ToString("N2")</span>
+                    @if (service.PurchaseDate is { } purchased)
+                    {
+                        <span>— @T.T("treasury.service_purchase_date"): @purchased.ToString("yyyy-MM-dd")</span>
+                    }
+                </div>
+            }
+        </div>
+    }
     <MudTextField T="string" Value="@Report.Notes" ValueChanged="OnNotesChanged" Immediate="true"
                   ReadOnly="@(!Editable)" Variant="Variant.Outlined" Lines="2" Class="mb-2" />
 

@@ -71,11 +71,15 @@ public sealed class PayrollGrossUpService
 
         var employee = await _employees.GetAsync(request.EmployeeId, ct)
             ?? throw new KeyNotFoundException("PAYROLL_EMPLOYEE_NOT_FOUND");
+        // عقد الموظف **اختياري** ولا يمنع الحساب: يُستخدم لعملة الموظف فقط إن وُجد،
+        // وإلا عملة الشركة الافتراضية — الاعتماد على بيانات شاشة الموظف (موجود وفعّال).
         var contract = (await _foundation.ListContractsAsync(employee.Id, ct))
             .Where(x => x.EffectiveFrom <= asOf && (x.EffectiveTo is null || x.EffectiveTo >= asOf))
             .OrderByDescending(x => x.EffectiveFrom)
-            .FirstOrDefault()
-            ?? throw new InvalidOperationException("PAYROLL_CONTRACT_MISSING");
+            .FirstOrDefault();
+        var currencyCode = string.IsNullOrWhiteSpace(contract?.CurrencyCode)
+            ? "EGP"
+            : contract!.CurrencyCode!;
 
         var profile = await _foundation.GetProfileAsync(employee.Id, ct);
         var (taxPolicy, treatment, policyId, treatmentId) = await ResolveEmployeeTaxAsync(
@@ -127,7 +131,7 @@ public sealed class PayrollGrossUpService
             new PayrollEmployeeCalculationInput
             {
                 EmployeeId = employee.Id, EmployeeName = employee.NameAr,
-                BranchId = employee.BranchId, CurrencyCode = contract.CurrencyCode,
+                BranchId = employee.BranchId, CurrencyCode = currencyCode,
                 PeriodFrom = from, PeriodTo = to, AsOfDate = asOf,
                 CalculationVersion = "gross-up", ContractGross = gross,
                 // الوعاء التأميني يتبع الإجمالي المجرَّب (بلا عقد تأميني منفصل هنا).
@@ -157,7 +161,7 @@ public sealed class PayrollGrossUpService
         return new PayrollGrossUpResult
         {
             Solution = solution, Policy = policy,
-            EmployeeName = employee.NameAr, CurrencyCode = contract.CurrencyCode,
+            EmployeeName = employee.NameAr, CurrencyCode = currencyCode,
             Breakdown = solution.Converged ? CalculateAt(solution.Gross) : null
         };
     }

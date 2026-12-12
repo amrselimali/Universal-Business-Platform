@@ -1,0 +1,153 @@
+@inject EmployeeSessionService Sessions
+@inject MasterDataService MasterData
+@inject LookupService Lookup
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("pos.employee_sessions")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.caption" Class="ubp-muted mb-2">@T.T("pos.employee_sessions_hint")</MudText>
+        <div class="ubp-form-grid">
+            <MudAutocomplete T="Employee" Value="_employee" ValueChanged="OnEmployeePicked"
+                             SearchFunc="SearchEmployeesAsync" ToStringFunc="EmployeeLabel"
+                             Label="@T.T("common.employee")" Placeholder="@T.T("pos.search_employee")"
+                             Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" DebounceInterval="250"
+                             MinCharacters="0" ResetValueOnEmptyText="true" CoerceValue="true" />
+            <MudAutocomplete T="ItemOption" Value="_service" ValueChanged="OnServicePickedAsync"
+                             SearchFunc="SearchServicesAsync" ToStringFunc="ServiceLabel"
+                             Label="@T.T("pos.service")" Placeholder="@T.T("pos.search_service")"
+                             Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                             Variant="Variant.Outlined" Margin="Margin.Dense" DebounceInterval="300"
+                             MinCharacters="0" ResetValueOnEmptyText="true" CoerceValue="true"
+                             Disabled="_busy" />
+            <MudNumericField T="decimal" @bind-Value="_quantity" Label="@T.T("common.quantity")"
+                             Min="1.01m" Format="0.##" Variant="Variant.Outlined"
+                             Margin="Margin.Dense" Required="true" />
+            <MudNumericField T="decimal" @bind-Value="_price" Label="@T.T("inventory.unit_price")"
+                             Min="0.01m" Format="N2" Variant="Variant.Outlined"
+                             Margin="Margin.Dense" Required="true" />
+        </div>
+        @if (_service is not null)
+        {
+            <MudText Typo="Typo.body2" Class="mt-2">
+                @T.T("accounting.total"): <b>@Total.ToString("N2")</b>
+            </MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="@CannotSave">@T.T("pos.register_session")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid BranchId { get; set; }
+    [Parameter] public Guid? CustomerId { get; set; }
+    [Parameter] public Guid CartToken { get; set; }
+
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private ActorContext? _actor;
+    private Employee? _employee;
+    private ItemOption? _service;
+    /// <summary>الكمية إجبارية وأكبر من 1 — تبدأ بالقيمة المسموحة الدنيا.</summary>
+    private decimal _quantity = 2;
+    /// <summary>السعر إجباري وأكبر من صفر.</summary>
+    private decimal _price;
+    private bool _busy;
+
+    /// <summary>الإجمالي المعروض بنفس معادلة الخادم (بدون خصم).</summary>
+    private decimal Total
+    {
+        get
+        {
+            var service = _service;
+            if (service is null) return 0m;
+            var gross = Math.Round(_quantity * _price, 2, MidpointRounding.AwayFromZero);
+            if (!service.PriceIncludesTax && service.TaxRate > 0)
+                gross = Math.Round(gross + Math.Round(gross * service.TaxRate / 100m, 2,
+                    MidpointRounding.AwayFromZero), 2, MidpointRounding.AwayFromZero);
+            return gross;
+        }
+    }
+
+    private bool CannotSave => _busy || _employee is null || _service is null ||
+                               _quantity <= 1 || _price <= 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _actor = await UserContext.RequireAsync();
+            // الموظفون النشطون في **فرع الشفت** فقط (بدون موظفي الشركة بلا فرع).
+            _employees = (await MasterData.EmployeeBranchOptionsAsync(_actor, BranchId))
+                .Where(e => e.BranchId == BranchId)
+                .OrderBy(e => e.NameAr)
+                .ToList();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private static string EmployeeLabel(Employee? employee) =>
+        employee is null ? "" : $"{employee.Code} — {employee.NameAr}";
+
+    private static string ServiceLabel(ItemOption? service) => service?.NameAr ?? "";
+
+    /// <summary>بحث الموظف بالاسم أو الكود داخل موظفي فرع الشفت.</summary>
+    private Task<IEnumerable<Employee>> SearchEmployeesAsync(string? search, CancellationToken ct)
+    {
+        var text = search?.Trim() ?? "";
+        var items = string.IsNullOrEmpty(text)
+            ? _employees
+            : _employees.Where(e =>
+                    e.NameAr.Contains(text, StringComparison.OrdinalIgnoreCase) ||
+                    (e.NameEn?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    e.Code.Contains(text, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        return Task.FromResult<IEnumerable<Employee>>(items.Take(50).ToList());
+    }
+
+    /// <summary>بحث الخدمات من الخادم داخل فرع الفاتورة — نفس قائمة الخدمات النشطة.</summary>
+    private async Task<IEnumerable<ItemOption>> SearchServicesAsync(string? search,
+        CancellationToken ct)
+    {
+        if (_actor is null) return Array.Empty<ItemOption>();
+        return await Lookup.ServiceItemsAsync(_actor, search, 50, BranchId, ct);
+    }
+
+    private void OnEmployeePicked(Employee? employee) => _employee = employee;
+
+    private void OnServicePickedAsync(ItemOption? service)
+    {
+        _service = service;
+        // السعر المقترح = سعر الخدمة الافتراضي (ويبقى إجباريًا أكبر من صفر).
+        _price = service?.DefaultPrice ?? 0m;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (CannotSave) return;
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var session = await Sessions.CreateAsync(actor, new EmployeeSessionInput
+            {
+                BranchId = BranchId, EmployeeId = _employee!.Id, ItemId = _service!.Id,
+                Quantity = _quantity, UnitPrice = _price, CartToken = CartToken,
+                CustomerId = CustomerId, DocDate = DateTime.Today
+            });
+            MudDialog.Close(DialogResult.Ok(session));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

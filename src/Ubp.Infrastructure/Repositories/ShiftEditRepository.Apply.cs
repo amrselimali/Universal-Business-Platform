@@ -42,6 +42,8 @@ public sealed partial class ShiftEditRepository
             "booking" => await ApplyBookingAsync(connection, tx, input, ct),
             "booking_execution" => await ApplyExecutionAsync(connection, tx, input, userId, ct),
             "service_transfer" => await ApplyTransferAsync(connection, tx, input, ct),
+            "employee_session" => await ApplyEmployeeSessionAsync(connection, tx, input, userId,
+                ct),
             _ => throw new ValidationAppException("validation.review_field_not_editable")
         };
         await tx.CommitAsync(ct);

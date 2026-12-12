@@ -56,7 +56,7 @@ public sealed partial class EmployeeAdvanceService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
-        return await CreateDraftAndMaybeDisburseAsync(actor, input, ct);
+        return await CreateDraftAndMaybeDisburseAsync(actor, input, ScreenCodes.PayrollLoans, ct);
     }
 
     /// <summary>
@@ -72,8 +72,14 @@ public sealed partial class EmployeeAdvanceService
     /// السلف) هي الاعتماد، كما كان الإنشاء قبل البند 8 بلا اعتماد أصلاً.
     /// </summary>
     private async Task<EmployeeAdvance> CreateDraftAndMaybeDisburseAsync(ActorContext actor,
-        EmployeeAdvanceInput input, CancellationToken ct)
+        EmployeeAdvanceInput input, string screenCode, CancellationToken ct)
     {
+        // صلاحية التحكم في المصدر/التاريخ/الأقساط: بلا الصلاحية تُثبَّت القيم الافتراضية
+        // (خزينة الفرع + تاريخ يوم التسجيل + قسط واحد) قبل أي تحقق أو كتابة — 0280.
+        NormalizeControlledFields(input,
+            await _permissions.HasAsync(actor, screenCode,
+                ActionCodes.AdvanceSourceControl, ct));
+
         // حارس دخول (مسارا المسودة والفوري معاً — كلاهما يحسم حساب الصرف عند
         // الإنشاء): بلا حساب صرف صريح في الطلب يلزم الافتراضي employee_advances
         // مربوطاً، وإلا رُفض الإنشاء قبل أي كتابة برسالة تسمّي المفتاح.

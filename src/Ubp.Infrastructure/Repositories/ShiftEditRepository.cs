@@ -264,6 +264,27 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
             """, new { args.shiftId, args.branchId, args.openedAt, args.until },
             cancellationToken: ct)));
 
+        // جلسات الموظفين: تُعدَّل الكمية/السعر/الموظف وتُحذف وهي مسودة (المُرحَّل بقيد فرق) — 0280.
+        rows.AddRange(await connection.QueryAsync<ShiftEditableLine>(new CommandDefinition("""
+            SELECT 'employee_session' AS EntityType, es.id AS DocId, es.doc_no AS DocNo,
+                   es.session_date AS DocDate, es.id AS LineId, COALESCE(c.name_ar, '—') AS PartyName,
+                   es.item_name AS ItemName, es.employee_name AS EmployeeName,
+                   NULL::text AS TreasuryName, es.quantity AS Quantity, es.unit_price AS UnitPrice,
+                   es.total_amount AS Amount, es.notes AS Description,
+                   'quantity,unit_price,employee' AS FieldsCsv,
+                   NULL::uuid AS TreasuryId, es.account_id AS AccountId,
+                   es.employee_id AS EmployeeId,
+                   CASE WHEN je.status = 'posted' THEN 'posted' ELSE 'draft' END AS DocStatus,
+                   (je.status IS NULL OR je.status = 'draft') AS CanDelete
+            FROM employee_sessions es
+            LEFT JOIN customers c ON c.id = es.customer_id
+            LEFT JOIN journal_entries je ON je.id = es.journal_entry_id
+            WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
+              AND (es.shift_id = @shiftId
+                   OR (es.shift_id IS NULL AND es.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL OR es.created_at <= @until::timestamptz)))
+            """, args, cancellationToken: ct)));
+
         return rows;
     }
 }

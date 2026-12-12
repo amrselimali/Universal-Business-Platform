@@ -79,6 +79,7 @@ public sealed partial class TreasuryRepository
                        WHEN 'service_transfer' THEN 'تحويل خدمات'
                        WHEN 'stock_document' THEN 'حركة مخزون'
                        WHEN 'cash_shift' THEN 'فرق شفت'
+                       WHEN 'employee_session' THEN 'جلسة موظف'
                        ELSE e.source_type END AS SourceLabel,
                    e.reference AS DocNo, e.entry_date AS EntryDate,
                    e.description AS Description, e.total_debit AS Amount,

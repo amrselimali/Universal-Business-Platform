@@ -67,6 +67,7 @@ public partial class ShiftEditDialog
         "service_transfer" => "تحويل خدمات", "customer_settlement" => "تسوية حساب عميل",
         "employee_advance" => "سلفة موظف", "cash_handover" => "تسليم نقدية",
         "clearing_settlement" => "تسوية حساب وسيط",
+        "employee_session" => "جلسة موظف",
         _ => t
     };
 

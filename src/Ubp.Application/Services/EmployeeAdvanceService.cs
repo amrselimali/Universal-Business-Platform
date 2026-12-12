@@ -61,7 +61,23 @@ public sealed partial class EmployeeAdvanceService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
-        return await CreateDraftAndMaybeDisburseAsync(actor, input, ct);
+        return await CreateDraftAndMaybeDisburseAsync(actor, input,
+            ScreenCodes.OperatingExpenses, ct);
+    }
+
+    /// <summary>
+    /// تطبيع حقول السلفة حسب صلاحية التحكم (<see cref="ActionCodes.AdvanceSourceControl"/>):
+    /// بلا الصلاحية **لا يُقبل مصدر حساب** (خزينة الفرع فقط)، ويُثبَّت تاريخ المستند على
+    /// **يوم التسجيل**، وعدد الأقساط على **1** — بغض النظر عمّا وصل من الواجهة — 0280.
+    /// </summary>
+    public static void NormalizeControlledFields(EmployeeAdvanceInput input, bool canControl)
+    {
+        if (canControl) return;
+        input.CreditAccountId = null;
+        if (input.TreasuryId is not { } treasury || treasury == Guid.Empty)
+            throw new ValidationAppException("validation.required_fields");
+        input.DocDate = DateTime.Today;
+        input.RequestedInstallments = 1;
     }
 
     public async Task<IReadOnlyList<EmployeeAdvance>> ListAsync(ActorContext actor, Guid branchId,

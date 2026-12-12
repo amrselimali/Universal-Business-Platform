@@ -191,6 +191,7 @@ public static partial class ServiceRegistration
         services.AddScoped<ISalesInvoiceRepository, SalesInvoiceRepository>();
         services.AddScoped<ISalesFinanceRepository, SalesFinanceRepository>();
         services.AddScoped<IPosRepository, PosRepository>();
+        services.AddScoped<IEmployeeSessionRepository, EmployeeSessionRepository>();
         services.AddScoped<IBookingCollectionRepository, BookingCollectionRepository>();
         services.AddScoped<IBookingSettlementRepository, BookingSettlementRepository>();
         services.AddScoped<IBranchWhatsAppSettingsRepository, BranchWhatsAppSettingsRepository>();
