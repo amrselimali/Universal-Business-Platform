@@ -79,17 +79,22 @@
             </MudTd>
             <MudTd Align="Right">
                 <span class="ubp-cell-main">@context.Revenue.ToString("N2")</span>
-                @if (context.UnitPrice != 0)
+                @* 0281: حالة سداد الخدمة في نفس سطر سعر الوحدة (مثال: 0.75 - مسدد)
+                   — أخضر مسدد / أحمر غير مسدد، والسعر بلونه الحالي. *@
+                @if (context.UnitPrice != 0 || !string.IsNullOrWhiteSpace(context.PaymentStatus))
                 {
-                    <span class="ubp-cell-sub" title="@T.T("inventory.unit_price"): @context.UnitPrice.ToString("N2")">@context.UnitPrice.ToString("N2")</span>
-                }
-                @* 0281: حالة سداد الخدمة بجوار سعر الوحدة — أخضر مسدد / أحمر غير مسدد. *@
-                @if (!string.IsNullOrWhiteSpace(context.PaymentStatus))
-                {
-                    <span class="ubp-cell-sub" style="color:@PaymentStatusColorCss(context.PaymentStatus)"
-                          title="@T.T("treasury.payment_status")">
-                        @PaymentStatusText(context.PaymentStatus)
-                    </span>
+                    <span class="ubp-cell-sub"
+                          title="@(context.UnitPrice != 0 ? $"{T.T("inventory.unit_price")}: {context.UnitPrice:N2}" : T.T("treasury.payment_status"))">@if (context.UnitPrice != 0)
+                        {
+                            @context.UnitPrice.ToString("N2")
+                            @if (!string.IsNullOrWhiteSpace(context.PaymentStatus))
+                            {
+                                <text> - </text>
+                            }
+                        }@if (!string.IsNullOrWhiteSpace(context.PaymentStatus))
+                        {
+                            <span style="color:@PaymentStatusColorCss(context.PaymentStatus)">@PaymentStatusText(context.PaymentStatus)</span>
+                        }</span>
                 }
             </MudTd>
             <MudTd Align="Right">@context.Quantity.ToString("N2")</MudTd>
