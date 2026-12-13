@@ -102,28 +102,3 @@ public sealed class BookingChargeableInfo
     public decimal RemainingDue { get; set; }
     public decimal CapAmount { get; set; }
 }
-
-/// <summary>سطر تحميل غير نقدي في تقرير الشفت (قسم مفصول، بلا أثر على عهدة الكاشير).</summary>
-public sealed class ShiftNonCashChargeRow
-{
-    public Guid Id { get; set; }
-    public string? DocNo { get; set; }
-    public string? CustomerName { get; set; }
-    public string? BookingNo { get; set; }
-    /// <summary>خدمات الحجز (أو خدمة السطر المحدد إن رُبط التحميل بسطر).</summary>
-    public string? ServiceName { get; set; }
-    public string ChargeKind { get; set; } = BookingChargeKinds.Employee;
-    public string? EmployeeName { get; set; }
-    public string? EmployeeChargeType { get; set; }
-    public string? DebitAccountName { get; set; }
-    public decimal Amount { get; set; }
-    public string Status { get; set; } = BookingChargeStatuses.Draft;
-}
-
-/// <summary>قسم التحميلات غير النقدية في تقرير الشفت — خارج إجمالي التحصيلات والعدّ.</summary>
-public sealed partial class ShiftReport
-{
-    public List<ShiftNonCashChargeRow> NonCashCharges { get; set; } = new();
-    public decimal NonCashChargesTotal =>
-        Math.Round(NonCashCharges.Sum(c => c.Amount), 2, MidpointRounding.AwayFromZero);
-}

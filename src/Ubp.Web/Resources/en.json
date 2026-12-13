@@ -2980,8 +2980,6 @@
   "customer_app.offer_range_invalid": "Offer end must be after its start.",
   "customer_app.tier_invalid": "Invalid membership tier.",
   "customer_app.tiers_invalid": "Tier thresholds must be silver ≤ gold ≤ platinum.",
-  "booking_charge.non_cash_title": "Non-cash charges (to employee / to account)",
-  "booking_charge.service_booking": "Service / booking",
   "booking_charge.source": "Charge source",
   "booking_charge.source_employee": "Charge to employee",
   "booking_charge.source_account": "Charge to account",

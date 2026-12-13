@@ -88,6 +88,19 @@ public sealed partial class BookingChargeTests
         var actor = await _db.AdminActorAsync();
         Assert.Equal(BookingChargeStatuses.Posted,
             (await _db.BookingCharges().GetAsync(actor, full.Id)).Status);
+
+        // بعد الترحيل: سطرا تحميل على حساب داخل جدول التحصيلات يدخلان إجمالي
+        // المحصل (100 + 200)، بلا إيراد وبلا أثر على النقد المتوقع أو العدّ.
+        var report = await _db.TreasuryService().GetShiftReportAsync(actor, f.ShiftId);
+        var rows = report.Lines
+            .Where(l => l.Source is not null && l.Source.StartsWith("تحميل على حساب"))
+            .ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.Equal(300, rows.Sum(l => l.Collected));
+        Assert.All(rows, l => Assert.Equal(0, l.Revenue));
+        Assert.All(rows, l => Assert.Null(l.TreasuryName));
+        Assert.Equal(300, report.CollectionsTotal);
+        Assert.All(report.CashCounts, c => Assert.Equal(c.OpeningCash, c.ExpectedCash));
     }
 
     [Fact]

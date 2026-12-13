@@ -2980,8 +2980,6 @@
   "customer_app.offer_range_invalid": "تاريخ نهاية العرض لازم يكون بعد البداية.",
   "customer_app.tier_invalid": "مستوى العضوية غير صحيح.",
   "customer_app.tiers_invalid": "حدود المستويات لازم تكون فضي ≤ ذهبي ≤ بلاتيني.",
-  "booking_charge.non_cash_title": "تحميلات غير نقدية (على موظف / على حساب)",
-  "booking_charge.service_booking": "الخدمة / الحجز",
   "booking_charge.source": "مصدر التحميل",
   "booking_charge.source_employee": "تحميل على موظف",
   "booking_charge.source_account": "تحميل على حساب",

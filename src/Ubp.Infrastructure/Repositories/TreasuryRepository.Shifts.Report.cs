@@ -227,6 +227,41 @@ public sealed partial class TreasuryRepository
                        OR (es.shift_id IS NULL AND es.created_at >= @openedAt
                            AND (@until::timestamptz IS NULL
                                 OR es.created_at <= @until::timestamptz)))
+            ), booking_charges_rows AS (
+                -- تحميل جلسة محجوزة على موظف/حساب (0283): سطر تحصيل عادي داخل الجدول
+                -- نفسه بسلوك سطر تحصيل جلسة الموظف — يدخل إجمالي المحصل، بلا إيراد
+                -- (سُجل عند التنفيذ) وبلا خزينة فلا يمس حركة الخزائن ولا النقد المتوقع
+                -- ولا العدّ. الانتماء بانتماء الشفت حصرًا، والمسودة والمُرحَّلة سواء.
+                SELECT c.name_ar AS CustomerName,
+                       NULL::varchar AS TreasuryType, NULL::varchar AS TreasuryCode,
+                       NULL::varchar AS TreasuryName,
+                       bc.amount AS Collected, 0::numeric AS Revenue,
+                       COALESCE(bl.quantity, 0)::numeric AS Quantity,
+                       0::numeric AS MeterUnits,
+                       bc.employee_name AS EmployeeName,
+                       COALESCE(i.name_ar,
+                           (SELECT string_agg(i2.name_ar || ' × ' ||
+                                       trim(to_char(bl2.quantity, 'FM999999990.##')), ' • ')
+                            FROM booking_lines bl2
+                            JOIN items i2 ON i2.id = bl2.item_id
+                            WHERE bl2.booking_id = bc.booking_id)) AS ItemName,
+                       COALESCE(bl.unit_price, 0)::numeric AS UnitPrice,
+                       (CASE WHEN bc.charge_kind = 'employee'
+                             THEN 'تحميل على موظف — ' || COALESCE(bc.employee_name, '—')
+                                  || ' (' || CASE bc.employee_charge_type
+                                                  WHEN 'treatment' THEN 'علاجي'
+                                                  WHEN 'penalty' THEN 'جزائي'
+                                                  ELSE 'جلسات موظفين' END || ')'
+                             ELSE 'تحميل على حساب — ' || COALESCE(da.name_ar, '—')
+                        END)::varchar AS Source,
+                       NULL::text AS ComplaintEmployeeName,
+                       bc.booking_line_id AS BookingLineId
+                FROM booking_charges bc
+                JOIN customers c ON c.id = bc.customer_id
+                LEFT JOIN booking_lines bl ON bl.id = bc.booking_line_id
+                LEFT JOIN items i ON i.id = bl.item_id
+                LEFT JOIN accounts da ON da.id = bc.debit_account_id
+                WHERE bc.shift_id = @shiftId AND bc.status <> 'cancelled'
             )
             SELECT * FROM receipts
             UNION ALL SELECT * FROM revenues
@@ -235,6 +270,7 @@ public sealed partial class TreasuryRepository
             UNION ALL SELECT * FROM settlements
             UNION ALL SELECT * FROM doctor_refunds
             UNION ALL SELECT * FROM employee_sessions_rows
+            UNION ALL SELECT * FROM booking_charges_rows
             ORDER BY CustomerName
             """, args, cancellationToken: ct))).ToList();
 
@@ -643,9 +679,6 @@ public sealed partial class TreasuryRepository
                             OR cs.created_at <= @until::timestamptz)))
             ORDER BY cs.created_at
             """, args, cancellationToken: ct)));
-
-        // تحميلات غير نقدية (0283): قسم مفصول بانتماء الشفت حصرًا، خارج التحصيلات والعدّ.
-        report.NonCashCharges = await LoadNonCashChargesAsync(connection, shiftId, ct);
 
         return report;
     }

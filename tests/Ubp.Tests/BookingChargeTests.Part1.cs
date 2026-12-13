@@ -45,13 +45,17 @@ public sealed partial class BookingChargeTests
             DateOnly.FromDateTime(DateTime.Today.AddDays(30)));
         Assert.Empty(due);
 
-        // تقرير الشفت: قسم غير نقدي مفصول، بلا أثر على التحصيلات أو عدّ النقدية.
+        // تقرير الشفت: سطر تحصيل عادي داخل جدول الإيرادات والتحصيل بسلوك سطر
+        // تحصيل جلسة الموظف — يدخل إجمالي المحصل، بلا إيراد وبلا أثر على عدّ النقدية.
         var report = await _db.TreasuryService().GetShiftReportAsync(actor, f.ShiftId);
-        var row = Assert.Single(report.NonCashCharges);
-        Assert.Equal(100, row.Amount);
-        Assert.Equal(BookingChargeKinds.Employee, row.ChargeKind);
-        Assert.Equal(100, report.NonCashChargesTotal);
-        Assert.Equal(0, report.CollectionsTotal);
+        var row = Assert.Single(report.Lines,
+            l => l.Source is not null && l.Source.StartsWith("تحميل على موظف"));
+        Assert.Equal(100, row.Collected);
+        Assert.Equal(0, row.Revenue);
+        Assert.Null(row.TreasuryName);
+        Assert.Contains("موظف تحميل P1", row.Source);
+        Assert.Contains("جلسات موظفين", row.Source);
+        Assert.Equal(100, report.CollectionsTotal);
         Assert.All(report.CashCounts, c => Assert.Equal(c.OpeningCash, c.ExpectedCash));
     }
 
