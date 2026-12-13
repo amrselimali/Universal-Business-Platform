@@ -15,12 +15,6 @@
                 @if (IsBatch)
                 {
                     <span>@(CustomerName ?? "—")</span>
-                    @foreach (var line in BatchLines!)
-                    {
-                        <span style="display:block">
-                            @(line.BookingNo ?? "—") — @line.Amount.ToString("N2")
-                        </span>
-                    }
                 }
                 else
                 {
@@ -53,10 +47,54 @@
                 </div>
             }
 
-            @if (DisplayCap <= 0 && _editing is null)
+            @if (IsBatch && _editing is null)
+            {
+                <MudTable Items="_batchRows" Dense="true" Hover="true" Elevation="0"
+                          Class="ubp-table mb-3">
+                    <HeaderContent>
+                        <MudTh>@T.T("sales.booking_no")</MudTh>
+                        <MudTh Align="Right">@T.T("sales.booking_remaining")</MudTh>
+                        <MudTh Align="Right">@T.T("booking_charge.cap")</MudTh>
+                        <MudTh Align="Right">@T.T("booking_charge.amount")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd><span class="ubp-code">@(context.BookingNo ?? "—")</span></MudTd>
+                        <MudTd Align="Right">
+                            @(_batchInfos.TryGetValue(context.BookingId, out var rowInfo)
+                                ? rowInfo.RemainingDue.ToString("N2") : "—")
+                        </MudTd>
+                        <MudTd Align="Right">
+                            @(_batchInfos.TryGetValue(context.BookingId, out var capInfo)
+                                ? capInfo.CapAmount.ToString("N2") : "—")
+                        </MudTd>
+                        <MudTd Align="Right">
+                            <MudNumericField T="decimal" @bind-Value="context.Amount"
+                                             Min="0" Format="N2" Margin="Margin.Dense"
+                                             Variant="Variant.Outlined" Disabled="_busy"
+                                             Immediate="true" />
+                        </MudTd>
+                    </RowTemplate>
+                    <FooterContent>
+                        <MudTd><b>@T.T("booking_charge.batch_total")</b></MudTd>
+                        <MudTd></MudTd>
+                        <MudTd Align="Right"><b>@BatchCapTotal.ToString("N2")</b></MudTd>
+                        <MudTd Align="Right"><b>@BatchTotal.ToString("N2")</b></MudTd>
+                    </FooterContent>
+                </MudTable>
+            }
+
+            @if (ShowNoCap)
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
                     @T.T("booking_charge.no_cap")
+                </MudAlert>
+            }
+            else if (_editing is null && BatchOverCapLine is { } overLine)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+                    @T.T("booking_charge.batch_exceeds_cap",
+                        overLine.BookingNo ?? "—",
+                        _batchInfos[overLine.BookingId].CapAmount.ToString("N2"))
                 </MudAlert>
             }
 

@@ -42,6 +42,8 @@ public partial class BookingChargeDialog
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
     private BookingChargeableInfo? _info;
+    /// <summary>سقف كل حجز في وضع الدفعة من الخادم (لعرضه والتنبيه قبل الحفظ).</summary>
+    private readonly Dictionary<Guid, BookingChargeableInfo> _batchInfos = new();
     private IReadOnlyList<BookingCharge> _charges = Array.Empty<BookingCharge>();
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
     private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
@@ -61,15 +63,29 @@ public partial class BookingChargeDialog
         (_info?.CapAmount ?? 0) + (_editing?.Amount ?? 0);
 
     private bool IsBatch => BatchLines is { Count: > 0 };
-    private decimal BatchTotal => BatchLines?.Sum(l => l.Amount) ?? 0;
+    /// <summary>مجموع قيم الدفعة كما عدّلها المستخدم في جدول حوار التحميل.</summary>
+    private decimal BatchTotal => _batchRows.Sum(l => l.Amount);
+    private decimal BatchCapTotal => _batchInfos.Values.Sum(i => i.CapAmount);
+    /// <summary>أول سطر دفعة تتجاوز قيمته المعدلة سقف حجزه (تنبيه قبل الحفظ).</summary>
+    private BatchRow? BatchOverCapLine => _batchRows.FirstOrDefault(l =>
+        _batchInfos.TryGetValue(l.BookingId, out var info) && l.Amount > info.CapAmount);
+    /// <summary>
+    /// تحذير «لا مبلغ متاح»: في الدفعة فقط إن كان مجموعها صفرًا (السقف الفردي
+    /// _info فارغ هناك فلا يُستخدم)، وفي الفردي عند سقف صفر حقيقي.
+    /// </summary>
+    private bool ShowNoCap => _editing is null
+        && (IsBatch ? BatchTotal <= 0 : DisplayCap <= 0);
 
     private bool CannotSave => _busy || _loading
-        || (_editing is null && IsBatch ? BatchTotal <= 0
+        || (_editing is null && IsBatch
+            ? BatchTotal <= 0 || _batchRows.Any(l => l.Amount <= 0)
+              || BatchOverCapLine is not null
             : _amount <= 0 || (_editing is null && DisplayCap <= 0))
         || (_kind == BookingChargeKinds.Employee ? _employee is null : _account is null);
 
     protected override async Task OnInitializedAsync()
     {
+        InitBatchRows();
         _kind = InitialKind == BookingChargeKinds.Account && CanChargeAccount
             ? BookingChargeKinds.Account
             : CanChargeEmployee ? BookingChargeKinds.Employee : BookingChargeKinds.Account;
@@ -94,10 +110,15 @@ public partial class BookingChargeDialog
         if (IsBatch)
         {
             _info = null;
+            _batchInfos.Clear();
             var all = new List<BookingCharge>();
             foreach (var line in BatchLines!)
+            {
+                _batchInfos[line.BookingId] =
+                    await Charges.GetChargeableAsync(actor, BranchId, line.BookingId);
                 all.AddRange(await Charges.ListForBookingAsync(actor, BranchId,
                     line.BookingId));
+            }
             _charges = all;
             return;
         }

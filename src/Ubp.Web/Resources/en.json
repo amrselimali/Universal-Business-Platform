@@ -3008,5 +3008,8 @@
   "booking_charge.none": "No charges on this booking yet",
   "booking_charge.new_charge": "New charge",
   "booking_charge.select_employee": "Select the employee to charge",
-  "booking_charge.select_account": "Select the debit account"
+  "booking_charge.select_account": "Select the debit account",
+  "booking_charge.amount": "Charge amount",
+  "booking_charge.batch_total": "Total charge amounts",
+  "booking_charge.batch_exceeds_cap": "The amount entered for booking {0} exceeds what is available to charge on it ({1}) — adjust the charge amount in the table."
 }

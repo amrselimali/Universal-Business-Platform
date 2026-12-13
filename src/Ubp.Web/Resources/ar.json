@@ -3008,5 +3008,8 @@
   "booking_charge.none": "لا توجد تحميلات على هذا الحجز بعد",
   "booking_charge.new_charge": "تحميل جديد",
   "booking_charge.select_employee": "اختر الموظف المحمَّل عليه",
-  "booking_charge.select_account": "اختر الحساب المدين"
+  "booking_charge.select_account": "اختر الحساب المدين",
+  "booking_charge.amount": "قيمة التحميل",
+  "booking_charge.batch_total": "مجموع مبالغ التحميل",
+  "booking_charge.batch_exceeds_cap": "المبلغ المدخل للحجز {0} يتجاوز المتاح للتحميل عليه ({1}) — عدّل قيمة التحميل في الجدول."
 }
