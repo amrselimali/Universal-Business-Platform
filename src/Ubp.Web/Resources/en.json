@@ -1989,7 +1989,7 @@
   "validation.item_not_service": "The selected item is not a service",
   "validation.price_negative": "Price cannot be negative",
   "validation.quantity_invalid": "Quantity must be greater than zero",
-  "validation.employee_session_quantity": "Employee session quantity must be greater than 1",
+  "validation.employee_session_quantity": "Employee session quantity must be greater than 0",
   "validation.employee_session_price": "Employee session price must be greater than zero",
   "validation.employee_session_amount": "Employee session total must be greater than zero — check quantity and price (after rounding to 2 decimals)",
   "validation.quantity_negative": "Quantity cannot be negative",

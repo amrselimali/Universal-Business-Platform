@@ -104,20 +104,28 @@ public sealed partial class EmployeeSessionTests
         Assert.Equal("validation.employee_not_found", ex.Code);
     }
 
-    /// <summary>الكمية إجبارية أكبر من 1، والسعر إجباري أكبر من صفر (تحقق الخادم) — 0280.</summary>
+    /// <summary>الكمية إجبارية أكبر من صفر (1 وكسور مقبولة)، والسعر إجباري أكبر من صفر (تحقق الخادم) — 0280.</summary>
     [Fact]
-    public async Task Quantity_must_be_greater_than_one_and_price_must_be_positive()
+    public async Task Quantity_must_be_greater_than_zero_and_price_must_be_positive()
     {
         var actor = await _db.AdminActorAsync();
         var f = await SetupAsync("8");
 
-        var quantityError = await Assert.ThrowsAsync<ValidationAppException>(() =>
-            _db.EmployeeSessions().CreateAsync(actor, new EmployeeSessionInput
-            {
-                BranchId = f.Branch, EmployeeId = f.EmployeeId, ItemId = f.ServiceId,
-                Quantity = 1, UnitPrice = 200m
-            }));
-        Assert.Equal("validation.employee_session_quantity", quantityError.Code);
+        foreach (var badQuantity in new[] { 0m, -1m })
+        {
+            var quantityError = await Assert.ThrowsAsync<ValidationAppException>(() =>
+                _db.EmployeeSessions().CreateAsync(actor, new EmployeeSessionInput
+                {
+                    BranchId = f.Branch, EmployeeId = f.EmployeeId, ItemId = f.ServiceId,
+                    Quantity = badQuantity, UnitPrice = 200m
+                }));
+            Assert.Equal("validation.employee_session_quantity", quantityError.Code);
+        }
+
+        var oneSession = await CreateSessionAsync(f, quantity: 1);
+        Assert.Equal(200m, oneSession.TotalAmount);
+        var halfSession = await CreateSessionAsync(f, quantity: 0.5m);
+        Assert.Equal(100m, halfSession.TotalAmount);
 
         var unit = await _db.UnitRepo.CreateAsync(new UnitInput
         { Code = "ES-U-8F", NameAr = "وحدة بلا سعر" });

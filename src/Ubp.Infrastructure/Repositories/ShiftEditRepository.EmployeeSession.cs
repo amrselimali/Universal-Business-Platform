@@ -87,7 +87,7 @@ public sealed partial class ShiftEditRepository
             }
             case "quantity":
                 qty = Dec(input.NewValue);
-                if (qty <= 1)
+                if (qty <= 0)
                     throw new ValidationAppException("validation.employee_session_quantity");
                 break;
             case "unit_price":

@@ -14,7 +14,7 @@ public sealed partial class EmployeeSessionRepository
         if (input.BranchId == Guid.Empty || input.EmployeeId == Guid.Empty ||
             input.ItemId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
-        if (input.Quantity <= 1)
+        if (input.Quantity <= 0)
             throw new ValidationAppException("validation.employee_session_quantity");
 
         await using var connection = await _factory.OpenAsync(ct);

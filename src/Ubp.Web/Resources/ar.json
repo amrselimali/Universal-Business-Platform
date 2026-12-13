@@ -1989,7 +1989,7 @@
   "validation.item_not_service": "الصنف المختار ليس خدمة",
   "validation.price_negative": "السعر لا يمكن أن يكون سالباً",
   "validation.quantity_invalid": "الكمية يجب أن تكون أكبر من صفر",
-  "validation.employee_session_quantity": "كمية جلسة الموظف يجب أن تكون أكبر من 1",
+  "validation.employee_session_quantity": "كمية جلسة الموظف يجب أن تكون أكبر من صفر",
   "validation.employee_session_price": "سعر جلسة الموظف يجب أن يكون أكبر من صفر",
   "validation.employee_session_amount": "إجمالي جلسة الموظف يجب أن يكون أكبر من صفر — راجع الكمية والسعر (بعد التقريب لمنزلتين)",
   "validation.quantity_negative": "الكمية لا يمكن أن تكون سالبة",

@@ -26,7 +26,7 @@
                              MinCharacters="0" ResetValueOnEmptyText="true" CoerceValue="true"
                              Disabled="_busy" />
             <MudNumericField T="decimal" @bind-Value="_quantity" Label="@T.T("common.quantity")"
-                             Min="1.01m" Format="0.##" Variant="Variant.Outlined"
+                             Min="0.01m" Format="0.##" Variant="Variant.Outlined"
                              Margin="Margin.Dense" Required="true" />
             <MudNumericField T="decimal" @bind-Value="_price" Label="@T.T("inventory.unit_price")"
                              Min="0.01m" Format="N2" Variant="Variant.Outlined"
@@ -58,8 +58,8 @@
     private ActorContext? _actor;
     private Employee? _employee;
     private ItemOption? _service;
-    /// <summary>الكمية إجبارية وأكبر من 1 — تبدأ بالقيمة المسموحة الدنيا.</summary>
-    private decimal _quantity = 2;
+    /// <summary>الكمية إجبارية وأكبر من صفر — تبدأ بواحد.</summary>
+    private decimal _quantity = 1;
     /// <summary>السعر إجباري وأكبر من صفر.</summary>
     private decimal _price;
     private bool _busy;
@@ -80,7 +80,7 @@
     }
 
     private bool CannotSave => _busy || _employee is null || _service is null ||
-                               _quantity <= 1 || _price <= 0;
+                               _quantity <= 0 || _price <= 0;
 
     protected override async Task OnInitializedAsync()
     {
