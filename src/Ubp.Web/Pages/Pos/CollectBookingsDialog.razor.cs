@@ -34,6 +34,8 @@ public partial class CollectBookingsDialog
     private bool _canDraft;
     private bool _canWhatsApp;
     private bool _canComplete;
+    private bool _canChargeEmployee;
+    private bool _canChargeAccount;
 
     /// <summary>لقطة الإيصال المحفوظ اللي بيعرضها وضع «تسجيل» — قبل أي مسح/إعادة تحميل.</summary>
     private sealed record SavedReceiptLine(string? BookingNo, string? Services, decimal TotalAmount);
@@ -104,6 +106,11 @@ public partial class CollectBookingsDialog
                 ScreenCodes.PosTerminal, ActionCodes.SendWhatsApp);
             _canComplete = canCollect && await Permissions.HasAsync(actor,
                 ScreenCodes.PosTerminal, ActionCodes.CompleteCollection);
+            // تحميل على موظف/حساب: صلاحيتان منفصلتان على شاشة نقطة البيع وحدها.
+            _canChargeEmployee = await Permissions.HasAsync(actor,
+                ScreenCodes.PosTerminal, ActionCodes.ChargeToEmployee);
+            _canChargeAccount = await Permissions.HasAsync(actor,
+                ScreenCodes.PosTerminal, ActionCodes.ChargeToAccount);
 
             // بلا شفت مفتوح تُغلق النافذة برسالة واضحة بدلاً من التعليق بلا بيانات.
             if (!await Collections.HasOpenShiftAsync(actor, BranchId))

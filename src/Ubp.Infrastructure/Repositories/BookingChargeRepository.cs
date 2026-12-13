@@ -12,6 +12,10 @@ public interface IBookingChargeRepository
     /// <summary>إنشاء تحميل مسودة على الشفت المفتوح: مستند + قيد مسودة + سطر سداد فوري الأثر.</summary>
     Task<BookingCharge> CreateAsync(BookingChargeInput input, Guid userId,
         CancellationToken ct = default);
+    /// <summary>إنشاء عدة تحميلات بمعاملة واحدة (الكل أو لا شيء) — حوار تحصيل نقطة البيع.</summary>
+    Task<IReadOnlyList<BookingCharge>> CreateBatchAsync(
+        IReadOnlyList<BookingChargeInput> inputs, Guid userId,
+        CancellationToken ct = default);
     /// <summary>تعديل تحميل مسودة (قبل اعتماد الشفت) مع انعكاسه على السداد والقيد.</summary>
     Task<BookingCharge> UpdateAsync(Guid id, BookingChargeInput input, Guid userId,
         CancellationToken ct = default);
@@ -177,11 +181,16 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         return (kind, type, amount);
     }
 
-    private static void EnsureWithinCap(decimal amount, BookingChargeableInfo info)
+    private static void EnsureWithinCap(decimal amount, BookingChargeableInfo info,
+        string? bookingNo = null)
     {
         if (amount > info.CapAmount)
             throw new ValidationAppException("validation.booking_charge_exceeds_due",
-                new Dictionary<string, string> { ["amount"] = info.CapAmount.ToString("N2") });
+                new Dictionary<string, string>
+                {
+                    ["amount"] = info.CapAmount.ToString("N2"),
+                    ["booking"] = bookingNo ?? "—"
+                });
     }
 
     /// <summary>

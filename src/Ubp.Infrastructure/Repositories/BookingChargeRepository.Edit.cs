@@ -59,7 +59,7 @@ public sealed partial class BookingChargeRepository
         if (input.BookingId != Guid.Empty && input.BookingId != charge.BookingId)
             throw new ValidationAppException("validation.booking_not_found");
         // السقف مستبعدًا مبلغ هذا التحميل نفسه من المسدد.
-        EnsureWithinCap(amount, Chargeable(booking));
+        EnsureWithinCap(amount, Chargeable(booking), booking.DocNo);
 
         var effective = new BookingChargeInput
         {

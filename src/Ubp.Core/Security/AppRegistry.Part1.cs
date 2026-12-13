@@ -238,7 +238,7 @@ public static partial class AppRegistry
                     A(ActionCodes.Post) }, "sales.settlements"),
         new(ScreenCodes.SalesExpiredBookings, "/sales/expired-bookings", "EventBusy", "screen.sales_expired_bookings", GroupSales,
             new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Approve), A(ActionCodes.Post) }, "sales.expired_bookings"),
-        // للقراءة فقط: زرارا التحميل على موظف/حساب في الخدمات المحجوزة وحدها.
+        // للقراءة فقط: زرارا التحميل على موظف/حساب في حوار تحصيل نقطة البيع وحده.
         new(ScreenCodes.SalesDueCollections, "/sales/due-collections", "Paid", "screen.sales_due_collections", GroupSales,
             new[] { A(ActionCodes.View) }, "sales.due_collections"),
         new(ScreenCodes.AgingReport, "/reports/aging", "HourglassBottom",

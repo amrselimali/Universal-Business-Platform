@@ -1836,7 +1836,7 @@
   "validation.booking_not_found": "Booking not found or does not belong to this customer/branch",
   "validation.collection_exceeds_remaining": "Amount exceeds the booking's remaining due ({amount})",
   "validation.booking_charge_amount": "The charge amount must be greater than zero",
-  "validation.booking_charge_exceeds_due": "The charge amount exceeds what can be charged on this booking (available: {amount})",
+  "validation.booking_charge_exceeds_due": "The charge amount exceeds what can be charged on booking {booking} (available: {amount})",
   "validation.booking_charge_not_draft": "The charge was posted on shift approval and cannot be edited or cancelled",
   "validation.booking_charge_not_posted": "The charge is not posted yet (it posts on shift review approval) and cannot be settled",
   "validation.collection_exceeds_selected": "The collected amount exceeds the selected services total",

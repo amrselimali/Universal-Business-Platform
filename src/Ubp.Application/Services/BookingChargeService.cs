@@ -8,8 +8,8 @@ namespace Ubp.Application.Services;
 
 /// <summary>
 /// تحميل جلسة محجوزة على موظف / على حساب (0283): مصدرا سداد غير نقديين بجانب الخزينة،
-/// بصلاحيتين منفصلتين (تحميل موظف/حساب) تُقبلان على أيٍّ من شاشتَي «تحصيلات مستحقة»
-/// و«الخدمات المحجوزة». المسودة قابلة للتعديل/الإلغاء حتى اعتماد الشفت، وبعد الترحيل
+/// بصلاحيتين منفصلتين (تحميل موظف/حساب) على شاشة نقطة البيع وحدها، من حوار
+/// «تحصيل قيمة الخدمات المحجوزة». المسودة قابلة للتعديل/الإلغاء حتى اعتماد الشفت، وبعد الترحيل
 /// التسوية من المرتب فقط (شاشة السلف/محرك المرتبات).
 /// </summary>
 public sealed class BookingChargeService
@@ -29,23 +29,21 @@ public sealed class BookingChargeService
             ? ActionCodes.ChargeToAccount
             : ActionCodes.ChargeToEmployee;
 
-    /// <summary>المنح على أي الشاشتين يكفي، وإلا Forbidden.</summary>
+    /// <summary>الصلاحية على شاشة نقطة البيع وحدها، وإلا Forbidden.</summary>
     private async Task RequireChargeAsync(ActorContext actor, string action,
         CancellationToken ct)
     {
-        if (await _permissions.HasAsync(actor, ScreenCodes.SalesDueCollections, action, ct)
-            || await _permissions.HasAsync(actor, ScreenCodes.Reservations, action, ct))
+        if (await _permissions.HasAsync(actor, ScreenCodes.PosTerminal, action, ct))
             return;
         throw new ForbiddenException();
     }
 
     private async Task RequireReadAsync(ActorContext actor, CancellationToken ct)
     {
-        foreach (var screen in new[] { ScreenCodes.SalesDueCollections,
-                                       ScreenCodes.Reservations })
         foreach (var action in new[] { ActionCodes.View, ActionCodes.ChargeToEmployee,
                                        ActionCodes.ChargeToAccount })
-            if (await _permissions.HasAsync(actor, screen, action, ct)) return;
+            if (await _permissions.HasAsync(actor, ScreenCodes.PosTerminal, action, ct))
+                return;
         throw new ForbiddenException();
     }
 
@@ -69,6 +67,40 @@ public sealed class BookingChargeService
                 charge.Amount, charge.ShiftId, charge.JournalEntryId
             }, ct);
         return charge;
+    }
+
+    /// <summary>
+    /// إنشاء تحميل لكل حجز بمبلغه المدخل في حوار تحصيل نقطة البيع، بمعاملة واحدة
+    /// (الكل أو لا شيء) وباختيار موظف/حساب واحد للجميع.
+    /// </summary>
+    public async Task<IReadOnlyList<BookingCharge>> CreateBatchAsync(ActorContext actor,
+        IReadOnlyList<BookingChargeInput> inputs, CancellationToken ct = default)
+    {
+        if (inputs.Count == 0)
+            throw new ValidationAppException("validation.required_fields");
+        foreach (var kind in inputs.Select(i => ActionFor(i.ChargeKind)).Distinct())
+            await RequireChargeAsync(actor, kind, ct);
+        foreach (var input in inputs)
+        {
+            if (input.BranchId == Guid.Empty)
+                throw new ValidationAppException("validation.required_fields");
+            BranchScope.Ensure(actor, input.BranchId);
+        }
+
+        IReadOnlyList<BookingCharge> charges;
+        try { charges = await _charges.CreateBatchAsync(inputs, actor.UserId, ct); }
+        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+
+        foreach (var charge in charges)
+            await _audit.WriteAsync(actor, "booking_charges", charge.Id.ToString(),
+                "INSERT", null,
+                new
+                {
+                    charge.DocNo, charge.BookingId, charge.CustomerId, charge.ChargeKind,
+                    charge.EmployeeId, charge.EmployeeChargeType, charge.DebitAccountId,
+                    charge.Amount, charge.ShiftId, charge.JournalEntryId
+                }, ct);
+        return charges;
     }
 
     /// <summary>تعديل مسودة: بصلاحية نوع التحميل، والتبديل بين النوعين يتطلب صلاحيتيهما.</summary>

@@ -87,6 +87,9 @@ public sealed class BookingChargeInput
     public string? Notes { get; set; }
 }
 
+/// <summary>سطر تحميل جماعي من حوار تحصيل الخدمات المحجوزة: حجز ومبلغه المدخل.</summary>
+public sealed record BookingChargeBatchLine(Guid BookingId, string? BookingNo, decimal Amount);
+
 /// <summary>
 /// سقف التحميل المتاح على حجز: الأصغر من متبقي الحجز و(قيمة المنفذ − المسدد)،
 /// لا يقل عن صفر. يُعرض في حوار التحميل ويُفرض خادميًا عند الإنشاء/التعديل.

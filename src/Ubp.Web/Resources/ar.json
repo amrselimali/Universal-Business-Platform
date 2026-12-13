@@ -1836,7 +1836,7 @@
   "validation.booking_not_found": "الحجز غير موجود أو لا يتبع هذا العميل/الفرع",
   "validation.collection_exceeds_remaining": "المبلغ أكبر من المستحق على الحجز (المتاح: {amount})",
   "validation.booking_charge_amount": "مبلغ التحميل يجب أن يكون أكبر من صفر",
-  "validation.booking_charge_exceeds_due": "مبلغ التحميل أكبر من المتاح للتحميل على الحجز (المتاح: {amount})",
+  "validation.booking_charge_exceeds_due": "مبلغ التحميل أكبر من المتاح للتحميل على الحجز {booking} (المتاح: {amount})",
   "validation.booking_charge_not_draft": "التحميل مرحّل باعتماد الشفت ولا يقبل التعديل أو الإلغاء",
   "validation.booking_charge_not_posted": "التحميل لم يُرحَّل بعد (يُرحَّل باعتماد مراجعة الشفت) فلا يقبل التسوية",
   "validation.collection_exceeds_selected": "المبلغ المحصل أكبر من إجمالي الخدمات المحددة",

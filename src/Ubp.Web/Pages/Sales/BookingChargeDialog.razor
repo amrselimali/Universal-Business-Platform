@@ -12,10 +12,23 @@
         else
         {
             <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
-                @(BookingNo ?? "—") — @(CustomerName ?? "—")
-                @if (!string.IsNullOrWhiteSpace(ItemName))
+                @if (IsBatch)
                 {
-                    <span> — @ItemName</span>
+                    <span>@(CustomerName ?? "—")</span>
+                    @foreach (var line in BatchLines!)
+                    {
+                        <span style="display:block">
+                            @(line.BookingNo ?? "—") — @line.Amount.ToString("N2")
+                        </span>
+                    }
+                }
+                else
+                {
+                    <span>@(BookingNo ?? "—") — @(CustomerName ?? "—")</span>
+                    @if (!string.IsNullOrWhiteSpace(ItemName))
+                    {
+                        <span> — @ItemName</span>
+                    }
                 }
             </MudAlert>
             <MudText Typo="Typo.caption" Class="ubp-muted mb-3">
@@ -102,9 +115,12 @@
                                      ResetValueOnEmptyText="true" CoerceValue="true"
                                      Clearable="true" Disabled="_busy" Class="ubp-span-2" />
                 }
-                <MudNumericField T="decimal" @bind-Value="_amount" Min="0" Format="N2"
-                                 Label="@T.T("common.amount")" Variant="Variant.Outlined"
-                                 Margin="Margin.Dense" Required="true" Disabled="_busy" />
+                @if (!IsBatch || _editing is not null)
+                {
+                    <MudNumericField T="decimal" @bind-Value="_amount" Min="0" Format="N2"
+                                     Label="@T.T("common.amount")" Variant="Variant.Outlined"
+                                     Margin="Margin.Dense" Required="true" Disabled="_busy" />
+                }
                 <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
                               Variant="Variant.Outlined" Margin="Margin.Dense"
                               MaxLength="500" Disabled="_busy" />

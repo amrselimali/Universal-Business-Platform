@@ -136,29 +136,6 @@ public partial class Reservations
         }
     }
 
-    /// <summary>فتح حوار «تحميل على موظف/على حساب» (0283) بالنوع المختار؛ وبعد نجاحه تحديث القائمة.</summary>
-    private async Task ChargeAsync(ReservationRow row, string kind)
-    {
-        if (_busy) return;
-        var dialog = await Dialogs.ShowAsync<BookingChargeDialog>(
-            T.T("booking_charge.title"),
-            new DialogParameters
-            {
-                ["BranchId"] = row.BranchId,
-                ["BookingId"] = row.BookingId,
-                ["BookingLineId"] = row.BookingLineId,
-                ["BookingNo"] = row.BookingNo,
-                ["CustomerName"] = row.CustomerName,
-                ["ItemName"] = row.ItemName,
-                ["InitialKind"] = kind,
-                ["CanChargeEmployee"] = Can(ActionCodes.ChargeToEmployee),
-                ["CanChargeAccount"] = Can(ActionCodes.ChargeToAccount)
-            },
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
-        if ((await dialog.Result) is { Canceled: false })
-            await RefreshAsync();
-    }
-
     /// <summary>تصحيح سعر بند الخدمة المحجوزة (يعمل حتى بعد إغلاق الشفت واعتماد المراجعة) — 0237.</summary>
     private async Task AdjustPriceAsync(ReservationRow row)
     {

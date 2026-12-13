@@ -124,6 +124,26 @@
                         @treasury.NameAr (@treasury.CollectionFeePercent.ToString("N2")%) <b>+</b>
                     </MudButton>
                 }
+                @if (_canChargeEmployee)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                               Size="Size.Small" FullWidth="true"
+                               Disabled="@(_busy || SelectedTotal <= 0)"
+                               StartIcon="@Icons.Material.Filled.Person"
+                               OnClick="@(() => ChargeAsync(BookingChargeKinds.Employee))">
+                        @T.T("booking_charge.source_employee")
+                    </MudButton>
+                }
+                @if (_canChargeAccount)
+                {
+                    <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                               Size="Size.Small" FullWidth="true"
+                               Disabled="@(_busy || SelectedTotal <= 0)"
+                               StartIcon="@Icons.Material.Filled.AccountBalance"
+                               OnClick="@(() => ChargeAsync(BookingChargeKinds.Account))">
+                        @T.T("booking_charge.source_account")
+                    </MudButton>
+                }
             </div>
             @if (_payments.Count > 0)
             {

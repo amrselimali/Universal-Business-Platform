@@ -9,8 +9,9 @@ using Ubp.Web.Services;
 namespace Ubp.Web.Pages.Sales;
 
 /// <summary>
-/// حوار «تحميل جلسة محجوزة على موظف / على حساب» (0283): يُفتح من تحصيلات مستحقة
-/// أو الخدمات المحجوزة لحجز/سطر محدد. السياق (السقف/المستحق/المسدد) وقائمة
+/// حوار «تحميل جلسة محجوزة على موظف / على حساب» (0283): يُفتح من حوار تحصيل
+/// قيمة الخدمات المحجوزة بنقطة البيع وحده، لحجز واحد أو لعدة حجوزات بمبالغها
+/// المدخلة هناك واختيار موظف/حساب واحد للجميع. السياق (السقف/المستحق/المسدد) وقائمة
 /// التحميلات يُجلبان من الخادم بعد كل عملية، والسقف معروض فقط — الفرض خادمي.
 /// خيار النوع يظهر بصلاحيته فقط، والمسودة وحدها قابلة للتعديل/الإلغاء وبصلاحية
 /// نوعها (والتبديل بين النوعين يتطلب الصلاحيتين). الإغلاق يعيد Ok إن تغيّر شيء
@@ -29,6 +30,8 @@ public partial class BookingChargeDialog
     [Parameter] public string InitialKind { get; set; } = BookingChargeKinds.Employee;
     [Parameter] public bool CanChargeEmployee { get; set; }
     [Parameter] public bool CanChargeAccount { get; set; }
+    /// <summary>وضع جماعي: حجوزات بمبالغها المدخلة في حوار التحصيل (فارغ = حجز واحد).</summary>
+    [Parameter] public IReadOnlyList<BookingChargeBatchLine>? BatchLines { get; set; }
 
     [Inject] private BookingChargeService Charges { get; set; } = default!;
     [Inject] private MasterDataService MasterData { get; set; } = default!;
@@ -57,8 +60,12 @@ public partial class BookingChargeDialog
     private decimal DisplayCap =>
         (_info?.CapAmount ?? 0) + (_editing?.Amount ?? 0);
 
-    private bool CannotSave => _busy || _loading || _amount <= 0
-        || (_editing is null && DisplayCap <= 0)
+    private bool IsBatch => BatchLines is { Count: > 0 };
+    private decimal BatchTotal => BatchLines?.Sum(l => l.Amount) ?? 0;
+
+    private bool CannotSave => _busy || _loading
+        || (_editing is null && IsBatch ? BatchTotal <= 0
+            : _amount <= 0 || (_editing is null && DisplayCap <= 0))
         || (_kind == BookingChargeKinds.Employee ? _employee is null : _account is null);
 
     protected override async Task OnInitializedAsync()
@@ -84,6 +91,16 @@ public partial class BookingChargeDialog
     /// <summary>إعادة جلب السياق والقائمة من الخادم بعد كل عملية.</summary>
     private async Task ReloadAsync(ActorContext actor)
     {
+        if (IsBatch)
+        {
+            _info = null;
+            var all = new List<BookingCharge>();
+            foreach (var line in BatchLines!)
+                all.AddRange(await Charges.ListForBookingAsync(actor, BranchId,
+                    line.BookingId));
+            _charges = all;
+            return;
+        }
         _info = await Charges.GetChargeableAsync(actor, BranchId, BookingId);
         _charges = await Charges.ListForBookingAsync(actor, BranchId, BookingId);
     }
@@ -163,6 +180,11 @@ public partial class BookingChargeDialog
         if (_kind == BookingChargeKinds.Account && _account is null)
         {
             Snackbar.Add(T.T("booking_charge.select_account"), Severity.Warning);
+            return;
+        }
+        if (_editing is null && IsBatch)
+        {
+            await SaveBatchAsync();
             return;
         }
         if (_amount <= 0)

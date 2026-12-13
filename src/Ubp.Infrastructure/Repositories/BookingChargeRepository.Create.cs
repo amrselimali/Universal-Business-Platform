@@ -9,14 +9,36 @@ namespace Ubp.Infrastructure.Repositories;
 public sealed partial class BookingChargeRepository
 {
     public async Task<BookingCharge> CreateAsync(BookingChargeInput input, Guid userId,
+        CancellationToken ct = default) =>
+        (await CreateBatchAsync(new[] { input }, userId, ct))[0];
+
+    /// <summary>
+    /// إنشاء تحميل أو عدة تحميلات بمعاملة واحدة: أي تجاوز لسقف حجز يلغي الكل،
+    /// والرسالة تسمي الحجز المخالف. ترتيب الحجوزات ثابت لقفلها بلا تعارض.
+    /// </summary>
+    public async Task<IReadOnlyList<BookingCharge>> CreateBatchAsync(
+        IReadOnlyList<BookingChargeInput> inputs, Guid userId,
         CancellationToken ct = default)
+    {
+        if (inputs.Count == 0)
+            throw new ValidationAppException("validation.required_fields");
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        var ids = new List<Guid>();
+        foreach (var input in inputs.OrderBy(i => i.BookingId))
+            ids.Add(await CreateInTxAsync(connection, tx, input, userId, ct));
+        await tx.CommitAsync(ct);
+        var charges = new List<BookingCharge>();
+        foreach (var id in ids) charges.Add((await GetAsync(id, ct))!);
+        return charges;
+    }
+
+    private async Task<Guid> CreateInTxAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, BookingChargeInput input, Guid userId, CancellationToken ct)
     {
         if (input.BranchId == Guid.Empty || input.BookingId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         var (kind, type, amount) = Normalize(input);
-
-        await using var connection = await _factory.OpenAsync(ct);
-        await using var tx = await connection.BeginTransactionAsync(ct);
 
         // التحميل داخل الشفت المفتوح للفرع حصرًا (قفل الشفت ثم الحجز — ضد التزامن مع
         // الإغلاق/الاعتماد والتحميلات المتزامنة على نفس الحجز).
@@ -31,7 +53,7 @@ public sealed partial class BookingChargeRepository
         var booking = await LoadBookingAsync(connection, tx, input.BranchId, input.BookingId,
                           null, true, ct)
                       ?? throw new ValidationAppException("validation.booking_not_found");
-        EnsureWithinCap(amount, Chargeable(booking));
+        EnsureWithinCap(amount, Chargeable(booking), booking.DocNo);
 
         if (input.BookingLineId is { } lineId && lineId != Guid.Empty)
         {
@@ -87,8 +109,7 @@ public sealed partial class BookingChargeRepository
             """, new { bookingId = input.BookingId, chargeId = id, amount, userId, notes }, tx,
             cancellationToken: ct));
 
-        await tx.CommitAsync(ct);
-        return (await GetAsync(id, ct))!;
+        return id;
     }
 
     /// <summary>
