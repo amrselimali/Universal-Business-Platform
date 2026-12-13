@@ -105,15 +105,15 @@ public sealed partial class BookingChargeTests
         };
         await Assert.ThrowsAsync<ForbiddenException>(() => ChargeAsync(f, 50, actor: nobody));
 
-        // منح تحميل الموظف على شاشة واحدة (تحصيلات مستحقة) يكفي للموظف لا للحساب.
-        var employeeOnly = await GrantedActorAsync(f, "PM1E", ScreenCodes.SalesDueCollections,
+        // منح تحميل الموظف على شاشة الخدمات المحجوزة يكفي للموظف لا للحساب.
+        var employeeOnly = await GrantedActorAsync(f, "PM1E", ScreenCodes.Reservations,
             ActionCodes.ChargeToEmployee);
         var charge = await ChargeAsync(f, 50, actor: employeeOnly);
         Assert.Equal(BookingChargeKinds.Employee, charge.ChargeKind);
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             ChargeAsync(f, 50, BookingChargeKinds.Account, actor: employeeOnly));
 
-        // ومنح تحميل الحساب على الشاشة الأخرى (الخدمات المحجوزة) يكفي للحساب.
+        // ومنح تحميل الحساب على نفس الشاشة يكفي للحساب.
         var accountOnly = await GrantedActorAsync(f, "PM1A", ScreenCodes.Reservations,
             ActionCodes.ChargeToAccount);
         var accountCharge = await ChargeAsync(f, 50, BookingChargeKinds.Account,
