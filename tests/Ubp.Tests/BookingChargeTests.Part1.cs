@@ -60,26 +60,28 @@ public sealed partial class BookingChargeTests
     }
 
     [Fact]
-    public async Task Cap_is_the_smaller_of_remaining_and_executed_minus_paid()
+    public async Task Cap_is_the_remaining_due_only_execution_is_not_a_criterion()
     {
-        // عربون 100: متبقي 400، منفذ 300 − مسدد 100 = 200 ⇒ السقف 200.
+        // عربون 100: متبقي 400 هو السقف وحده، رغم أن المنفذ − المسدد = 200.
         var f = await SetupAsync("CAP1", deposit: 100);
         var info = await _db.BookingCharges().GetChargeableAsync(
             await _db.AdminActorAsync(), f.Branch, f.BookingId);
         Assert.Equal(300, info.ExecutedValue);
         Assert.Equal(100, info.PaidAmount);
         Assert.Equal(400, info.RemainingDue);
-        Assert.Equal(200, info.CapAmount);
+        Assert.Equal(400, info.CapAmount);
 
-        var ex = await Assert.ThrowsAsync<ValidationAppException>(() => ChargeAsync(f, 201));
+        var ex = await Assert.ThrowsAsync<ValidationAppException>(() => ChargeAsync(f, 401));
         Assert.Equal("validation.booking_charge_exceeds_due", ex.Code);
 
+        // تحميل جزئي بأي مبلغ حتى المتبقي، ثم الباقي جزئيًا أيضًا.
         await ChargeAsync(f, 200);
         Assert.Equal(200, await RemainingAsync(f));
-        // تحميل ثانٍ بأي مبلغ يتجاوز السقف المتبقي (صفر).
-        await Assert.ThrowsAsync<ValidationAppException>(() => ChargeAsync(f, 1));
+        await Assert.ThrowsAsync<ValidationAppException>(() => ChargeAsync(f, 201));
+        await ChargeAsync(f, 200);
+        Assert.Equal(0, await RemainingAsync(f));
 
-        // متبقي الحجز أصغر: مسوّى 450 ⇒ متبقي 50 رغم أن المنفذ − المسدد = 300.
+        // مسوّى 450 ⇒ متبقي 50 هو السقف.
         var f2 = await SetupAsync("CAP2");
         await using (var connection = await _db.Factory.OpenAsync())
             await connection.ExecuteAsync(

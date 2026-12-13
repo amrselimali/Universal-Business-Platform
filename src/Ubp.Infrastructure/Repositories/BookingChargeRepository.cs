@@ -109,7 +109,11 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         return Chargeable(booking);
     }
 
-    /// <summary>سقف التحميل: الأصغر من متبقي الحجز و(قيمة المنفذ − المسدد)، لا يقل عن صفر.</summary>
+    /// <summary>
+    /// سقف التحميل: المتبقي المستحق على الحجز فقط، لا يقل عن صفر — التنفيذ ليس
+    /// معيارًا، فيُسدَّد الحجز بالتحميل بكامل مستحقه حتى لو لم يُنفذ بعد، ويقبل
+    /// التحميل الجزئي بأي مبلغ أكبر من صفر حتى المتبقي.
+    /// </summary>
     private static BookingChargeableInfo Chargeable(LockedBooking booking)
     {
         var paid = Math.Round(booking.DepositAmount + booking.PaidLines, 2,
@@ -117,7 +121,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         var remaining = Math.Round(booking.TotalAmount - booking.DepositAmount
                                    - booking.PaidLines - booking.SettledAmount, 2,
             MidpointRounding.AwayFromZero);
-        var cap = Math.Max(Math.Min(remaining, booking.ExecutedValue - paid), 0);
+        var cap = Math.Max(remaining, 0);
         return new BookingChargeableInfo
         {
             BookingId = booking.Id, ExecutedValue = booking.ExecutedValue,
@@ -128,7 +132,9 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
 
     /// <summary>
     /// قراءة الحجز مع مجاميع السقف. عند التعديل يُستبعد مبلغ التحميل نفسه من المسدد.
-    /// المنفذ: سطور ليست هدية/علاجية بقيمة GREATEST(delivered, invoiced) × سعر الوحدة.
+    /// المنفذ/المستهلك بنفس معيار عمود «مستهلك» في شاشة الخدمات المحجوزة حرفيًا
+    /// (v_customer_reservations): GREATEST(delivered, invoiced) + transferred + settled،
+    /// بلا استبعاد لنوع عملية وبلا سقف كمية كما في الشاشة، × سعر الوحدة.
     /// </summary>
     private static async Task<LockedBooking?> LoadBookingAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid branchId, Guid bookingId, Guid? excludeChargeId,
@@ -143,11 +149,11 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
                                     OR bp.booking_charge_id IS NULL
                                     OR bp.booking_charge_id <> @excludeChargeId)), 0)
                        AS PaidLines,
-                   COALESCE((SELECT SUM(ROUND(GREATEST(l.delivered_qty, l.invoiced_qty)
-                                              * l.unit_price, 2))
+                   COALESCE((SELECT SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
+                                                + l.transferred_qty + l.settled_qty)
+                                               * l.unit_price, 2))
                              FROM booking_lines l
-                             WHERE l.booking_id = b.id
-                               AND l.operation_type NOT IN ('gift', 'treatment')), 0)
+                             WHERE l.booking_id = b.id), 0)
                        AS ExecutedValue
             FROM bookings b
             JOIN customers c ON c.id = b.customer_id

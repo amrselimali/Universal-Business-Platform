@@ -91,11 +91,11 @@ public sealed partial class BookingChargeTests
         var secondNo = await ScalarAsync<string>(
             "SELECT doc_no FROM bookings WHERE id = @id", new { id = second });
 
-        // الثاني سقفه 300 والمطلوب 301: رفض يسميه، والأول لا يُنشأ له تحميل.
+        // الثاني متبقيه المستحق 500 والمطلوب 501: رفض يسميه، والأول لا يُنشأ له تحميل.
         var ex = await Assert.ThrowsAsync<ValidationAppException>(() =>
             _db.BookingCharges().CreateBatchAsync(actor, new[]
             {
-                BatchInput(f, f.BookingId, 100), BatchInput(f, second, 301)
+                BatchInput(f, f.BookingId, 100), BatchInput(f, second, 501)
             }));
         Assert.Equal("validation.booking_charge_exceeds_due", ex.Code);
         Assert.Equal(secondNo, ex.Args["booking"]);
