@@ -19,6 +19,8 @@ public sealed partial class EmployeeSessionRepository
         es.net_amount AS NetAmount, es.tax_amount AS TaxAmount,
         es.total_amount AS TotalAmount, es.account_id AS AccountId,
         a.name_ar AS AccountName, es.journal_entry_id AS JournalEntryId,
+        es.warehouse_id AS WarehouseId, es.stock_document_id AS StockDocumentId,
+        es.stock_cost AS StockCost,
         CASE WHEN je.status = 'posted' THEN 'posted' ELSE es.status END AS Status,
         es.notes AS Notes, es.created_at AS CreatedAt
         """;

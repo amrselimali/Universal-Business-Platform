@@ -45,7 +45,8 @@ public partial class Terminal
             {
                 ["BranchId"] = _branchId,
                 ["CustomerId"] = _customerId == Guid.Empty ? null : (Guid?)_customerId,
-                ["CartToken"] = _cartToken
+                ["CartToken"] = _cartToken,
+                ["WarehouseId"] = _warehouseId
             },
             new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
         if ((await dialog.Result) is { Canceled: false })

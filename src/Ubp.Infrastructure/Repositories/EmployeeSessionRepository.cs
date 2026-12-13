@@ -44,6 +44,7 @@ public sealed partial class EmployeeSessionRepository : IEmployeeSessionReposito
         public decimal DefaultPrice { get; set; }
         public decimal TaxRate { get; set; }
         public bool PriceIncludesTax { get; set; }
+        public string ItemType { get; set; } = "";
     }
 
     private sealed class SessionEmployee

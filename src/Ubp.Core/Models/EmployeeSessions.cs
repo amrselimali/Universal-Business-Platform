@@ -1,9 +1,10 @@
 namespace Ubp.Core.Models;
 
 /// <summary>
-/// جلسة موظف من نقطة البيع (0280): خدمة تُسجَّل فورًا على **حساب الموظف** في الشفت والفاتورة،
-/// وقيدها يبقى مسودة مربوطة بالشفت حتى اعتماد المراجعة. التحصيل = المبلغ المسجل على حساب
-/// الموظف (ليس نقدية، ولا يمس أي خزينة).
+/// جلسة موظف من نقطة البيع (0280): صنف أو خدمة تُسجَّل فورًا على **حساب الموظف** في الشفت
+/// والفاتورة، وقيدها يبقى مسودة مربوطة بالشفت حتى اعتماد المراجعة. التحصيل = المبلغ المسجل
+/// على حساب الموظف (ليس نقدية، ولا يمس أي خزينة). المنتج يُخصم من مخزن نقطة البيع
+/// المختار عند اعتماد المراجعة (0282)، والخدمة بلا حركة مخزون.
 /// </summary>
 public static class EmployeeSessionStatuses
 {
@@ -39,6 +40,12 @@ public sealed class EmployeeSession
     public Guid AccountId { get; set; }
     public string? AccountName { get; set; }
     public Guid? JournalEntryId { get; set; }
+    /// <summary>مخزن خصم المنتج (مخزن نقطة البيع المختار) — null للخدمات (0282).</summary>
+    public Guid? WarehouseId { get; set; }
+    /// <summary>مستند صرف المخزون بعد اعتماد المراجعة — null قبل الخصم وللخدمات.</summary>
+    public Guid? StockDocumentId { get; set; }
+    /// <summary>تكلفة المخزون المصروفة للمنتج (تتحدث بفروق تعديل الكمية بعد الترحيل).</summary>
+    public decimal StockCost { get; set; }
     /// <summary>draft = لم تُرحَّل بعد (تترحّل مع اعتماد الشفت)، posted = مُرحَّلة.</summary>
     public string Status { get; set; } = EmployeeSessionStatuses.Draft;
     public string? Notes { get; set; }
@@ -56,8 +63,10 @@ public sealed class EmployeeSessionInput
     public Guid EmployeeId { get; set; }
     public Guid ItemId { get; set; }
     public decimal Quantity { get; set; } = 1;
-    /// <summary>سعر الوحدة؛ الصفر يعني استخدام سعر الخدمة الافتراضي.</summary>
+    /// <summary>سعر الوحدة؛ الصفر يعني استخدام سعر الصنف/الخدمة الافتراضي.</summary>
     public decimal UnitPrice { get; set; }
+    /// <summary>مخزن نقطة البيع المختار — إجباري للمنتج (يُخصم منه عند اعتماد المراجعة).</summary>
+    public Guid? WarehouseId { get; set; }
     /// <summary>رقم فاتورة نقطة البيع الحالية (يجمع جلسات نفس الفاتورة قبل الحفظ).</summary>
     public Guid? CartToken { get; set; }
     /// <summary>عميل الفاتورة إن اختير (يُربط بالجلسة للعرض في الشفت).</summary>

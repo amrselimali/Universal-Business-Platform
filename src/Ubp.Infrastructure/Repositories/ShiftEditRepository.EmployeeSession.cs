@@ -28,18 +28,31 @@ public sealed partial class ShiftEditRepository
         public Guid AccountId { get; set; }
         public Guid? EntryId { get; set; }
         public string? DocNo { get; set; }
+        public Guid ItemId { get; set; }
+        public Guid UnitId { get; set; }
+        public Guid? WarehouseId { get; set; }
+        public string ItemType { get; set; } = "";
+        public Guid? CategoryId { get; set; }
+        public decimal StockCost { get; set; }
+        public bool StockPosted { get; set; }
     }
 
     private static async Task<bool> ApplyEmployeeSessionAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, ShiftLineEditInput input, Guid userId, CancellationToken ct)
     {
         var s = await connection.QuerySingleOrDefaultAsync<SessionEditRow>(new CommandDefinition("""
-            SELECT id AS Id, branch_id AS BranchId, employee_id AS EmployeeId,
-                   employee_name AS EmployeeName, item_name AS ItemName, quantity AS Qty,
-                   unit_price AS Price, tax_rate AS Rate, price_includes_tax AS IncludesTax,
-                   net_amount AS Net, tax_amount AS Tax, total_amount AS Total,
-                   account_id AS AccountId, journal_entry_id AS EntryId, doc_no AS DocNo
-            FROM employee_sessions WHERE id = @id FOR UPDATE
+            SELECT es.id AS Id, es.branch_id AS BranchId, es.employee_id AS EmployeeId,
+                   es.employee_name AS EmployeeName, es.item_name AS ItemName,
+                   es.quantity AS Qty, es.unit_price AS Price, es.tax_rate AS Rate,
+                   es.price_includes_tax AS IncludesTax, es.net_amount AS Net,
+                   es.tax_amount AS Tax, es.total_amount AS Total,
+                   es.account_id AS AccountId, es.journal_entry_id AS EntryId,
+                   es.doc_no AS DocNo, es.item_id AS ItemId, es.unit_id AS UnitId,
+                   es.warehouse_id AS WarehouseId, i.item_type AS ItemType,
+                   i.category_id AS CategoryId, es.stock_cost AS StockCost,
+                   (es.stock_posted_at IS NOT NULL) AS StockPosted
+            FROM employee_sessions es JOIN items i ON i.id = es.item_id
+            WHERE es.id = @id FOR UPDATE OF es
             """, new { id = input.DocId }, tx, cancellationToken: ct));
         if (s is null) throw new NotFoundAppException();
 
@@ -86,6 +99,13 @@ public sealed partial class ShiftEditRepository
                 throw new ValidationAppException("validation.review_field_not_editable");
         }
 
+        // جلسة منتج مسودة: الخصم لم يحدث بعد، فزيادة الكمية تتطلب رصيدًا متاحًا
+        // للكمية الجديدة كلها إن كانت سياسة المخزون السالب تمنع السالب — 0282.
+        if (!isPosted && s.ItemType == "GOODS" && s.WarehouseId is { } draftWarehouse &&
+            qty > s.Qty)
+            await EmployeeSessionRepository.EnsureStockAvailableAsync(connection, tx,
+                s.ItemId, s.ItemName, draftWarehouse, qty, ct);
+
         var (net, tax, total) = EmployeeSessionRepository.Amounts(qty, price, s.Rate,
             s.IncludesTax);
         // نفس حارس الإنشاء: لا سطر بقيمة صفر في قيد اليومية (ck_journal_line_amounts).
@@ -112,6 +132,12 @@ public sealed partial class ShiftEditRepository
         // المُرحَّل: قيد فرق بالصافي والضريبة (موجب/سالب) — لا يُعدَّل القيد المُرحَّل نفسه.
         var deltaNet = Math.Round(net - s.Net, 2, MidpointRounding.AwayFromZero);
         var deltaTax = Math.Round(tax - s.Tax, 2, MidpointRounding.AwayFromZero);
+        // فرق مخزون الكمية لجلسة منتج مُرحَّلة ومخصومة: صرف للزيادة ووارد للنقص — 0282.
+        if (s.ItemType == "GOODS" && s.StockPosted && s.WarehouseId is { } warehouse &&
+            qty != s.Qty)
+            await EmployeeSessionRepository.PostStockDeltaCoreAsync(connection, tx, s.Id,
+                s.BranchId, warehouse, s.ItemId, s.UnitId, s.CategoryId, s.DocNo,
+                qty - s.Qty, s.Qty > 0 ? s.StockCost / s.Qty : 0, userId, ct);
         if (deltaNet == 0 && deltaTax == 0) return true;
         await PostSessionDifferenceAsync(connection, tx, s, employeeId, deltaNet, deltaTax,
             userId, ct);

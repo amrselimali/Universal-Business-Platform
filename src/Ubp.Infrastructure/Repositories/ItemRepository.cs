@@ -15,6 +15,9 @@ public interface IItemRepository
     /// <summary>خدمات نشِطة للاختيار (أرصدة افتتاحية/حجوزات) — 0104.</summary>
     Task<IReadOnlyList<ItemOption>> ListServiceOptionsAsync(string? search, int take = 100,
         Guid? branchId = null, CancellationToken ct = default);
+    /// <summary>أصناف وخدمات نشِطة لخلية جلسات الموظفين في نقطة البيع — 0282.</summary>
+    Task<IReadOnlyList<ItemOption>> ListEmployeeSessionOptionsAsync(string? search,
+        int take = 50, Guid? branchId = null, CancellationToken ct = default);
     Task<Item?> GetAsync(Guid id, CancellationToken ct = default);
     Task<ItemDetail?> GetDetailAsync(Guid id, CancellationToken ct = default);
     /// <summary>الكود التالي المقترح: أكبر كود رقمي + 1 (بدءًا من 1) — 0094.</summary>
@@ -130,8 +133,17 @@ public sealed partial class ItemRepository : IItemRepository
         return rows.ToList();
     }
 
-    public async Task<IReadOnlyList<ItemOption>> ListServiceOptionsAsync(string? search,
-        int take = 100, Guid? branchId = null, CancellationToken ct = default)
+    public Task<IReadOnlyList<ItemOption>> ListServiceOptionsAsync(string? search,
+        int take = 100, Guid? branchId = null, CancellationToken ct = default) =>
+        ListOptionsByTypeAsync(search, take, branchId, includeGoods: false, ct);
+
+    /// <summary>بحث جلسات الموظفين: منتجات وخدمات نشِطة بنفس نطاق فرع الخدمات — 0282.</summary>
+    public Task<IReadOnlyList<ItemOption>> ListEmployeeSessionOptionsAsync(string? search,
+        int take = 50, Guid? branchId = null, CancellationToken ct = default) =>
+        ListOptionsByTypeAsync(search, take, branchId, includeGoods: true, ct);
+
+    private async Task<IReadOnlyList<ItemOption>> ListOptionsByTypeAsync(string? search,
+        int take, Guid? branchId, bool includeGoods, CancellationToken ct)
     {
         take = take is < 1 or > 500 ? 100 : take;
         const string sql = """
@@ -147,7 +159,9 @@ public sealed partial class ItemRepository : IItemRepository
                              WHERE iu.item_id = i.id AND iu.unit_id = i.base_unit_id), 0) AS DefaultPrice,
                    i.price_includes_tax AS PriceIncludesTax
             FROM items i
-            WHERE i.is_active AND i.item_type = 'SERVICE'
+            WHERE i.is_active
+              AND ((@includeGoods AND i.item_type IN ('GOODS', 'SERVICE'))
+                   OR (NOT @includeGoods AND i.item_type = 'SERVICE'))
               AND (@branchId::uuid IS NULL OR i.branch_id IS NULL
                    OR i.branch_id = @branchId::uuid)
               AND (@search IS NULL OR @search = '' OR i.search_text LIKE '%' || normalize_search(@search) || '%')
@@ -156,7 +170,7 @@ public sealed partial class ItemRepository : IItemRepository
             """;
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<ItemOption>(new CommandDefinition(sql,
-            new { search, take, branchId }, cancellationToken: ct));
+            new { search, take, branchId, includeGoods }, cancellationToken: ct));
         return rows.ToList();
     }
 

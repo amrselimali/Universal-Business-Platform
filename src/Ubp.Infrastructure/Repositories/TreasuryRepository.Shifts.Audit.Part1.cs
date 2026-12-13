@@ -34,6 +34,11 @@ public sealed partial class TreasuryRepository
         // وتبقى مسودة مربوطة بالشفت، فيرحّلها اعتماد المراجعة مع باقي القيود — 0227.
         await OperatingExpenseRepository.PostDraftsForShiftAsync(connection, tx, shiftId, userId, ct);
 
+        // منتجات جلسات الموظفين تُخصم من المخزون الآن (مستند صرف + قيد تكلفة مسودة
+        // مربوط بالشفت) فيُرحَّل قيد التكلفة مع قيد الجلسة في الخطوة التالية — 0282.
+        await EmployeeSessionRepository.PostStockForShiftCoreAsync(connection, tx, shiftId,
+            userId, ct);
+
         // الترحيل الفعلي لكل قيود الشفت المسودة (0220): لا يصل أي قيد للأستاذ قبل الاعتماد.
         await ShiftPostingGate.PostDeferredAsync(connection, tx, shiftId, userId, ct);
 

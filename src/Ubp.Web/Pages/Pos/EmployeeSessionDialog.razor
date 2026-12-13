@@ -20,7 +20,7 @@
                              MinCharacters="0" ResetValueOnEmptyText="true" CoerceValue="true" />
             <MudAutocomplete T="ItemOption" Value="_service" ValueChanged="OnServicePickedAsync"
                              SearchFunc="SearchServicesAsync" ToStringFunc="ServiceLabel"
-                             Label="@T.T("pos.service")" Placeholder="@T.T("pos.search_service")"
+                             Label="@T.T("pos.item_or_service")" Placeholder="@T.T("pos.search_item_or_service")"
                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
                              Variant="Variant.Outlined" Margin="Margin.Dense" DebounceInterval="300"
                              MinCharacters="0" ResetValueOnEmptyText="true" CoerceValue="true"
@@ -51,6 +51,8 @@
     [Parameter] public Guid BranchId { get; set; }
     [Parameter] public Guid? CustomerId { get; set; }
     [Parameter] public Guid CartToken { get; set; }
+    /// <summary>مخزن نقطة البيع المختار — يُخصم منه المنتج عند اعتماد مراجعة الشفت.</summary>
+    [Parameter] public Guid WarehouseId { get; set; }
 
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
     private ActorContext? _actor;
@@ -113,12 +115,12 @@
         return Task.FromResult<IEnumerable<Employee>>(items.Take(50).ToList());
     }
 
-    /// <summary>بحث الخدمات من الخادم داخل فرع الفاتورة — نفس قائمة الخدمات النشطة.</summary>
+    /// <summary>بحث الأصناف والخدمات النشطة من الخادم داخل فرع الفاتورة — 0282.</summary>
     private async Task<IEnumerable<ItemOption>> SearchServicesAsync(string? search,
         CancellationToken ct)
     {
         if (_actor is null) return Array.Empty<ItemOption>();
-        return await Lookup.ServiceItemsAsync(_actor, search, 50, BranchId, ct);
+        return await Lookup.EmployeeSessionItemsAsync(_actor, search, 50, BranchId, ct);
     }
 
     private void OnEmployeePicked(Employee? employee) => _employee = employee;
@@ -126,7 +128,7 @@
     private void OnServicePickedAsync(ItemOption? service)
     {
         _service = service;
-        // السعر المقترح = سعر الخدمة الافتراضي (ويبقى إجباريًا أكبر من صفر).
+        // السعر المقترح = سعر الصنف/الخدمة الافتراضي (ويبقى إجباريًا أكبر من صفر).
         _price = service?.DefaultPrice ?? 0m;
     }
 
@@ -143,7 +145,8 @@
             {
                 BranchId = BranchId, EmployeeId = _employee!.Id, ItemId = _service!.Id,
                 Quantity = _quantity, UnitPrice = _price, CartToken = CartToken,
-                CustomerId = CustomerId, DocDate = DateTime.Today
+                CustomerId = CustomerId, DocDate = DateTime.Today,
+                WarehouseId = WarehouseId == Guid.Empty ? null : WarehouseId
             });
             MudDialog.Close(DialogResult.Ok(session));
         }

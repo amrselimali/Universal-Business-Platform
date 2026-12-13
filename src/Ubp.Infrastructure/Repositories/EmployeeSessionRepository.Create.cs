@@ -39,6 +39,7 @@ public sealed partial class EmployeeSessionRepository
 
         var item = await connection.QuerySingleOrDefaultAsync<SessionItem>(new CommandDefinition("""
             SELECT i.id AS Id, i.name_ar AS NameAr, i.base_unit_id AS UnitId,
+                   i.item_type AS ItemType,
                    i.price_includes_tax AS PriceIncludesTax,
                    COALESCE(i.default_price,
                             (SELECT iu.sale_price FROM item_units iu
@@ -46,11 +47,37 @@ public sealed partial class EmployeeSessionRepository
                        AS DefaultPrice,
                    COALESCE((SELECT t.rate FROM taxes t WHERE t.id = i.tax_id), 0) AS TaxRate
             FROM items i
-            WHERE i.id = @id AND i.is_active AND i.item_type = 'SERVICE'
+            WHERE i.id = @id AND i.is_active AND i.item_type IN ('GOODS', 'SERVICE')
               AND (i.branch_id IS NULL OR i.branch_id = @branchId)
             """, new { id = input.ItemId, branchId = input.BranchId }, tx,
             cancellationToken: ct))
             ?? throw new ValidationAppException("validation.item_not_found");
+
+        // المنتج يُخصم من مخزن نقطة البيع المختار عند اعتماد المراجعة (0282)؛
+        // الخدمة بلا مخزن وبلا حركة مخزون. المخزن لازم يكون نشطًا ومتاحًا للفرع
+        // (بلا ربط فروع أو مربوط بهذا الفرع — نفس قائمة مخازن نقطة البيع).
+        Guid? warehouseId = null;
+        if (item.ItemType == "GOODS")
+        {
+            if (input.WarehouseId is not { } selected || selected == Guid.Empty)
+                throw new ValidationAppException("validation.required_fields");
+            var warehouseOk = await connection.ExecuteScalarAsync<bool>(
+                new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM warehouses w
+                WHERE w.id = @warehouseId AND w.is_active
+                  AND (NOT EXISTS (SELECT 1 FROM warehouse_branches wb
+                                   WHERE wb.warehouse_id = w.id)
+                       OR EXISTS (SELECT 1 FROM warehouse_branches wb
+                                  WHERE wb.warehouse_id = w.id
+                                    AND wb.branch_id = @branchId)))
+                """, new { warehouseId = selected, branchId = input.BranchId }, tx,
+                cancellationToken: ct));
+            if (!warehouseOk)
+                throw new ValidationAppException("validation.warehouse_not_found");
+            warehouseId = selected;
+            await EnsureStockAvailableAsync(connection, tx, item.Id, item.NameAr,
+                selected, input.Quantity, ct);
+        }
 
         var accountId = await NeedAccountAsync(connection, tx, PostingKeys.EmployeeSessions, ct);
         var price = input.UnitPrice > 0 ? input.UnitPrice : item.DefaultPrice;
@@ -75,11 +102,11 @@ public sealed partial class EmployeeSessionRepository
                 (id, branch_id, shift_id, customer_id, cart_token, doc_no, session_date,
                  employee_id, employee_name, item_id, item_name, unit_id, quantity, unit_price,
                  tax_rate, price_includes_tax, net_amount, tax_amount, total_amount, account_id,
-                 status, notes, created_by)
+                 status, notes, created_by, warehouse_id)
             VALUES (@id, @branchId, @shiftId, @customerId, @cartToken, @docNo, @date,
                     @employeeId, @employeeName, @itemId, @itemName, @unitId, @quantity, @price,
                     @taxRate, @priceIncludesTax, @net, @tax, @total, @accountId,
-                    'draft', @notes, @userId)
+                    'draft', @notes, @userId, @warehouseId)
             """, new
         {
             id, branchId = input.BranchId, shiftId = shiftId.Value,
@@ -89,7 +116,8 @@ public sealed partial class EmployeeSessionRepository
             itemId = item.Id, itemName = item.NameAr, unitId = item.UnitId,
             quantity = input.Quantity, price, taxRate = item.TaxRate,
             priceIncludesTax = item.PriceIncludesTax, net, tax, total, accountId,
-            notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes!.Trim(), userId
+            notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes!.Trim(), userId,
+            warehouseId
         }, tx, cancellationToken: ct));
 
         var entryId = await WriteEntryAsync(connection, tx, input.BranchId, shiftId.Value,
@@ -111,7 +139,8 @@ public sealed partial class EmployeeSessionRepository
             UnitId = item.UnitId, Quantity = input.Quantity, UnitPrice = price,
             TaxRate = item.TaxRate, PriceIncludesTax = item.PriceIncludesTax,
             NetAmount = net, TaxAmount = tax, TotalAmount = total, AccountId = accountId,
-            JournalEntryId = entryId, Status = EmployeeSessionStatuses.Draft,
+            JournalEntryId = entryId, WarehouseId = warehouseId,
+            Status = EmployeeSessionStatuses.Draft,
             Notes = input.Notes, CreatedAt = DateTimeOffset.UtcNow
         };
     }

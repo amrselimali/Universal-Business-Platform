@@ -86,6 +86,16 @@ public sealed class LookupService
         return _items.ListServiceOptionsAsync(search, take, ScopedBranch(actor, branchId), ct);
     }
 
+    /// <summary>أصناف وخدمات نشِطة لخلية جلسات الموظفين فقط — 0282.</summary>
+    public Task<IReadOnlyList<ItemOption>> EmployeeSessionItemsAsync(ActorContext actor,
+        string? search, int take = 50, Guid? branchId = null,
+        CancellationToken ct = default)
+    {
+        EnsureActor(actor);
+        return _items.ListEmployeeSessionOptionsAsync(search, take,
+            ScopedBranch(actor, branchId), ct);
+    }
+
     /// <summary>مخازن المستخدم المصرح بها (user_warehouses) أو مخازن فروعه عند عدم الربط.</summary>
     public Task<IReadOnlyList<Warehouse>> WarehousesAsync(ActorContext actor,
         CancellationToken ct = default)
