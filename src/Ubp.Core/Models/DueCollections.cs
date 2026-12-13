@@ -14,8 +14,8 @@ public enum DueCollectionViewMode
 public enum DueCollectionCriterion
 {
     /// <summary>
-    /// قيمة المنفذ التراكمية أكبر من المسدد على الحجز — نفس معيار «غير مسدد»
-    /// في تقرير الشفت (0281): قيمة الكمية المتبقية أقل من متبقي الحجز.
+    /// قيمة المنفذ/المستهلك للحجز كله أكبر من المسدد + مبلغ التسوية — نفس
+    /// معيار «غير مسدد» في تقرير الشفت على مستوى الحجز.
     /// </summary>
     ExecutedExceedsPaid,
 
@@ -42,10 +42,10 @@ public sealed class DueCollectionsFilter
 
 /// <summary>
 /// صف شاشة «تحصيلات مستحقة»: خدمة منفذة لعميل لم تُسدد كلياً أو جزئياً.
-/// كل القيم قراءة من البيانات القائمة بنفس تعريفات 0281، بلا أي حساب جديد:
-/// المسدد = العربون + مدفوعات الحجز، ومتبقي الحجز =
-/// GREATEST(إجمالي الحجز − المسدد, 0)، وقيمة المنفذ = الكمية المنفذة × سعر
-/// وحدة سطر الحجز (كما في 0281، دون خصم/ضريبة السطر).
+/// المسدد = العربون + مدفوعات الحجز (بما فيها التحميلات)، ومتبقي الحجز =
+/// GREATEST(إجمالي الحجز − المسدد − مبلغ التسوية, 0)، وقيمة منفذ الحجز =
+/// مجموع مستهلك كل سطوره بمعيار شاشة الخدمات المحجوزة × سعر الوحدة بسقف
+/// إجمالي الحجز (دون خصم/ضريبة السطر).
 /// </summary>
 public sealed class DueCollectionRow
 {
@@ -87,7 +87,7 @@ public sealed class DueCollectionRow
     /// <summary>قيمة المنفذ في الجلسة/الفترة = الكمية المنفذة × سعر الوحدة.</summary>
     public decimal ExecutedValue { get; set; }
 
-    /// <summary>قيمة المنفذ التراكمية لسطر الحجز حتى نهاية الفترة.</summary>
+    /// <summary>قيمة المنفذ/المستهلك للحجز كله بمعيار الخدمات المحجوزة.</summary>
     public decimal CumulativeExecutedValue { get; set; }
 
     /// <summary>إجمالي الحجز كله.</summary>
@@ -96,9 +96,19 @@ public sealed class DueCollectionRow
     /// <summary>المسدد على الحجز = العربون + مدفوعات الحجز.</summary>
     public decimal PaidAmount { get; set; }
 
-    /// <summary>المستحق عن المنفذ = GREATEST(قيمة المنفذ التراكمية − المسدد, 0).</summary>
+    /// <summary>المستحق عن المنفذ على مستوى الحجز = GREATEST(قيمة منفذ الحجز − المسدد − التسوية, 0).</summary>
     public decimal DueForExecuted { get; set; }
 
-    /// <summary>متبقي الحجز كله = GREATEST(إجمالي الحجز − المسدد, 0).</summary>
+    /// <summary>متبقي الحجز كله = GREATEST(إجمالي الحجز − المسدد − التسوية, 0).</summary>
     public decimal RemainingDue { get; set; }
+}
+
+/// <summary>نتيجة شاشة «تحصيلات مستحقة» مع كشف قص النتائج عند 500 سطر.</summary>
+public sealed class DueCollectionsResult
+{
+    public IReadOnlyList<DueCollectionRow> Rows { get; set; } =
+        Array.Empty<DueCollectionRow>();
+
+    /// <summary>توجد سطور بعد الـ500 المعروضة (قُرئ 501 للكشف).</summary>
+    public bool IsTruncated { get; set; }
 }

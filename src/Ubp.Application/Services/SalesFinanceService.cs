@@ -53,7 +53,7 @@ public sealed class SalesFinanceService
     /// شاشة «تحصيلات مستحقة» — قراءة فقط: الخدمات المنفذة ولم تُسدد كلياً أو
     /// جزئياً، بنفس نطاق فرع الحجوزات المنتهية (غير السوبر أدمن مقيد بفروعه).
     /// </summary>
-    public async Task<IReadOnlyList<DueCollectionRow>> ListDueCollectionsAsync(
+    public async Task<DueCollectionsResult> ListDueCollectionsAsync(
         ActorContext actor, DueCollectionsFilter filter, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.SalesDueCollections,

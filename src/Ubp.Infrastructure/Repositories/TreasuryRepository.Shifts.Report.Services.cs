@@ -8,9 +8,13 @@ namespace Ubp.Infrastructure.Repositories;
 /// حالة سداد الخدمات المحجوزة في تقرير الشفت (0281):
 /// * أثناء فتح الشفت تُحسب حيًّا (آخر موقف عند كل تحميل).
 /// * عند الإغلاق المبدئي تُحفظ لقطة في <c>shift_service_status</c> ولا يُعاد حسابها بعد ذلك.
-/// المعيار (كما اتُّفق): <c>(الكمية المتبقية بعد التنفيذ × سعر الوحدة)</c> مقابل
-/// <b>كامل متبقي الحجز</b> (إجمالي الحجز − العربون − المدفوعات)؛ فإذا كان المتبقي
-/// **أقل** من المستحق ⇒ «غير مسدد»، وإلا ⇒ «مسدد».
+/// المعيار على مستوى الحجز كله (نفس شاشة «تحصيلات مستحقة»): إجمالي قيمة
+/// المنفذ/المستهلك في كل سطور الحجز — بكمية «مستهلك» شاشة الخدمات المحجوزة
+/// حرفياً (GREATEST(delivered, invoiced) + transferred + settled) × سعر الوحدة،
+/// بسقف إجمالي الحجز — مقابل إجمالي المدفوع (العربون + مدفوعات الحجز بما فيها
+/// التحميلات) + مبلغ التسوية settled_amount حتى لا تُحسب التسوية مرتين.
+/// المستحق للمنفذ = الفرق إن كان موجباً ⇒ «غير مسدد»، وإلا ⇒ «مسدد» لكل
+/// سطور الحجز. المستحق يُعرض مرة واحدة على أول سطر مستهلك من الحجز.
 /// </summary>
 public sealed partial class TreasuryRepository
 {
@@ -25,6 +29,7 @@ public sealed partial class TreasuryRepository
         public DateTime? PurchaseDate { get; set; }
         public decimal Quantity { get; set; }
         public decimal DeliveredQty { get; set; }
+        public decimal ConsumedQty { get; set; }
         public decimal RemainingQty { get; set; }
         public decimal UnitPrice { get; set; }
         public decimal RemainingValue { get; set; }
@@ -67,28 +72,58 @@ public sealed partial class TreasuryRepository
                                   AND bc.status <> 'cancelled')
                   )
             )
+            , booking_totals AS (
+                -- مجاميع الحجز كله: المدفوع (عربون + مدفوعات بما فيها التحميلات)
+                -- وقيمة المنفذ/المستهلك بمعيار «مستهلك» الخدمات المحجوزة.
+                SELECT b.id AS booking_id,
+                       b.deposit_amount + COALESCE((
+                           SELECT SUM(bp2.amount) FROM booking_payments bp2
+                           WHERE bp2.booking_id = b.id), 0) AS paid_amount,
+                       b.settled_amount,
+                       LEAST(GREATEST(COALESCE((
+                           SELECT SUM(ROUND((GREATEST(l2.delivered_qty, l2.invoiced_qty)
+                                             + l2.transferred_qty + l2.settled_qty)
+                                            * l2.unit_price, 2))
+                           FROM booking_lines l2 WHERE l2.booking_id = b.id), 0), 0),
+                           b.total_amount) AS executed_value
+                FROM bookings b
+                WHERE b.id IN (SELECT id FROM shift_bookings)
+            )
             SELECT l.id AS BookingLineId, b.id AS BookingId, c.name_ar AS CustomerName,
                    i.name_ar AS ItemName, e.name_ar AS EmployeeName,
                    b.booking_date AS PurchaseDate,
                    l.quantity AS Quantity, l.delivered_qty AS DeliveredQty,
-                   GREATEST(l.quantity - l.delivered_qty - l.cancelled_qty, 0) AS RemainingQty,
+                   (GREATEST(l.delivered_qty, l.invoiced_qty)
+                    + l.transferred_qty + l.settled_qty) AS ConsumedQty,
+                   GREATEST(GREATEST(l.quantity - l.cancelled_qty
+                                     + LEAST(l.transferred_qty, 0), 0)
+                            - (GREATEST(l.delivered_qty, l.invoiced_qty)
+                               + l.transferred_qty + l.settled_qty), 0) AS RemainingQty,
                    l.unit_price AS UnitPrice,
-                   ROUND(GREATEST(l.quantity - l.delivered_qty - l.cancelled_qty, 0)
+                   ROUND(GREATEST(GREATEST(l.quantity - l.cancelled_qty
+                                           + LEAST(l.transferred_qty, 0), 0)
+                                  - (GREATEST(l.delivered_qty, l.invoiced_qty)
+                                     + l.transferred_qty + l.settled_qty), 0)
                          * l.unit_price, 2) AS RemainingValue,
-                   due.remaining_due AS DueAmount,
-                   (GREATEST(l.quantity - l.delivered_qty - l.cancelled_qty, 0) * l.unit_price)
-                       >= due.remaining_due AS IsPaid
+                   -- المستحق للمنفذ على مستوى الحجز، يُعرض مرة واحدة على أول
+                   -- سطر مستهلك منه حتى لا يتكرر على كل سطر.
+                   CASE WHEN (GREATEST(l.delivered_qty, l.invoiced_qty)
+                              + l.transferred_qty + l.settled_qty) > 0
+                         AND SUM(CASE WHEN (GREATEST(l.delivered_qty, l.invoiced_qty)
+                                            + l.transferred_qty + l.settled_qty) > 0
+                                      THEN 1 ELSE 0 END)
+                             OVER (PARTITION BY b.id ORDER BY l.line_no) = 1
+                        THEN GREATEST(bt.executed_value - bt.paid_amount
+                                      - bt.settled_amount, 0)
+                        ELSE 0 END AS DueAmount,
+                   bt.executed_value <= bt.paid_amount + bt.settled_amount AS IsPaid
             FROM shift_bookings sb
             JOIN bookings b ON b.id = sb.id
+            JOIN booking_totals bt ON bt.booking_id = b.id
             JOIN booking_lines l ON l.booking_id = b.id
             JOIN customers c ON c.id = b.customer_id
             JOIN items i ON i.id = l.item_id
             LEFT JOIN employees e ON e.id = COALESCE(l.employee_id, b.assigned_employee_id)
-            CROSS JOIN LATERAL (
-                SELECT GREATEST(b.total_amount - b.deposit_amount -
-                       COALESCE((SELECT SUM(bp2.amount) FROM booking_payments bp2
-                                 WHERE bp2.booking_id = b.id), 0), 0) AS remaining_due
-            ) due
             ORDER BY c.name_ar, b.booking_date, l.line_no
             """, new { branchId, openedAt, until, shiftId }, tx, cancellationToken: ct));
         return rows.ToList();

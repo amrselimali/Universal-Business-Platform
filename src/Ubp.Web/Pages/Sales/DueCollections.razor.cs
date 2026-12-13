@@ -19,6 +19,7 @@ public partial class DueCollections
     [Inject] private LookupService Lookup { get; set; } = default!;
 
     private IReadOnlyList<DueCollectionRow> _items = Array.Empty<DueCollectionRow>();
+    private bool _truncated;
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private Guid? _branchId;
     private DateTime? _from;
@@ -40,8 +41,9 @@ public partial class DueCollections
         await ReloadAsync();
     }
 
-    private async Task ReloadAsync() =>
-        _items = await Finance.ListDueCollectionsAsync(Actor!, new DueCollectionsFilter
+    private async Task ReloadAsync()
+    {
+        var result = await Finance.ListDueCollectionsAsync(Actor!, new DueCollectionsFilter
         {
             BranchId = _branchId,
             CustomerId = _customer?.Id,
@@ -50,6 +52,9 @@ public partial class DueCollections
             ViewMode = _viewMode,
             Criterion = _criterion
         });
+        _items = result.Rows;
+        _truncated = result.IsTruncated;
+    }
 
     private Task OnBranchChanged(Guid? value)
     {

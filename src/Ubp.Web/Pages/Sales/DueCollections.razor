@@ -72,6 +72,13 @@ else
             </MudRadioGroup>
         </div>
 
+        @if (_truncated)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="ma-3">
+                @T.T("sales.due_collections_truncated")
+            </MudAlert>
+        }
+
         @if (_items.Count == 0)
         {
             <MudAlert Severity="Severity.Success" Dense="true" Class="ma-3">

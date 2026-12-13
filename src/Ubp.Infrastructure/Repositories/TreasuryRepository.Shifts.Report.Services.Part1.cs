@@ -17,6 +17,7 @@ public sealed partial class TreasuryRepository
                    customer_name AS CustomerName, item_name AS ItemName,
                    employee_name AS EmployeeName, purchase_date AS PurchaseDate,
                    remaining_qty AS Quantity, 0::numeric AS DeliveredQty,
+                   1::numeric AS ConsumedQty, -- لقطة مجمدة: تُعرض كما حُفظت
                    remaining_qty AS RemainingQty, unit_price AS UnitPrice,
                    remaining_value AS RemainingValue, due_amount AS DueAmount,
                    is_paid AS IsPaid

@@ -1157,6 +1157,7 @@
   "sales.due_collections": "تحصيلات مستحقة",
   "sales.due_collections_empty": "لا توجد خدمات منفذة مستحقة التحصيل في الفترة المحددة",
   "sales.due_collections_hint": "الخدمات المنفذة للعملاء ولم تُسدد كلياً أو جزئياً، بفلاتر الفرع وتاريخ تنفيذ الجلسة والعميل — ويمكن تحميل المستحق المنفذ على موظف أو على حساب بصلاحيتيهما",
+  "sales.due_collections_truncated": "معروض أول 500 سطر — ضيّق فلتر التاريخ أو الفرع عشان تشوف الباقي",
   "sales.due_criterion": "معيار الظهور",
   "sales.due_criterion_any_remaining": "أي حجز عليه متبقي مستحق",
   "sales.due_criterion_executed": "المنفذ أكبر من المدفوع",

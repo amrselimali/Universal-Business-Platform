@@ -1157,6 +1157,7 @@
   "sales.due_collections": "Due collections",
   "sales.due_collections_empty": "No executed services due for collection in the selected period",
   "sales.due_collections_hint": "Services executed for customers and not fully or partially paid, filtered by branch, session execution date and customer — an executed due can be charged to an employee or an account with the matching permission",
+  "sales.due_collections_truncated": "Showing the first 500 rows — narrow the date or branch filter to see the rest",
   "sales.due_criterion": "Show criterion",
   "sales.due_criterion_any_remaining": "Any booking with a remaining due",
   "sales.due_criterion_executed": "Executed exceeds paid",

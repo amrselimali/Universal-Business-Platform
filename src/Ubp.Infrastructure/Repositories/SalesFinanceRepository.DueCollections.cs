@@ -5,10 +5,16 @@ namespace Ubp.Infrastructure.Repositories;
 
 /// <summary>
 /// شاشة «تحصيلات مستحقة» — استعلام قراءة فقط، لا يغيّر أي منطق أو دورة عمل.
-/// التعريفات كما هي في تقرير الشفت (0281): المسدد = العربون + مدفوعات الحجز،
-/// ومتبقي الحجز = GREATEST(الإجمالي − المسدد, 0)، وقيمة المنفذ = الكمية
-/// المنفذة × سعر وحدة سطر الحجز. التنفيذات posted فقط، والحجوزات الملغاة/
-/// المعكوسة مستبعدة.
+/// المعيار على مستوى الحجز كله (نفس تقرير الشفت): قيمة المنفذ/المستهلك في
+/// كل سطور الحجز — بكمية «مستهلك» شاشة الخدمات المحجوزة حرفياً
+/// (GREATEST(delivered, invoiced) + transferred + settled) × سعر الوحدة،
+/// بسقف إجمالي الحجز — مقابل المدفوع (العربون + مدفوعات الحجز بما فيها
+/// التحميلات) + مبلغ التسوية settled_amount حتى لا تُحسب التسوية مرتين.
+/// متبقي الحجز = GREATEST(الإجمالي − المدفوع − التسوية, 0)، والمستحق للمنفذ
+/// = GREATEST(قيمة منفذ الحجز − المدفوع − التسوية, 0) وهو مبلغ على مستوى
+/// الحجز يظهر على سطوره دون أن يدخل أي إجمالي مكرراً (إجمالي الجدول لقيمة
+/// منفذ الفترة فقط). جلسات الفترة posted فقط، والملغاة/المعكوسة مستبعدة.
+/// النتائج تُقرأ 501 سطراً للكشف عن القص عند 500 دون تغيير الترتيب.
 /// </summary>
 public sealed partial class SalesFinanceRepository
 {
@@ -18,16 +24,26 @@ public sealed partial class SalesFinanceRepository
             SELECT b.id AS booking_id,
                    b.deposit_amount + COALESCE((
                        SELECT SUM(bp.amount) FROM booking_payments bp
-                       WHERE bp.booking_id = b.id), 0) AS paid_amount
+                       WHERE bp.booking_id = b.id), 0) AS paid_amount,
+                   b.settled_amount
             FROM bookings b
+        ),
+        booking_consumed AS (
+            -- قيمة المنفذ/المستهلك للحجز كله بمعيار «مستهلك» الخدمات المحجوزة.
+            SELECT l.booking_id,
+                   LEAST(GREATEST(SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
+                                             + l.transferred_qty + l.settled_qty)
+                                            * l.unit_price, 2)), 0),
+                         MAX(b.total_amount)) AS executed_value
+            FROM booking_lines l
+            JOIN bookings b ON b.id = l.booking_id
+            GROUP BY l.booking_id
         ),
         cumulative AS (
             -- المنفذ التراكمي لسطر الحجز وعدد جلساته منذ الشراء، حتى نهاية الفترة.
             -- عدد الجلسات منذ الشراء: تنفيذات posted لنفس سطر الحجز من تاريخ
             -- الحجز شاملاً يوم الشراء حتى نهاية الفترة (أو اليوم بلا «إلى»).
             SELECT el.booking_line_id,
-                   SUM(el.quantity) AS executed_qty,
-                   ROUND(SUM(el.quantity * l.unit_price), 2) AS executed_value,
                    COUNT(DISTINCT e.id) FILTER (
                        WHERE e.execution_date >= b.booking_date)::int
                        AS sessions_since_purchase
@@ -64,22 +80,27 @@ public sealed partial class SalesFinanceRepository
         JOIN branches br ON br.id = p.branch_id
         JOIN paid ON paid.booking_id = b.id
         JOIN cumulative cum ON cum.booking_line_id = l.id
+        JOIN booking_consumed bc ON bc.booking_id = b.id
         """;
 
-    // معيار الظهور: المنفذ التراكمي أكبر من المدفوع، أو أي متبقي مستحق.
+    // معيار الظهور على مستوى الحجز: قيمة منفذ الحجز أكبر من المدفوع + التسوية،
+    // أو أي متبقي مستحق بعد المدفوع والتسوية.
     private const string DueCollectionsCriterion = """
         WHERE CASE WHEN @anyRemaining
-                   THEN GREATEST(b.total_amount - paid.paid_amount, 0) > 0
-                   ELSE cum.executed_value > paid.paid_amount END
+                   THEN GREATEST(b.total_amount - paid.paid_amount
+                                 - paid.settled_amount, 0) > 0
+                   ELSE bc.executed_value > paid.paid_amount + paid.settled_amount END
         """;
 
     private const string DueCollectionsAmounts = """
                l.unit_price AS UnitPrice,
-               cum.executed_value AS CumulativeExecutedValue,
+               bc.executed_value AS CumulativeExecutedValue,
                b.total_amount AS BookingTotal,
                paid.paid_amount AS PaidAmount,
-               GREATEST(cum.executed_value - paid.paid_amount, 0) AS DueForExecuted,
-               GREATEST(b.total_amount - paid.paid_amount, 0) AS RemainingDue
+               GREATEST(bc.executed_value - paid.paid_amount
+                        - paid.settled_amount, 0) AS DueForExecuted,
+               GREATEST(b.total_amount - paid.paid_amount
+                        - paid.settled_amount, 0) AS RemainingDue
         """;
 
     /// <summary>
@@ -87,7 +108,7 @@ public sealed partial class SalesFinanceRepository
     /// تنفيذ الجلسة والعميل، وبخياري العرض (لكل جلسة/مجمّع) ومعيار الظهور
     /// (المنفذ أكبر من المدفوع/أي متبقي مستحق).
     /// </summary>
-    public async Task<IReadOnlyList<DueCollectionRow>> ListDueCollectionsAsync(
+    public async Task<DueCollectionsResult> ListDueCollectionsAsync(
         IReadOnlyCollection<Guid> branchIds, bool allBranches, DueCollectionsFilter filter,
         CancellationToken ct = default)
     {
@@ -109,10 +130,10 @@ public sealed partial class SalesFinanceRepository
             """ + "\n" + DueCollectionsJoins + "\n" + DueCollectionsCriterion + "\n" + """
             GROUP BY l.id, b.id, b.doc_no, p.branch_id, br.name_ar, b.customer_id,
                      c.name_ar, i.name_ar, b.booking_date, l.unit_price,
-                     cum.executed_value, cum.sessions_since_purchase,
-                     b.total_amount, paid.paid_amount
+                     bc.executed_value, cum.sessions_since_purchase,
+                     b.total_amount, paid.paid_amount, paid.settled_amount
             ORDER BY ExecutionDate, CustomerName, BookingNo
-            LIMIT 500
+            LIMIT 501
             """
             : DueCollectionsCtes + "\n" + """
             SELECT p.execution_id AS ExecutionId, l.id AS BookingLineId, b.id AS BookingId,
@@ -129,11 +150,11 @@ public sealed partial class SalesFinanceRepository
             FROM period_sessions p
             """ + "\n" + DueCollectionsJoins + "\n" + DueCollectionsCriterion + "\n" + """
             ORDER BY p.execution_date, c.name_ar, b.doc_no
-            LIMIT 500
+            LIMIT 501
             """;
 
         await using var connection = await _factory.OpenAsync(ct);
-        return (await connection.QueryAsync<DueCollectionRow>(new CommandDefinition(sql,
+        var rows = (await connection.QueryAsync<DueCollectionRow>(new CommandDefinition(sql,
             new
             {
                 branchIds = branchIds.ToArray(),
@@ -144,5 +165,11 @@ public sealed partial class SalesFinanceRepository
                 asOf = filter.To ?? DateTime.Today,
                 anyRemaining = filter.Criterion == DueCollectionCriterion.AnyRemainingDue
             }, cancellationToken: ct))).ToList();
+        // القص عند 500 مع كشف التجاوز من السطر 501 دون تغيير الترتيب.
+        return new DueCollectionsResult
+        {
+            Rows = rows.Take(500).ToList(),
+            IsTruncated = rows.Count > 500
+        };
     }
 }

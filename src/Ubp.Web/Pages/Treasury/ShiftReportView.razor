@@ -248,7 +248,7 @@
                     <span class="ubp-shift-unpaid-customer">@service.CustomerName</span>
                     <span>— @service.ItemName</span>
                     <span class="ubp-shift-unpaid-status">@T.T("treasury.unpaid")</span>
-                    <span>— @T.T("treasury.due_amount"): @service.DueAmount.ToString("N2")</span>
+                    @if (service.DueAmount > 0) { <span>— @T.T("treasury.due_amount"): @service.DueAmount.ToString("N2")</span> }
                     @if (service.PurchaseDate is { } purchased)
                     {
                         <span>— @T.T("treasury.service_purchase_date"): @purchased.ToString("yyyy-MM-dd")</span>

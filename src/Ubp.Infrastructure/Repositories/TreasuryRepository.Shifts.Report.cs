@@ -298,7 +298,8 @@ public sealed partial class TreasuryRepository
         }
 
         // الخدمات غير المسددة → قسم الملاحظات أسفل التقرير (لا تُضاف لجدول التحصيل/الإيراد).
-        report.UnpaidServices = serviceLines.Where(l => !l.IsPaid)
+        // المعيار على مستوى الحجز، والقائمة للسطور المستهلكة فقط من الحجز غير المسدد.
+        report.UnpaidServices = serviceLines.Where(l => !l.IsPaid && l.ConsumedQty > 0)
             .Select(l => new ShiftUnpaidServiceRow
             {
                 BookingLineId = l.BookingLineId, BookingId = l.BookingId,

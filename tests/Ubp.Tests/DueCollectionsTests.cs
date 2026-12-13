@@ -9,7 +9,7 @@ namespace Ubp.Tests;
 /// الظهور (المنفذ أكبر من المدفوع/أي متبقي مستحق)، وفلاتر الفرع وتاريخ تنفيذ
 /// الجلسة والعميل، وعدد الجلسات المنفذة منذ شراء الخدمة شاملاً يوم الشراء.
 /// </summary>
-public sealed class DueCollectionsTests : IClassFixture<TestDb>
+public sealed partial class DueCollectionsTests : IClassFixture<TestDb>
 {
     private readonly TestDb _db;
 
@@ -95,15 +95,17 @@ public sealed class DueCollectionsTests : IClassFixture<TestDb>
         DateTime? to = null, bool useBranch = true, bool useCustomer = true)
     {
         var actor = await _db.AdminActorAsync();
-        return await _db.SalesFinance().ListDueCollectionsAsync(actor, new DueCollectionsFilter
-        {
-            BranchId = useBranch ? branch ?? f.Branch : null,
-            CustomerId = useCustomer ? customer ?? f.CustomerId : null,
-            From = from,
-            To = to,
-            ViewMode = mode,
-            Criterion = criterion
-        });
+        var result = await _db.SalesFinance().ListDueCollectionsAsync(actor,
+            new DueCollectionsFilter
+            {
+                BranchId = useBranch ? branch ?? f.Branch : null,
+                CustomerId = useCustomer ? customer ?? f.CustomerId : null,
+                From = from,
+                To = to,
+                ViewMode = mode,
+                Criterion = criterion
+            });
+        return result.Rows;
     }
 
     /// <summary>3 جلسات posted (يوم الشراء وبعده) + مسودة وملغاة لا تُحسبان.</summary>

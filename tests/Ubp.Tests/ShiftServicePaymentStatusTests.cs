@@ -7,12 +7,13 @@ namespace Ubp.Tests;
 
 /// <summary>
 /// تقرير الشفت — حالة سداد الخدمات المحجوزة (0281):
-/// * «غير مسدد» إذا كانت (الكمية المتبقية × سعر الوحدة) أقل من متبقي الحجز كاملًا.
+/// * «غير مسدد» إذا كانت قيمة منفذ/مستهلك الحجز كله أكبر من المدفوع + التسوية،
+///   والمستحق المعروض هو المستحق للمنفذ (الفرق) لا كامل متبقي الحجز.
 /// * الخدمات غير المسددة تُعرض في قسم الملاحظات أسفل التقرير (اسم العميل، الخدمة،
 ///   تاريخ الشراء، المستحق) ولا تُضاف لجدول التحصيل/الإيراد.
 /// * الحالة تُحسب حيًّا أثناء فتح الشفت وتُجمَّد عند الإغلاق المبدئي.
 /// </summary>
-public sealed class ShiftServicePaymentStatusTests : IClassFixture<TestDb>
+public sealed partial class ShiftServicePaymentStatusTests : IClassFixture<TestDb>
 {
     private readonly TestDb _db;
 
@@ -97,7 +98,7 @@ public sealed class ShiftServicePaymentStatusTests : IClassFixture<TestDb>
         Assert.Equal("خدمة السداد 1", row.ItemName);
         Assert.Equal(3m, row.RemainingQty);              // 5 - 2 منفَّذة
         Assert.Equal(100m, row.UnitPrice);
-        Assert.Equal(500m, row.DueAmount);               // كامل متبقي الحجز (لا مدفوعات)
+        Assert.Equal(200m, row.DueAmount);               // المستحق للمنفذ: 2×100 منفذ − 0 مدفوع
         Assert.Equal(DateTime.Today, row.PurchaseDate!.Value.Date);
         // الخدمات غير المسددة لا تُضاف لجدول التحصيل/الإيراد.
         Assert.DoesNotContain(report.Lines, l => l.BookingLineId == f.BookingLineId);
@@ -124,7 +125,7 @@ public sealed class ShiftServicePaymentStatusTests : IClassFixture<TestDb>
         // بعد الإغلاق: سداد كامل لا يغيّر اللقطة المجمَّدة.
         await SetDepositAsync(_db, f.BookingId, 500);
         var frozen = UnpaidRow(await svc.GetShiftReportAsync(actor, f.ShiftId), f.BookingLineId);
-        Assert.Equal(500m, frozen.DueAmount);
+        Assert.Equal(200m, frozen.DueAmount);
         Assert.Equal(3m, frozen.RemainingQty);
     }
 }
