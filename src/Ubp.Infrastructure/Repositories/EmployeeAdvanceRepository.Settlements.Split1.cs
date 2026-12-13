@@ -54,20 +54,29 @@ public sealed partial class EmployeeAdvanceRepository
         else
         {
             var line = await connection.QuerySingleOrDefaultAsync<(Guid AccountId, Guid BranchId,
-                decimal Debit, decimal Credit, decimal Settled)>(new CommandDefinition("""
+                decimal Debit, decimal Credit, decimal Settled, string EntryStatus,
+                string? SourceType, Guid? LineEmployeeId)>(new CommandDefinition("""
                 SELECT l.account_id AS AccountId, je.branch_id AS BranchId, l.debit AS Debit,
                        l.credit AS Credit,
                        COALESCE((SELECT SUM(s.amount) FROM employee_advance_settlements s
-                                 WHERE s.source_line_id = l.id), 0) AS Settled
+                                 WHERE s.source_line_id = l.id), 0) AS Settled,
+                       je.status AS EntryStatus, je.source_type AS SourceType,
+                       l.employee_id AS LineEmployeeId
                 FROM journal_entry_lines l
                 JOIN journal_entries je ON je.id = l.entry_id
                 WHERE l.id = @lineId
                 """, new { lineId = input.SourceLineId }, tx, cancellationToken: ct));
             if (line.AccountId == Guid.Empty)
                 throw new ValidationAppException("validation.line_not_found");
+            // تحميل جلسة محجوزة (0283): لا تسوية قبل ترحيل قيده باعتماد الشفت.
+            if (line.SourceType == EntrySources.BookingCharge
+                && line.EntryStatus != EntryStatuses.Posted)
+                throw new ValidationAppException("validation.booking_charge_not_posted");
             branchId = line.BranchId;
             creditAccount = line.AccountId;
             available = Math.Max(line.Debit - line.Credit, 0) - line.Settled;
+            if (line.SourceType == EntrySources.BookingCharge)
+                employeeId ??= line.LineEmployeeId;
             // التسجيل على حساب موظف مربوط: يُستنتج الموظف فقط إذا كان الحساب مملوكًا لموظف واحد.
             employeeId ??= await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
                 SELECT e.id FROM employees e

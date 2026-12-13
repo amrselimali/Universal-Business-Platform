@@ -95,6 +95,7 @@ else
                     <MudTh Align="Right">@T.T("sales.due_for_executed")</MudTh>
                     <MudTh Align="Right">@T.T("sales.booking_remaining")</MudTh>
                     <MudTh>@T.T("treasury.payment_status")</MudTh>
+                    <MudTh>@T.T("common.actions")</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd>
@@ -132,13 +133,33 @@ else
                             @StatusText(context)
                         </MudChip>
                     </MudTd>
+                    <MudTd>
+                        @if (context.DueForExecuted > 0 && Can(ActionCodes.ChargeToEmployee))
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined"
+                                       Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.Person"
+                                       OnClick="@(() => ChargeAsync(context, BookingChargeKinds.Employee))">
+                                @T.T("booking_charge.source_employee")
+                            </MudButton>
+                        }
+                        @if (context.DueForExecuted > 0 && Can(ActionCodes.ChargeToAccount))
+                        {
+                            <MudButton Size="Size.Small" Variant="Variant.Outlined"
+                                       Color="Color.Secondary"
+                                       StartIcon="@Icons.Material.Filled.AccountBalance"
+                                       OnClick="@(() => ChargeAsync(context, BookingChargeKinds.Account))">
+                                @T.T("booking_charge.source_account")
+                            </MudButton>
+                        }
+                    </MudTd>
                 </RowTemplate>
                 <FooterContent>
                     <MudTd colspan="6"><b>@T.T("accounting.total")</b></MudTd>
                     <MudTd Align="Right">
                         <b>@_items.Sum(r => r.ExecutedValue).ToString("N2")</b>
                     </MudTd>
-                    <MudTd colspan="5"></MudTd>
+                    <MudTd colspan="6"></MudTd>
                 </FooterContent>
                 <PagerContent>
                     <MudTablePager PageSizeOptions="new[] { 25, 50 }" />

@@ -16,6 +16,8 @@ public static class EntrySources
     public const string Invoice = "invoice";
     public const string Voucher = "voucher";
     public const string Payroll = "payroll";
+    /// <summary>قيد تحميل جلسة محجوزة على موظف/حساب — 0283.</summary>
+    public const string BookingCharge = "booking_charge";
 }
 
 /// <summary>

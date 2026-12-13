@@ -61,6 +61,10 @@ public sealed partial class TreasuryRepository
                                   AND v.status <> 'cancelled' AND v.created_at >= @openedAt
                                   AND (@until::timestamptz IS NULL
                                        OR v.created_at <= @until::timestamptz))
+                     -- تحميل غير نقدي على هذا الشفت (0283): الحجز من خدمات الشفت.
+                     OR EXISTS (SELECT 1 FROM booking_charges bc
+                                WHERE bc.booking_id = b.id AND bc.shift_id = @shiftId
+                                  AND bc.status <> 'cancelled')
                   )
             )
             SELECT l.id AS BookingLineId, b.id AS BookingId, c.name_ar AS CustomerName,

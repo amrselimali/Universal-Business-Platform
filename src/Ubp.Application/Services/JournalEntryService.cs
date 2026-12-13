@@ -59,10 +59,22 @@ public sealed partial class JournalEntryService
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
     }
 
+    /// <summary>
+    /// قيد تحميل جلسة محجوزة (0283) لا يُمس يدويًا قبل اعتماد شفته: تعديله/إلغاؤه من
+    /// مستند التحميل فقط، وترحيله باعتماد مراجعة الشفت حصرًا.
+    /// </summary>
+    private static void EnsureNotBookingCharge(JournalEntry entry)
+    {
+        if (entry.SourceType == EntrySources.BookingCharge)
+            throw new ValidationAppException("validation.booking_charge_not_draft");
+    }
+
     public async Task<JournalEntryDetail> UpdateAsync(ActorContext actor, Guid id, int version,
         JournalEntryInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.JournalEntry, ActionCodes.SaveDraft, ct: ct);
+        EnsureNotBookingCharge(await _repository.GetAsync(id, ct)
+                               ?? throw new NotFoundAppException());
         await ValidateAsync(input, ct);
 
         try
@@ -104,6 +116,7 @@ public sealed partial class JournalEntryService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.JournalEntries, ActionCodes.CancelEntry, ct: ct);
         var old = await _repository.GetAsync(id, ct) ?? throw new NotFoundAppException();
+        EnsureNotBookingCharge(old);
         var cancelled = await _repository.CancelAsync(id, actor.UserId, ct)
             ?? throw new ValidationAppException("validation.entry_not_draft");
         await _audit.WriteAsync(actor, "journal_entries", id.ToString(), "UPDATE", old, cancelled, ct);
@@ -115,6 +128,7 @@ public sealed partial class JournalEntryService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.JournalEntry, ActionCodes.SaveDraft, ct: ct);
         var old = await _repository.GetAsync(id, ct) ?? throw new NotFoundAppException();
+        EnsureNotBookingCharge(old);
         if (!old.IsDraft) throw new ValidationAppException("validation.entry_immutable");
         if (!await _repository.DeleteDraftAsync(id, ct)) throw new NotFoundAppException();
         await _audit.WriteAsync(actor, "journal_entries", id.ToString(), "DELETE", old, null, ct);

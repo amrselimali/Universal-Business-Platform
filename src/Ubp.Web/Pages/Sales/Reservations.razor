@@ -120,6 +120,18 @@ else
                                          Disabled="@(_busy || context.RemainingQty <= 0)"
                                          OnClick="@(() => SettleAsync(context))">@T.T("reservations.settle")</MudMenuItem>
                         }
+                        @if (Can(ActionCodes.ChargeToEmployee) && context.UncollectedValue > 0)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.Person" IconColor="Color.Primary"
+                                         Disabled="@_busy"
+                                         OnClick="@(() => ChargeAsync(context, BookingChargeKinds.Employee))">@T.T("booking_charge.source_employee")</MudMenuItem>
+                        }
+                        @if (Can(ActionCodes.ChargeToAccount) && context.UncollectedValue > 0)
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.AccountBalance" IconColor="Color.Secondary"
+                                         Disabled="@_busy"
+                                         OnClick="@(() => ChargeAsync(context, BookingChargeKinds.Account))">@T.T("booking_charge.source_account")</MudMenuItem>
+                        }
                     </MudMenu>
                 </MudTd>
             </RowTemplate>

@@ -120,6 +120,11 @@ public sealed partial class TestDb
         new BookingSettlementRepository(Factory), TreasuryRepo, ItemRepo, Permissions(),
         new AuditService(AuditRepo));
 
+    public BookingChargeRepository BookingChargesRepo => new(Factory);
+
+    public BookingChargeService BookingCharges() => new(
+        BookingChargesRepo, Permissions(), new AuditService(AuditRepo));
+
     public BranchWhatsAppSettingsRepository BranchWhatsAppRepo => new(Factory);
 
     public BranchWhatsAppSettingsService BranchWhatsApp() => new(

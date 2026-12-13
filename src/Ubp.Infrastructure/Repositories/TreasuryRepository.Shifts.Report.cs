@@ -644,6 +644,9 @@ public sealed partial class TreasuryRepository
             ORDER BY cs.created_at
             """, args, cancellationToken: ct)));
 
+        // تحميلات غير نقدية (0283): قسم مفصول بانتماء الشفت حصرًا، خارج التحصيلات والعدّ.
+        report.NonCashCharges = await LoadNonCashChargesAsync(connection, shiftId, ct);
+
         return report;
     }
 

@@ -24,6 +24,11 @@ public sealed partial class MasterDataService
                       || await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
                           ActionCodes.View, ct)
                       || await _permissions.HasAsync(actor, ScreenCodes.PayrollLoans,
+                          ActionCodes.View, ct)
+                      // شاشتا منشأ تحميل الجلسة على موظف (0283): اختيار الموظف المحمَّل عليه.
+                      || await _permissions.HasAsync(actor, ScreenCodes.SalesDueCollections,
+                          ActionCodes.View, ct)
+                      || await _permissions.HasAsync(actor, ScreenCodes.Reservations,
                           ActionCodes.View, ct);
         if (!allowed) throw new ForbiddenException();
 

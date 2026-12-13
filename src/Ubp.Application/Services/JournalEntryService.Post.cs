@@ -13,6 +13,7 @@ public sealed partial class JournalEntryService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.JournalEntry, ActionCodes.Post, ct: ct);
         var detail = await _repository.GetDetailAsync(id, ct) ?? throw new NotFoundAppException();
+        EnsureNotBookingCharge(detail.Header);
         if (!detail.Header.IsDraft) throw new ValidationAppException("validation.entry_not_draft");
         if (detail.Lines.Count < 2) throw new ValidationAppException("validation.entry_needs_two_lines");
         if (!detail.IsBalanced) throw new ValidationAppException("validation.entry_not_balanced");
@@ -60,6 +61,7 @@ public sealed partial class JournalEntryService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.JournalEntry, ActionCodes.Reverse, ct: ct);
         var old = await _repository.GetAsync(id, ct) ?? throw new NotFoundAppException();
+        EnsureNotBookingCharge(old);
         if (!old.IsPosted) throw new ValidationAppException("validation.entry_not_posted");
         if (old.IsReversed) throw new ValidationAppException("validation.entry_already_reversed");
         if (old.ReversalOfId is not null)

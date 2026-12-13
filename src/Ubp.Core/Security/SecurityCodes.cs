@@ -221,6 +221,10 @@ public static class ActionCodes
     public const string SettleAccount = "SETTLE_ACCOUNT";
     /// <summary>تصحيح سعر بند خدمة محجوزة بعد التثبيت/المراجعة بقيد تسوية مستقل — 0237.</summary>
     public const string AdjustPrice = "ADJUST_PRICE";
+    /// <summary>تحميل جلسة محجوزة على موظف (سداد غير نقدي يُخصم من المرتب بعد اعتماد الشفت) — 0283.</summary>
+    public const string ChargeToEmployee = "CHARGE_TO_EMPLOYEE";
+    /// <summary>تحميل جلسة محجوزة على حساب مختار (سداد غير نقدي بلا أثر مرتبات) — 0283.</summary>
+    public const string ChargeToAccount = "CHARGE_TO_ACCOUNT";
     /// <summary>إدارة تصنيفات العملاء/الموردين من شاشة الأطراف.</summary>
     public const string ManageCategories = "MANAGE_CATEGORIES";
     /// <summary>حساب دورة مرتبات / حساب تجريبي.</summary>

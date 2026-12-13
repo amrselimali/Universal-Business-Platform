@@ -129,6 +129,20 @@ public sealed partial class ReservationRepository : IReservationRepository
                 JOIN booking_lines l ON l.booking_id = b.id AND l.id = @bookingLineId
                 WHERE bp.booking_id = b.id
                 UNION ALL
+                -- تحميل غير نقدي على موظف/حساب (0283): بنفس توزيع نصيب السطر.
+                SELECT CASE WHEN bc.charge_kind = 'employee' THEN 'تحميل على موظف'
+                            ELSE 'تحميل على حساب' END,
+                       bc.doc_no, bc.doc_date,
+                       COALESCE(bc.employee_name, da.name_ar),
+                       ROUND(bp.amount * (l.quantity * l.unit_price)
+                             / NULLIF(b.total_amount, 0), 2)
+                FROM booking_payments bp
+                JOIN booking_charges bc ON bc.id = bp.booking_charge_id
+                LEFT JOIN accounts da ON da.id = bc.debit_account_id
+                JOIN bookings b ON b.id = bp.booking_id
+                JOIN booking_lines l ON l.booking_id = b.id AND l.id = @bookingLineId
+                WHERE bc.status <> 'cancelled'
+                UNION ALL
                 SELECT 'تسوية حساب عميل'::varchar, v.doc_no, s.doc_date, t.name_ar,
                        sl.paid_amount
                 FROM customer_account_settlement_lines sl

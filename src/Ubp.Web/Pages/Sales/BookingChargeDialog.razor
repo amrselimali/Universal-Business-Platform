@@ -1,0 +1,182 @@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">
+            @T.T(_editing is null ? "booking_charge.title" : "booking_charge.edit_title")
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                @(BookingNo ?? "—") — @(CustomerName ?? "—")
+                @if (!string.IsNullOrWhiteSpace(ItemName))
+                {
+                    <span> — @ItemName</span>
+                }
+            </MudAlert>
+            <MudText Typo="Typo.caption" Class="ubp-muted mb-3">
+                @T.T("booking_charge.hint")
+            </MudText>
+
+            @if (_info is not null)
+            {
+                <div class="d-flex flex-wrap gap-4 mb-3">
+                    <MudText Typo="Typo.body2">
+                        @T.T("sales.executed_value"): <b>@_info.ExecutedValue.ToString("N2")</b>
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        @T.T("pos.paid_amount"): <b>@_info.PaidAmount.ToString("N2")</b>
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        @T.T("sales.booking_remaining"): <b>@_info.RemainingDue.ToString("N2")</b>
+                    </MudText>
+                    <MudText Typo="Typo.body2">
+                        @T.T("booking_charge.cap"): <b>@DisplayCap.ToString("N2")</b>
+                    </MudText>
+                </div>
+            }
+
+            @if (DisplayCap <= 0 && _editing is null)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
+                    @T.T("booking_charge.no_cap")
+                </MudAlert>
+            }
+
+            <div class="ubp-form-grid">
+                @if (CanChargeEmployee && CanChargeAccount)
+                {
+                    <MudRadioGroup T="string" Value="_kind" ValueChanged="OnKindChanged"
+                                   Class="ubp-span-2">
+                        <MudRadio T="string" Value="@BookingChargeKinds.Employee">
+                            @T.T("booking_charge.source_employee")
+                        </MudRadio>
+                        <MudRadio T="string" Value="@BookingChargeKinds.Account">
+                            @T.T("booking_charge.source_account")
+                        </MudRadio>
+                    </MudRadioGroup>
+                }
+                @if (_kind == BookingChargeKinds.Employee)
+                {
+                    <MudAutocomplete T="Employee" Value="_employee"
+                                     ValueChanged="@((Employee? e) => _employee = e)"
+                                     SearchFunc="SearchEmployees" ToStringFunc="EmployeeLabel"
+                                     Label="@T.T("booking_charge.employee")"
+                                     Placeholder="@T.T("common.search")"
+                                     Adornment="Adornment.Start"
+                                     AdornmentIcon="@Icons.Material.Filled.Search"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     DebounceInterval="250" MinCharacters="0"
+                                     ResetValueOnEmptyText="true" CoerceValue="true"
+                                     Clearable="true" Disabled="_busy" />
+                    <MudSelect T="string" @bind-Value="_chargeType"
+                               Label="@T.T("booking_charge.account_type")"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               Disabled="_busy">
+                        <MudSelectItem T="string" Value="@EmployeeChargeTypes.EmployeeSessions">
+                            @T.T("booking_charge.type_employee_sessions")
+                        </MudSelectItem>
+                        <MudSelectItem T="string" Value="@EmployeeChargeTypes.Treatment">
+                            @T.T("booking_charge.type_treatment")
+                        </MudSelectItem>
+                        <MudSelectItem T="string" Value="@EmployeeChargeTypes.Penalty">
+                            @T.T("booking_charge.type_penalty")
+                        </MudSelectItem>
+                    </MudSelect>
+                }
+                else
+                {
+                    <MudAutocomplete T="Account" Value="_account"
+                                     ValueChanged="@((Account? a) => _account = a)"
+                                     SearchFunc="SearchAccounts" ToStringFunc="AccountLabel"
+                                     Label="@T.T("booking_charge.account")"
+                                     Placeholder="@T.T("common.search")"
+                                     Adornment="Adornment.Start"
+                                     AdornmentIcon="@Icons.Material.Filled.Search"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     DebounceInterval="250" MinCharacters="0"
+                                     ResetValueOnEmptyText="true" CoerceValue="true"
+                                     Clearable="true" Disabled="_busy" Class="ubp-span-2" />
+                }
+                <MudNumericField T="decimal" @bind-Value="_amount" Min="0" Format="N2"
+                                 Label="@T.T("common.amount")" Variant="Variant.Outlined"
+                                 Margin="Margin.Dense" Required="true" Disabled="_busy" />
+                <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense"
+                              MaxLength="500" Disabled="_busy" />
+            </div>
+
+            <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">
+                @T.T("booking_charge.existing")
+            </MudText>
+            @if (_charges.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="ubp-muted">
+                    @T.T("booking_charge.none")
+                </MudText>
+            }
+            else
+            {
+                <MudTable Items="_charges" Dense="true" Hover="true" Elevation="0"
+                          Class="ubp-table">
+                    <HeaderContent>
+                        <MudTh>@T.T("stock.doc_no")</MudTh>
+                        <MudTh>@T.T("booking_charge.source")</MudTh>
+                        <MudTh Align="Right">@T.T("common.amount")</MudTh>
+                        <MudTh>@T.T("common.status")</MudTh>
+                        <MudTh>@T.T("common.actions")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd><span class="ubp-code">@(context.DocNo ?? "—")</span></MudTd>
+                        <MudTd>
+                            @ChargeTarget(context)
+                            <span style="display:block;font-size:.7rem;line-height:1.15;color:var(--mud-palette-text-secondary)">
+                                @T.T(context.ChargeKind == BookingChargeKinds.Account
+                                    ? "booking_charge.source_account"
+                                    : "booking_charge.source_employee")
+                            </span>
+                        </MudTd>
+                        <MudTd Align="Right">@context.Amount.ToString("N2")</MudTd>
+                        <MudTd>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                     Color="@StatusColor(context)">
+                                @T.T($"booking_charge.status_{context.Status}")
+                            </MudChip>
+                        </MudTd>
+                        <MudTd>
+                            @if (CanManage(context))
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit"
+                                               Size="Size.Small" Color="Color.Primary"
+                                               Disabled="_busy" title="@T.T("common.edit")"
+                                               OnClick="@(() => StartEdit(context))" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete"
+                                               Size="Size.Small" Color="Color.Error"
+                                               Disabled="_busy"
+                                               title="@T.T("booking_charge.cancel_charge")"
+                                               OnClick="@(() => CancelChargeAsync(context))" />
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        @if (_editing is not null)
+        {
+            <MudButton OnClick="ResetForm" Disabled="_busy">
+                @T.T("booking_charge.new_charge")
+            </MudButton>
+        }
+        <MudButton OnClick="Close" Disabled="_busy">@T.T("common.close")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="@CannotSave">
+            @T.T(_editing is null ? "booking_charge.create" : "common.save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>

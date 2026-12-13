@@ -39,8 +39,7 @@
     <div class="ubp-shift-legend">
         <span><i class="ubp-legend-dot ubp-legend-collect"></i>تحصيلات</span>
         <span><i class="ubp-legend-dot ubp-legend-revenue"></i>إيرادات</span>
-        <span><i class="ubp-legend-dot ubp-legend-treatment"></i>علاج</span>
-    </div>
+        <span><i class="ubp-legend-dot ubp-legend-treatment"></i>علاج</span></div>
 
     <MudTable Items="Report.Lines" Dense="true" Elevation="0" Class="ubp-table ubp-shift-collections"
               RowClassFunc="CollectionRowClass">
@@ -107,6 +106,7 @@
         @T.T("pos.collected_amount"): <b>@Report.CollectionsTotal.ToString("N2")</b> —
         @T.T("treasury.revenue_value"): <b>@Report.RevenuesTotal.ToString("N2")</b>
     </MudText>
+    <ShiftReportCharges Report="Report" />
 
     <MudDivider Class="my-2" />
 

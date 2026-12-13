@@ -96,6 +96,7 @@ public static partial class ServiceRegistration
         services.AddScoped<ReservationService>();
         services.AddScoped<BookingExecutionService>();
         services.AddScoped<BookingCollectionService>();
+        services.AddScoped<BookingChargeService>();
         services.AddScoped<BookingSettlementService>();
         services.AddScoped<BranchWhatsAppSettingsService>();
         services.AddScoped<WhatsAppInboxService>();

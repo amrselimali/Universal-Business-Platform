@@ -249,6 +249,11 @@ public sealed partial class TreasuryRepository
         // 1) كل قيود الشفت المسودة (مرتبة زمنيًا) — نفس بوابة الترحيل المستخدمة في الاعتماد.
         await ShiftPostingGate.PostDeferredAsync(connection, tx, shiftId, userId, ct);
 
+        // 1ب) تحميلات الجلسات المحجوزة (0283): بعد ترحيل قيودها يُنشأ صف خصم المرتب
+        // لتحميل الموظف (idempotent) وتُعلَّم التحميلات مرحّلة — داخل معاملة الاعتماد.
+        await BookingChargeRepository.FinalizeShiftChargesAsync(connection, tx, shiftId,
+            userId, ct);
+
         // 2) سندات مسودة لها قيد (مسودة أو مرحّل) — تُعلَّم «مرحّلة» ويُرحَّل قيدها إن كان مسودة.
         var rows = (await connection.QueryAsync<(Guid EntryId, string EntryStatus, Guid VoucherId)>(
             new CommandDefinition("""

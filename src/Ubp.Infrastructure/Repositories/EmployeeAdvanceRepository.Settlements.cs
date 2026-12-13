@@ -180,7 +180,8 @@ public sealed partial class EmployeeAdvanceRepository
                    je.reference AS Reference, l.debit AS Debit, l.credit AS Credit,
                    COALESCE(emp.id, src.employee_id, l_emp.id) AS EmployeeId,
                    COALESCE(emp.name_ar, src.employee_name, l_emp.name_ar) AS EmployeeName,
-                   CASE WHEN COALESCE(emp.id, src.employee_id, l_emp.id) IS NOT NULL
+                   CASE WHEN bc.id IS NOT NULL THEN 'penalty'
+                        WHEN COALESCE(emp.id, src.employee_id, l_emp.id) IS NOT NULL
                              AND mp.kind = 'penalty' THEN 'penalty'
                         WHEN COALESCE(emp.id, src.employee_id, l_emp.id) IS NOT NULL
                              AND mp.kind = 'treatment' THEN 'treatment_account'
@@ -199,7 +200,14 @@ public sealed partial class EmployeeAdvanceRepository
             JOIN journal_entries je ON je.id = l.entry_id
             JOIN branches b ON b.id = je.branch_id
             JOIN accounts acc ON acc.id = l.account_id
-            JOIN mapping mp ON mp.account_id = l.account_id
+            LEFT JOIN mapping mp ON mp.account_id = l.account_id
+            -- سطر تحميل جلسة محجوزة على موظف (0283): يظهر بنوع «جزاء» لتتم تسويته/
+            -- تقسيطه من شاشة السلف ولو لم يكن حسابه مربوطًا — جلسات POS لا تظهر بهذا.
+            LEFT JOIN LATERAL (
+                SELECT p.id FROM employee_penalties p
+                WHERE p.source_line_id = l.id AND p.source_type = 'booking_charge'
+                LIMIT 1
+            ) bc ON true
             LEFT JOIN employees emp ON mp.owners = 1 AND emp.id = mp.employee_id
             -- الموظف المُسند على سطر القيد نفسه (جزاءات الموظفين) — 0234.
             LEFT JOIN employees l_emp ON l_emp.id = l.employee_id
@@ -242,6 +250,7 @@ public sealed partial class EmployeeAdvanceRepository
                        WHERE source_line_id IS NOT NULL GROUP BY source_line_id) st
                    ON st.source_line_id = l.id
             WHERE je.status = 'posted'
+              AND (mp.account_id IS NOT NULL OR bc.id IS NOT NULL)
               AND COALESCE(je.source_type, '') NOT IN ('employee_advance',
                                                        'employee_advance_settlement')
               -- تُعرض التسجيلات **حتى بعد تسويتها** (المسوَّى يظهر بمتبقٍ صفر) — 0235.

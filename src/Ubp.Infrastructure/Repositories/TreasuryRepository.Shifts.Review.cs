@@ -55,6 +55,14 @@ public sealed partial class TreasuryRepository
                 WHERE st.branch_id = @branchId AND st.status = 'draft'
                   AND st.created_at >= @openedAt
                 UNION ALL
+                -- تحميلات الجلسات المحجوزة المسودة على هذا الشفت (0283): تُراجَع معه
+                -- ويُرحَّل قيدها باعتماد المراجعة، ويُنشأ صف خصم المرتب عندها فقط.
+                SELECT 'SALES_DUE_COLLECTIONS', 'booking_charge', bc.id, bc.doc_no,
+                       bc.doc_date, c.name_ar, bc.amount, bc.status
+                FROM booking_charges bc
+                JOIN customers c ON c.id = bc.customer_id
+                WHERE bc.shift_id = @shiftId AND bc.status = 'draft'
+                UNION ALL
                 -- تسويات الحسابات الوسيطة إلى الخزينة: تُعرض للمحاسب رغم أنها مُرحَّلة (0219).
                 SELECT 'TREASURY_RECONCILIATION', 'clearing_settlement', cs.id,
                        'CS-' || left(replace(cs.id::text, '-', ''), 8), cs.doc_date,

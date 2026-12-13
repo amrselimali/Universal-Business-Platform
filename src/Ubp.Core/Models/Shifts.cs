@@ -211,7 +211,7 @@ public sealed class ShiftDenomination
     public decimal Total => Math.Round(Denomination * Count, 2, MidpointRounding.AwayFromZero);
 }
 
-public sealed class ShiftReport
+public sealed partial class ShiftReport
 {
     public Shift Shift { get; set; } = new();
     /// <summary>التحصيلات والإيرادات في جدول واحد مرتب بالعميل (0077).</summary>

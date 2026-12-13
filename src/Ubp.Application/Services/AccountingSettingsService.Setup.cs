@@ -68,9 +68,11 @@ public sealed partial class AccountingSettingsService
             throw new ValidationAppException("validation.offset_account_party_required");
     }
 
-    /// <summary>مفتاح جلسات الموظفين: قيوده بلا طرف (لا عميل/مورّد) فلا يُربط بحساب أطراف — 0280.</summary>
+    /// <summary>مفتاحا جلسات الموظفين والتحميل العلاجي: قيودهما بلا طرف (لا عميل/مورّد)
+    /// فلا يُربطان بحساب أطراف — 0280/0283.</summary>
     private static bool IsEmployeeSessionKey(string settingKey) =>
-        string.Equals(settingKey, PostingKeys.EmployeeSessions, StringComparison.OrdinalIgnoreCase);
+        string.Equals(settingKey, PostingKeys.EmployeeSessions, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(settingKey, PostingKeys.EmployeeTreatment, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>مفاتيح ترحيل المرتبات: قيودها بلا طرف، فلا يُربط أي منها
     /// بحساب أطراف (asset_receivable / liability_payable) — انظر الرفض أعلاه.</summary>

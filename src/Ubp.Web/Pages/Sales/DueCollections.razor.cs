@@ -7,16 +7,17 @@ using Ubp.Core.Security;
 namespace Ubp.Web.Pages.Sales;
 
 /// <summary>
-/// شاشة «تحصيلات مستحقة» — عرض قراءة فقط للخدمات المنفذة ولم تُسدد كلياً أو
-/// جزئياً، بفلاتر الفرع وتاريخ تنفيذ الجلسة والعميل، وبخياري العرض
-/// (لكل جلسة/مجمّع لكل خدمة محجوزة) ومعيار الظهور (المنفذ أكبر من المدفوع/
-/// أي متبقي مستحق). لا إجراءات ولا تعديل لأي دورة عمل.
+/// شاشة «تحصيلات مستحقة» — عرض للخدمات المنفذة ولم تُسدد كلياً أو جزئياً،
+/// بفلاتر الفرع وتاريخ تنفيذ الجلسة والعميل، وبخياري العرض (لكل جلسة/مجمّع
+/// لكل خدمة محجوزة) ومعيار الظهور (المنفذ أكبر من المدفوع/أي متبقي مستحق)،
+/// مع زراري «تحميل على موظف/على حساب» (0283) بصلاحيتيهما عند وجود مستحق منفذ.
 /// </summary>
 public partial class DueCollections
 {
     [Inject] private SalesFinanceService Finance { get; set; } = default!;
     [Inject] private BranchService Branches { get; set; } = default!;
     [Inject] private LookupService Lookup { get; set; } = default!;
+    [Inject] private IDialogService Dialogs { get; set; } = default!;
 
     private IReadOnlyList<DueCollectionRow> _items = Array.Empty<DueCollectionRow>();
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
@@ -98,6 +99,28 @@ public partial class DueCollections
         var label = $"{customer.Code} — {customer.NameAr}";
         if (!string.IsNullOrWhiteSpace(customer.Phone)) label += $" — {customer.Phone}";
         return label;
+    }
+
+    /// <summary>فتح حوار التحميل بالنوع المختار مسبقًا؛ وبعد نجاحه تحديث القائمة.</summary>
+    private async Task ChargeAsync(DueCollectionRow row, string kind)
+    {
+        var dialog = await Dialogs.ShowAsync<BookingChargeDialog>(
+            T.T("booking_charge.title"),
+            new DialogParameters
+            {
+                ["BranchId"] = row.BranchId,
+                ["BookingId"] = row.BookingId,
+                ["BookingLineId"] = row.BookingLineId,
+                ["BookingNo"] = row.BookingNo,
+                ["CustomerName"] = row.CustomerName,
+                ["ItemName"] = row.ItemName,
+                ["InitialKind"] = kind,
+                ["CanChargeEmployee"] = Can(ActionCodes.ChargeToEmployee),
+                ["CanChargeAccount"] = Can(ActionCodes.ChargeToAccount)
+            },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        if ((await dialog.Result) is { Canceled: false })
+            await RunAsync(ReloadAsync);
     }
 
     private string BranchLabel(Guid? id) =>
