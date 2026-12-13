@@ -88,7 +88,8 @@ public sealed partial class OperatingExpenseRepository
 
     /// <summary>
     /// المتاح داخل **شفت مفتوح** = «أول المدة» + صافي **حركة الشفت الفعلية** (إيصالات/صرف/تحويلات/
-    /// تسليمات/سلف/تسويات وسيط — مرحّلة أو مسودة) − مصروفات تشغيلية مسودة لم تُرحَّل.
+    /// تسليمات/سلف/تسويات وسيط — مرحّلة أو مسودة) − مصروفات تشغيلية مسودة لم تُرحَّل
+    /// **ولم تُخصم ضمناً في أول المدة** (انظر استعلام المسودات أدناه).
     /// خزينة الشركة المشتركة قد تكون متابَعة في **عدة شفتات مفتوحة** (فرع لكل شفت) فتُجمع حركتها،
     /// وإلا ظهر رصيدها صفرًا في فرع ويُرفض الصرف خطأً.
     /// يعيد null إذا لا يوجد شفت مفتوح لهذه الخزينة (فتُستخدم معادلة الأستاذ + المسودات).
@@ -124,10 +125,39 @@ public sealed partial class OperatingExpenseRepository
             total += row.OpeningBalance + await TreasuryRepository.TreasuryMovementAsync(connection,
                 tx, treasuryId, row.BranchId, row.ShiftId, row.OpenedAt, null, ct);
 
+        // المسودة تُخصم هنا مرة واحدة فقط إن لم تكن مخصومة ضمناً في «أول المدة»:
+        // النقدية خرجت فعلياً عند إنشاء المسودة، فمسودة قديمة أُنشئت قبل فتح الشفت
+        // الحالي لفرعها وكان بعدها عدّ نقدي في إغلاق شفت سابق لنفس الفرع (وهو مصدر
+        // أول المدة) مخصومة أصلاً في أول المدة — خصمها هنا ثانيةً هو الخصم المزدوج
+        // الذي كان يظهر المتاح سالباً. أما مسودة داخل الشفت الحالي، أو قبل فتحه بلا
+        // عدّ لاحق لها (أول المدة من الأستاذ أو من عدّ سابق لإنشائها)، أو في فرع بلا
+        // شفت مفتوح للخزينة، فليست في أول المدة المجموعة أعلاه وتُخصم هنا كاملة —
+        // فلا ازدواج ولا صرف فوق النقد الفعلي. إعادة فتح الشفت لا تغيّر opened_at،
+        // فمسودة أُنشئت أثناء الشفت أو بين إغلاقه وإعادة فتحه تُخصم هنا كالمعتاد.
         var draftExpenses = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT COALESCE(SUM(o.total_amount), 0) FROM operating_expenses o
             WHERE o.treasury_id = @treasuryId AND o.status = 'DRAFT'
               AND (@excludeId::uuid IS NULL OR o.id <> @excludeId::uuid)
+              AND NOT EXISTS (
+                    SELECT 1
+                    FROM cashier_shifts cur
+                    JOIN treasuries t ON t.id = o.treasury_id
+                                     AND (t.is_company_wide OR t.branch_id = cur.branch_id
+                                          OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                                     WHERE tb.treasury_id = t.id
+                                                       AND tb.branch_id = cur.branch_id))
+                    JOIN shift_cash_counts cc ON cc.shift_id = cur.id
+                                             AND cc.treasury_id = o.treasury_id
+                                             AND cc.opening_cash IS NOT NULL
+                    JOIN shift_cash_counts pc ON pc.treasury_id = o.treasury_id
+                                             AND pc.counted_cash IS NOT NULL
+                    JOIN cashier_shifts prev ON prev.id = pc.shift_id
+                                            AND prev.status = 'closed'
+                                            AND prev.branch_id = o.branch_id
+                                            AND prev.closed_at >= o.created_at
+                                            AND prev.closed_at < cur.opened_at
+                    WHERE cur.status = 'open' AND cur.branch_id = o.branch_id
+                      AND o.created_at < cur.opened_at)
             """, new { treasuryId, excludeId = excludeExpenseId }, tx, cancellationToken: ct));
 
         return Math.Round(total - draftExpenses, 2, MidpointRounding.AwayFromZero);
