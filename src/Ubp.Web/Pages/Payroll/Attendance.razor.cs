@@ -39,7 +39,9 @@ public partial class Attendance
 	protected override async Task OnLoadAsync()
 	{
 		_branches = await Branches.ListAllActiveAsync();
-		_employees = await EmployeeOptions.ListOptionsAsync();
+		// كل الموظفين النشطين (الحضور للجميع لا منفذي الخدمات فقط) — والفلترة بالفرع
+		// المختار في FilterEmployees كما كانت.
+		_employees = await EmployeeOptions.ListActiveOptionsAsync(Array.Empty<Guid>(), true);
 		_runs = await Operations.ListRunWindowsAsync();
 		if (_runs.Count > 0) ApplyRun(_runs[0]);
 		await LoadRowsAsync();
