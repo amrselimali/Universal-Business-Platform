@@ -4,6 +4,7 @@
 @inject IPayrollConfigurationRepository PayrollConfiguration
 @inject LookupService Lookup
 @inject MasterDataService MasterData
+@inject BranchService BranchService
 
 <PageTitle>@T.T("screen.payroll_commissions")</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -31,6 +32,8 @@ else
 	                     Status="@PayrollCommissionEntryStatuses.Excluded"
 	                     TitleKey="payroll.commissions.held_excluded"
 	                     HintKey="payroll.commissions.held_excluded_hint" />
+	<BranchAdminRatesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
+	                       Employees="_employees" Branches="_branches" />
 	<EmployeeExpenseTypesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
 	                           Accounts="_accounts" />
 }

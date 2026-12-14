@@ -1,0 +1,81 @@
+@inject PayrollCommissionService Commissions
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-2">@T.T("payroll.commissions.admin_rates")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.commissions.admin_rates_hint")</MudText>
+	@foreach (var summary in _summaries.Where(x => x.ExceedsWarningLimit))
+	{
+		<MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">
+			@BranchName(summary.BranchId) · @summary.RateCount · @summary.TotalPercent.ToString("0.##")
+		</MudAlert>
+	}
+	<MudTable Items="_rates" Dense="true" Hover="true" Striped="true" Class="mb-3">
+		<HeaderContent>
+			<MudTh>@T.T("common.branch")</MudTh><MudTh>@T.T("common.employee")</MudTh>
+			<MudTh>@T.T("payroll.commissions.admin_percent")</MudTh>
+			<MudTh>@T.T("payroll.commissions.effective_from")</MudTh>
+			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@context.BranchCode — @context.BranchNameAr</MudTd>
+			<MudTd>@context.EmployeeCode — @context.EmployeeNameAr</MudTd>
+			<MudTd>@context.Percent.ToString("0.####")</MudTd>
+			<MudTd>@(context.EffectiveFrom?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
+			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
+			<MudTd>
+				@if (CanEdit)
+				{
+					<MudButton Size="Size.Small" Variant="Variant.Outlined"
+					           OnClick="() => Edit(context)">@T.T("common.edit")</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+					           OnClick="() => DeleteAsync(context)" Disabled="_busy">@T.T("common.delete")</MudButton>
+				}
+			</MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-4">@T.T("common.no_data")</MudText></NoRecordsContent>
+	</MudTable>
+	@if (CanEdit)
+	{
+		<MudGrid>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" @bind-Value="_branchId" Label="@T.T("common.branch")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					@foreach (var branch in Branches)
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.Code — @branch.NameAr</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" @bind-Value="_employeeId" Label="@T.T("common.employee")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					@foreach (var employee in Employees)
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">@employee.Code — @employee.NameAr</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudNumericField T="decimal" @bind-Value="_percent" Min="0m" Format="0.####"
+				                 Label="@T.T("payroll.commissions.admin_percent")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudDatePicker @bind-Date="_effectiveFrom"
+				               Label="@T.T("payroll.commissions.effective_from")"
+				               DateFormat="yyyy-MM-dd" Variant="Variant.Outlined"
+				               Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudCheckBox @bind-Value="_isActive" Label="@T.T("common.active")" />
+			</MudItem>
+			<MudItem xs="12" md="6">
+				<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"
+				           Disabled="_busy">@T.T("common.save")</MudButton>
+				<MudButton Variant="Variant.Outlined" OnClick="New"
+				           Disabled="_busy">@T.T("common.new")</MudButton>
+			</MudItem>
+		</MudGrid>
+	}
+</MudPaper>

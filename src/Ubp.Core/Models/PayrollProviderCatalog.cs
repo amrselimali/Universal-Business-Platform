@@ -21,10 +21,18 @@ public static class PayrollProviderCatalog
     public static readonly PayrollProviderDescriptor MeterAdjustments = new(
         "meter_adjustments", "METER_ADJUSTMENT_TOTAL", "تسويات العدادات",
         SupportsIncludeCancelled: false);
+    /// <summary>تحصيل الفرع بإقفال الشفت — أساس نسبة الإدارة (0291).</summary>
+    public static readonly PayrollProviderDescriptor BranchCollection = new(
+        "branch_collection", PayrollBranchAdminFee.CollectionVariable, "تحصيل الفرع",
+        SupportsIncludeCancelled: false);
+    /// <summary>نسبة الموظف على فرعه من جدول نسب الإدارة (0291).</summary>
+    public static readonly PayrollProviderDescriptor BranchAdminRate = new(
+        "branch_admin_rate", PayrollBranchAdminFee.PercentVariable, "نسبة إدارة الفرع",
+        SupportsIncludeCancelled: false);
 
-    /// <summary>المزودون المسجلون الأربعة — وهم وحدهم ما تعرضه شاشة ربط المصادر.</summary>
+    /// <summary>المزودون المسجلون — وهم وحدهم ما تعرضه شاشة ربط المصادر.</summary>
     public static readonly IReadOnlyList<PayrollProviderDescriptor> All = new[]
-        { Bookings, BookingLines, Execution, MeterAdjustments };
+        { Bookings, BookingLines, Execution, MeterAdjustments, BranchCollection, BranchAdminRate };
 
     /// <summary>أكواد المزودين الثلاثة التي تقرأ المال نفسه (حجز/تنفيذ):
     /// استخدام اثنين منها معاً في معادلة واحدة يضاعف القيمة — يمنعه مدقق الصيغ.</summary>

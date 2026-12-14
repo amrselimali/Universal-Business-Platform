@@ -32,6 +32,11 @@ public interface IPayrollCommissionRepository
         CancellationToken ct = default);
     Task<PayrollCommissionCategoryImpact> PreviewCategoryRuleAsync(Guid categoryId,
         DateOnly effectiveFrom, string revenueBasis, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollBranchAdminRate>> ListBranchAdminRatesAsync(
+        CancellationToken ct = default);
+    Task<Guid> SaveBranchAdminRateAsync(PayrollBranchAdminRate rate, Guid? userId,
+        CancellationToken ct = default);
+    Task<bool> DeleteBranchAdminRateAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCommissionCandidate>> ListCandidatesAsync(
         Guid employeeId, Guid? branchId, DateOnly from, DateOnly to, Guid runId,
         string revenueBasis, CancellationToken ct = default);

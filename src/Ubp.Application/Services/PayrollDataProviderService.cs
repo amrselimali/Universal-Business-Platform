@@ -204,6 +204,11 @@ public sealed class PayrollDataProviderService
             }).ToList();
             await _configuration.CreateSourceAllocationsAsync(snapshot.Id, allocations, ct);
         }
+        // تنبيهات قرأها المزود أثناء الدورة (مثل شفت مفتوح — 0291): تُعاد مع
+        // تنبيهات اللقطات فيسجلها المتصل ملاحظة بكودها. المزود الذي لا ينفّذ
+        // IPayrollDataProviderNotes لا يتغير سلوكه إطلاقاً.
+        foreach (var noted in context.ByCode.Values.OfType<IPayrollDataProviderNotes>())
+            warnings.AddRange(noted.DrainNotes());
         return warnings;
     }
 

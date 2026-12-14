@@ -15,6 +15,7 @@ public partial class Commissions
 	private IReadOnlyList<ItemCategory> _categories = Array.Empty<ItemCategory>();
 	private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
 	private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+	private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
 
 	protected override string ScreenCode => ScreenCodes.PayrollCommissions;
 
@@ -26,5 +27,6 @@ public partial class Commissions
 		_categories = await Lookup.ItemCategoriesAsync(Actor!);
 		_employees = await MasterData.EmployeeBranchOptionsAsync(Actor!, null);
 		_accounts = await Lookup.PostableAccountsAsync(Actor!);
+		_branches = await BranchService.OptionsAsync(Actor!);
 	}
 }
