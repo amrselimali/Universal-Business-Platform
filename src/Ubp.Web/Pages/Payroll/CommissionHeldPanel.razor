@@ -1,0 +1,45 @@
+@inject PayrollCommissionService Commissions
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-2">@T.T(TitleKey)</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T(HintKey)</MudText>
+	<MudButton Variant="Variant.Outlined" Color="Color.Primary" OnClick="LoadAsync"
+	           Disabled="_busy" Class="mb-3">@T.T("common.refresh")</MudButton>
+	<MudTable Items="_entries" Dense="true" Hover="true" Striped="true">
+		<HeaderContent>
+			<MudTh>@T.T("common.employee")</MudTh><MudTh>@T.T("common.item")</MudTh>
+			<MudTh>@T.T("payroll.commissions.booking")</MudTh>
+			<MudTh>@T.T("payroll.commissions.execution_date")</MudTh>
+			<MudTh>@T.T("common.quantity")</MudTh>
+			<MudTh>@T.T("payroll.commissions.revenue")</MudTh>
+			<MudTh>@T.T("common.amount")</MudTh><MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@context.EmployeeCode — @context.EmployeeNameAr</MudTd>
+			<MudTd>@context.ItemCode — @context.ItemNameAr</MudTd>
+			<MudTd>@(context.BookingNo ?? "—")</MudTd>
+			<MudTd>@context.ExecutionDate.ToString("yyyy-MM-dd")</MudTd>
+			<MudTd>@context.Quantity.ToString("0.##")</MudTd>
+			<MudTd>@context.Revenue.ToString("N2")</MudTd>
+			<MudTd>@context.Amount.ToString("N2")</MudTd>
+			<MudTd>
+				@if (CanApprove && Status == PayrollCommissionEntryStatuses.Excluded)
+				{
+					<MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success"
+					           OnClick="() => SetExcludedAsync(context, false)"
+					           Disabled="_busy">@T.T("payroll.commissions.unexclude")</MudButton>
+				}
+				else if (CanApprove)
+				{
+					<MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+					           OnClick="() => SetExcludedAsync(context, true)"
+					           Disabled="_busy">@T.T("payroll.commissions.exclude")</MudButton>
+				}
+			</MudTd>
+		</RowTemplate>
+		<NoRecordsContent>
+			<MudText Class="pa-4">@T.T("payroll.commissions.no_held")</MudText>
+		</NoRecordsContent>
+	</MudTable>
+</MudPaper>

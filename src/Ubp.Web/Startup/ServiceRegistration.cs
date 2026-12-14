@@ -177,6 +177,7 @@ public static partial class ServiceRegistration
         services.AddScoped<IPayrollLeaveBalanceRepository, PayrollLeaveBalanceRepository>();
         services.AddScoped<IPayrollShiftRepository, PayrollShiftRepository>();
         services.AddScoped<IPayrollOpeningBalanceRepository, PayrollOpeningBalanceRepository>();
+        services.AddScoped<IPayrollCommissionRepository, PayrollCommissionRepository>();
         services.AddScoped<ITaxRepository, TaxRepository>();
         services.AddScoped<IPaymentTermRepository, PaymentTermRepository>();
         services.AddScoped<IPriceListRepository, PriceListRepository>();

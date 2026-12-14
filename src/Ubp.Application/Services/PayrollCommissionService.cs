@@ -1,0 +1,144 @@
+using Ubp.Core.Models;
+using Ubp.Core.Results;
+using Ubp.Core.Security;
+using Ubp.Infrastructure.Repositories;
+
+namespace Ubp.Application.Services;
+
+/// <summary>
+/// إدارة عمولات التنفيذ وأجر الجلسة من الشاشة (0287): إعدادات المحرك وقواعد
+/// الأصناف واستثناءات الموظفين على الأصناف وقوائم المعلّقات وأنواع صرف
+/// الموظف. الكتابة بصلاحية تعديل شاشة العمولات، وحسم المعلّقات (استبعاد/
+/// إلغاء استبعاد) بصلاحية اعتمادها.
+/// </summary>
+public sealed class PayrollCommissionService
+{
+    private readonly IPayrollCommissionRepository _repo;
+    private readonly PermissionService _permissions;
+    private readonly PayrollAuditWriter _audit;
+
+    public PayrollCommissionService(IPayrollCommissionRepository repo,
+        PermissionService permissions, PayrollAuditWriter audit)
+    {
+        _repo = repo; _permissions = permissions; _audit = audit;
+    }
+
+    private async Task RequireEditAsync(ActorContext actor, CancellationToken ct)
+    {
+        if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollCommissions,
+                ActionCodes.Edit, ct))
+            throw new ForbiddenException();
+    }
+
+    public Task<PayrollCommissionSettings> GetSettingsAsync(
+        CancellationToken ct = default) => _repo.GetSettingsAsync(ct);
+
+    public async Task SaveSettingsAsync(PayrollCommissionSettings settings,
+        ActorContext actor, CancellationToken ct = default)
+    {
+        await RequireEditAsync(actor, ct);
+        if (!PayrollCommissionProviderModes.IsValid(settings.ExecutionProviderMode)
+            || !PayrollCommissionRevenueBases.IsValid(settings.RevenueBasis)
+            || !PayrollSessionFeeGuardModes.IsValid(settings.SessionFeeGuardMode)
+            || settings.CollectionTolerance < 0)
+            throw new ValidationAppException("validation.payroll_commission_settings");
+        if (settings.IsEnabled && settings.PayrollItemId is null)
+            throw new ValidationAppException("validation.payroll_commission_item_required");
+        await _repo.SaveSettingsAsync(settings, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "payroll_commission_settings", "1", "SAVE", null,
+            new
+            {
+                enabled = settings.IsEnabled, item_id = settings.PayrollItemId,
+                hold_uncollected = settings.HoldUncollectedEnabled,
+                provider_mode = settings.ExecutionProviderMode,
+                revenue_basis = settings.RevenueBasis,
+                session_guard = settings.SessionFeeGuardMode
+            }, ct);
+    }
+
+    public Task<IReadOnlyList<PayrollCommissionItemRule>> ListRulesAsync(
+        CancellationToken ct = default) => _repo.ListRulesAsync(ct);
+
+    public async Task<Guid> SaveRuleAsync(PayrollCommissionItemRule rule,
+        ActorContext actor, CancellationToken ct = default)
+    {
+        await RequireEditAsync(actor, ct);
+        if (rule.ItemId == Guid.Empty
+            || !PayrollCommissionMethods.IsValid(rule.Method)
+            || !PayrollCommissionQuantityBases.IsValid(rule.QuantityBasis)
+            || rule.ProfitPercent < 0 || rule.EmployeePercent < 0 || rule.UnitValue < 0)
+            throw new ValidationAppException("validation.payroll_commission_rule");
+        var id = await _repo.SaveRuleAsync(rule, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "payroll_commission_item_rules", id.ToString(),
+            "SAVE", null, new
+            {
+                item_id = rule.ItemId, method = rule.Method,
+                profit_percent = rule.ProfitPercent,
+                employee_percent = rule.EmployeePercent, unit_value = rule.UnitValue,
+                excluded = rule.IsExcluded, active = rule.IsActive
+            }, ct);
+        return id;
+    }
+
+    public Task<IReadOnlyList<PayrollCommissionEmployeeException>> ListExceptionsAsync(
+        CancellationToken ct = default) => _repo.ListExceptionsAsync(ct);
+
+    public async Task<Guid> SaveExceptionAsync(
+        PayrollCommissionEmployeeException exception, ActorContext actor,
+        CancellationToken ct = default)
+    {
+        await RequireEditAsync(actor, ct);
+        if (exception.EmployeeId == Guid.Empty || exception.ItemId == Guid.Empty
+            || (exception.EmployeePercent is null && exception.UnitValue is null)
+            || exception.EmployeePercent < 0 || exception.UnitValue < 0)
+            throw new ValidationAppException("validation.payroll_commission_exception");
+        var id = await _repo.SaveExceptionAsync(exception, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "payroll_commission_employee_exceptions",
+            id.ToString(), "SAVE", null, new
+            {
+                employee_id = exception.EmployeeId, item_id = exception.ItemId,
+                employee_percent = exception.EmployeePercent,
+                unit_value = exception.UnitValue, active = exception.IsActive
+            }, ct);
+        return id;
+    }
+
+    public Task<IReadOnlyList<PayrollCommissionEntry>> ListHeldAsync(string status,
+        Guid? branchId, CancellationToken ct = default) =>
+        _repo.ListEntriesAsync(status, branchId, 500, ct);
+
+    /// <summary>حسم معلّقة من الشاشة: استبعاد صريح أو إلغاؤه (صلاحية اعتماد).</summary>
+    public async Task SetEntryExcludedAsync(Guid entryId, bool excluded,
+        ActorContext actor, CancellationToken ct = default)
+    {
+        if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollCommissions,
+                ActionCodes.Approve, ct))
+            throw new ForbiddenException();
+        if (!await _repo.SetEntryExcludedAsync(entryId, excluded, ct))
+            throw new ValidationAppException("validation.not_found");
+        await _audit.WriteAsync(actor, "payroll_commission_entries", entryId.ToString(),
+            excluded ? "EXCLUDE" : "INCLUDE", null, new { excluded }, ct);
+    }
+
+    public Task<IReadOnlyList<PayrollEmployeeExpenseType>> ListExpenseTypesAsync(
+        bool activeOnly, CancellationToken ct = default) =>
+        _repo.ListExpenseTypesAsync(activeOnly, ct);
+
+    public async Task<Guid> SaveExpenseTypeAsync(PayrollEmployeeExpenseType type,
+        ActorContext actor, CancellationToken ct = default)
+    {
+        await RequireEditAsync(actor, ct);
+        type.Code = type.Code.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(type.Code)
+            || string.IsNullOrWhiteSpace(type.NameAr) || type.AccountId == Guid.Empty)
+            throw new ValidationAppException("validation.required_fields");
+        var id = await _repo.SaveExpenseTypeAsync(type, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "payroll_employee_expense_types", id.ToString(),
+            "SAVE", null, new
+            {
+                code = type.Code, account_id = type.AccountId,
+                session_fee = type.IsSessionFee, active = type.IsActive
+            }, ct);
+        return id;
+    }
+}

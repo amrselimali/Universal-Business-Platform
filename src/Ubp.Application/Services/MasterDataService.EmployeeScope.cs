@@ -29,6 +29,9 @@ public sealed partial class MasterDataService
                       || await _permissions.HasAsync(actor, ScreenCodes.SalesDueCollections,
                           ActionCodes.View, ct)
                       || await _permissions.HasAsync(actor, ScreenCodes.Reservations,
+                          ActionCodes.View, ct)
+                      // شاشة عمولات التنفيذ وأجر الجلسة (0287): اختيار موظف الاستثناء/الصرف.
+                      || await _permissions.HasAsync(actor, ScreenCodes.PayrollCommissions,
                           ActionCodes.View, ct);
         if (!allowed) throw new ForbiddenException();
 

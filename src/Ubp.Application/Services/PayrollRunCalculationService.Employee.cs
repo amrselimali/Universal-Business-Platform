@@ -51,8 +51,13 @@ public sealed partial class PayrollRunCalculationService
             profile?.ServiceEndDate, PayrollProration.ResolveMethod(effectiveAttendance.ProrationMethod),
             PayrollProration.ParseWeekendDays(effectiveAttendance.WeekendDays));
         var employeeItems = await _configuration.ListEmployeeItemsAsync(employee.Id, ct);
+        // عمولات التنفيذ (0287): عند تفعيل المحرك واختيار بند وتفعيله
+        // للموظف تخرج خلية البند من أساس العقد ويدخل مبلغ المحرك بدلاً منها.
+        var (commissionSettings, commissionItem, commissionActivated) =
+            await ResolveCommissionAsync(items, employeeItems, ct);
         var basis = PayrollManualItems.ComputeBasis(items, employeeItems, itemPolicies,
-            run.SalaryTo, proration.Factor);
+            run.SalaryTo, proration.Factor,
+            commissionActivated ? commissionItem!.Id : null);
         var proratedGross = basis.ContractGross;
         var proratedInsurable = basis.InsurableFixed;
 
@@ -204,6 +209,10 @@ public sealed partial class PayrollRunCalculationService
             foreach (var pair in providerValues) mergedInputs[pair.Key] = pair.Value;
         }
 
+        // عمولة المحرك وحارس أجر الجلسة (0287) — التفاصيل في الجزء Commissions.
+        await ApplyCommissionsAsync(run, employee, commissionSettings, commissionItem,
+            commissionActivated, built, mergedInputs, variablesTo, proratedGross, ct);
+
         // أيام العمل منذ بداية السنة الضريبية (30/360) لمعادلة السنوية — المادة 10.
         var daysWorkedYtd = PayrollCalculationEngines.TaxYearDaysWorked(
             new DateOnly(run.SalaryTo.Year, 1, 1), hireDate, run.SalaryTo, profile?.ServiceEndDate);
@@ -211,10 +220,15 @@ public sealed partial class PayrollRunCalculationService
         // الإصدارات الفعالة للبنود المفعّلة: سياسة البند تغلب إصداره المخزّن،
         // والمخزّن يغلب اليدوي الافتراضي (بلا كتابة) — 0270.
         var effectiveVersions = basis.ActivatedItems
-            .Select(item => PayrollManualItems.ResolveVersion(item,
-                PayrollManualItems.EffectiveDbVersion(versions, item.Id, run.SalaryTo),
-                PayrollManualItems.EffectivePolicy(itemPolicies, item.Id, run.SalaryTo),
-                formulas))
+            // بند العمولة (0287) يدوي دائماً عند تفعيل المحرك: قيمته مبلغه.
+            .Select(item => commissionActivated && item.Id == commissionItem!.Id
+                ? new PayrollItemVersion { Id = Guid.NewGuid(), PayrollItemId = item.Id,
+                    EffectiveFrom = run.SalaryFrom, CalculationType = "manual",
+                    RoundingMode = "none", IsApproved = true }
+                : PayrollManualItems.ResolveVersion(item,
+                    PayrollManualItems.EffectiveDbVersion(versions, item.Id, run.SalaryTo),
+                    PayrollManualItems.EffectivePolicy(itemPolicies, item.Id, run.SalaryTo),
+                    formulas))
             .ToList();
         var breakdown = _calculator.Calculate(new PayrollEmployeeCalculationInput
         {

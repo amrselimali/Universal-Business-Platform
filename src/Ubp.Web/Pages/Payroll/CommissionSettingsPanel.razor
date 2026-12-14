@@ -1,0 +1,72 @@
+@inject PayrollCommissionService Commissions
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-3">@T.T("payroll.commissions.settings")</MudText>
+	<MudGrid>
+		<MudItem xs="12" md="4">
+			<MudCheckBox @bind-Value="_settings.IsEnabled" Disabled="!CanEdit"
+			             Label="@T.T("payroll.commissions.enabled")" />
+		</MudItem>
+		<MudItem xs="12" md="4">
+			<MudCheckBox @bind-Value="_settings.HoldUncollectedEnabled" Disabled="!CanEdit"
+			             Label="@T.T("payroll.commissions.hold_uncollected")" />
+		</MudItem>
+		<MudItem xs="12" md="4">
+			<MudSelect T="Guid?" @bind-Value="_settings.PayrollItemId" Disabled="!CanEdit"
+			           Label="@T.T("payroll.commissions.item")" Variant="Variant.Outlined"
+			           Margin="Margin.Dense" Clearable="true">
+				@foreach (var item in PayrollItems)
+				{
+					<MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">@item.Code — @item.NameAr</MudSelectItem>
+				}
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12"><MudText Typo="Typo.caption">@T.T("payroll.commissions.item_hint")</MudText></MudItem>
+		<MudItem xs="12" md="6">
+			<MudSelect T="string" @bind-Value="_settings.ExecutionProviderMode" Disabled="!CanEdit"
+			           Label="@T.T("payroll.commissions.provider_mode")" Variant="Variant.Outlined"
+			           Margin="Margin.Dense">
+				<MudSelectItem T="string" Value="@PayrollCommissionProviderModes.ZeroWhenCommission">
+					@T.T("payroll.commissions.provider_zero")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollCommissionProviderModes.Keep">
+					@T.T("payroll.commissions.provider_keep")</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" @bind-Value="_settings.RevenueBasis" Disabled="!CanEdit"
+			           Label="@T.T("payroll.commissions.revenue_basis")" Variant="Variant.Outlined"
+			           Margin="Margin.Dense">
+				<MudSelectItem T="string" Value="@PayrollCommissionRevenueBases.Net">
+					@T.T("payroll.commissions.revenue_net")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollCommissionRevenueBases.Total">
+					@T.T("payroll.commissions.revenue_total")</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudNumericField T="decimal" @bind-Value="_settings.CollectionTolerance"
+			                 Disabled="!CanEdit" Min="0m" Format="N2"
+			                 Label="@T.T("payroll.commissions.tolerance")"
+			                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+		</MudItem>
+		<MudItem xs="12" md="6">
+			<MudSelect T="string" @bind-Value="_settings.SessionFeeGuardMode" Disabled="!CanEdit"
+			           Label="@T.T("payroll.commissions.session_guard")" Variant="Variant.Outlined"
+			           Margin="Margin.Dense">
+				<MudSelectItem T="string" Value="@PayrollSessionFeeGuardModes.Off">
+					@T.T("payroll.commissions.guard_off")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollSessionFeeGuardModes.Warning">
+					@T.T("payroll.commissions.guard_warning")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollSessionFeeGuardModes.Blocking">
+					@T.T("payroll.commissions.guard_blocking")</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		@if (CanEdit)
+		{
+			<MudItem xs="12">
+				<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"
+				           Disabled="_busy">@T.T("common.save")</MudButton>
+			</MudItem>
+		}
+	</MudGrid>
+</MudPaper>

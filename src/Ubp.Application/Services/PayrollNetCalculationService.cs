@@ -22,6 +22,8 @@ public sealed partial class PayrollNetCalculationService
     private readonly PayrollDataProviderService _providers;
     // خضوع الشركة للضريبة/التأمينات/الصحة (0268).
     private readonly ISettingsService _settings;
+    // معاينة عمولات التنفيذ (0287) بلا كتابة دفتر — اختياري كمنشئات الاختبارات.
+    private readonly PayrollCommissionEngine? _commissions;
 
     public PayrollNetCalculationService(IPayrollFoundationRepository foundation,
         IPayrollConfigurationRepository configuration, IPayrollOperationsRepository operations,
@@ -29,7 +31,8 @@ public sealed partial class PayrollNetCalculationService
         IPayrollRunRepository runs,
         IEmployeeRepository employees, PayrollEmployeeCalculator calculator,
         IPayrollSimulationRepository simulations, PayrollPolicyResolver policyResolver,
-        PayrollDataProviderService providers, ISettingsService settings)
+        PayrollDataProviderService providers, ISettingsService settings,
+        PayrollCommissionEngine? commissions = null)
     {
         _foundation = foundation;
         _configuration = configuration;
@@ -43,6 +46,7 @@ public sealed partial class PayrollNetCalculationService
         _policyResolver = policyResolver;
         _providers = providers;
         _settings = settings;
+        _commissions = commissions;
     }
 
     public async Task<PayrollSimulationResult> SimulateAsync(PayrollSimulationRequest request,
@@ -157,8 +161,10 @@ public sealed partial class PayrollNetCalculationService
         var daysWorkedYtd = PayrollCalculationEngines.TaxYearDaysWorked(
             new DateOnly(asOf.Year, 1, 1), hireDate, to, effectiveServiceEnd);
         var employeeItems = await _configuration.ListEmployeeItemsAsync(employee.Id, ct);
+        var (commissionSettings, commissionItem, commissionActivated) =
+            await ResolveCommissionAsync(items, employeeItems, ct);
         var basis = PayrollManualItems.ComputeBasis(items, employeeItems, itemPolicies,
-            asOf, proration.Factor);
+            asOf, proration.Factor, commissionActivated ? commissionItem!.Id : null);
         // تجاوز الإجمالي في المحاكاة يغلب مجموع الخلايا الثابتة (كما كان يغلب راتب
         // العقد)؛ وبلا تجاوز يكون الأساس مجموع الخلايا المنسَّبة.
         var grossBase = request.ContractGrossOverride is { } grossOverride
@@ -219,6 +225,8 @@ public sealed partial class PayrollNetCalculationService
             inputs[code] = cell + built.Values.GetValueOrDefault(code);
         inputs[PayrollInputsBuilder.OvertimeItemCode] =
             built.Values.GetValueOrDefault("OVERTIME_AMOUNT");
+        await ApplyCommissionPreviewAsync(employee, commissionSettings, commissionItem,
+            commissionActivated, built, inputs, from, to, ct);
         if (request.DeductionOverride is { } extraDeduction && extraDeduction > 0)
             inputs["DEDUCTIONS"] = inputs.GetValueOrDefault("DEDUCTIONS") + extraDeduction;
         if (request.ItemOverrides is not null)
@@ -228,10 +236,16 @@ public sealed partial class PayrollNetCalculationService
         var (healthRule, healthApplicable) =
             await _statutory.ResolveEmployeeHealthAsync(profile, defaultHealthRule, asOf, ct);
         var effectiveVersions = basis.ActivatedItems
-            .Select(item => PayrollManualItems.ResolveVersion(item,
-                PayrollManualItems.EffectiveDbVersion(versions, item.Id, asOf),
-                PayrollManualItems.EffectivePolicy(itemPolicies, item.Id, asOf),
-                formulas))
+            .Select(item => commissionActivated && item.Id == commissionItem!.Id
+                ? new PayrollItemVersion
+                {
+                    Id = Guid.NewGuid(), PayrollItemId = item.Id, EffectiveFrom = from,
+                    CalculationType = "manual", RoundingMode = "none", IsApproved = true
+                }
+                : PayrollManualItems.ResolveVersion(item,
+                    PayrollManualItems.EffectiveDbVersion(versions, item.Id, asOf),
+                    PayrollManualItems.EffectivePolicy(itemPolicies, item.Id, asOf),
+                    formulas))
             .ToList();
         var breakdown = _calculator.Calculate(new PayrollEmployeeCalculationInput
         {

@@ -1,0 +1,34 @@
+@page "/payroll/commissions"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject IPayrollConfigurationRepository PayrollConfiguration
+@inject LookupService Lookup
+@inject MasterDataService MasterData
+
+<PageTitle>@T.T("screen.payroll_commissions")</PageTitle>
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+	<PageHeader Title="@T.T("screen.payroll_commissions")" Subtitle="@T.T("payroll.commissions.hint")" />
+
+	<CommissionSettingsPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
+	                         PayrollItems="_payrollItems" />
+	<CommissionRulesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)" Items="_items" />
+	<CommissionExceptionsPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
+	                           Items="_items" Employees="_employees" />
+	<CommissionHeldPanel Actor="Actor" CanApprove="Can(ActionCodes.Approve)"
+	                     Status="@PayrollCommissionEntryStatuses.HeldUnlisted"
+	                     TitleKey="payroll.commissions.held_unlisted"
+	                     HintKey="payroll.commissions.held_unlisted_hint" />
+	<CommissionHeldPanel Actor="Actor" CanApprove="Can(ActionCodes.Approve)"
+	                     Status="@PayrollCommissionEntryStatuses.HeldUncollected"
+	                     TitleKey="payroll.commissions.held_uncollected"
+	                     HintKey="payroll.commissions.held_uncollected_hint" />
+	<CommissionHeldPanel Actor="Actor" CanApprove="Can(ActionCodes.Approve)"
+	                     Status="@PayrollCommissionEntryStatuses.Excluded"
+	                     TitleKey="payroll.commissions.held_excluded"
+	                     HintKey="payroll.commissions.held_excluded_hint" />
+	<EmployeeExpenseTypesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
+	                           Accounts="_accounts" />
+}

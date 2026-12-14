@@ -115,6 +115,7 @@ public static class ScreenCodes
     public const string PayrollReports = "PAYROLL_REPORTS";
     public const string PayrollAnnualTaxSettlement = "PAYROLL_ANNUAL_TAX_SETTLEMENT";
     public const string PayrollOpeningBalances = "PAYROLL_OPENING_BALANCES";
+    public const string PayrollCommissions = "PAYROLL_COMMISSIONS";
 }
 
 public static class ActionCodes

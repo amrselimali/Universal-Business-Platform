@@ -122,7 +122,13 @@ public static partial class AppRegistry
 
         new(ScreenCodes.PayrollComprehensiveHealthStatuses, "/payroll/comprehensive-health-statuses", "HealthAndSafety",
             "screen.payroll_comprehensive_health_statuses", GroupPayrollSettings,
-            new[] { P(View), P(Create), P(Edit) }, "payroll.comprehensive_health_statuses")
+            new[] { P(View), P(Create), P(Edit) }, "payroll.comprehensive_health_statuses"),
+
+        // عمولات التنفيذ وأجر الجلسة (0287): إعدادات المحرك وقواعد الأصناف
+        // واستثناءات الموظفين وقوائم المعلّقات وأنواع صرف الموظف.
+        new(ScreenCodes.PayrollCommissions, "/payroll/commissions", "Payments",
+            "screen.payroll_commissions", GroupPayrollSettings,
+            new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.commissions")
     };
 
     /// <summary>

@@ -1,0 +1,97 @@
+@inject PayrollEmployeeExpenseService Expenses
+@inject BranchService Branching
+@inject MasterDataService MasterData
+@inject LookupService Lookup
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-2">@T.T("payroll.commissions.session_fee_panel")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.commissions.session_fee_hint")</MudText>
+	@if (CanCreate)
+	{
+		<MudGrid Class="mb-3">
+			<MudItem xs="12" md="2">
+				<MudSelect T="Guid?" Value="_branchId" ValueChanged="OnBranchChanged"
+				           Label="@T.T("common.branch")" Variant="Variant.Outlined"
+				           Margin="Margin.Dense">
+					@foreach (var branch in _branches)
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" @bind-Value="_employeeId" Label="@T.T("common.employee")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					@foreach (var employee in _employees)
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">@employee.Code — @employee.NameAr</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudSelect T="Guid?" @bind-Value="_typeId"
+				           Label="@T.T("payroll.commissions.expense_type")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					@foreach (var type in _types)
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)type.Id)">@type.Code — @type.NameAr</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudSelect T="Guid?" @bind-Value="_treasuryId"
+				           Label="@T.T("payroll.commissions.treasury")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					@foreach (var treasury in _treasuries)
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)treasury.Id)">@treasury.Code — @treasury.NameAr</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="6" md="1">
+				<MudDatePicker @bind-Date="_docDate" Label="@T.T("payroll.commissions.doc_date")"
+				               Variant="Variant.Outlined" Margin="Margin.Dense"
+				               DateFormat="yyyy-MM-dd" Editable="true" />
+			</MudItem>
+			<MudItem xs="6" md="1">
+				<MudNumericField T="decimal?" @bind-Value="_sessionsCount" Min="0m" Format="0.##"
+				                 Clearable="true" Label="@T.T("payroll.commissions.sessions_count")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="1">
+				<MudNumericField T="decimal?" @bind-Value="_unitAmount" Min="0m" Format="N2"
+				                 Clearable="true" Label="@T.T("payroll.commissions.unit_amount")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudNumericField T="decimal" @bind-Value="_amount" Min="0m" Format="N2"
+				                 Label="@T.T("common.amount")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="DisburseAsync"
+				           Disabled="_busy">@T.T("payroll.commissions.disburse")</MudButton>
+			</MudItem>
+		</MudGrid>
+	}
+	<MudTable Items="_rows" Dense="true" Hover="true" Striped="true">
+		<HeaderContent>
+			<MudTh>@T.T("payroll.commissions.doc_date")</MudTh>
+			<MudTh>@T.T("common.employee")</MudTh>
+			<MudTh>@T.T("payroll.commissions.expense_type")</MudTh>
+			<MudTh>@T.T("payroll.commissions.treasury")</MudTh>
+			<MudTh>@T.T("payroll.commissions.sessions_count")</MudTh>
+			<MudTh>@T.T("common.amount")</MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+			<MudTd>@context.EmployeeNameAr</MudTd>
+			<MudTd>@context.ExpenseTypeNameAr</MudTd>
+			<MudTd>@context.TreasuryNameAr</MudTd>
+			<MudTd>@(context.SessionsCount?.ToString("0.##") ?? "—")</MudTd>
+			<MudTd>@context.Amount.ToString("N2")</MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-4">@T.T("common.no_data")</MudText></NoRecordsContent>
+	</MudTable>
+</MudPaper>

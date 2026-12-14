@@ -1,0 +1,151 @@
+using Dapper;
+using Ubp.Core.Models;
+
+namespace Ubp.Infrastructure.Repositories;
+
+/// <summary>جزء دفتر العمولة من PayrollCommissionRepository (0287).</summary>
+public sealed partial class PayrollCommissionRepository
+{
+    /// <summary>
+    /// مرشحو عمولة موظف في دورة: سطور تنفيذ مرحَّلة منسوبة له (نفس شروط
+    /// مزوّد التنفيذ: posted وبلا معكوس، وفرع الموظف إن وُجد) بتاريخ تنفيذ
+    /// داخل نافذة متغيرات الدورة، مضافاً إليها معلّقات دفتره السابقة
+    /// (غير مدرج/غير محصّل/مستبعد بقاعدة) التي تنفيذها حتى نهاية النافذة
+    /// لتُفرج في أول دورة بعد حسم سبب التعليق. المحتسبة في دورة أخرى
+    /// مستبعدة دائماً (لا حساب مزدوج)، والمحتسبة في هذه الدورة نفسها
+    /// تعود مرشحة لإعادة الحساب بلا ازدواج.
+    /// </summary>
+    public async Task<IReadOnlyList<PayrollCommissionCandidate>> ListCandidatesAsync(
+        Guid employeeId, Guid? branchId, DateOnly from, DateOnly to, Guid runId,
+        string revenueBasis, CancellationToken ct = default)
+    {
+        var revenue = string.Equals(revenueBasis, PayrollCommissionRevenueBases.Total,
+            StringComparison.OrdinalIgnoreCase)
+            ? "COALESCE(el.total_amount, el.net_amount, 0)"
+            : "COALESCE(el.net_amount, el.total_amount, 0)";
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<PayrollCommissionCandidate>(
+            new CommandDefinition($"""
+                SELECT el.id AS ExecutionLineId, el.employee_id AS EmployeeId,
+                       el.item_id AS ItemId, i.code AS ItemCode,
+                       i.name_ar AS ItemNameAr, be.booking_id AS BookingId,
+                       b.doc_no AS BookingNo, be.branch_id AS BranchId,
+                       be.execution_date AS ExecutionDate,
+                       el.quantity AS Quantity, el.meter_units AS MeterUnits,
+                       {revenue} AS Revenue,
+                       GREATEST(b.total_amount - b.deposit_amount
+                           - COALESCE(p.paid_amount, 0) - b.settled_amount, 0)
+                           AS BookingRemaining,
+                       e.status AS ExistingStatus, e.notes AS ExistingNotes
+                FROM booking_execution_lines el
+                JOIN booking_executions be ON be.id = el.execution_id
+                JOIN bookings b ON b.id = be.booking_id
+                JOIN items i ON i.id = el.item_id
+                LEFT JOIN (SELECT booking_id, SUM(amount) AS paid_amount
+                           FROM booking_payments GROUP BY booking_id) p
+                       ON p.booking_id = b.id
+                LEFT JOIN payroll_commission_entries e
+                       ON e.execution_line_id = el.id
+                WHERE el.employee_id = @employeeId
+                  AND (@branchId::uuid IS NULL OR be.branch_id = @branchId)
+                  AND NOT be.is_reversed
+                  AND be.status = 'posted'
+                  AND (e.id IS NULL
+                       OR e.status <> 'included'
+                       OR e.payroll_run_id = @runId)
+                  AND ((be.execution_date BETWEEN @from AND @to)
+                       OR (e.id IS NOT NULL AND e.status <> 'included'
+                           AND be.execution_date <= @to)
+                       OR (e.payroll_run_id = @runId
+                           AND be.execution_date <= @to))
+                ORDER BY be.execution_date, el.id
+                """, new { employeeId, branchId, from, to, runId },
+                cancellationToken: ct))).ToList();
+    }
+
+    /// <summary>كتابة/تحديث صف دفتر سطر التنفيذ بلقطة حسابه وحالته (فريد بالسطر).</summary>
+    public async Task UpsertEntryAsync(PayrollCommissionEntry entry,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO payroll_commission_entries
+                (id, execution_line_id, employee_id, item_id, booking_id, branch_id,
+                 execution_date, quantity, revenue, method, profit_percent,
+                 employee_percent, unit_value, amount, status, payroll_run_id,
+                 included_at, notes, updated_at)
+            VALUES (@id, @ExecutionLineId, @EmployeeId, @ItemId, @BookingId, @BranchId,
+                    @ExecutionDate, @Quantity, @Revenue, @Method, @ProfitPercent,
+                    @EmployeePercent, @UnitValue, @Amount, @Status, @PayrollRunId,
+                    CASE WHEN @Status = 'included' THEN now() END, @Notes, now())
+            ON CONFLICT (execution_line_id) DO UPDATE SET
+                quantity = EXCLUDED.quantity, revenue = EXCLUDED.revenue,
+                method = EXCLUDED.method, profit_percent = EXCLUDED.profit_percent,
+                employee_percent = EXCLUDED.employee_percent,
+                unit_value = EXCLUDED.unit_value, amount = EXCLUDED.amount,
+                status = EXCLUDED.status, payroll_run_id = EXCLUDED.payroll_run_id,
+                included_at = CASE WHEN EXCLUDED.status = 'included'
+                                   THEN now() ELSE NULL END,
+                notes = EXCLUDED.notes, updated_at = now()
+            """, new
+        {
+            id = entry.Id == Guid.Empty ? Guid.CreateVersion7() : entry.Id,
+            entry.ExecutionLineId, entry.EmployeeId, entry.ItemId, entry.BookingId,
+            entry.BranchId, entry.ExecutionDate, entry.Quantity, entry.Revenue,
+            entry.Method, entry.ProfitPercent, entry.EmployeePercent, entry.UnitValue,
+            entry.Amount, entry.Status, entry.PayrollRunId, Notes = entry.Notes
+        }, cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyList<PayrollCommissionEntry>> ListEntriesAsync(
+        string status, Guid? branchId, int limit = 500, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<PayrollCommissionEntry>(
+            new CommandDefinition("""
+                SELECT e.id AS Id, e.execution_line_id AS ExecutionLineId,
+                       e.employee_id AS EmployeeId, emp.code AS EmployeeCode,
+                       emp.name_ar AS EmployeeNameAr, e.item_id AS ItemId,
+                       i.code AS ItemCode, i.name_ar AS ItemNameAr,
+                       e.booking_id AS BookingId, b.doc_no AS BookingNo,
+                       e.branch_id AS BranchId, e.execution_date AS ExecutionDate,
+                       e.quantity AS Quantity, e.revenue AS Revenue,
+                       e.method AS Method, e.profit_percent AS ProfitPercent,
+                       e.employee_percent AS EmployeePercent,
+                       e.unit_value AS UnitValue, e.amount AS Amount,
+                       e.status AS Status, e.payroll_run_id AS PayrollRunId,
+                       e.notes AS Notes
+                FROM payroll_commission_entries e
+                JOIN employees emp ON emp.id = e.employee_id
+                JOIN items i ON i.id = e.item_id
+                JOIN bookings b ON b.id = e.booking_id
+                WHERE e.status = @status
+                  AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+                ORDER BY e.execution_date, emp.code
+                LIMIT @limit
+                """, new { status, branchId, limit }, cancellationToken: ct))).ToList();
+    }
+
+    /// <summary>
+    /// استبعاد يدوي صريح لمعلّقة من الشاشة (أو إلغاء الاستبعاد فتعود
+    /// معلّقة لصنف غير مدرج حتى تحسمها الدورة التالية). المحتسبة لا تُمسّ.
+    /// </summary>
+    public async Task<bool> SetEntryExcludedAsync(Guid entryId, bool excluded,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_commission_entries
+            SET status = @status, notes = @notes, payroll_run_id = NULL,
+                included_at = NULL, updated_at = now()
+            WHERE id = @entryId AND status <> 'included'
+            """, new
+        {
+            entryId,
+            status = excluded ? PayrollCommissionEntryStatuses.Excluded
+                              : PayrollCommissionEntryStatuses.HeldUnlisted,
+            notes = excluded ? "manual" : null
+        }, cancellationToken: ct));
+        return rows > 0;
+    }
+}

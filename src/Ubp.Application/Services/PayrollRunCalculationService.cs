@@ -37,6 +37,8 @@ public sealed partial class PayrollRunCalculationService
     private readonly PermissionService? _permissions;
     // تطبيق قواعد الحضور داخل الدورة (0286) — اختياري حتى لا تنكسر منشئات الاختبارات.
     private readonly PayrollShiftService? _shiftRules;
+    // محرك عمولات التنفيذ وأجر الجلسة (0287) — اختياري كذلك، ومعطّل افتراضياً.
+    private readonly PayrollCommissionEngine? _commissions;
 
     public PayrollRunCalculationService(IPayrollRunRepository runs,
         IPayrollFoundationRepository foundation,
@@ -52,7 +54,8 @@ public sealed partial class PayrollRunCalculationService
         PayrollPolicyResolver policyResolver,
         PayrollDataProviderService providers,
         ISettingsService settings, PermissionService? permissions = null,
-        PayrollShiftService? shiftRules = null)
+        PayrollShiftService? shiftRules = null,
+        PayrollCommissionEngine? commissions = null)
     {
         _runs = runs;
         _foundation = foundation;
@@ -70,6 +73,7 @@ public sealed partial class PayrollRunCalculationService
         _settings = settings;
         _permissions = permissions;
         _shiftRules = shiftRules;
+        _commissions = commissions;
     }
 
     public async Task<PayrollRunCalculationSummary> CalculateRunAsync(Guid runId,

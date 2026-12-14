@@ -260,7 +260,8 @@ public static class PayrollManualItems
     /// </summary>
     public static PayrollManualBasis ComputeBasis(IReadOnlyList<PayrollItem> items,
         IReadOnlyList<PayrollEmployeeItem> employeeItems,
-        IReadOnlyList<PayrollItemPolicy> policies, DateOnly asOf, decimal prorationFactor)
+        IReadOnlyList<PayrollItemPolicy> policies, DateOnly asOf, decimal prorationFactor,
+        Guid? excludeCellItemId = null)
     {
         var activeRows = employeeItems
             .Where(r => r.IsActive)
@@ -275,6 +276,9 @@ public static class PayrollManualItems
             if (!isSystem && !activeRows.ContainsKey(item.Id)) continue;
             activated.Add(item);
             if (isSystem) continue;
+            // بند عمولة المحرك (0287) عند تفعيله: قيمته من المحرك لا من
+            // الخلية، فلا تدخل خليته أساس العقد ولا تُضاف فوق مبلغ المحرك.
+            if (excludeCellItemId is { } excluded && item.Id == excluded) continue;
             var policy = EffectivePolicy(policies, item.Id, asOf);
             var method = policy?.Method ?? PayrollItemPolicyMethods.Fixed;
             if (!string.Equals(method, PayrollItemPolicyMethods.Fixed,
