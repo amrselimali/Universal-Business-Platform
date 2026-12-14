@@ -532,6 +532,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (string.IsNullOrWhiteSpace(_code)) { Snackbar.Add("أدخل كود السياسة.", Severity.Warning); return; }
 		if (_from is null) { Snackbar.Add("أدخل تاريخ السريان.", Severity.Warning); return; }
 		var rows = _brackets.Where(b => b.UpperLimit is not null || b.Rate is not null).ToList();

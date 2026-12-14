@@ -124,6 +124,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		await ValidateAsync();
 		if (_validation is not { IsValid: true }) return;
 		try

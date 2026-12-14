@@ -127,7 +127,8 @@ public static class PayrollManualItems
         IReadOnlyCollection<DateOnly> approvedLeaveDates,
         PayrollAttendanceSettings effectiveAttendance,
         bool timeManaged,
-        MissingAbsenceRule rule)
+        MissingAbsenceRule rule,
+        IReadOnlyCollection<DateOnly>? alwaysExcludeDates = null)
     {
         if (!rule.Enabled) return 0m;
         if (rule.OnlyTimeManaged && !timeManaged) return 0m;
@@ -143,9 +144,43 @@ public static class PayrollManualItems
             if (present.Contains(day)) continue;
             if (rule.ExcludeWeekends && weekend.Contains(day.DayOfWeek)) continue;
             if (rule.ExcludeApprovedLeaves && approvedLeaveDates.Contains(day)) continue;
+            // أيام إجازة غير مدفوعة تُخصم بمسارها الخاص — لا تُحسب غياباً مفقوداً أيضاً.
+            if (alwaysExcludeDates is not null && alwaysExcludeDates.Contains(day)) continue;
             missingDays++;
         }
         return missingDays * effectiveAttendance.HoursPerDay;
+    }
+
+    /// <summary>
+    /// ساعات خصم الإجازة المعتمدة غير المدفوعة (0284) داخل نافذة المتغيرات،
+    /// بنفس أساس خصم الغياب (ساعات يوم العمل). بلا خصم مضاعف: يوم له يومية
+    /// بساعات غياب محسوبة أصلاً لا يُضاف، واليوم لا يُحسب مرتين بين إجازتين،
+    /// ولا يتجاوز مجموع أيام الإجازة المسجلة.
+    /// </summary>
+    public static decimal ComputeUnpaidLeaveHours(
+        DateOnly windowFrom, DateOnly windowTo,
+        IReadOnlyList<PayrollLeaveRequest> leaves,
+        IReadOnlyList<PayrollAttendanceDaily> attendance,
+        decimal hoursPerDay)
+    {
+        var alreadyAbsent = attendance.Where(x => x.AbsenceHours > 0)
+            .Select(x => x.WorkDate).ToHashSet();
+        var counted = new HashSet<DateOnly>();
+        var days = 0m;
+        foreach (var leave in leaves.Where(l => !l.IsPaid &&
+                     string.Equals(l.Status, "approved", StringComparison.OrdinalIgnoreCase)))
+        {
+            var start = leave.FromDate > windowFrom ? leave.FromDate : windowFrom;
+            var end = leave.ToDate < windowTo ? leave.ToDate : windowTo;
+            var leaveDays = 0m;
+            for (var day = start; day <= end && leaveDays < leave.Days; day = day.AddDays(1))
+            {
+                if (alreadyAbsent.Contains(day) || !counted.Add(day)) continue;
+                leaveDays += 1m;
+            }
+            days += leaveDays;
+        }
+        return days * hoursPerDay;
     }
 
     /// <summary>

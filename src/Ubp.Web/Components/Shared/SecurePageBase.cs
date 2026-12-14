@@ -69,6 +69,16 @@ public abstract class SecurePageBase : ComponentBase
 
     protected bool Can(string action) => Can(ScreenCode, action);
 
+    /// <summary>كتابة الشاشة تتطلب إضافة أو تعديلاً — العرض وحده لا يكفي (مرحلة صلاحيات المرتبات).</summary>
+    protected bool CanWrite => Can(ActionCodes.Create) || Can(ActionCodes.Edit);
+
+    protected bool EnsureCanWrite()
+    {
+        if (CanWrite) return true;
+        Snackbar.Add(T.T("error.forbidden"), Severity.Error);
+        return false;
+    }
+
     /// <summary>
     /// فحص صلاحية فعل على شاشة **أخرى** (مثل «ترحيل» القيود داخل شاشة قائمة القيود) — 0221.
     /// </summary>

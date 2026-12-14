@@ -171,7 +171,7 @@ else
 	private string _csv = "";
 	protected override string ScreenCode => ScreenCodes.PayrollReports;
 
-	protected override async Task OnLoadAsync() => _runs = await PayrollRuns.ListAsync();
+	protected override async Task OnLoadAsync() => _runs = Actor is null ? Array.Empty<PayrollRun>() : await PayrollRuns.ListAsync(Actor);
 
 	private async Task LoadAsync()
 	{

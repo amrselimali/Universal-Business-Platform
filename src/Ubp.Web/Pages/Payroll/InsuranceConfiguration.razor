@@ -231,6 +231,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (string.IsNullOrWhiteSpace(_code) || _from is null)
 		{ Snackbar.Add("أدخل كود السياسة وتاريخ السريان.", Severity.Warning); return; }
 		try

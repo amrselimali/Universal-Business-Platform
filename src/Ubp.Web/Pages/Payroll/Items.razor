@@ -206,6 +206,7 @@ else
 
 	private async Task CreateAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (string.IsNullOrWhiteSpace(_newCode) || string.IsNullOrWhiteSpace(_newName))
 		{
 			Snackbar.Add("الكود والاسم مطلوبان.", Severity.Warning);

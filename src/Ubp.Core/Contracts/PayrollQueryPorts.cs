@@ -27,9 +27,13 @@ public interface IPayrollAttendanceQueries
     Task<IReadOnlyList<PayrollLeaveRequest>> ListLeavesAsync(DateOnly from, DateOnly to,
         Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateLeaveAsync(PayrollLeaveRequest leave, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollLeaveType>> ListLeaveTypesAsync(CancellationToken ct = default);
+    Task UpsertLeaveTypeAsync(PayrollLeaveType type, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to,
         Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, CancellationToken ct = default);
+    /// <summary>اعتماد تسوية مسودة فتدخل حساب الدورة (المسودة لا تُحسب).</summary>
+    Task<bool> ApproveAdjustmentAsync(Guid id, CancellationToken ct = default);
 }
 
 /// <summary>قوائم اختيار الموظفين لشاشات المرتبات (قراءة فقط).</summary>

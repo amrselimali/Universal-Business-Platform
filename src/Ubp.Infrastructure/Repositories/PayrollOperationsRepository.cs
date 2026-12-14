@@ -29,6 +29,8 @@ public interface IPayrollOperationsRepository
     Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollLeaveRequest>> ListLeavesAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateLeaveAsync(PayrollLeaveRequest leave, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollLeaveType>> ListLeaveTypesAsync(CancellationToken ct = default);
+    Task UpsertLeaveTypeAsync(PayrollLeaveType type, CancellationToken ct = default);
     Task<PayrollLeaveRequest?> GetLeaveAsync(Guid leaveId, CancellationToken ct = default);
     /// <summary>اعتماد طلب إجازة (يحوّل الحالة إلى approved) — صاحب صلاحية اعتماد الإجازات.</summary>
     Task<bool> ApproveLeaveAsync(Guid leaveId, Guid userId, CancellationToken ct = default);
@@ -37,6 +39,7 @@ public interface IPayrollOperationsRepository
         CancellationToken ct = default);
     Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, CancellationToken ct = default);
+    Task<bool> ApproveAdjustmentAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<EmployeeLoan>> ListLoansAsync(Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateLoanAsync(EmployeeLoan loan, CancellationToken ct = default);
     /// <summary>أقساط سلف مستحقة في فترة (posted، غير مسواة بالكامل، superseded_at فارغ) — الإصلاح 1.
@@ -121,14 +124,39 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
         ValidateRange(from, to);
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollLeaveRequest>(new CommandDefinition("""
-            SELECT id AS Id, employee_id AS EmployeeId, leave_type_code AS LeaveTypeCode,
-                from_date AS FromDate, to_date AS ToDate, days AS Days, status AS Status
-            FROM leave_requests
-            WHERE to_date >= @from AND from_date <= @to
-              AND (@employeeId IS NULL OR employee_id = @employeeId)
-            ORDER BY from_date, employee_id
+            SELECT lr.id AS Id, lr.employee_id AS EmployeeId, lr.leave_type_code AS LeaveTypeCode,
+                lr.from_date AS FromDate, lr.to_date AS ToDate, lr.days AS Days, lr.status AS Status,
+                COALESCE(lt.is_paid, true) AS IsPaid
+            FROM leave_requests lr
+            LEFT JOIN leave_types lt ON lower(lt.code) = lower(lr.leave_type_code) AND lt.is_active
+            WHERE lr.to_date >= @from AND lr.from_date <= @to
+              AND (@employeeId IS NULL OR lr.employee_id = @employeeId)
+            ORDER BY lr.from_date, lr.employee_id
             """, new { from, to, employeeId }, cancellationToken: ct));
         return rows.ToList();
+    }
+
+    public async Task<IReadOnlyList<PayrollLeaveType>> ListLeaveTypesAsync(CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollLeaveType>(new CommandDefinition("""
+            SELECT code AS Code, name AS Name, is_paid AS IsPaid, is_active AS IsActive
+            FROM leave_types ORDER BY code
+            """, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task UpsertLeaveTypeAsync(PayrollLeaveType type, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(type.Code))
+            throw new ArgumentException("Leave type code is required.", nameof(type));
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO leave_types (code, name, is_paid, is_active)
+            VALUES (@Code, @Name, @IsPaid, @IsActive)
+            ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name,
+                is_paid = EXCLUDED.is_paid, is_active = EXCLUDED.is_active, updated_at = now()
+            """, type, cancellationToken: ct));
     }
 
     public async Task<Guid> CreateLeaveAsync(PayrollLeaveRequest leave, CancellationToken ct = default)
@@ -172,6 +200,14 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
                 @IsTaxable, @IsInsurable, @Status)
             RETURNING id
             """, adjustment, cancellationToken: ct));
+    }
+
+    public async Task<bool> ApproveAdjustmentAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE payroll_adjustments SET status = 'approved' WHERE id = @id AND lower(status) = 'draft'",
+            new { id }, cancellationToken: ct)) > 0;
     }
 
     public async Task<IReadOnlyList<EmployeeLoan>> ListLoansAsync(Guid? employeeId = null, CancellationToken ct = default)

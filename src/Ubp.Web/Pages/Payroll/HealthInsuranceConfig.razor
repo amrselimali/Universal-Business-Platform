@@ -72,6 +72,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (string.IsNullOrWhiteSpace(_code) || _from is null || string.IsNullOrWhiteSpace(_basis))
 		{ Snackbar.Add("أدخل الكود وتاريخ السريان ومعادلة الوعاء.", Severity.Warning); return; }
 		try

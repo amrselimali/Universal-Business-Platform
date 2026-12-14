@@ -47,7 +47,7 @@ else
 	{
 		var from = (_from ?? DateTime.Today.AddDays(-30)).Date.ToUniversalTime();
 		var to = (_to ?? DateTime.Today).Date.AddDays(1).ToUniversalTime();
-		try { _rows = await Reporting.AuditAsync(from, to); }
+		try { _rows = Actor is null ? Array.Empty<PayrollAuditRow>() : await Reporting.AuditAsync(Actor, from, to); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 

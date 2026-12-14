@@ -109,6 +109,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (string.IsNullOrWhiteSpace(_code) || string.IsNullOrWhiteSpace(_nameAr))
 		{ Snackbar.Add("الكود والاسم مطلوبان.", Severity.Warning); return; }
 		if (!PayrollProviderCatalog.IsRegistered(_provider))
@@ -156,6 +157,7 @@ else
 
 	private async Task DeleteAsync(PayrollDataSource source)
 	{
+		if (!EnsureCanWrite()) return;
 		var confirmed = await DialogService.ShowMessageBoxAsync("حذف مصدر البيانات",
 			$"حذف المصدر '{source.Code}' نهائياً؟ يُسمح بالحذف فقط إن لم تُنشأ له أي لقطات؛ وإن كانت له لقطات يُرفض الحذف ويُقترح التعطيل بدلاً منه.",
 			yesText: "حذف", cancelText: "إلغاء");

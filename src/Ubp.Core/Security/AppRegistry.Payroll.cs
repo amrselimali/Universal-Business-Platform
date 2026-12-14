@@ -31,7 +31,7 @@ public static partial class AppRegistry
                                          P(AdvanceSourceControl) }, "payroll.loans"),
 
         new(ScreenCodes.PayrollAdjustments, "/payroll/adjustments", "Tune", "screen.payroll_adjustments",
-            GroupPayrollEntries, new[] { P(View), P(Create), P(Edit) }, "payroll.adjustments"),
+            GroupPayrollEntries, new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.adjustments"),
 
         new(ScreenCodes.PayrollOpeningBalances, "/payroll/opening-balances", "AccountBalanceWallet",
             "screen.payroll_opening_balances", GroupPayrollEntries,

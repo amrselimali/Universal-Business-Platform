@@ -61,19 +61,27 @@ public sealed partial class PayrollRunCalculationService
         var missingRule = PayrollManualItems.ResolveMissingAbsenceRule(
             items, itemPolicies, run.SalaryTo);
         var missingAbsenceHours = 0m;
-        if (missingRule.Enabled)
         {
             var approvedLeaves = await _operations.ListLeavesAsync(
                 run.VariablesFrom, variablesTo, employee.Id, ct);
             var approvedLeaveDates = new HashSet<DateOnly>();
+            var unpaidLeaveDates = new HashSet<DateOnly>();
             foreach (var leave in approvedLeaves.Where(l =>
                          string.Equals(l.Status, "approved", StringComparison.OrdinalIgnoreCase)))
                 for (var day = leave.FromDate; day <= leave.ToDate; day = day.AddDays(1))
+                {
                     approvedLeaveDates.Add(day);
-            missingAbsenceHours = PayrollManualItems.ComputeMissingAbsenceHours(
-                run.VariablesFrom, variablesTo, hireDate, profile?.ServiceEndDate,
-                attendance, approvedLeaveDates, effectiveAttendance,
-                profile?.TimeManagementEnabled ?? false, missingRule);
+                    if (!leave.IsPaid) unpaidLeaveDates.Add(day);
+                }
+            if (missingRule.Enabled)
+                missingAbsenceHours = PayrollManualItems.ComputeMissingAbsenceHours(
+                    run.VariablesFrom, variablesTo, hireDate, profile?.ServiceEndDate,
+                    attendance, approvedLeaveDates, effectiveAttendance,
+                    profile?.TimeManagementEnabled ?? false, missingRule, unpaidLeaveDates);
+            // إجازة معتمدة غير مدفوعة تُخصم تلقائياً بنفس أساس الغياب (0284).
+            missingAbsenceHours += PayrollManualItems.ComputeUnpaidLeaveHours(
+                run.VariablesFrom, variablesTo, approvedLeaves, attendance,
+                effectiveAttendance.HoursPerDay);
         }
 
         var scopeType = taxSettings is not null && PayrollTaxScopes.IsValid(taxSettings.ScopeType)

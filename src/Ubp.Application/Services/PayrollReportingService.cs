@@ -1,6 +1,7 @@
 using System.Text;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
@@ -43,6 +44,18 @@ public sealed class PayrollReportingService
 
     public Task<IReadOnlyList<PayrollAuditRow>> AuditAsync(DateTime fromUtc, DateTime toUtc,
         CancellationToken ct = default) => _reports.AuditAsync(fromUtc, toUtc, 200, ct);
+
+    /// <summary>تدقيق ضمن نطاق فروع المستخدم: أحداث دورات فروعه فقط — المشرف العام يرى الكل.</summary>
+    public async Task<IReadOnlyList<PayrollAuditRow>> AuditAsync(ActorContext actor, DateTime fromUtc,
+        DateTime toUtc, CancellationToken ct = default)
+    {
+        var rows = await _reports.AuditAsync(fromUtc, toUtc, 200, ct);
+        if (actor.IsSuperAdmin) return rows;
+        var allowedRunIds = (await _runs.ListAsync(ct))
+            .Where(r => r.BranchId is { } b && actor.CanAccessBranch(b))
+            .Select(r => r.Id.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return rows.Where(r => r.RecordId is not null && allowedRunIds.Contains(r.RecordId)).ToList();
+    }
 
     public Task<IReadOnlyList<PayrollInsuranceReportRow>> InsuranceAsync(Guid runId,
         CancellationToken ct = default) => _reports.InsuranceAsync(runId, ct);

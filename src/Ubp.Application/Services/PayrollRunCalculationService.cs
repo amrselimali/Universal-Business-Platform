@@ -34,6 +34,7 @@ public sealed partial class PayrollRunCalculationService
     private readonly PayrollDataProviderService _providers;
     // خضوع الشركة للضريبة/التأمينات/الصحة (0268) — يُقرأ مرة للدورة كلها.
     private readonly ISettingsService _settings;
+    private readonly PermissionService? _permissions;
 
     public PayrollRunCalculationService(IPayrollRunRepository runs,
         IPayrollFoundationRepository foundation,
@@ -48,7 +49,7 @@ public sealed partial class PayrollRunCalculationService
         IEmployeeAdvanceRepository advances,
         PayrollPolicyResolver policyResolver,
         PayrollDataProviderService providers,
-        ISettingsService settings)
+        ISettingsService settings, PermissionService? permissions = null)
     {
         _runs = runs;
         _foundation = foundation;
@@ -64,12 +65,16 @@ public sealed partial class PayrollRunCalculationService
         _policyResolver = policyResolver;
         _providers = providers;
         _settings = settings;
+        _permissions = permissions;
     }
 
     public async Task<PayrollRunCalculationSummary> CalculateRunAsync(Guid runId,
         string calculationVersion, ActorContext? actor = null,
         IReadOnlyCollection<Guid>? branchIds = null, CancellationToken ct = default)
     {
+        // حساب الدورة يتطلب فعل «حساب» على شاشة الدورات (مسار بلا مستخدم داخلي فقط بلا فحص).
+        if (actor is not null && _permissions is not null)
+            await _permissions.RequireAsync(actor, ScreenCodes.PayrollRuns, ActionCodes.Calculate, ct: ct);
         var run = await _runs.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
         // قائمة سماح (المرحلة 1): إعادة الحساب للمسودة/الجارية/المحسوبة/

@@ -99,6 +99,17 @@ public sealed class PayrollLeaveRequest
     public DateOnly ToDate { get; set; }
     public decimal Days { get; set; }
     public string Status { get; set; } = "draft";
+    /// <summary>من نوع الإجازة (0284) — نوع غير معرّف يبقى مدفوعاً افتراضياً.</summary>
+    public bool IsPaid { get; set; } = true;
+}
+
+/// <summary>نوع إجازة بعلامة مدفوع/غير مدفوع (0284).</summary>
+public sealed class PayrollLeaveType
+{
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool IsPaid { get; set; } = true;
+    public bool IsActive { get; set; } = true;
 }
 
 /// <summary>حالات تسوية المرتب اليدوية — المعتمدة فقط تدخل حساب الدورة/المحاكاة

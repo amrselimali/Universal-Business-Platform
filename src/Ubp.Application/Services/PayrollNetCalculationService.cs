@@ -169,18 +169,24 @@ public sealed partial class PayrollNetCalculationService
         // قاعدة الغياب لليوم بلا صف (0271) — كما في الدورة تماماً.
         var missingRule = PayrollManualItems.ResolveMissingAbsenceRule(items, itemPolicies, asOf);
         var missingAbsenceHours = 0m;
-        if (missingRule.Enabled)
         {
             var approvedLeaves = await _operations.ListLeavesAsync(from, to, employee.Id, ct);
             var approvedLeaveDates = new HashSet<DateOnly>();
+            var unpaidLeaveDates = new HashSet<DateOnly>();
             foreach (var leave in approvedLeaves.Where(l =>
                          string.Equals(l.Status, "approved", StringComparison.OrdinalIgnoreCase)))
                 for (var day = leave.FromDate; day <= leave.ToDate; day = day.AddDays(1))
+                {
                     approvedLeaveDates.Add(day);
-            missingAbsenceHours = PayrollManualItems.ComputeMissingAbsenceHours(
-                from, to, hireDate, effectiveServiceEnd,
-                attendance, approvedLeaveDates, effectiveAttendance,
-                profile?.TimeManagementEnabled ?? false, missingRule);
+                    if (!leave.IsPaid) unpaidLeaveDates.Add(day);
+                }
+            if (missingRule.Enabled)
+                missingAbsenceHours = PayrollManualItems.ComputeMissingAbsenceHours(
+                    from, to, hireDate, effectiveServiceEnd,
+                    attendance, approvedLeaveDates, effectiveAttendance,
+                    profile?.TimeManagementEnabled ?? false, missingRule, unpaidLeaveDates);
+            missingAbsenceHours += PayrollManualItems.ComputeUnpaidLeaveHours(
+                from, to, approvedLeaves, attendance, effectiveAttendance.HoursPerDay);
         }
         var built = PayrollInputsBuilder.BuildInputs(grossBase, insurableBase,
             to.DayNumber - from.DayNumber + 1, effectiveAttendance, basis.ActivatedItems,

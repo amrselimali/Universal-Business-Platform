@@ -137,6 +137,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (string.IsNullOrWhiteSpace(_code) || string.IsNullOrWhiteSpace(_nameAr))
 		{ Snackbar.Add("أدخل كود المعاملة واسمها.", Severity.Warning); return; }
 		if (_method == PayrollTaxTreatmentMethods.Brackets && string.IsNullOrWhiteSpace(_policyCode))

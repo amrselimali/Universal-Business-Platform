@@ -74,7 +74,10 @@ public sealed partial class PayrollRunService
         if (await _branches.GetAsync(run.BranchId.Value, ct) is null)
             throw new ValidationAppException("validation.payroll_run_branch_invalid");
         if (actor is not null)
+        {
+            await _permissions.RequireAsync(actor, ScreenCodes.PayrollRuns, ActionCodes.Create, ct: ct);
             BranchScope.Ensure(actor, run.BranchId.Value);
+        }
         if (run.GroupId is { } groupId &&
             (await _configuration.ListGroupsAsync(ct)).All(g => g.Id != groupId))
             throw new ValidationAppException("validation.payroll_run_group_invalid");
@@ -115,6 +118,14 @@ public sealed partial class PayrollRunService
 
     public Task<IReadOnlyList<PayrollRun>> ListAsync(CancellationToken ct = default) =>
         _repository.ListAsync(ct);
+
+    /// <summary>دورات ضمن نطاق فروع المستخدم فقط (التقارير) — المشرف العام يرى الكل.</summary>
+    public async Task<IReadOnlyList<PayrollRun>> ListAsync(ActorContext actor, CancellationToken ct = default)
+    {
+        var runs = await _repository.ListAsync(ct);
+        if (actor.IsSuperAdmin) return runs;
+        return runs.Where(r => r.BranchId is { } b && actor.CanAccessBranch(b)).ToList();
+    }
 
     public Task<PayrollRun?> GetAsync(Guid id, CancellationToken ct = default) =>
         _repository.GetAsync(id, ct);
@@ -161,7 +172,8 @@ public sealed partial class PayrollRunService
         if (actor is not null)
         {
             await EnsureActionAsync(actor, ActionFor(targetStatus), ct);
-            if (targetStatus == PayrollRunStatuses.Approved && !overrideBlockingIssues &&
+            // فصل المهام: منشئ الدورة لا يعتمدها أبداً — حتى مع تجاوز الملاحظات المانعة.
+            if (targetStatus == PayrollRunStatuses.Approved &&
                 current.CreatedBy == actor.UserId && !actor.IsSuperAdmin)
                 throw new ForbiddenException();
             if (overrideBlockingIssues && !await _permissions.HasAsync(actor, ScreenCodes.PayrollRuns,

@@ -94,6 +94,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (string.IsNullOrWhiteSpace(_code) || string.IsNullOrWhiteSpace(_nameAr))
 		{ Snackbar.Add("أدخل كود الحالة واسمها.", Severity.Warning); return; }
 		try

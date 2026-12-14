@@ -52,6 +52,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (string.IsNullOrWhiteSpace(_code) || string.IsNullOrWhiteSpace(_nameAr))
 		{ Snackbar.Add("الكود والاسم العربي مطلوبان.", Severity.Warning); return; }
 		try

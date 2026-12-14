@@ -28,8 +28,8 @@ else
 	</MudPaper>
 	<MudPaper Elevation="0" Class="ubp-card">
 		<MudTable Items="_rows" Dense="true" Hover="true" Striped="true">
-			<HeaderContent><MudTh>الموظف</MudTh><MudTh>النوع</MudTh><MudTh>من</MudTh><MudTh>إلى</MudTh><MudTh>الأيام</MudTh><MudTh>الحالة</MudTh><MudTh></MudTh></HeaderContent>
-			<RowTemplate><MudTd>@context.EmployeeId</MudTd><MudTd>@context.LeaveTypeCode</MudTd><MudTd>@context.FromDate</MudTd><MudTd>@context.ToDate</MudTd><MudTd>@context.Days.ToString("N2")</MudTd><MudTd>@context.Status</MudTd>
+			<HeaderContent><MudTh>الموظف</MudTh><MudTh>النوع</MudTh><MudTh>من</MudTh><MudTh>إلى</MudTh><MudTh>الأيام</MudTh><MudTh>مدفوعة</MudTh><MudTh>الحالة</MudTh><MudTh></MudTh></HeaderContent>
+			<RowTemplate><MudTd>@context.EmployeeId</MudTd><MudTd>@context.LeaveTypeCode</MudTd><MudTd>@context.FromDate</MudTd><MudTd>@context.ToDate</MudTd><MudTd>@context.Days.ToString("N2")</MudTd><MudTd>@(context.IsPaid ? "مدفوعة" : "غير مدفوعة")</MudTd><MudTd>@context.Status</MudTd>
 				<MudTd>
 					@if (context.Status != "approved")
 					{
@@ -38,6 +38,22 @@ else
 					}
 				</MudTd>
 			</RowTemplate>
+		</MudTable>
+	</MudPaper>
+
+	<MudPaper Elevation="0" Class="ubp-card mt-4">
+		<MudText Typo="Typo.h6" Class="mb-3">أنواع الإجازات</MudText>
+		<MudText Class="ubp-muted mb-3">الإجازة المعتمدة من نوع غير مدفوع تُخصم تلقائياً من المرتب بنفس أساس خصم الغياب. نوع غير معرّف هنا يبقى مدفوعاً.</MudText>
+		<MudGrid>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_typeCode" Label="كود النوع" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudTextField @bind-Value="_typeName" Label="اسم النوع" Variant="Variant.Outlined" /></MudItem>
+			<MudItem xs="12" md="3"><MudCheckBox T="bool" @bind-Value="_typePaid" Label="مدفوعة" /></MudItem>
+			<MudItem xs="12" md="3"><MudButton OnClick="SaveTypeAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">حفظ النوع</MudButton></MudItem>
+		</MudGrid>
+		<MudTable Items="_types" Dense="true" Hover="true" Class="mt-3">
+			<HeaderContent><MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>مدفوعة</MudTh></HeaderContent>
+			<RowTemplate><MudTd>@context.Code</MudTd><MudTd>@context.Name</MudTd><MudTd>@(context.IsPaid ? "مدفوعة" : "غير مدفوعة")</MudTd></RowTemplate>
+			<NoRecordsContent><MudText Class="pa-4">لا توجد أنواع معرّفة — كل الإجازات مدفوعة افتراضياً.</MudText></NoRecordsContent>
 		</MudTable>
 	</MudPaper>
 
@@ -111,6 +127,10 @@ else
 	private decimal? _accrualLimit;
 	private PayrollLeaveAccrualPlan? _accrualPlan;
 	private bool _carryOver;
+	private IReadOnlyList<PayrollLeaveType> _types = Array.Empty<PayrollLeaveType>();
+	private string _typeCode = "";
+	private string _typeName = "";
+	private bool _typePaid = true;
 	protected override string ScreenCode => ScreenCodes.PayrollLeaves;
 	protected override async Task OnLoadAsync() => await LoadAsync();
 
@@ -119,6 +139,7 @@ else
 		var date = DateOnly.FromDateTime(DateTime.Today);
 		_rows = await Operations.ListLeavesAsync(date.AddDays(-31), date.AddDays(31));
 		_balances = await LeaveService.ListBalancesAsync(null);
+		_types = await Operations.ListLeaveTypesAsync();
 	}
 
 	private async Task SaveOpeningAsync()
@@ -137,8 +158,22 @@ else
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
+	private async Task SaveTypeAsync()
+	{
+		if (!EnsureCanWrite()) return;
+		if (string.IsNullOrWhiteSpace(_typeCode)) { Snackbar.Add("أدخل كود النوع.", Severity.Error); return; }
+		try
+		{
+			await Operations.UpsertLeaveTypeAsync(new PayrollLeaveType { Code = _typeCode.Trim(), Name = _typeName.Trim(), IsPaid = _typePaid });
+			await LoadAsync();
+			Snackbar.Add("تم حفظ نوع الإجازة.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
 	private async Task CreateAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		if (!Guid.TryParse(_employeeIdText, out var employeeId) || !DateOnly.TryParse(_fromText, out var from) ||
 			!DateOnly.TryParse(_toText, out var to))
 		{

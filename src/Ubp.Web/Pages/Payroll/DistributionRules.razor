@@ -135,6 +135,7 @@ else
 
 	private async Task SaveAsync()
 	{
+		if (!EnsureCanWrite()) return;
 		var rule = new PayrollDistributionRule
 		{
 			Id = _editingId ?? Guid.NewGuid(),
