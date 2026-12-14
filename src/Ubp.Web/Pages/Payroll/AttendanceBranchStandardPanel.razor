@@ -1,0 +1,27 @@
+@inject PayrollShiftService Shifts
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-2">الحضور المعياري لكل فرع</MudText>
+	<MudText Typo="Typo.caption" Class="ubp-muted mb-3">
+		وقت الوصول المعياري الاختياري لكل فرع — يُستخدم فقط عند تفعيل «التأخير بوقت الوصول»
+		في سياسة وردية الموظف، وسماح التأخير من الوردية أو من ملف الموظف إن ضُبط له سماح خاص.
+		اترك الوقت فارغاً لفرع بلا حضور معياري.
+	</MudText>
+	<MudTable Items="_standards" Dense="true" Hover="true">
+		<HeaderContent>
+			<MudTh>الفرع</MudTh><MudTh>وقت الوصول المعياري HH:mm</MudTh><MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@context.BranchName</MudTd>
+			<MudTd>
+				<MudTextField @bind-Value="context.StandardArrivalTime" Variant="Variant.Outlined"
+							  Margin="Margin.Dense" Placeholder="مثال 09:00 — فارغ = بلا معياري" />
+			</MudTd>
+			<MudTd>
+				<MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+						   OnClick="() => SaveAsync(context)" Disabled="_busy">حفظ</MudButton>
+			</MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-4">لا توجد فروع نشطة.</MudText></NoRecordsContent>
+	</MudTable>
+</MudPaper>

@@ -119,9 +119,9 @@ public sealed partial class AttendanceDeviceRepository : IAttendanceDeviceReposi
         var inserted = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
             INSERT INTO attendance_ingest_log
                 (id, device_id, device_employee_code, employee_id, event_timestamp, work_date,
-                 direction, device_record_no, status, reason, payload)
+                 direction, device_record_no, status, reason, payload, event_local_time)
             VALUES (@Id, @DeviceId, @DeviceEmployeeCode, @EmployeeId, @EventTimestamp, @WorkDate,
-                 @Direction, @DeviceRecordNo, 'accepted', 'accepted', @Payload)
+                 @Direction, @DeviceRecordNo, 'accepted', 'accepted', @Payload, @EventLocalTime)
             ON CONFLICT (device_id, device_employee_code, event_timestamp, direction)
                 WHERE status = 'accepted' DO NOTHING
             RETURNING id
@@ -135,9 +135,9 @@ public sealed partial class AttendanceDeviceRepository : IAttendanceDeviceReposi
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO attendance_ingest_log
                 (id, device_id, device_employee_code, employee_id, event_timestamp, work_date,
-                 direction, device_record_no, status, reason, payload)
+                 direction, device_record_no, status, reason, payload, event_local_time)
             VALUES (@Id, @DeviceId, @DeviceEmployeeCode, @EmployeeId, @EventTimestamp, @WorkDate,
-                 @Direction, @DeviceRecordNo, 'rejected', @Reason, @Payload)
+                 @Direction, @DeviceRecordNo, 'rejected', @Reason, @Payload, @EventLocalTime)
             """, row, cancellationToken: ct));
     }
 
@@ -145,7 +145,8 @@ public sealed partial class AttendanceDeviceRepository : IAttendanceDeviceReposi
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<AcceptedAttendanceEvent>(new CommandDefinition("""
-            SELECT event_timestamp AS EventTimestamp, direction AS Direction
+            SELECT event_timestamp AS EventTimestamp, direction AS Direction,
+                   event_local_time AS EventLocalTime
             FROM attendance_ingest_log
             WHERE employee_id = @employeeId AND work_date = @workDate AND status = 'accepted'
             ORDER BY event_timestamp

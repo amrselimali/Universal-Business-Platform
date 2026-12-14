@@ -12,8 +12,9 @@ namespace Ubp.Application.Services;
 /// - work_date = تاريخ event_time في إزاحته المرسَلة.
 /// - ساعات العمل = آخر خروج − أول دخول في اليوم (تُقرَّب لمنزلتين، ولا تقل عن 0)؛
 ///   بلا خروج (أو بلا دخول) تبقى 0 حتى يصل الطرف الآخر.
-/// - دمج لا كتابة كاملة (المرحلة 1): البصمة تحدّث ساعات العمل فقط وتحفظ
-///   إضافي/غياب/عطلة الوردية ووقتي الدخول/الخروج وحالة الصف القائم.
+/// - دمج لا كتابة كاملة: البصمة تحدّث ساعات العمل ووقتي الدخول/الخروج
+///   المحليين (0286 — لتظهر البصمة الناقصة بطرف واحد) وتحفظ إضافي/غياب/عطلة
+///   الوردية وحالة الصف القائم، والوقتان اليدويان لا يُمَسّان.
 /// - صف جديد حالته raw (مثل اليدوي) ويُعتمَد من شاشة الحضور القائمة.
 /// - صف يومية معتمَد (approved) لا يعيد الاستقبال كتابته أبداً — الحدث يُقبَل
 ///   ويُسجَّل، لكن اليومية المعتمَدة تبقى كما اعتُمدت.
@@ -110,6 +111,7 @@ public sealed class AttendanceIngestService
                     DeviceEmployeeCode = ev.DeviceEmployeeCode,
                     EmployeeId = employeeId,
                     EventTimestamp = timestamp.Value.ToUniversalTime(),
+                    EventLocalTime = TimeOnly.FromDateTime(timestamp.Value.DateTime),
                     WorkDate = workDate.Value,
                     Direction = ev.Direction,
                     DeviceRecordNo = ev.DeviceRecordNo,
@@ -155,6 +157,7 @@ public sealed class AttendanceIngestService
             DeviceEmployeeCode = ev.DeviceEmployeeCode,
             EmployeeId = employeeId,
             EventTimestamp = timestamp,
+            EventLocalTime = TimeOnly.FromDateTime(ev.EventTime!.Value.DateTime),
             WorkDate = workDate,
             Direction = ev.Direction,
             DeviceRecordNo = ev.DeviceRecordNo,
@@ -185,14 +188,22 @@ public sealed class AttendanceIngestService
         var events = await _devices.ListAcceptedEventsAsync(employeeId, workDate, ct);
         var instants = events.Select(e => (
             Instant: new DateTimeOffset(DateTime.SpecifyKind(e.EventTimestamp, DateTimeKind.Utc)),
-            e.Direction)).ToList();
-        var firstIn = instants.Where(e => e.Direction == "in").Select(e => e.Instant)
-            .DefaultIfEmpty().Min();
-        var lastOut = instants.Where(e => e.Direction == "out").Select(e => e.Instant)
-            .DefaultIfEmpty().Max();
+            e.Direction, e.EventLocalTime)).ToList();
+        var firstInEvent = instants.Where(e => e.Direction == "in")
+            .OrderBy(e => e.Instant).FirstOrDefault();
+        var lastOutEvent = instants.Where(e => e.Direction == "out")
+            .OrderByDescending(e => e.Instant).FirstOrDefault();
+        var firstIn = firstInEvent.Instant;
+        var lastOut = lastOutEvent.Instant;
         decimal worked = 0;
         if (firstIn != default && lastOut != default && lastOut > firstIn)
             worked = Math.Round((decimal)(lastOut - firstIn).TotalHours, 2);
+        // وقتا اليومية من البصمات المحلية (0286) حتى تظهر البصمة الناقصة بطرف
+        // واحد في قائمة الحالات قبل الحساب — والوقتان اليدويان (يومية معالجة
+        // بوقتين) لا يُمَسّان.
+        var manualTimes = existing is { Status: "processed", CheckIn: not null, CheckOut: not null };
+        var checkIn = manualTimes ? existing!.CheckIn : firstInEvent.EventLocalTime ?? existing?.CheckIn;
+        var checkOut = manualTimes ? existing!.CheckOut : lastOutEvent.EventLocalTime ?? existing?.CheckOut;
 
         // المرحلة 1 — دمج لا كتابة كاملة: البصمة تملك ساعات العمل فقط؛
         // إضافي/غياب/عطلة الوردية ووقتا الدخول/الخروج اليدويان وحالة الصف
@@ -207,8 +218,8 @@ public sealed class AttendanceIngestService
             AbsenceHours = existing?.AbsenceHours ?? 0,
             WeekendOvertimeHours = existing?.WeekendOvertimeHours ?? 0,
             WeekendOvertimeMultiplier = existing?.WeekendOvertimeMultiplier ?? 1m,
-            CheckIn = existing?.CheckIn,
-            CheckOut = existing?.CheckOut,
+            CheckIn = checkIn,
+            CheckOut = checkOut,
             Status = existing?.Status ?? "raw"
         }, ct);
     }

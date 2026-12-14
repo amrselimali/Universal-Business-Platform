@@ -1,0 +1,55 @@
+using Ubp.Core.Models;
+
+namespace Ubp.Infrastructure.Repositories;
+
+/// <summary>واجهة مستودع عمليات المرتبات (حضور/إجازات/تسويات/سلف/جزاءات) — ملف مستقل لسقف 300 سطر.</summary>
+public interface IPayrollOperationsRepository
+{
+    Task<IReadOnlyList<PayrollAttendanceDaily>> ListAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
+    Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default);
+    /// <summary>حالات البصمة الناقصة قبل الحساب (0286).</summary>
+    Task<IReadOnlyList<PayrollIncompletePunchCase>> ListIncompletePunchCasesAsync(
+        DateOnly from, DateOnly to, Guid? branchId = null, Guid? employeeId = null,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollLeaveRequest>> ListLeavesAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
+    Task<Guid> CreateLeaveAsync(PayrollLeaveRequest leave, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollLeaveType>> ListLeaveTypesAsync(CancellationToken ct = default);
+    Task UpsertLeaveTypeAsync(PayrollLeaveType type, CancellationToken ct = default);
+    Task<PayrollLeaveRequest?> GetLeaveAsync(Guid leaveId, CancellationToken ct = default);
+    /// <summary>اعتماد طلب إجازة (يحوّل الحالة إلى approved) — صاحب صلاحية اعتماد الإجازات.</summary>
+    Task<bool> ApproveLeaveAsync(Guid leaveId, Guid userId, CancellationToken ct = default);
+    /// <summary>اعتماد يوميات الحضور في نطاق تاريخي (لا تُعدَّل بعد الاعتماد بصمت).</summary>
+    Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId, Guid userId,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
+    Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, CancellationToken ct = default);
+    Task<bool> ApproveAdjustmentAsync(Guid id, CancellationToken ct = default);
+    Task<IReadOnlyList<EmployeeLoan>> ListLoansAsync(Guid? employeeId = null, CancellationToken ct = default);
+    Task<Guid> CreateLoanAsync(EmployeeLoan loan, CancellationToken ct = default);
+    /// <summary>أقساط سلف مستحقة في فترة (posted، غير مسواة بالكامل، superseded_at فارغ) — الإصلاح 1.
+    /// عند تمرير payrollRunId تُضاف الأقساط التي استهلكتها هذه الدورة نفسها (صف تسوية
+    /// origin='engine' عليها) بمبلغ الاستهلاك السابق، فيعيد حساب الدورة نفس الخصم بدل 0.
+    /// الدمج نفسه يستبعد السلفة الملغاة (0256) فلا يُعاد خصمها عند إعادة حساب الدورة.</summary>
+    Task<IReadOnlyList<DueAdvanceInstallmentRow>> ListDueAdvanceInstallmentsAsync(Guid employeeId,
+        DateOnly from, DateOnly to, Guid? payrollRunId = null, CancellationToken ct = default);
+    /// <summary>جزاءات مستحقة في فترة (بلا خطة: المتبقي كاملاً؛ وبخطة: الأقساط المستحقة) — الإصلاح 1.
+    /// عند تمرير payrollRunId تُضاف الجزاءات/الأقساط التي استهلكتها هذه الدورة نفسها
+    /// (صف تسوية origin='engine' عليها) بمبلغ الاستهلاك السابق.</summary>
+    Task<IReadOnlyList<DuePenaltyRow>> ListDuePenaltiesAsync(Guid employeeId,
+        DateOnly from, DateOnly to, Guid? payrollRunId = null, CancellationToken ct = default);
+    /// <summary>السلف القائمة (المتبقي) لموظف — للتسوية النهائية.</summary>
+    Task<IReadOnlyList<OutstandingAdvanceRow>> ListOutstandingAdvancesAsync(Guid employeeId,
+        CancellationToken ct = default);
+    /// <summary>الجزاءات القائمة (المتبقي) لموظف — للتسوية النهائية.</summary>
+    Task<IReadOnlyList<OutstandingPenaltyRow>> ListOutstandingPenaltiesAsync(Guid employeeId,
+        CancellationToken ct = default);
+    /// <summary>تصفير/إغلاق السلف والجزاءات القائمة بتسويات بعد اعتماد تسوية نهائية — بلا حذف.</summary>
+    Task<int> CloseOutstandingForFinalSettlementAsync(Guid employeeId, DateOnly settleDate,
+        Guid userId, CancellationToken ct = default);
+    /// <summary>تصفير القائم داخل اتصال/معاملة خارجية — ليتحد مع قيد التصفية وإنهاء
+    /// الخدمة في معاملة الاعتماد الواحدة (البند 5)؛ يعيد صفوف التسوية المنشأة.</summary>
+    Task<IReadOnlyList<FinalSettlementClearingRow>> CloseOutstandingForFinalSettlementAsync(
+        Npgsql.NpgsqlConnection? connection, Npgsql.NpgsqlTransaction? tx, Guid employeeId,
+        DateOnly settleDate, Guid userId, CancellationToken ct = default);
+}
+

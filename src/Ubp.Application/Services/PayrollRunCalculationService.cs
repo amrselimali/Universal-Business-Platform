@@ -35,6 +35,8 @@ public sealed partial class PayrollRunCalculationService
     // خضوع الشركة للضريبة/التأمينات/الصحة (0268) — يُقرأ مرة للدورة كلها.
     private readonly ISettingsService _settings;
     private readonly PermissionService? _permissions;
+    // تطبيق قواعد الحضور داخل الدورة (0286) — اختياري حتى لا تنكسر منشئات الاختبارات.
+    private readonly PayrollShiftService? _shiftRules;
 
     public PayrollRunCalculationService(IPayrollRunRepository runs,
         IPayrollFoundationRepository foundation,
@@ -49,7 +51,8 @@ public sealed partial class PayrollRunCalculationService
         IEmployeeAdvanceRepository advances,
         PayrollPolicyResolver policyResolver,
         PayrollDataProviderService providers,
-        ISettingsService settings, PermissionService? permissions = null)
+        ISettingsService settings, PermissionService? permissions = null,
+        PayrollShiftService? shiftRules = null)
     {
         _runs = runs;
         _foundation = foundation;
@@ -66,6 +69,7 @@ public sealed partial class PayrollRunCalculationService
         _providers = providers;
         _settings = settings;
         _permissions = permissions;
+        _shiftRules = shiftRules;
     }
 
     public async Task<PayrollRunCalculationSummary> CalculateRunAsync(Guid runId,
@@ -132,6 +136,25 @@ public sealed partial class PayrollRunCalculationService
                 var blocked = await TransitionAsync(calculating, PayrollRunStatuses.NeedsCorrection, ct);
                 return new PayrollRunCalculationSummary(runId, employees.Count, 0, 0, 0,
                     providerContext.BlockingProblems.Count, blocked.Status);
+            }
+        }
+
+        // تطبيق قواعد الحضور داخل الدورة (0286): فترة المتغيرات كلها دفعة واحدة
+        // قبل حساب أي موظف، فقط لمن ورديته مفعّلة — بلا تفعيل لا كتابة أصلاً
+        // ويبقى التطبيق اليدوي لكل موظف كما كان.
+        if (_shiftRules is not null && !PayrollRunTypes.IsAdjustment(run.RunType))
+        {
+            try
+            {
+                await _shiftRules.ApplyInCycleAsync(
+                    employees.Where(e => e.IsActive).Select(e => e.Id).ToList(),
+                    run.VariablesFrom, cutoffDate, actor, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
+                    "PAYROLL_ATTENDANCE_RULES_APPLY_FAILED",
+                    $"Attendance rules were not applied in-cycle: {ex.Message}", ct);
             }
         }
 

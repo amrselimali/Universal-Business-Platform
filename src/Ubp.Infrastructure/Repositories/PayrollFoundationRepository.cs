@@ -69,6 +69,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
                 tax_treatment_effective_from AS TaxTreatmentEffectiveFrom,
                 nationality_code AS NationalityCode, work_permit_status AS WorkPermitStatus,
                 service_end_date AS ServiceEndDate, working_hours_per_month AS WorkingHoursPerMonth,
+                hourly_rate AS HourlyRate, lateness_grace_minutes AS LatenessGraceMinutes,
                 time_management_enabled AS TimeManagementEnabled, salary_suspended AS SalarySuspended,
                 non_working_wives AS NonWorkingWives, dependents AS Dependents, version AS Version
             FROM payroll_employee_profiles WHERE employee_id = @employeeId
@@ -81,6 +82,12 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
         if (input.Status is not (PayrollEmployeeStatuses.Draft or PayrollEmployeeStatuses.Incomplete
             or PayrollEmployeeStatuses.Approved or PayrollEmployeeStatuses.Suspended or PayrollEmployeeStatuses.Terminated))
             throw new ArgumentException("Unsupported payroll employee status.", nameof(input));
+        if (input.HourlyRate is <= 0)
+            throw new ArgumentOutOfRangeException(nameof(input),
+                "سعر الساعة الصريح يجب أن يكون أكبر من صفر أو فارغاً (الاشتقاق القائم).");
+        if (input.LatenessGraceMinutes is < 0)
+            throw new ArgumentOutOfRangeException(nameof(input),
+                "سماح التأخير لا يكون سالباً.");
         if (input.NonWorkingWives < 0 || input.Dependents < 0)
             throw new ArgumentOutOfRangeException(nameof(input), "Dependent counts cannot be negative.");
 
@@ -91,13 +98,15 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
                  tax_treatment_code, tax_treatment_effective_from, insurance_status_code,
                  comprehensive_health_status_code,
                  nationality_code, work_permit_status,
-                 service_end_date, working_hours_per_month, time_management_enabled,
+                 service_end_date, working_hours_per_month, hourly_rate, lateness_grace_minutes,
+                 time_management_enabled,
                  salary_suspended, non_working_wives, dependents)
             VALUES (@employeeId, @Status, @PayrollGroupId, @NationalId, @PassportNumber, @InsuranceNumber,
                 @TaxTreatmentCode, @TaxTreatmentEffectiveFrom, @InsuranceStatusCode,
                 @ComprehensiveHealthStatusCode, @NationalityCode,
                 @WorkPermitStatus,
-                @ServiceEndDate, @WorkingHoursPerMonth, @TimeManagementEnabled,
+                @ServiceEndDate, @WorkingHoursPerMonth, @HourlyRate, @LatenessGraceMinutes,
+                @TimeManagementEnabled,
                 @SalarySuspended, @NonWorkingWives, @Dependents)
             ON CONFLICT (employee_id) DO UPDATE SET
                 status = EXCLUDED.status, payroll_group_id = EXCLUDED.payroll_group_id,
@@ -111,6 +120,8 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
                 work_permit_status = EXCLUDED.work_permit_status,
                 service_end_date = EXCLUDED.service_end_date,
                 working_hours_per_month = EXCLUDED.working_hours_per_month,
+                hourly_rate = EXCLUDED.hourly_rate,
+                lateness_grace_minutes = EXCLUDED.lateness_grace_minutes,
                 time_management_enabled = EXCLUDED.time_management_enabled,
                 salary_suspended = EXCLUDED.salary_suspended,
                 non_working_wives = EXCLUDED.non_working_wives,
@@ -123,6 +134,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
                 input.ComprehensiveHealthStatusCode,
                 input.NationalityCode,
                 input.WorkPermitStatus, input.ServiceEndDate, input.WorkingHoursPerMonth,
+                input.HourlyRate, input.LatenessGraceMinutes,
                 input.TimeManagementEnabled, input.SalarySuspended, input.NonWorkingWives,
                 input.Dependents
             }, cancellationToken: ct));
@@ -179,6 +191,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
         p.nationality_code AS NationalityCode,
         p.work_permit_status AS WorkPermitStatus, p.service_end_date AS ServiceEndDate,
         p.working_hours_per_month AS WorkingHoursPerMonth,
+        p.hourly_rate AS HourlyRate, p.lateness_grace_minutes AS LatenessGraceMinutes,
         p.time_management_enabled AS TimeManagementEnabled,
         p.salary_suspended AS SalarySuspended, p.non_working_wives AS NonWorkingWives,
         p.dependents AS Dependents, COALESCE(p.version, 0) AS Version,
@@ -253,16 +266,6 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
         return rows.ToDictionary(r => r.GroupId, r => r.Count);
     }
 
-    public async Task EnsureProfileAsync(Guid employeeId, CancellationToken ct = default)
-    {
-        await using var connection = await _factory.OpenAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition("""
-            INSERT INTO payroll_employee_profiles (employee_id, status)
-            VALUES (@employeeId, 'draft')
-            ON CONFLICT (employee_id) DO NOTHING
-            """, new { employeeId }, cancellationToken: ct));
-    }
-
     public async Task<bool> UpdateProfileStatusAsync(Guid employeeId, string status,
         CancellationToken ct = default)
     {
@@ -286,18 +289,4 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
                 service_end_date = COALESCE(@serviceEndDate, payroll_employee_profiles.service_end_date)
             """, new { employeeId, status, serviceEndDate }, tx, cancellationToken: ct)) == 1;
 
-    public async Task<IReadOnlyList<PayrollEmployeeFieldSetting>> ListFieldSettingsAsync(Guid? companyId,
-        CancellationToken ct = default)
-    {
-        await using var connection = await _factory.OpenAsync(ct);
-        var rows = await connection.QueryAsync<PayrollEmployeeFieldSetting>(new CommandDefinition("""
-            SELECT id AS Id, company_id AS CompanyId, field_code AS FieldCode,
-                   is_visible AS IsVisible, is_required AS IsRequired,
-                   effective_from AS EffectiveFrom, effective_to AS EffectiveTo, version AS Version
-            FROM company_employee_field_settings
-            WHERE company_id IS NOT DISTINCT FROM @companyId
-            ORDER BY field_code
-            """, new { companyId }, cancellationToken: ct));
-        return rows.ToList();
-    }
 }

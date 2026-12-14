@@ -7,6 +7,7 @@
 @inject PayrollPostingService PayrollPosting
 @inject BranchService Branching
 @inject IPayrollConfigurationRepository PayrollConfiguration
+@inject IPayrollAttendanceQueries AttendanceQueries
 @inject IDialogService DialogService
 @inject ISnackbar Snackbar
 
@@ -45,6 +46,20 @@ else
 				</MudSelect>
 			</MudItem>
 			<MudItem xs="12" md="3"><MudDatePicker T="DateTime?" Label="@T.T("payroll.runs.expected_payment_date")" @bind-Date="_expectedPaymentDate" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" Clearable="true" /></MudItem>
+			<MudItem xs="12" md="3" Class="d-flex align-center">
+				<MudCheckBox T="bool" @bind-Value="_periodDefaultEnabled" Label="افتراضي فترة المرتب عند إنشاء دورة" />
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudNumericField @bind-Value="_periodStartDay" Label="يوم بداية الفترة (مثال 24)" Min="1" Max="31"
+								 Variant="Variant.Outlined" Disabled="@(!_periodDefaultEnabled)" />
+			</MudItem>
+			<MudItem xs="12" md="2">
+				<MudNumericField @bind-Value="_periodEndDay" Label="يوم نهاية الفترة (مثال 23)" Min="1" Max="31"
+								 Variant="Variant.Outlined" Disabled="@(!_periodDefaultEnabled)" />
+			</MudItem>
+			<MudItem xs="12" md="2" Class="d-flex align-center">
+				<MudButton Variant="Variant.Outlined" OnClick="SavePeriodDefaultsAsync">حفظ الافتراضي وتطبيقه</MudButton>
+			</MudItem>
 			<MudItem xs="12" Class="d-flex" Style="gap:8px">
 				<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="CreateAsync">إنشاء دورة مسودة</MudButton>
 				<MudButton Variant="Variant.Outlined" Color="Color.Secondary" OnClick="CreateAdjustmentAsync"

@@ -171,15 +171,12 @@ public sealed partial class PayrollNetCalculationService
         var missingAbsenceHours = 0m;
         {
             var approvedLeaves = await _operations.ListLeavesAsync(from, to, employee.Id, ct);
-            var approvedLeaveDates = new HashSet<DateOnly>();
-            var unpaidLeaveDates = new HashSet<DateOnly>();
-            foreach (var leave in approvedLeaves.Where(l =>
-                         string.Equals(l.Status, "approved", StringComparison.OrdinalIgnoreCase)))
-                for (var day = leave.FromDate; day <= leave.ToDate; day = day.AddDays(1))
-                {
-                    approvedLeaveDates.Add(day);
-                    if (!leave.IsPaid) unpaidLeaveDates.Add(day);
-                }
+            var (approvedLeaveDates, paidLeaveDates, unpaidLeaveDates) =
+                PayrollAttendancePhase1Rules.LeaveDateSets(approvedLeaves, from, to);
+            // كما في الدورة تماماً (0286): مسح غياب الإجازة المدفوعة، وبلا حضور
+            // طوال الفترة لا خصم شهر كامل عند تفعيل التنبيه.
+            attendance = PayrollAttendancePhase1Rules.ClearPaidLeaveAbsence(
+                attendance, paidLeaveDates, effectiveAttendance.PaidLeaveClearsAbsence);
             if (missingRule.Enabled)
                 missingAbsenceHours = PayrollManualItems.ComputeMissingAbsenceHours(
                     from, to, hireDate, effectiveServiceEnd,
@@ -187,10 +184,17 @@ public sealed partial class PayrollNetCalculationService
                     profile?.TimeManagementEnabled ?? false, missingRule, unpaidLeaveDates);
             missingAbsenceHours += PayrollManualItems.ComputeUnpaidLeaveHours(
                 from, to, approvedLeaves, attendance, effectiveAttendance.HoursPerDay);
+            if (PayrollNoAttendanceAlertModes.Normalize(
+                    effectiveAttendance.NoAttendanceAlertMode)
+                != PayrollNoAttendanceAlertModes.Off
+                && PayrollAttendancePhase1Rules.HasNoAttendance(
+                    attendance, approvedLeaveDates.Count > 0))
+                missingAbsenceHours = 0m;
         }
         var built = PayrollInputsBuilder.BuildInputs(grossBase, insurableBase,
             to.DayNumber - from.DayNumber + 1, effectiveAttendance, basis.ActivatedItems,
-            attendance, adjustments, dueAdvanceInstallments, duePenalties, missingAbsenceHours);
+            attendance, adjustments, dueAdvanceInstallments, duePenalties, missingAbsenceHours,
+            profile?.HourlyRate);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {

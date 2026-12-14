@@ -64,15 +64,12 @@ public sealed partial class PayrollRunCalculationService
         {
             var approvedLeaves = await _operations.ListLeavesAsync(
                 run.VariablesFrom, variablesTo, employee.Id, ct);
-            var approvedLeaveDates = new HashSet<DateOnly>();
-            var unpaidLeaveDates = new HashSet<DateOnly>();
-            foreach (var leave in approvedLeaves.Where(l =>
-                         string.Equals(l.Status, "approved", StringComparison.OrdinalIgnoreCase)))
-                for (var day = leave.FromDate; day <= leave.ToDate; day = day.AddDays(1))
-                {
-                    approvedLeaveDates.Add(day);
-                    if (!leave.IsPaid) unpaidLeaveDates.Add(day);
-                }
+            var (approvedLeaveDates, paidLeaveDates, unpaidLeaveDates) =
+                PayrollAttendancePhase1Rules.LeaveDateSets(
+                    approvedLeaves, run.VariablesFrom, variablesTo);
+            // إجازة مدفوعة معتمدة تمسح غياب صف اليومية (0286) عند تفعيلها.
+            attendance = PayrollAttendancePhase1Rules.ClearPaidLeaveAbsence(
+                attendance, paidLeaveDates, effectiveAttendance.PaidLeaveClearsAbsence);
             if (missingRule.Enabled)
                 missingAbsenceHours = PayrollManualItems.ComputeMissingAbsenceHours(
                     run.VariablesFrom, variablesTo, hireDate, profile?.ServiceEndDate,
@@ -82,6 +79,32 @@ public sealed partial class PayrollRunCalculationService
             missingAbsenceHours += PayrollManualItems.ComputeUnpaidLeaveHours(
                 run.VariablesFrom, variablesTo, approvedLeaves, attendance,
                 effectiveAttendance.HoursPerDay);
+            // نشط بلا حضور طوال الفترة (0286): تنبيه/ملاحظة مانعة حسب إعداد
+            // الوردية بدل خصم الشهر كاملاً — بلا تفعيل يبقى الخصم كما كان.
+            var alertMode = PayrollNoAttendanceAlertModes.Normalize(
+                effectiveAttendance.NoAttendanceAlertMode);
+            if (alertMode != PayrollNoAttendanceAlertModes.Off
+                && PayrollAttendancePhase1Rules.HasNoAttendance(
+                    attendance, approvedLeaveDates.Count > 0))
+            {
+                missingAbsenceHours = 0m;
+                await AddIssueAsync(run.Id,
+                    alertMode == PayrollNoAttendanceAlertModes.Blocking
+                        ? PayrollIssueSeverities.Blocking : PayrollIssueSeverities.Warning,
+                    "PAYROLL_NO_ATTENDANCE_PERIOD",
+                    $"Employee {employee.Code}: no attendance in the variables period " +
+                    $"({run.VariablesFrom:yyyy-MM-dd}..{variablesTo:yyyy-MM-dd}); " +
+                    "missing-day deduction was not applied.", ct);
+            }
+            // حالات بصمة ناقصة قبل الحساب (0286): تنبيه يوجّه لقائمة الحالات في
+            // شاشة الحضور للاعتماد/التعديل — لا استكمال تلقائي في الحساب.
+            var incompleteDays = PayrollAttendancePhase1Rules.IncompletePunchDays(attendance);
+            if (effectiveAttendance.IncompletePunchEnabled && incompleteDays > 0)
+                await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
+                    "PAYROLL_INCOMPLETE_PUNCH",
+                    $"Employee {employee.Code}: {incompleteDays} incomplete punch day(s) " +
+                    "in the variables period; review them in the attendance screen " +
+                    "before approving the run.", ct);
         }
 
         var scopeType = taxSettings is not null && PayrollTaxScopes.IsValid(taxSettings.ScopeType)
@@ -157,7 +180,7 @@ public sealed partial class PayrollRunCalculationService
         var periodDays = run.SalaryTo.DayNumber - run.SalaryFrom.DayNumber + 1;
         var built = PayrollInputsBuilder.BuildInputs(proratedGross, proratedInsurable, periodDays,
             effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
-            dueAdvanceInstallments, duePenalties, missingAbsenceHours);
+            dueAdvanceInstallments, duePenalties, missingAbsenceHours, profile?.HourlyRate);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {

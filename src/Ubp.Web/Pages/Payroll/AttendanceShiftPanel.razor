@@ -84,6 +84,59 @@
 			</MudSelect>
 		</MudItem>
 	</MudGrid>
+	<MudText Typo="Typo.subtitle2" Class="mt-3">قواعد الحضور الإضافية (كلها معطّلة حتى تُفعَّل هنا)</MudText>
+	<MudGrid Class="mt-1">
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" Label="أساس خصم اليوم" @bind-Value="_shiftDayDeductionBasis" Variant="Variant.Outlined">
+				<MudSelectItem T="string" Value="@PayrollDayDeductionBases.PeriodDays">أيام الفترة الفعلية</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollDayDeductionBases.FixedDivisor">مقسوم ثابت</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudNumericField T="decimal?" @bind-Value="_shiftDayDeductionDivisor" Label="المقسوم الثابت (مثال 30)"
+							 Min="0" Variant="Variant.Outlined"
+							 Disabled="@(_shiftDayDeductionBasis != PayrollDayDeductionBases.FixedDivisor)" />
+		</MudItem>
+		<MudItem xs="12" md="3" Class="d-flex align-center">
+			<MudCheckBox T="bool" @bind-Value="_shiftIncompleteEnabled" Label="استكمال البصمة الناقصة بساعات الموظف القياسية" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudTextField @bind-Value="_shiftIncompleteThreshold" Label="حد وقت البصمة دخول/خروج HH:mm (فارغ = نمط الموظف)"
+						  Variant="Variant.Outlined" Disabled="@(!_shiftIncompleteEnabled)" />
+		</MudItem>
+		<MudItem xs="12" md="2" Class="d-flex align-center">
+			<MudCheckBox T="bool" @bind-Value="_shiftApplyInCycle" Label="تطبيق القواعد داخل دورة المرتبات" />
+		</MudItem>
+	</MudGrid>
+	<MudGrid Class="mt-1">
+		<MudItem xs="12" md="3" Class="d-flex align-center">
+			<MudCheckBox T="bool" @bind-Value="_shiftLatenessByArrival" Label="التأخير بوقت الوصول مقابل الحضور المعياري للفرع" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudNumericField T="decimal?" @bind-Value="_shiftTier2Threshold" Label="حد شريحة الإضافي الثانية (ساعات)"
+							 Min="0" Variant="Variant.Outlined" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudNumericField T="decimal?" @bind-Value="_shiftTier2Multiplier" Label="معامل الشريحة الثانية"
+							 Min="0" Max="10" Variant="Variant.Outlined" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudNumericField @bind-Value="_shiftRestDayAllowance" Label="أيام راحة بالفترة لا تُحسب غياباً"
+							 Min="0" Variant="Variant.Outlined" />
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" Label="نشط بلا حضور طوال الفترة" @bind-Value="_shiftNoAttendanceAlert" Variant="Variant.Outlined">
+				<MudSelectItem T="string" Value="@PayrollNoAttendanceAlertModes.Off">خصم كما هو (بلا تنبيه)</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollNoAttendanceAlertModes.Warning">تنبيه بدل خصم الشهر كاملاً</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollNoAttendanceAlertModes.Blocking">ملاحظة مانعة بدل خصم الشهر كاملاً</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+	</MudGrid>
+	<MudGrid Class="mt-1">
+		<MudItem xs="12" md="4" Class="d-flex align-center">
+			<MudCheckBox T="bool" @bind-Value="_shiftPaidLeaveClears" Label="إجازة مدفوعة معتمدة تمسح غياب صف اليومية" />
+		</MudItem>
+	</MudGrid>
 	<MudText Typo="Typo.caption" Class="ubp-muted">ساعات يوم العمل تُشتق من الوردية نفسها: (دقائق الوردية − الراحة) ÷ 60 = @ShiftHoursPerDay ساعة.</MudText>
 
 	<MudTable Items="_shifts" Dense="true" Hover="true" Class="mt-3">

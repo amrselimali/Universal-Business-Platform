@@ -38,6 +38,9 @@ public partial class Runs
 	private PayrollRunEmployeeStats? _stats;
 	private IReadOnlyList<PayrollRunEmployeeState> _runEmployees = Array.Empty<PayrollRunEmployeeState>();
 	private bool _calculating;
+	private bool _periodDefaultEnabled;
+	private int _periodStartDay = 1;
+	private int _periodEndDay = 31;
 
 	protected override string ScreenCode => ScreenCodes.PayrollRuns;
 
@@ -48,6 +51,38 @@ public partial class Runs
 		if (Actor is not null)
 			_branches = await Branching.OptionsAsync(Actor);
 		_groups = await PayrollConfiguration.ListGroupsAsync();
+		// افتراضي فترة المرتب المفعَّل يملأ تواريخ الإنشاء (مرتب ومتغيرات).
+		var defaults = await AttendanceQueries.GetPeriodDefaultsAsync();
+		_periodDefaultEnabled = defaults.IsEnabled;
+		_periodStartDay = defaults.StartDay;
+		_periodEndDay = defaults.EndDay;
+		if (defaults.IsEnabled) ApplyPeriodDefaults(defaults);
+	}
+
+	private void ApplyPeriodDefaults(PayrollPeriodDefaults defaults)
+	{
+		var (from, to) = defaults.Resolve(DateOnly.FromDateTime(DateTime.Today));
+		_salaryFrom = from.ToString("yyyy-MM-dd");
+		_salaryTo = to.ToString("yyyy-MM-dd");
+		_variablesFrom = _salaryFrom;
+		_variablesTo = _salaryTo;
+	}
+
+	private async Task SavePeriodDefaultsAsync()
+	{
+		var defaults = new PayrollPeriodDefaults
+		{
+			IsEnabled = _periodDefaultEnabled,
+			StartDay = Math.Clamp(_periodStartDay, 1, 31),
+			EndDay = Math.Clamp(_periodEndDay, 1, 31)
+		};
+		try
+		{
+			await AttendanceQueries.SavePeriodDefaultsAsync(defaults, Actor?.UserId);
+			if (defaults.IsEnabled) ApplyPeriodDefaults(defaults);
+			Snackbar.Add("تم حفظ افتراضي فترة المرتب.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
 	/// <summary>تحديث مؤشر قيود الدفع المسودة للدورات المعروضة (المشكلة 8) —

@@ -82,6 +82,31 @@ public static class PayrollWeekendMultiplierModes
         };
 }
 
+/// <summary>أساس خصم اليوم (0286): أيام الفترة الفعلية أو مقسوم ثابت يحدده المستخدم.</summary>
+public static class PayrollDayDeductionBases
+{
+    public const string PeriodDays = "period_days";
+    public const string FixedDivisor = "fixed_divisor";
+    public static bool IsValid(string? value) => value is PeriodDays or FixedDivisor;
+    public static string Normalize(string? value) => IsValid(value) ? value! : PeriodDays;
+
+    /// <summary>المقسوم الفعلي: الثابت إن اختير وكان موجباً، وإلا أيام الفترة الفعلية.</summary>
+    public static decimal ResolveDivisor(string? basis, decimal? fixedDivisor, int periodDays) =>
+        Normalize(basis) == FixedDivisor && fixedDivisor is > 0
+            ? fixedDivisor.Value
+            : Math.Max(1, periodDays);
+}
+
+/// <summary>تنبيه نشط بلا حضور طوال الفترة (0286): معطّل أو تنبيه أو ملاحظة مانعة.</summary>
+public static class PayrollNoAttendanceAlertModes
+{
+    public const string Off = "off";
+    public const string Warning = "warning";
+    public const string Blocking = "blocking";
+    public static bool IsValid(string? value) => value is Off or Warning or Blocking;
+    public static string Normalize(string? value) => IsValid(value) ? value! : Off;
+}
+
 /// <summary>
 /// قاعدة خصم الغياب وأثر الإضافي — صف واحد على مستوى الشركة (جدول
 /// payroll_attendance_settings، 0253)، على نمط payroll_loan_settings.
@@ -112,6 +137,30 @@ public sealed class PayrollAttendanceSettings
     public string ProrationMethod { get; set; } = PayrollProrationMethods.Calendar;
     /// <summary>أيام عطلة نهاية الأسبوع بأسماء إنجليزية مفصولة بفاصلة، مثال "Friday,Saturday".</summary>
     public string? WeekendDays { get; set; } = "Friday,Saturday";
+
+    // -- المرحلة 1 (0286): كلها على سياسة الوردية، وافتراضياتها تحفظ السلوك القائم --
+    /// <summary>أساس خصم اليوم: 'period_days' (أيام الفترة الفعلية) أو 'fixed_divisor' (مقسوم ثابت).</summary>
+    public string DayDeductionBasis { get; set; } = PayrollDayDeductionBases.PeriodDays;
+    /// <summary>المقسوم الثابت لخصم اليوم (مثال 30) — يُستخدم فقط مع fixed_divisor.</summary>
+    public decimal? DayDeductionDivisor { get; set; }
+    /// <summary>استكمال البصمة الناقصة بساعات الموظف القياسية (بعد اعتماد الحالة من الشاشة).</summary>
+    public bool IncompletePunchEnabled { get; set; }
+    /// <summary>حد وقت اعتبار البصمة الواحدة دخولاً/خروجاً؛ null = نمط الموظف/الوردية.</summary>
+    public TimeOnly? IncompleteThresholdTime { get; set; }
+    /// <summary>تطبيق قواعد الحضور داخل دورة المرتبات على فترة المتغيرات كلها قبل الحساب.</summary>
+    public bool ApplyRulesInCycle { get; set; }
+    /// <summary>التأخير بوقت الوصول مقابل الحضور المعياري للفرع.</summary>
+    public bool LatenessByArrivalEnabled { get; set; }
+    /// <summary>حد ساعات الإضافي الذي تبدأ بعده الشريحة الثانية؛ null = بلا شريحة ثانية.</summary>
+    public decimal? OvertimeTier2ThresholdHours { get; set; }
+    /// <summary>معامل الشريحة الثانية للإضافي.</summary>
+    public decimal? OvertimeTier2Multiplier { get; set; }
+    /// <summary>عدّاد أيام الراحة في الفترة التي لا تُحسب غياباً (0 = معطّل).</summary>
+    public int RestDayAllowance { get; set; }
+    /// <summary>نشط بلا حضور طوال الفترة: 'off' أو 'warning' أو 'blocking' بدل خصم الشهر كاملاً.</summary>
+    public string NoAttendanceAlertMode { get; set; } = PayrollNoAttendanceAlertModes.Off;
+    /// <summary>إجازة مدفوعة معتمدة تمسح ساعات غياب صف اليومية في يومها.</summary>
+    public bool PaidLeaveClearsAbsence { get; set; }
 
     public Guid? UpdatedBy { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }

@@ -54,6 +54,10 @@ else
 	@* (2) الاستيراد: يدوي أو بصمة — كلاهما يظهر في جزء اليوميات. *@
 	<AttendanceImportPanel Actor="Actor" OnImported="LoadRowsAsync" />
 
+	@* (2ب) حالات البصمة الناقصة قبل الحساب — الفترة والفرع من فلترة اليوميات أدناه. *@
+	<AttendanceIncompletePanel Actor="Actor" From="FilterRange().From" To="FilterRange().To"
+							   BranchId="_filterBranchId" OnApproved="LoadRowsAsync" />
+
 	@* (3) اليوميات: فترة المتغيرات من دورة المرتبات + فلترة الفرع/الموظف/الأيام. *@
 	<MudPaper Elevation="0" Class="ubp-card">
 		<MudText Typo="Typo.h6" Class="mb-2">يوميات الحضور</MudText>

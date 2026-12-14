@@ -19,10 +19,19 @@ public interface IPayrollShiftRepository
     /// </summary>
     Task<IReadOnlyList<EmployeeAppointmentMinutes>> ListAppointmentMinutesAsync(Guid employeeId,
         DateOnly from, DateOnly to, CancellationToken ct = default);
+    /// <summary>الحضور المعياري لكل فرع (0286) — فروع بلا صف تظهر بلا وقت معياري.</summary>
+    Task<IReadOnlyList<BranchAttendanceStandard>> ListBranchStandardsAsync(
+        CancellationToken ct = default);
+    /// <summary>حفظ الحضور المعياري لفرع (وقت فارغ = إلغاء المعياري) — 0286.</summary>
+    Task UpsertBranchStandardAsync(Guid branchId, string? standardArrivalTime, Guid? userId,
+        CancellationToken ct = default);
+    /// <summary>فرع الموظف وسماح تأخيره الخاص (0286) لحساب التأخير بوقت الوصول.</summary>
+    Task<(Guid? BranchId, int? LatenessGraceMinutes)> GetEmployeeArrivalContextAsync(
+        Guid employeeId, CancellationToken ct = default);
 }
 
 /// <summary>الورديات وإسنادها للموظفين بفترات سريان — على الجداول الجديدة 0208.</summary>
-public sealed class PayrollShiftRepository : IPayrollShiftRepository
+public sealed partial class PayrollShiftRepository : IPayrollShiftRepository
 {
     private readonly IDbConnectionFactory _factory;
     public PayrollShiftRepository(IDbConnectionFactory factory) => _factory = factory;
@@ -44,6 +53,17 @@ public sealed class PayrollShiftRepository : IPayrollShiftRepository
                    absence_enabled AS AbsenceDeductionEnabled, absence_basis AS AbsenceBasis,
                    overtime_multiplier AS OvertimeMultiplier,
                    proration_method AS ProrationMethod, weekend_days AS WeekendDays,
+                   day_deduction_basis AS DayDeductionBasis,
+                   day_deduction_divisor AS DayDeductionDivisor,
+                   incomplete_punch_enabled AS IncompletePunchEnabled,
+                   to_char(incomplete_threshold_time, 'HH24:MI') AS IncompleteThresholdTime,
+                   apply_rules_in_cycle AS ApplyRulesInCycle,
+                   lateness_by_arrival_enabled AS LatenessByArrivalEnabled,
+                   overtime_tier2_threshold_hours AS OvertimeTier2ThresholdHours,
+                   overtime_tier2_multiplier AS OvertimeTier2Multiplier,
+                   rest_day_allowance AS RestDayAllowance,
+                   no_attendance_alert_mode AS NoAttendanceAlertMode,
+                   paid_leave_clears_absence AS PaidLeaveClearsAbsence,
                    is_active AS IsActive, version AS Version
             FROM attendance_shifts
             ORDER BY code
@@ -95,6 +115,17 @@ public sealed class PayrollShiftRepository : IPayrollShiftRepository
                     absence_enabled = @AbsenceDeductionEnabled, absence_basis = @AbsenceBasis,
                     overtime_multiplier = @OvertimeMultiplier,
                     proration_method = @ProrationMethod, weekend_days = @WeekendDays,
+                    day_deduction_basis = @DayDeductionBasis,
+                    day_deduction_divisor = @DayDeductionDivisor,
+                    incomplete_punch_enabled = @IncompletePunchEnabled,
+                    incomplete_threshold_time = @IncompleteThreshold,
+                    apply_rules_in_cycle = @ApplyRulesInCycle,
+                    lateness_by_arrival_enabled = @LatenessByArrivalEnabled,
+                    overtime_tier2_threshold_hours = @OvertimeTier2ThresholdHours,
+                    overtime_tier2_multiplier = @OvertimeTier2Multiplier,
+                    rest_day_allowance = @RestDayAllowance,
+                    no_attendance_alert_mode = @NoAttendanceAlertMode,
+                    paid_leave_clears_absence = @PaidLeaveClearsAbsence,
                     is_active = @IsActive, version = version + 1
                 WHERE id = @Id
                 RETURNING id
@@ -113,6 +144,15 @@ public sealed class PayrollShiftRepository : IPayrollShiftRepository
                 shift.OvertimeMultiplier,
                 ProrationMethod = PayrollProrationMethods.Normalize(shift.ProrationMethod),
                 WeekendDays = NormalizeWeekendDays(shift.WeekendDays),
+                DayDeductionBasis = PayrollDayDeductionBases.Normalize(shift.DayDeductionBasis),
+                shift.DayDeductionDivisor, shift.IncompletePunchEnabled,
+                IncompleteThreshold = ParseTimeOrNull(shift.IncompleteThresholdTime),
+                shift.ApplyRulesInCycle, shift.LatenessByArrivalEnabled,
+                shift.OvertimeTier2ThresholdHours, shift.OvertimeTier2Multiplier,
+                RestDayAllowance = Math.Max(0, shift.RestDayAllowance),
+                NoAttendanceAlertMode = PayrollNoAttendanceAlertModes.Normalize(
+                    shift.NoAttendanceAlertMode),
+                shift.PaidLeaveClearsAbsence,
                 shift.IsActive
             }, cancellationToken: ct));
             if (updated is null)
@@ -126,12 +166,20 @@ public sealed class PayrollShiftRepository : IPayrollShiftRepository
                  break_minutes, grace_minutes, overtime_after_minutes, late_basis, overtime_basis,
                  weekend_as_overtime, weekend_multiplier_mode, overtime_enabled,
                  lateness_deduction_enabled, absence_enabled, absence_basis, overtime_multiplier,
-                 proration_method, weekend_days, is_active)
+                 proration_method, weekend_days, day_deduction_basis, day_deduction_divisor,
+                 incomplete_punch_enabled, incomplete_threshold_time, apply_rules_in_cycle,
+                 lateness_by_arrival_enabled, overtime_tier2_threshold_hours,
+                 overtime_tier2_multiplier, rest_day_allowance, no_attendance_alert_mode,
+                 paid_leave_clears_absence, is_active)
             VALUES (@Id, @CompanyId, @BranchId, @Code, @NameAr, @Start, @End, @CrossesMidnight,
                     @BreakMinutes, @GraceMinutes, @OvertimeAfterMinutes, @LateBasis, @OvertimeBasis,
                     @WeekendAsOvertime, @WeekendMultiplierMode, @OvertimeEnabled,
                     @LatenessDeductionEnabled, @AbsenceDeductionEnabled, @AbsenceBasis,
-                    @OvertimeMultiplier, @ProrationMethod, @WeekendDays, @IsActive)
+                    @OvertimeMultiplier, @ProrationMethod, @WeekendDays, @DayDeductionBasis,
+                    @DayDeductionDivisor, @IncompletePunchEnabled, @IncompleteThreshold,
+                    @ApplyRulesInCycle, @LatenessByArrivalEnabled, @OvertimeTier2ThresholdHours,
+                    @OvertimeTier2Multiplier, @RestDayAllowance, @NoAttendanceAlertMode,
+                    @PaidLeaveClearsAbsence, @IsActive)
             ON CONFLICT (company_id, code) DO UPDATE SET
                 name_ar = EXCLUDED.name_ar, start_time = EXCLUDED.start_time,
                 end_time = EXCLUDED.end_time, crosses_midnight = EXCLUDED.crosses_midnight,
@@ -145,6 +193,17 @@ public sealed class PayrollShiftRepository : IPayrollShiftRepository
                 absence_enabled = EXCLUDED.absence_enabled, absence_basis = EXCLUDED.absence_basis,
                 overtime_multiplier = EXCLUDED.overtime_multiplier,
                 proration_method = EXCLUDED.proration_method, weekend_days = EXCLUDED.weekend_days,
+                day_deduction_basis = EXCLUDED.day_deduction_basis,
+                day_deduction_divisor = EXCLUDED.day_deduction_divisor,
+                incomplete_punch_enabled = EXCLUDED.incomplete_punch_enabled,
+                incomplete_threshold_time = EXCLUDED.incomplete_threshold_time,
+                apply_rules_in_cycle = EXCLUDED.apply_rules_in_cycle,
+                lateness_by_arrival_enabled = EXCLUDED.lateness_by_arrival_enabled,
+                overtime_tier2_threshold_hours = EXCLUDED.overtime_tier2_threshold_hours,
+                overtime_tier2_multiplier = EXCLUDED.overtime_tier2_multiplier,
+                rest_day_allowance = EXCLUDED.rest_day_allowance,
+                no_attendance_alert_mode = EXCLUDED.no_attendance_alert_mode,
+                paid_leave_clears_absence = EXCLUDED.paid_leave_clears_absence,
                 is_active = EXCLUDED.is_active, version = attendance_shifts.version + 1
             RETURNING id
             """, new
@@ -162,6 +221,15 @@ public sealed class PayrollShiftRepository : IPayrollShiftRepository
             shift.OvertimeMultiplier,
             ProrationMethod = PayrollProrationMethods.Normalize(shift.ProrationMethod),
             WeekendDays = NormalizeWeekendDays(shift.WeekendDays),
+            DayDeductionBasis = PayrollDayDeductionBases.Normalize(shift.DayDeductionBasis),
+            shift.DayDeductionDivisor, shift.IncompletePunchEnabled,
+            IncompleteThreshold = ParseTimeOrNull(shift.IncompleteThresholdTime),
+            shift.ApplyRulesInCycle, shift.LatenessByArrivalEnabled,
+            shift.OvertimeTier2ThresholdHours, shift.OvertimeTier2Multiplier,
+            RestDayAllowance = Math.Max(0, shift.RestDayAllowance),
+            NoAttendanceAlertMode = PayrollNoAttendanceAlertModes.Normalize(
+                shift.NoAttendanceAlertMode),
+            shift.PaidLeaveClearsAbsence,
             shift.IsActive
         }, cancellationToken: ct));
     }
@@ -194,55 +262,7 @@ public sealed class PayrollShiftRepository : IPayrollShiftRepository
         return rows.ToList();
     }
 
-    public async Task<IReadOnlyList<AttendanceShiftAssignment>> ListAssignmentsAsync(Guid? employeeId,
-        CancellationToken ct = default)
-    {
-        await using var connection = await _factory.OpenAsync(ct);
-        var rows = await connection.QueryAsync<AttendanceShiftAssignment>(new CommandDefinition("""
-            SELECT a.id AS Id, a.employee_id AS EmployeeId, a.shift_id AS ShiftId,
-                   s.code AS ShiftCode, a.effective_from AS EffectiveFrom, a.effective_to AS EffectiveTo
-            FROM attendance_shift_assignments a
-            JOIN attendance_shifts s ON s.id = a.shift_id
-            WHERE a.is_active AND (@employeeId IS NULL OR a.employee_id = @employeeId)
-            ORDER BY a.effective_from DESC
-            LIMIT 500
-            """, new { employeeId }, cancellationToken: ct));
-        return rows.ToList();
-    }
+    private static TimeOnly? ParseTimeOrNull(string? value) =>
+        TimeOnly.TryParse(value, out var time) ? time : null;
 
-    public async Task<Guid> AssignAsync(AttendanceShiftAssignment assignment, CancellationToken ct = default)
-    {
-        if (assignment.EffectiveTo is not null && assignment.EffectiveTo < assignment.EffectiveFrom)
-            throw new ArgumentException("Shift assignment effective range is invalid.", nameof(assignment));
-
-        await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
-            INSERT INTO attendance_shift_assignments
-                (id, employee_id, shift_id, effective_from, effective_to, is_active)
-            VALUES (@Id, @EmployeeId, @ShiftId, @EffectiveFrom, @EffectiveTo, true)
-            ON CONFLICT (employee_id, effective_from) DO UPDATE SET
-                shift_id = EXCLUDED.shift_id, effective_to = EXCLUDED.effective_to, is_active = true
-            RETURNING id
-            """, new
-        {
-            Id = assignment.Id == Guid.Empty ? Guid.NewGuid() : assignment.Id,
-            assignment.EmployeeId, assignment.ShiftId, assignment.EffectiveFrom, assignment.EffectiveTo
-        }, cancellationToken: ct));
-    }
-
-    public async Task<AttendanceShiftAssignment?> GetAssignmentAsync(Guid employeeId, DateOnly date,
-        CancellationToken ct = default)
-    {
-        await using var connection = await _factory.OpenAsync(ct);
-        return await connection.QuerySingleOrDefaultAsync<AttendanceShiftAssignment>(new CommandDefinition("""
-            SELECT a.id AS Id, a.employee_id AS EmployeeId, a.shift_id AS ShiftId,
-                   s.code AS ShiftCode, a.effective_from AS EffectiveFrom, a.effective_to AS EffectiveTo
-            FROM attendance_shift_assignments a
-            JOIN attendance_shifts s ON s.id = a.shift_id
-            WHERE a.employee_id = @employeeId AND a.is_active
-              AND a.effective_from <= @date AND (a.effective_to IS NULL OR a.effective_to >= @date)
-            ORDER BY a.effective_from DESC
-            LIMIT 1
-            """, new { employeeId, date }, cancellationToken: ct));
-    }
 }

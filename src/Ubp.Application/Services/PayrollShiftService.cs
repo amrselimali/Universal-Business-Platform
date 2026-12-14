@@ -9,7 +9,7 @@ namespace Ubp.Application.Services;
 /// الورديات: تعريف الوردية وإسنادها وتطبيق قواعدها على اليوميات (بند 11.2).
 /// الوردية الليلية الممتدة بين يومين تُحسب ليوم واحد عبر دقائق مجدولة تتجاوز 24 ساعة عند الحاجة.
 /// </summary>
-public sealed class PayrollShiftService
+public sealed partial class PayrollShiftService
 {
     private readonly IPayrollShiftRepository _shifts;
     private readonly IPayrollOperationsRepository _operations;
@@ -111,6 +111,23 @@ public sealed class PayrollShiftService
             ? (await _shifts.ListAppointmentMinutesAsync(employeeId, from, to, ct))
                 .ToDictionary(x => x.WorkDate, x => x.Minutes)
             : new Dictionary<DateOnly, int>();
+        // سياق الوصول (0286): فرع الموظف وسماحه الخاص والحضور المعياري لفرعه —
+        // يُقرأ مرة واحدة فقط عند وجود وردية تفعّل التأخير بوقت الوصول أو سماح موظف.
+        var (employeeBranchId, employeeGrace) =
+            await _shifts.GetEmployeeArrivalContextAsync(employeeId, ct);
+        TimeOnly? branchStandard = null;
+        if (employeeBranchId is { } branchId && allShifts.Any(x => x.LatenessByArrivalEnabled))
+        {
+            var standard = (await _shifts.ListBranchStandardsAsync(ct))
+                .FirstOrDefault(x => x.BranchId == branchId && x.IsActive);
+            if (TimeOnly.TryParse(standard?.StandardArrivalTime, out var parsed))
+                branchStandard = parsed;
+        }
+        // أيام الإجازة المدفوعة المعتمدة (0286) — تُقرأ فقط عند تفعيل مسح الغياب.
+        var paidLeaveDates = allShifts.Any(x => x.PaidLeaveClearsAbsence)
+            ? PayrollAttendancePhase1Rules.LeaveDateSets(
+                await _operations.ListLeavesAsync(from, to, employeeId, ct), from, to).Paid
+            : new HashSet<DateOnly>();
         // أيام العطلة ومعامل الإضافة من الوردية نفسها (0276) — لا قاعدة عامة.
         var results = new List<ShiftDayEvaluation>();
 
@@ -132,8 +149,20 @@ public sealed class PayrollShiftService
             var appointment = appointmentMinutes.TryGetValue(day.WorkDate, out var minutes) ? minutes : 0;
             var lateScheduled = ResolveLateMinutes(shift, appointment);
             var overtimeScheduled = ResolveOvertimeMinutes(shift, appointment);
+            // سماح تأخير الموظف الخاص (0286) يغلب سماح الوردية إن ضُبط في ملفه.
+            var graceMinutes = employeeGrace ?? shift.GraceMinutes;
             var (absenceHours, overtimeHours) = Compute(lateScheduled, overtimeScheduled, workedMinutes,
-                shift.GraceMinutes, shift.OvertimeAfterMinutes);
+                graceMinutes, shift.OvertimeAfterMinutes);
+            // التأخير بوقت الوصول (0286): وصول بعد الحضور المعياري للفرع يُخصم
+            // حتى لو عوّض الموظف الساعات لاحقاً — الأكبر من نقص الساعات والتأخير
+            // (لا مجموعهما فلا خصم مضاعف).
+            if (shift.LatenessByArrivalEnabled && branchStandard is { } standardArrival
+                && day.CheckIn is { } checkIn)
+            {
+                var lateHours = decimal.Round(PayrollArrivalLateness.LateMinutes(
+                    checkIn, standardArrival, graceMinutes, lateScheduled) / 60m, 2);
+                absenceHours = Math.Max(absenceHours, lateHours);
+            }
 
             // قواعد الوردية (0275/0276): حضور العطلة إضافي، والمفتاحان، ومعامل العطلة.
             var weekendDays = PayrollWeekendDays.Parse(shift.WeekendDays);
@@ -148,6 +177,9 @@ public sealed class PayrollShiftService
             }
             if (!shift.OvertimeEnabled) { overtimeHours = 0m; weekendOvertimeHours = 0m; }
             if (!shift.LatenessDeductionEnabled) absenceHours = 0m;
+            // إجازة مدفوعة معتمدة تمسح غياب صف اليومية (0286) عند تفعيلها.
+            if (shift.PaidLeaveClearsAbsence && paidLeaveDates.Contains(day.WorkDate))
+                absenceHours = 0m;
 
             results.Add(new ShiftDayEvaluation
             {
@@ -155,7 +187,8 @@ public sealed class PayrollShiftService
                 ShiftCode = shift.Code, ScheduledMinutes = lateScheduled,
                 WorkedMinutes = workedMinutes, AbsenceHours = absenceHours,
                 OvertimeHours = overtimeHours, WeekendOvertimeHours = weekendOvertimeHours,
-                WeekendOvertimeMultiplier = weekendMultiplier
+                WeekendOvertimeMultiplier = weekendMultiplier,
+                ApplyRulesInCycle = shift.ApplyRulesInCycle
             });
         }
         return results;
@@ -163,22 +196,52 @@ public sealed class PayrollShiftService
 
     /// <summary>يطبّق نتيجة الوردية على يوميات الحضور (غياب/إضافي) مع الحفاظ على الساعات المسجلة.
     /// المسار الصحيح لتسجيل الغياب: صف يومية موجود يُملأ بـ AbsenceHours هنا؛
-    /// يوم بلا صف يومية لا يُنشأ له صف ولا يُعامل غياباً، وإجازة معتمدة
-    /// (leave_requests) لا تُحوَّل إلى صف يومية ولا أثر مالي لها تلقائياً —
-    /// انظر قاعدة الغياب بلا سجل في PayrollInputsBuilder.BuildInputs.</summary>
+    /// يوم بلا صف يومية لا يُنشأ له صف ولا يُعامل غياباً. إجازة مدفوعة معتمدة
+    /// تمسح غياب اليومية فقط عند تفعيلها في سياسة الوردية (0286).</summary>
     public async Task<int> ApplyAsync(Guid employeeId, DateOnly from, DateOnly to, ActorContext actor,
         CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.Edit, ct);
+        var applied = await ApplyCoreAsync(employeeId, from, to, onlyCycleEnabled: false, ct);
+        if (applied > 0)
+            await _audit.WriteAsync(actor, "attendance_daily", employeeId.ToString(), "UPDATE", null,
+                new { from, to, applied }, ct);
+        return applied;
+    }
+
+    /// <summary>
+    /// تطبيق قواعد الحضور داخل دورة المرتبات (0286): كل الموظفين دفعة واحدة على
+    /// فترة المتغيرات كلها قبل الحساب، لكن فقط لمن ورديته مفعّلة «التطبيق داخل
+    /// الدورة» — بلا تفعيل لا يُكتب شيء ويبقى التطبيق اليدوي كما كان. صلاحية
+    /// حساب الدورة فُحصت في خدمة الحساب؛ هنا عملية نظام داخل الدورة.
+    /// </summary>
+    public async Task<int> ApplyInCycleAsync(IReadOnlyCollection<Guid> employeeIds,
+        DateOnly from, DateOnly to, ActorContext? actor, CancellationToken ct = default)
+    {
+        // بلا أي وردية مفعّلة لا عمل أصلاً — لا تقييم ولا كتابة.
+        if (!(await _shifts.ListAsync(ct)).Any(shift => shift.ApplyRulesInCycle && shift.IsActive))
+            return 0;
+        var applied = 0;
+        foreach (var employeeId in employeeIds.Distinct())
+            applied += await ApplyCoreAsync(employeeId, from, to, onlyCycleEnabled: true, ct);
+        if (applied > 0 && actor is not null)
+            await _audit.WriteAsync(actor, "attendance_daily", "payroll_cycle", "UPDATE", null,
+                new { from, to, applied, employees = employeeIds.Count }, ct);
+        return applied;
+    }
+
+    private async Task<int> ApplyCoreAsync(Guid employeeId, DateOnly from, DateOnly to,
+        bool onlyCycleEnabled, CancellationToken ct)
+    {
         var attendance = await _operations.ListAttendanceAsync(from, to, employeeId, ct);
         var evaluations = await EvaluateAsync(employeeId, from, to, ct);
         var applied = 0;
-
-        foreach (var evaluation in evaluations.Where(x => x.ShiftId is not null))
+        foreach (var evaluation in evaluations.Where(x => x.ShiftId is not null
+                     && (!onlyCycleEnabled || x.ApplyRulesInCycle)))
         {
             var day = attendance.FirstOrDefault(x => x.WorkDate == evaluation.WorkDate);
             if (day is null) continue;
-            // المرحلة 1 — دمج لا كتابة كاملة: الوردية تملك الإضافي/الغياب/العطلة؛
+            // دمج لا كتابة كاملة: الوردية تملك الإضافي/الغياب/العطلة؛
             // وقتا الدخول/الخروج (يدوي/بصمة) يُحفظان فلا يمسحهما تطبيق الوردية.
             await _operations.UpsertAttendanceAsync(new PayrollAttendanceDaily
             {
@@ -191,10 +254,6 @@ public sealed class PayrollShiftService
             }, ct);
             applied++;
         }
-
-        if (applied > 0)
-            await _audit.WriteAsync(actor, "attendance_daily", employeeId.ToString(), "UPDATE", null,
-                new { from, to, applied }, ct);
         return applied;
     }
 }

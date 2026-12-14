@@ -157,4 +157,28 @@ public sealed partial class PayrollFoundationRepository
         await transaction.CommitAsync(ct);
         return items.Length;
     }
+    public async Task<IReadOnlyList<PayrollEmployeeFieldSetting>> ListFieldSettingsAsync(Guid? companyId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollEmployeeFieldSetting>(new CommandDefinition("""
+            SELECT id AS Id, company_id AS CompanyId, field_code AS FieldCode,
+                   is_visible AS IsVisible, is_required AS IsRequired,
+                   effective_from AS EffectiveFrom, effective_to AS EffectiveTo, version AS Version
+            FROM company_employee_field_settings
+            WHERE company_id IS NOT DISTINCT FROM @companyId
+            ORDER BY field_code
+            """, new { companyId }, cancellationToken: ct));
+        return rows.ToList();
+    }
+    public async Task EnsureProfileAsync(Guid employeeId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO payroll_employee_profiles (employee_id, status)
+            VALUES (@employeeId, 'draft')
+            ON CONFLICT (employee_id) DO NOTHING
+            """, new { employeeId }, cancellationToken: ct));
+    }
+
 }

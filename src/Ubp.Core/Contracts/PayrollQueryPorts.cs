@@ -22,6 +22,14 @@ public interface IPayrollAttendanceQueries
     Task<IReadOnlyList<PayrollRunWindow>> ListRunWindowsAsync(int limit = 24,
         CancellationToken ct = default);
     Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default);
+    /// <summary>حالات البصمة الناقصة (طرف واحد) قبل الحساب مع وردية اليوم — 0286.</summary>
+    Task<IReadOnlyList<PayrollIncompletePunchCase>> ListIncompletePunchCasesAsync(
+        DateOnly from, DateOnly to, Guid? branchId = null, Guid? employeeId = null,
+        CancellationToken ct = default);
+    /// <summary>افتراضي فترة المرتب عند إنشاء دورة — 0286.</summary>
+    Task<PayrollPeriodDefaults> GetPeriodDefaultsAsync(CancellationToken ct = default);
+    Task SavePeriodDefaultsAsync(PayrollPeriodDefaults defaults, Guid? userId,
+        CancellationToken ct = default);
     Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId, Guid userId,
         CancellationToken ct = default);
     Task<IReadOnlyList<PayrollLeaveRequest>> ListLeavesAsync(DateOnly from, DateOnly to,

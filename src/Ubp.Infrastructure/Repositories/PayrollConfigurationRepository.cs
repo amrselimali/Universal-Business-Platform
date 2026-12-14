@@ -78,6 +78,17 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
                 s.absence_enabled AS AbsenceDeductionEnabled, s.absence_basis AS AbsenceBasis,
                 s.overtime_multiplier AS OvertimeMultiplier,
                 s.proration_method AS ProrationMethod, s.weekend_days AS WeekendDays,
+                s.day_deduction_basis AS DayDeductionBasis,
+                s.day_deduction_divisor AS DayDeductionDivisor,
+                s.incomplete_punch_enabled AS IncompletePunchEnabled,
+                to_char(s.incomplete_threshold_time, 'HH24:MI') AS IncompleteThresholdTime,
+                s.apply_rules_in_cycle AS ApplyRulesInCycle,
+                s.lateness_by_arrival_enabled AS LatenessByArrivalEnabled,
+                s.overtime_tier2_threshold_hours AS OvertimeTier2ThresholdHours,
+                s.overtime_tier2_multiplier AS OvertimeTier2Multiplier,
+                s.rest_day_allowance AS RestDayAllowance,
+                s.no_attendance_alert_mode AS NoAttendanceAlertMode,
+                s.paid_leave_clears_absence AS PaidLeaveClearsAbsence,
                 s.is_active AS IsActive
             FROM attendance_shift_assignments a
             JOIN attendance_shifts s ON s.id = a.shift_id

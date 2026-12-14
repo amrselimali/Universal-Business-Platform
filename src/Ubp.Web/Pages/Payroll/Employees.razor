@@ -134,6 +134,8 @@ else
 					</MudItem>
 				}
 				<MudItem xs="12" md="3"><MudNumericField T="int?" @bind-Value="_workingHours" Label="ساعات العمل/شهر" Min="0" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_hourlyRate" Label="سعر ساعة صريح (فارغ = مشتق من الراتب)" Min="0" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="3"><MudNumericField T="int?" @bind-Value="_latenessGrace" Label="سماح تأخير الموظف/دقيقة (فارغ = سماح الوردية)" Min="0" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudCheckBox T="bool" @bind-Value="_salarySuspended" Label="إيقاف المرتب" /></MudItem>
 				<MudItem xs="12" md="3"><MudCheckBox T="bool" @bind-Value="_timeManagement" Label="خاضع لإدارة الوقت" /></MudItem>
 

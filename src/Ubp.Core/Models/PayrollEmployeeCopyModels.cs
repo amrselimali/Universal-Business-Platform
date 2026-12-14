@@ -117,6 +117,8 @@ public static class PayrollEmployeeCopyPlanner
         Add("nationality_code", source.NationalityCode, options.CopyClassification);
         Add("work_permit_status", source.WorkPermitStatus, options.CopyClassification);
         Add("working_hours_per_month", source.WorkingHoursPerMonth?.ToString(), options.CopyEmploymentSettings);
+        Add("hourly_rate", source.HourlyRate?.ToString(), options.CopyEmploymentSettings);
+        Add("lateness_grace_minutes", source.LatenessGraceMinutes?.ToString(), options.CopyEmploymentSettings);
         Add("time_management_enabled", source.TimeManagementEnabled.ToString(), options.CopyEmploymentSettings);
         Add("non_working_wives", source.NonWorkingWives.ToString(), options.CopyFamilyData);
         Add("dependents", source.Dependents.ToString(), options.CopyFamilyData);
@@ -142,6 +144,8 @@ public static class PayrollEmployeeCopyPlanner
             NationalityCode = options.CopyClassification ? source.NationalityCode : null,
             WorkPermitStatus = options.CopyClassification ? source.WorkPermitStatus : null,
             WorkingHoursPerMonth = options.CopyEmploymentSettings ? source.WorkingHoursPerMonth : null,
+            HourlyRate = options.CopyEmploymentSettings ? source.HourlyRate : null,
+            LatenessGraceMinutes = options.CopyEmploymentSettings ? source.LatenessGraceMinutes : null,
             TimeManagementEnabled = options.CopyEmploymentSettings && source.TimeManagementEnabled,
             NonWorkingWives = options.CopyFamilyData ? source.NonWorkingWives : 0,
             Dependents = options.CopyFamilyData ? source.Dependents : 0,

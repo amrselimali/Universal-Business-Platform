@@ -1,0 +1,44 @@
+@inject PayrollShiftService Shifts
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-2">حالات البصمة الناقصة (قبل الحساب)</MudText>
+	<MudText Typo="Typo.caption" Class="ubp-muted mb-3">
+		يوميات بطرف واحد فقط (دخول بلا خروج أو العكس) في الفترة المعروضة. عند تفعيل
+		«استكمال البصمة الناقصة» في سياسة وردية الموظف يظهر اقتراح بساعاته القياسية واتجاه
+		مقترح من وقت البصمة ونمطه — اعتمد الاقتراح أو عدّل الوقتين ثم اعتمد. من لا ساعات
+		قياسية له (بلا وردية) لا اقتراح له ويلزمه وقت فعلي. لا استكمال تلقائي أبداً.
+	</MudText>
+	<MudButton OnClick="LoadAsync" Color="Color.Primary" Variant="Variant.Outlined" Class="mb-3"
+			   Disabled="_busy">عرض حالات الفترة المعروضة</MudButton>
+	@if (_loaded)
+	{
+		<MudTable Items="_cases" Dense="true" Hover="true" Striped="true">
+			<HeaderContent>
+				<MudTh>الفرع</MudTh><MudTh>الموظف</MudTh><MudTh>التاريخ</MudTh>
+				<MudTh>البصمة الموجودة</MudTh><MudTh>الاتجاه المقترح</MudTh>
+				<MudTh>ساعات قياسية</MudTh><MudTh>دخول</MudTh><MudTh>خروج</MudTh><MudTh></MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@(context.BranchName ?? "—")</MudTd>
+				<MudTd><span class="ubp-code">@context.EmployeeCode</span> — @context.EmployeeName</MudTd>
+				<MudTd>@context.WorkDate.ToString("yyyy-MM-dd")</MudTd>
+				<MudTd>@ExistingPunch(context)</MudTd>
+				<MudTd>@DirectionLabel(context)</MudTd>
+				<MudTd>@(context.StandardHours > 0 ? context.StandardHours.ToString("N2") : "لا توجد — وقت فعلي مطلوب")</MudTd>
+				<MudTd>
+					<MudTextField @bind-Value="Edits(context).CheckIn" Variant="Variant.Outlined"
+								  Margin="Margin.Dense" Placeholder="HH:mm" />
+				</MudTd>
+				<MudTd>
+					<MudTextField @bind-Value="Edits(context).CheckOut" Variant="Variant.Outlined"
+								  Margin="Margin.Dense" Placeholder="HH:mm" />
+				</MudTd>
+				<MudTd>
+					<MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
+							   OnClick="() => ApproveAsync(context)" Disabled="_busy">اعتماد</MudButton>
+				</MudTd>
+			</RowTemplate>
+			<NoRecordsContent><MudText Class="pa-4">لا توجد حالات بصمة ناقصة في الفترة المعروضة.</MudText></NoRecordsContent>
+		</MudTable>
+	}
+</MudPaper>

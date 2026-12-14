@@ -38,6 +38,8 @@ public sealed class AttendanceIngestLogRow
     public string DeviceEmployeeCode { get; set; } = "";
     public Guid? EmployeeId { get; set; }
     public DateTimeOffset EventTimestamp { get; set; }
+    /// <summary>وقت البصمة المحلي كما أرسلته الماكينة بإزاحتها (0286).</summary>
+    public TimeOnly? EventLocalTime { get; set; }
     public DateOnly WorkDate { get; set; }
     /// <summary>in = دخول، out = خروج.</summary>
     public string Direction { get; set; } = "";
@@ -51,7 +53,8 @@ public sealed class AttendanceIngestLogRow
 }
 
 /// <summary>حدث مقبول يُستخدم لإعادة حساب يومية الحضور (الطابع UTC كما يعيده Npgsql).</summary>
-public sealed record AcceptedAttendanceEvent(DateTime EventTimestamp, string Direction);
+public sealed record AcceptedAttendanceEvent(DateTime EventTimestamp, string Direction,
+    TimeOnly? EventLocalTime = null);
 
 // ===========================================================================
 // مزامنة السحب عبر الإنترنت + استيراد الملفات — 0255.

@@ -55,7 +55,8 @@ public static class PayrollInputsBuilder
         IReadOnlyList<PayrollAdjustment> adjustments,
         IReadOnlyList<DueAdvanceInstallmentRow> dueAdvanceInstallments,
         IReadOnlyList<DuePenaltyRow> duePenalties,
-        decimal missingAbsenceHours = 0m)
+        decimal missingAbsenceHours = 0m,
+        decimal? explicitHourlyRate = null)
     {
         // التسويات اليدوية المعتمدة فقط تدخل الحساب (المرحلة 1) — المسودة
         // تبقى ظاهرة في شاشتها لكنها لا تؤثر في الدورة ولا المحاكاة.
@@ -74,7 +75,16 @@ public static class PayrollInputsBuilder
             throw new InvalidOperationException(
                 "ساعات يوم العمل غير مضبوطة في قاعدة خصم الغياب والإضافي (إعدادات الحضور) — أدخل قيمة أكبر من صفر قبل الحساب.");
         var hoursPerDay = settings.HoursPerDay;
-        var hourlyRate = basisSalary / days / hoursPerDay;
+        // أساس خصم اليوم (0286): أيام الفترة الفعلية (القائم) أو مقسوم ثابت
+        // يحدده المستخدم من سياسة الوردية (مثال 30) — يغيّر الأجر اليومي/الساعي
+        // المشتق فقط، ولا يمسّ التنسيب ولا أي آلية أخرى.
+        var divisorDays = PayrollDayDeductionBases.ResolveDivisor(
+            settings.DayDeductionBasis, settings.DayDeductionDivisor, days);
+        // سعر ساعة صريح في ملف الموظف (0286) يغلب الاشتقاق إن ضُبط؛ وبلاه
+        // يبقى الاشتقاق القائم كما هو تماماً.
+        var hourlyRate = explicitHourlyRate is > 0
+            ? explicitHourlyRate.Value
+            : basisSalary / divisorDays / hoursPerDay;
         var overtimeMultiplier = Math.Max(0, settings.OvertimeMultiplier);
 
         // خصم الغياب — يُحسب فقط عند التفعيل، ومقفول بالراتب الإجمالي المنسَّب كحد أقصى.
@@ -100,10 +110,22 @@ public static class PayrollInputsBuilder
         var manualOvertime = overtimeItem is null
             ? 0m
             : adjustments.Where(x => x.PayrollItemId == overtimeItem.Id).Sum(x => x.Amount);
+        // شريحة إضافي ثانية (0286): ساعات الإضافي العادية حتى الحدّ بالمعامل
+        // الأول وما زاد بمعامل الشريحة الثانية — بلا حدّ/معامل مضبوطين يبقى
+        // الحساب القائم كما هو. ساعات العطلة الموزونة بمعاملها المسجَّل كما قبل.
+        var weightedOvertimeHours = overtimeHours * overtimeMultiplier;
+        if (settings.OvertimeTier2ThresholdHours is { } tier2Threshold
+            && settings.OvertimeTier2Multiplier is { } tier2Multiplier)
+        {
+            var firstTier = Math.Min(overtimeHours, Math.Max(0, tier2Threshold));
+            var secondTier = Math.Max(0, overtimeHours - firstTier);
+            weightedOvertimeHours = firstTier * overtimeMultiplier
+                + secondTier * Math.Max(0, tier2Multiplier);
+        }
         overtimeAmount = manualOvertime != 0m
             ? manualOvertime
             : decimal.Round(
-                (overtimeHours * overtimeMultiplier + weekendWeightedHours) * hourlyRate, 2);
+                (weightedOvertimeHours + weekendWeightedHours) * hourlyRate, 2);
 
         var inputs = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
         {

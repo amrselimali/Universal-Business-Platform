@@ -44,6 +44,18 @@ public partial class AttendanceShiftPanel
 	private decimal _shiftOvertimeMultiplier = 1m;
 	private string _shiftProrationMethod = PayrollProrationMethods.Calendar;
 	private HashSet<DayOfWeek> _shiftWeekendDays = new(PayrollWeekendDays.Default);
+	// -- المرحلة 1 (0286): كلها معطّلة افتراضياً حتى تُفعَّل من هنا --
+	private string _shiftDayDeductionBasis = PayrollDayDeductionBases.PeriodDays;
+	private decimal? _shiftDayDeductionDivisor;
+	private bool _shiftIncompleteEnabled;
+	private string _shiftIncompleteThreshold = "";
+	private bool _shiftApplyInCycle;
+	private bool _shiftLatenessByArrival;
+	private decimal? _shiftTier2Threshold;
+	private decimal? _shiftTier2Multiplier;
+	private int _shiftRestDayAllowance;
+	private string _shiftNoAttendanceAlert = PayrollNoAttendanceAlertModes.Off;
+	private bool _shiftPaidLeaveClears;
 
 	/// <summary>ساعات يوم العمل المشتقة من حقول النموذج — للعرض فقط (لا حقل مستقل).</summary>
 	private decimal ShiftHoursPerDay
@@ -88,6 +100,17 @@ public partial class AttendanceShiftPanel
 		_shiftProrationMethod = PayrollProrationMethods.Normalize(shift.ProrationMethod);
 		var weekend = PayrollWeekendDays.Parse(shift.WeekendDays);
 		_shiftWeekendDays = new HashSet<DayOfWeek>(weekend.Count > 0 ? weekend : PayrollWeekendDays.Default);
+		_shiftDayDeductionBasis = PayrollDayDeductionBases.Normalize(shift.DayDeductionBasis);
+		_shiftDayDeductionDivisor = shift.DayDeductionDivisor;
+		_shiftIncompleteEnabled = shift.IncompletePunchEnabled;
+		_shiftIncompleteThreshold = shift.IncompleteThresholdTime ?? "";
+		_shiftApplyInCycle = shift.ApplyRulesInCycle;
+		_shiftLatenessByArrival = shift.LatenessByArrivalEnabled;
+		_shiftTier2Threshold = shift.OvertimeTier2ThresholdHours;
+		_shiftTier2Multiplier = shift.OvertimeTier2Multiplier;
+		_shiftRestDayAllowance = shift.RestDayAllowance;
+		_shiftNoAttendanceAlert = PayrollNoAttendanceAlertModes.Normalize(shift.NoAttendanceAlertMode);
+		_shiftPaidLeaveClears = shift.PaidLeaveClearsAbsence;
 		_shiftActive = shift.IsActive;
 	}
 
@@ -169,6 +192,17 @@ public partial class AttendanceShiftPanel
 		_shiftOvertimeMultiplier = 1m;
 		_shiftProrationMethod = PayrollProrationMethods.Calendar;
 		_shiftWeekendDays = new HashSet<DayOfWeek>(PayrollWeekendDays.Default);
+		_shiftDayDeductionBasis = PayrollDayDeductionBases.PeriodDays;
+		_shiftDayDeductionDivisor = null;
+		_shiftIncompleteEnabled = false;
+		_shiftIncompleteThreshold = "";
+		_shiftApplyInCycle = false;
+		_shiftLatenessByArrival = false;
+		_shiftTier2Threshold = null;
+		_shiftTier2Multiplier = null;
+		_shiftRestDayAllowance = 0;
+		_shiftNoAttendanceAlert = PayrollNoAttendanceAlertModes.Off;
+		_shiftPaidLeaveClears = false;
 		_shiftActive = true;
 	}
 
@@ -179,12 +213,20 @@ public partial class AttendanceShiftPanel
 		{ Snackbar.Add("كود الوردية واسمها مطلوبان.", Severity.Warning); return; }
 		if (!TimeOnly.TryParse(_shiftStart, out _) || !TimeOnly.TryParse(_shiftEnd, out _))
 		{ Snackbar.Add("وقت البداية/النهاية يجب أن يكون بصيغة HH:mm.", Severity.Warning); return; }
+		if (!string.IsNullOrWhiteSpace(_shiftIncompleteThreshold)
+			&& !TimeOnly.TryParse(_shiftIncompleteThreshold.Trim(), out _))
+		{ Snackbar.Add("حد وقت البصمة الناقصة يجب أن يكون بصيغة HH:mm أو فارغاً.", Severity.Warning); return; }
+		if (_shiftDayDeductionBasis == PayrollDayDeductionBases.FixedDivisor
+			&& _shiftDayDeductionDivisor is not > 0)
+		{ Snackbar.Add("أدخل المقسوم الثابت لخصم اليوم (أكبر من صفر، مثال 30).", Severity.Warning); return; }
+		if ((_shiftTier2Threshold is null) != (_shiftTier2Multiplier is null))
+		{ Snackbar.Add("شريحة الإضافي الثانية تحتاج الحدّ والمعامل معاً أو تركهما فارغين.", Severity.Warning); return; }
 		try
 		{
 			var isEdit = _editingId is not null;
 			await Shifts.UpsertAsync(new AttendanceShift
 			{
-				Id = _editingId ?? Guid.NewGuid(), Code = _shiftCode.Trim(), NameAr = _shiftName.Trim(),
+				Id = _editingId ?? Guid.Empty, Code = _shiftCode.Trim(), NameAr = _shiftName.Trim(),
 				StartTime = _shiftStart.Trim(), EndTime = _shiftEnd.Trim(),
 				BreakMinutes = _shiftBreak, GraceMinutes = _shiftGrace,
 				OvertimeAfterMinutes = _shiftOt, CrossesMidnight = _shiftNight,
@@ -199,6 +241,18 @@ public partial class AttendanceShiftPanel
 				OvertimeMultiplier = _shiftOvertimeMultiplier,
 				ProrationMethod = _shiftProrationMethod,
 				WeekendDays = PayrollWeekendDays.Format(_shiftWeekendDays),
+				DayDeductionBasis = _shiftDayDeductionBasis,
+				DayDeductionDivisor = _shiftDayDeductionDivisor,
+				IncompletePunchEnabled = _shiftIncompleteEnabled,
+				IncompleteThresholdTime = string.IsNullOrWhiteSpace(_shiftIncompleteThreshold)
+					? null : _shiftIncompleteThreshold.Trim(),
+				ApplyRulesInCycle = _shiftApplyInCycle,
+				LatenessByArrivalEnabled = _shiftLatenessByArrival,
+				OvertimeTier2ThresholdHours = _shiftTier2Threshold,
+				OvertimeTier2Multiplier = _shiftTier2Multiplier,
+				RestDayAllowance = Math.Max(0, _shiftRestDayAllowance),
+				NoAttendanceAlertMode = _shiftNoAttendanceAlert,
+				PaidLeaveClearsAbsence = _shiftPaidLeaveClears,
 				IsActive = _shiftActive
 			}, Actor);
 			await LoadAsync();

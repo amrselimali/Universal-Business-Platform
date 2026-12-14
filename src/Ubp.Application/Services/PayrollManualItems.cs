@@ -60,7 +60,19 @@ public static class PayrollManualItems
             HoursPerDay = global.HoursPerDay,
             OvertimeMultiplier = global.OvertimeMultiplier,
             ProrationMethod = global.ProrationMethod,
-            WeekendDays = global.WeekendDays
+            WeekendDays = global.WeekendDays,
+            // حقول المرحلة 1 (0286) من سياسة الوردية كما هي — سياسات البنود لا تغلبها.
+            DayDeductionBasis = global.DayDeductionBasis,
+            DayDeductionDivisor = global.DayDeductionDivisor,
+            IncompletePunchEnabled = global.IncompletePunchEnabled,
+            IncompleteThresholdTime = global.IncompleteThresholdTime,
+            ApplyRulesInCycle = global.ApplyRulesInCycle,
+            LatenessByArrivalEnabled = global.LatenessByArrivalEnabled,
+            OvertimeTier2ThresholdHours = global.OvertimeTier2ThresholdHours,
+            OvertimeTier2Multiplier = global.OvertimeTier2Multiplier,
+            RestDayAllowance = global.RestDayAllowance,
+            NoAttendanceAlertMode = global.NoAttendanceAlertMode,
+            PaidLeaveClearsAbsence = global.PaidLeaveClearsAbsence
         };
         var byCode = items.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);
         if (byCode.TryGetValue(PayrollSystemItemCodes.Overtime, out var overtime) &&
@@ -148,6 +160,9 @@ public static class PayrollManualItems
             if (alwaysExcludeDates is not null && alwaysExcludeDates.Contains(day)) continue;
             missingDays++;
         }
+        // عدّاد أيام الراحة (0286): أول N يوم مفقود في الفترة أيام راحة لا تُحسب
+        // غياباً — 0 افتراضياً فلا يتغير شيء حتى يُضبط من سياسة الوردية.
+        missingDays = Math.Max(0, missingDays - Math.Max(0, effectiveAttendance.RestDayAllowance));
         return missingDays * effectiveAttendance.HoursPerDay;
     }
 

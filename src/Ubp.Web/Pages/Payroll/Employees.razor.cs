@@ -27,6 +27,8 @@ public partial class Employees
 	private string? _nationalId, _passport, _insuranceNumber, _taxTreatment, _insuranceStatus, _comprehensiveHealthStatus, _nationality;
 	private DateTime? _treatmentEffectiveFrom;
 	private int? _workingHours;
+	private decimal? _hourlyRate;
+	private int? _latenessGrace;
 	private int _dependents, _wives;
 	private bool _salarySuspended, _timeManagement;
 	private bool _subjectToTax = true, _subjectToInsurance = true, _subjectToHealth = true;
@@ -88,6 +90,8 @@ public partial class Employees
 		_comprehensiveHealthStatus = row.ComprehensiveHealthStatusCode;
 		_nationality = row.NationalityCode;
 		_workingHours = row.WorkingHoursPerMonth;
+		_hourlyRate = row.HourlyRate;
+		_latenessGrace = row.LatenessGraceMinutes;
 		_dependents = row.Dependents;
 		_wives = row.NonWorkingWives;
 		_salarySuspended = row.SalarySuspended;
@@ -176,6 +180,7 @@ public partial class Employees
 				InsuranceStatusCode = _insuranceStatus,
 				ComprehensiveHealthStatusCode = _comprehensiveHealthStatus,
 				NationalityCode = _nationality, WorkingHoursPerMonth = _workingHours,
+				HourlyRate = _hourlyRate, LatenessGraceMinutes = _latenessGrace,
 				Dependents = Math.Max(0, _dependents), NonWorkingWives = Math.Max(0, _wives),
 				SalarySuspended = _salarySuspended, TimeManagementEnabled = _timeManagement
 			}, Actor);
@@ -248,57 +253,4 @@ public partial class Employees
 		_ => Color.Default
 	};
 
-	private void ToggleCopy()
-	{
-		_copyOpen = !_copyOpen;
-		_copyPlan = null;
-	}
-
-	private PayrollEmployeeCopyOptions CopyOptions() => new()
-	{
-		// (0268) نسخ التصنيف الضريبي/التأميني مقفول عند إطفاء المفاتيح الثلاثة كلها
-		// (خانته مخفاة في النافذة)، وإلا يُنسخ كما هو محدد.
-		CopyClassification = _copyClassification && (_subjectToTax || _subjectToInsurance || _subjectToHealth),
-		CopyEmploymentSettings = _copyEmployment,
-		CopyFamilyData = _copyFamily,
-		CopyPersonalIdentifiers = _copyIdentifiers,
-		CopyContract = _copyContract,
-		CopyPayrollItems = _copyItems,
-		CopyCostCenters = _copyCostCenters,
-		CopyPaymentSettings = _copyPaymentSettings,
-		CopyOpeningBalances = _copyOpeningBalances,
-		CopyShiftAssignment = _copyShiftAssignment,
-		SalaryOverride = _copySalary,
-		ContractEffectiveFrom = _copyContractFrom is null ? null : DateOnly.FromDateTime(_copyContractFrom.Value)
-	};
-
-	private bool TryCopyIds(out Guid sourceId, out Guid targetId)
-	{
-		(sourceId, targetId) = (Guid.Empty, Guid.Empty);
-		if (_selected is null) return false;
-		if (!Guid.TryParse(_copySourceId, out sourceId))
-		{ Snackbar.Add("أدخل معرف الموظف المصدر صحيحاً.", Severity.Warning); return false; }
-		targetId = _selected.EmployeeId;
-		return true;
-	}
-
-	private async Task PreviewCopyAsync()
-	{
-		if (Actor is null || !TryCopyIds(out var sourceId, out var targetId)) return;
-		try { _copyPlan = await CopyService.PlanAsync(sourceId, targetId, CopyOptions(), Actor); }
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); _copyPlan = null; }
-	}
-
-	private async Task ApplyCopyAsync()
-	{
-		if (Actor is null || !TryCopyIds(out var sourceId, out var targetId)) return;
-		try
-		{
-			_copyResult = await CopyService.ApplyAsync(sourceId, targetId, CopyOptions(), Actor);
-			_copyPlan = _copyResult.Plan;
-			await LoadAsync();
-			Snackbar.Add($"تم النسخ — ملف {_copyResult.CostCenters} مركز تكلفة، {_copyResult.PaymentSettings} إعداد صرف.", Severity.Success);
-		}
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
 }

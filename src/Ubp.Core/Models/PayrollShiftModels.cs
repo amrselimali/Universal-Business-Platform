@@ -81,6 +81,30 @@ public sealed class AttendanceShift
     /// <summary>أيام عطلة نهاية الأسبوع لهذه السياسة (أسماء إنجليزية مفصولة بفاصلة) — 0276.</summary>
     public string? WeekendDays { get; set; } = "Friday,Saturday";
 
+    // -- المرحلة 1 (0286): افتراضياتها تحفظ السلوك القائم حتى تُفعَّل من الشاشة --
+    /// <summary>أساس خصم اليوم: period_days أو fixed_divisor — 0286.</summary>
+    public string DayDeductionBasis { get; set; } = PayrollDayDeductionBases.PeriodDays;
+    /// <summary>المقسوم الثابت لخصم اليوم (مثال 30) — 0286.</summary>
+    public decimal? DayDeductionDivisor { get; set; }
+    /// <summary>استكمال البصمة الناقصة بساعات الموظف القياسية — 0286.</summary>
+    public bool IncompletePunchEnabled { get; set; }
+    /// <summary>حد وقت اعتبار البصمة الواحدة دخولاً/خروجاً (HH:mm)؛ null = نمط الموظف/الوردية — 0286.</summary>
+    public string? IncompleteThresholdTime { get; set; }
+    /// <summary>تطبيق قواعد الحضور داخل دورة المرتبات على فترة المتغيرات كلها — 0286.</summary>
+    public bool ApplyRulesInCycle { get; set; }
+    /// <summary>التأخير بوقت الوصول مقابل الحضور المعياري للفرع — 0286.</summary>
+    public bool LatenessByArrivalEnabled { get; set; }
+    /// <summary>حد ساعات الإضافي لبدء الشريحة الثانية؛ null = بلا شريحة — 0286.</summary>
+    public decimal? OvertimeTier2ThresholdHours { get; set; }
+    /// <summary>معامل الشريحة الثانية للإضافي — 0286.</summary>
+    public decimal? OvertimeTier2Multiplier { get; set; }
+    /// <summary>عدّاد أيام الراحة في الفترة التي لا تُحسب غياباً (0 = معطّل) — 0286.</summary>
+    public int RestDayAllowance { get; set; }
+    /// <summary>نشط بلا حضور طوال الفترة: off/warning/blocking — 0286.</summary>
+    public string NoAttendanceAlertMode { get; set; } = PayrollNoAttendanceAlertModes.Off;
+    /// <summary>إجازة مدفوعة معتمدة تمسح غياب صف اليومية — 0286.</summary>
+    public bool PaidLeaveClearsAbsence { get; set; }
+
     public bool IsActive { get; set; } = true;
     public int Version { get; set; }
 
@@ -139,7 +163,20 @@ public static class PayrollShiftPolicies
             HoursPerDay = hoursPerDay,
             OvertimeMultiplier = Math.Clamp(shift.OvertimeMultiplier, 0m, 10m),
             ProrationMethod = PayrollProrationMethods.Normalize(shift.ProrationMethod),
-            WeekendDays = shift.WeekendDays
+            WeekendDays = shift.WeekendDays,
+            DayDeductionBasis = PayrollDayDeductionBases.Normalize(shift.DayDeductionBasis),
+            DayDeductionDivisor = shift.DayDeductionDivisor,
+            IncompletePunchEnabled = shift.IncompletePunchEnabled,
+            IncompleteThresholdTime = TimeOnly.TryParse(shift.IncompleteThresholdTime, out var threshold)
+                ? threshold : null,
+            ApplyRulesInCycle = shift.ApplyRulesInCycle,
+            LatenessByArrivalEnabled = shift.LatenessByArrivalEnabled,
+            OvertimeTier2ThresholdHours = shift.OvertimeTier2ThresholdHours,
+            OvertimeTier2Multiplier = shift.OvertimeTier2Multiplier is { } tier2
+                ? Math.Clamp(tier2, 0m, 10m) : null,
+            RestDayAllowance = Math.Max(0, shift.RestDayAllowance),
+            NoAttendanceAlertMode = PayrollNoAttendanceAlertModes.Normalize(shift.NoAttendanceAlertMode),
+            PaidLeaveClearsAbsence = shift.PaidLeaveClearsAbsence
         };
     }
 }
@@ -159,5 +196,7 @@ public sealed class ShiftDayEvaluation
     public decimal WeekendOvertimeHours { get; init; }
     /// <summary>معامل ساعات العطلة المطبَّق لحظة التطبيق — 0275.</summary>
     public decimal WeekendOvertimeMultiplier { get; init; } = 1m;
+    /// <summary>وردية اليوم مفعّلة للتطبيق داخل دورة المرتبات (0286).</summary>
+    public bool ApplyRulesInCycle { get; init; }
     public IReadOnlyList<string> Notes { get; init; } = Array.Empty<string>();
 }

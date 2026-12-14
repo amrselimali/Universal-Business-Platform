@@ -28,6 +28,10 @@ public sealed class PayrollEmployeeProfile
     public string? WorkPermitStatus { get; set; }
     public DateOnly? ServiceEndDate { get; set; }
     public int? WorkingHoursPerMonth { get; set; }
+    /// <summary>سعر ساعة صريح (0286) — null يعني الاشتقاق القائم من الراتب.</summary>
+    public decimal? HourlyRate { get; set; }
+    /// <summary>سماح تأخير خاص بالموظف بالدقائق (0286) — null يعني سماح الوردية.</summary>
+    public int? LatenessGraceMinutes { get; set; }
     public bool TimeManagementEnabled { get; set; }
     public bool SalarySuspended { get; set; }
     public int NonWorkingWives { get; set; }
@@ -51,6 +55,10 @@ public sealed class PayrollEmployeeProfileInput
     public string? WorkPermitStatus { get; set; }
     public DateOnly? ServiceEndDate { get; set; }
     public int? WorkingHoursPerMonth { get; set; }
+    /// <summary>سعر ساعة صريح (0286) — null يعني الاشتقاق القائم من الراتب.</summary>
+    public decimal? HourlyRate { get; set; }
+    /// <summary>سماح تأخير خاص بالموظف بالدقائق (0286) — null يعني سماح الوردية.</summary>
+    public int? LatenessGraceMinutes { get; set; }
     public bool TimeManagementEnabled { get; set; }
     public bool SalarySuspended { get; set; }
     public int NonWorkingWives { get; set; }
@@ -84,6 +92,10 @@ public sealed class PayrollEmployeeProfileRow
     public string? WorkPermitStatus { get; set; }
     public DateOnly? ServiceEndDate { get; set; }
     public int? WorkingHoursPerMonth { get; set; }
+    /// <summary>سعر ساعة صريح (0286) — null يعني الاشتقاق القائم من الراتب.</summary>
+    public decimal? HourlyRate { get; set; }
+    /// <summary>سماح تأخير خاص بالموظف بالدقائق (0286) — null يعني سماح الوردية.</summary>
+    public int? LatenessGraceMinutes { get; set; }
     public bool TimeManagementEnabled { get; set; }
     public bool SalarySuspended { get; set; }
     public int NonWorkingWives { get; set; }
