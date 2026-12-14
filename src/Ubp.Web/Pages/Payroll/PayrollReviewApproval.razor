@@ -45,7 +45,8 @@ else
 						<MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Success"
 								   OnClick="@(() => TransitionAsync(PayrollRunStatuses.Approved))">اعتماد</MudButton>
 					}
-					@if (_selected.Status == PayrollRunStatuses.NeedsCorrection)
+					@if (_selected.Status is PayrollRunStatuses.Calculated
+						or PayrollRunStatuses.UnderReview or PayrollRunStatuses.NeedsCorrection)
 					{
 						<MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Warning"
 								   Disabled="_recalculating"

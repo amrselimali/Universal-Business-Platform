@@ -201,6 +201,9 @@ public partial class Runs
 		{
 			var summary = await PayrollCalculation.CalculateRunAsync(run.Id, $"ui-{DateTime.UtcNow:yyyyMMddHHmmss}", Actor);
 			_runs = await ListRunsAsync();
+			// إعادة الحساب تستبدل النتائج والملاحظات: حدّث المعروض إن كانت الدورة مختارة.
+			if (_selectedRun?.Id == run.Id)
+				await SelectRunAsync(_runs.FirstOrDefault(r => r.Id == run.Id) ?? run);
 			Snackbar.Add($"تم حساب الدورة لـ {summary.CalculatedCount} موظف.", Severity.Success);
 		}
 		catch (Exception ex)

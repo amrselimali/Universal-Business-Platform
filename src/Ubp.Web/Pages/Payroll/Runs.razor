@@ -113,8 +113,10 @@ else
 				<MudTd>@context.Version</MudTd>
 				<MudTd>
 					<MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
-							   Disabled="@(context.Status != PayrollRunStatuses.Draft || _calculating)"
-							   OnClick="@(() => CalculateRunAsync(context))">حساب</MudButton>
+							   Disabled="@(context.Status is not (PayrollRunStatuses.Draft
+								   or PayrollRunStatuses.Calculated or PayrollRunStatuses.UnderReview
+								   or PayrollRunStatuses.NeedsCorrection) || _calculating)"
+							   OnClick="@(() => CalculateRunAsync(context))">@(context.Status == PayrollRunStatuses.Draft ? "حساب" : "إعادة الحساب")</MudButton>
 				</MudTd>
 				<MudTd>
 					@if (Can(ActionCodes.Close) && context.Status is PayrollRunStatuses.Draft or PayrollRunStatuses.NeedsCorrection)
