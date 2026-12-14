@@ -4,6 +4,7 @@ using Ubp.Application.Services;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
+using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -84,7 +85,32 @@ public sealed class TreasuryShiftTests : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task Close_shift_requires_next_day_appointment_or_leave_for_active_employees()
+    public async Task Close_shift_ignores_active_employees_without_time_management()
+    {
+        var actor = await _db.AdminActorAsync();
+        var service = _db.TreasuryService();
+        var f = await SetupAsync("NOTM");
+        // نشط بلا ملف مرتبي أصلاً، ونشط بملف إدارة وقته غير مفعلة:
+        // لا أحد منهما يمنع الإغلاق رغم غياب موعد اليوم التالي.
+        await _db.EmployeeRepo.CreateAsync(Guid.CreateVersion7(), new EmployeeInput
+        {
+            Code = "TS-E-NOPROFILE", NameAr = "موظف بلا ملف", BranchId = f.Branch
+        }, actor.UserId);
+        var noTimeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(noTimeId, new EmployeeInput
+        {
+            Code = "TS-E-NOTM", NameAr = "موظف بلا إدارة وقت", BranchId = f.Branch
+        }, actor.UserId);
+        await new PayrollFoundationRepository(_db.Factory).SaveProfileAsync(noTimeId,
+            new PayrollEmployeeProfileInput { TimeManagementEnabled = false });
+
+        var shift = await service.OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = f.Branch });
+        var closed = await service.CloseShiftAsync(actor, shift.Id);
+        Assert.Equal(ShiftStatuses.Closed, closed.Status);
+    }
+
+    [Fact]
+    public async Task Close_shift_requires_next_day_appointment_or_leave_for_time_managed_employees()
     {
         var actor = await _db.AdminActorAsync();
         var service = _db.TreasuryService();
@@ -94,6 +120,8 @@ public sealed class TreasuryShiftTests : IClassFixture<TestDb>
         {
             Code = "TS-E-LEAVE", NameAr = "موظف إجازة", BranchId = f.Branch
         }, actor.UserId);
+        await new PayrollFoundationRepository(_db.Factory).SaveProfileAsync(employeeId,
+            new PayrollEmployeeProfileInput { TimeManagementEnabled = true });
 
         var shift = await service.OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = f.Branch });
         var blocked = await Assert.ThrowsAsync<ValidationAppException>(() =>

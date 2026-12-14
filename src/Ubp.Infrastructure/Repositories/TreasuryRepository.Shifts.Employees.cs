@@ -6,7 +6,9 @@ public sealed partial class TreasuryRepository
 {
     /// <summary>
     /// الموظفون النشطون في فرع الشفت فقط (بدون موظفي الشركة الذين branch_id فارغ)
-    /// الذين ليس لهم موعد ولا إجازة داخل الفرع تغطي يوم الإغلاق المطلوب.
+    /// الخاضعون لإدارة الوقت في ملفهم المرتبي، الذين ليس لهم موعد ولا إجازة
+    /// داخل الفرع تغطي يوم الإغلاق المطلوب. من لا ملف مرتبي له أو إدارة
+    /// الوقت غير مفعلة عنده لا يدخل الشرط أصلاً.
     /// </summary>
     public async Task<IReadOnlyList<string>> ListEmployeesWithoutDayScheduleAsync(Guid branchId,
         DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default)
@@ -14,6 +16,8 @@ public sealed partial class TreasuryRepository
         const string sql = """
             SELECT e.code || ' — ' || e.name_ar
             FROM employees e
+            JOIN payroll_employee_profiles p
+              ON p.employee_id = e.id AND p.time_management_enabled
             WHERE e.is_active
               AND e.branch_id = @branchId
               AND NOT EXISTS (
