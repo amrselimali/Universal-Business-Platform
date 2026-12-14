@@ -28,7 +28,8 @@ public sealed partial class PayrollStatutoryRepository
             JOIN employees e ON e.id = b.employee_id
             WHERE b.tax_period_id = @taxPeriodId
               AND (@branchId IS NULL OR e.branch_id = @branchId)
-            ORDER BY e.code, b.scope_type, b.policy_id, b.treatment_id
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code,
+                     b.scope_type, b.policy_id, b.treatment_id
             """, new { taxPeriodId, branchId }, cancellationToken: ct));
         return rows.ToList();
     }

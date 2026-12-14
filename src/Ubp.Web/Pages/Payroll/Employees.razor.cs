@@ -29,6 +29,7 @@ public partial class Employees
 	private int? _workingHours;
 	private decimal? _hourlyRate;
 	private int? _latenessGrace;
+	private int? _manualSortCode;
 	private int _dependents, _wives;
 	private bool _salarySuspended, _timeManagement;
 	private bool _subjectToTax = true, _subjectToInsurance = true, _subjectToHealth = true;
@@ -92,6 +93,7 @@ public partial class Employees
 		_workingHours = row.WorkingHoursPerMonth;
 		_hourlyRate = row.HourlyRate;
 		_latenessGrace = row.LatenessGraceMinutes;
+		_manualSortCode = row.ManualSortCode;
 		_dependents = row.Dependents;
 		_wives = row.NonWorkingWives;
 		_salarySuspended = row.SalarySuspended;
@@ -181,6 +183,7 @@ public partial class Employees
 				ComprehensiveHealthStatusCode = _comprehensiveHealthStatus,
 				NationalityCode = _nationality, WorkingHoursPerMonth = _workingHours,
 				HourlyRate = _hourlyRate, LatenessGraceMinutes = _latenessGrace,
+				ManualSortCode = _manualSortCode,
 				Dependents = Math.Max(0, _dependents), NonWorkingWives = Math.Max(0, _wives),
 				SalarySuspended = _salarySuspended, TimeManagementEnabled = _timeManagement
 			}, Actor);

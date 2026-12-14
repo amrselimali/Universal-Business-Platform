@@ -12,6 +12,8 @@ public sealed class AnnualTaxSettlementRow
 {
     public Guid EmployeeId { get; init; }
     public string EmployeeCode { get; init; } = "";
+    /// <summary>الكود اليدوي لترتيب الموظف في الكشوف (0289).</summary>
+    public int? ManualSortCode { get; init; }
     public string EmployeeName { get; init; } = "";
     public Guid? BranchId { get; init; }
     public string BranchName { get; init; } = "";
@@ -131,6 +133,7 @@ public sealed class AnnualTaxSettlementService
                 {
                     EmployeeId = balance.EmployeeId,
                     EmployeeCode = profile?.Code ?? "",
+                    ManualSortCode = profile?.ManualSortCode,
                     EmployeeName = profile?.NameAr ?? balance.EmployeeId.ToString(),
                     BranchId = profile?.BranchId,
                     BranchName = profile?.BranchName ?? "",
@@ -149,7 +152,10 @@ public sealed class AnnualTaxSettlementService
             // نطاق الفروع: «كل الفروع» تعني كل فروع المستخدم المصرح بها فقط (غير المشرف).
             .Where(row => branchId is not null || actor.IsSuperAdmin || actor.IsAdmin
                 || row.BranchId is null || actor.CanAccessBranch(row.BranchId.Value))
-            .OrderBy(row => row.EmployeeCode, StringComparer.OrdinalIgnoreCase)
+            // ترتيب الكود اليدوي (0289): المرقّم أولاً، وغير المرقّم أخيراً.
+            .OrderBy(row => row.ManualSortCode is null)
+            .ThenBy(row => row.ManualSortCode)
+            .ThenBy(row => row.EmployeeCode, StringComparer.OrdinalIgnoreCase)
             .ThenBy(row => row.EmployeeName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(row => row.ScopeType, StringComparer.OrdinalIgnoreCase)
             .ThenBy(row => row.PolicyCode, StringComparer.OrdinalIgnoreCase)

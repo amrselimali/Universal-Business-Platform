@@ -157,7 +157,7 @@ public sealed partial class PayrollCommissionRepository : IPayrollCommissionRepo
                 FROM payroll_commission_employee_exceptions x
                 JOIN employees e ON e.id = x.employee_id
                 JOIN items i ON i.id = x.item_id
-                ORDER BY e.code, i.code
+                ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, i.code
                 """, cancellationToken: ct))).ToList();
     }
 

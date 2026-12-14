@@ -47,7 +47,7 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
             JOIN employees e ON e.id = r.employee_id
             LEFT JOIN branches b ON b.id = e.branch_id
             WHERE r.payroll_run_id = @payrollRunId
-            ORDER BY e.code
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -90,7 +90,7 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
             FROM current c
             FULL OUTER JOIN previous p ON p.employee_id = c.employee_id
             JOIN employees e ON e.id = COALESCE(c.employee_id, p.employee_id)
-            ORDER BY e.code
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
             """, new { payrollRunId, previousRunId }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -109,7 +109,7 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
             WHERE EXISTS (
                 SELECT 1 FROM payroll_tax_transactions x
                 WHERE x.tax_balance_id = t.id AND x.created_at::date BETWEEN @from AND @to)
-            ORDER BY e.code
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
             """, new { from, to }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -160,7 +160,7 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
             FROM payroll_results r
             JOIN employees e ON e.id = r.employee_id
             WHERE r.payroll_run_id = @payrollRunId
-            ORDER BY e.code
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -187,8 +187,8 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
             JOIN employees e ON e.id = r.employee_id
             LEFT JOIN payroll_result_details d ON d.payroll_result_id = r.id
             WHERE r.payroll_run_id = @payrollRunId
-            GROUP BY r.employee_id, e.code, e.name_ar, r.currency_code
-            ORDER BY e.code
+            GROUP BY r.employee_id, e.code, e.name_ar, r.currency_code, e.manual_sort_code
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }

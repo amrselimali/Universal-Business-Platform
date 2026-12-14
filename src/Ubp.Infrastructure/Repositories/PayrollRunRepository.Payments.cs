@@ -13,14 +13,17 @@ public sealed partial class PayrollRunRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollPayment>(new CommandDefinition("""
-            SELECT id AS Id, payroll_run_id AS PayrollRunId, employee_id AS EmployeeId,
-                payment_method_code AS PaymentMethodCode, amount AS Amount,
-                currency_code AS CurrencyCode, status AS Status,
-                external_reference AS ExternalReference, idempotency_key AS IdempotencyKey,
-                treasury_id AS TreasuryId, journal_entry_id AS JournalEntryId,
-                paid_at AS PaidAt, transfer_fee AS TransferFee,
-                payment_plan_line_id AS PaymentPlanLineId
-            FROM payroll_payments WHERE payroll_run_id = @payrollRunId ORDER BY employee_id
+            SELECT p.id AS Id, p.payroll_run_id AS PayrollRunId, p.employee_id AS EmployeeId,
+                p.payment_method_code AS PaymentMethodCode, p.amount AS Amount,
+                p.currency_code AS CurrencyCode, p.status AS Status,
+                p.external_reference AS ExternalReference, p.idempotency_key AS IdempotencyKey,
+                p.treasury_id AS TreasuryId, p.journal_entry_id AS JournalEntryId,
+                p.paid_at AS PaidAt, p.transfer_fee AS TransferFee,
+                p.payment_plan_line_id AS PaymentPlanLineId
+            FROM payroll_payments p
+            LEFT JOIN employees e ON e.id = p.employee_id
+            WHERE p.payroll_run_id = @payrollRunId
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, p.paid_at NULLS LAST, p.id
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -70,11 +73,12 @@ public sealed partial class PayrollRunRepository
                 r.currency_code AS CurrencyCode, r.gross_amount AS GrossAmount,
                 r.deductions_amount AS DeductionsAmount, r.net_amount AS NetAmount,
                 r.calculation_version AS CalculationVersion,
-                e.code AS EmployeeCode, e.name_ar AS EmployeeName
+                e.code AS EmployeeCode, e.name_ar AS EmployeeName,
+                e.manual_sort_code AS ManualSortCode
             FROM payroll_results r
             LEFT JOIN employees e ON e.id = r.employee_id
             WHERE r.payroll_run_id = @payrollRunId
-            ORDER BY e.code
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }

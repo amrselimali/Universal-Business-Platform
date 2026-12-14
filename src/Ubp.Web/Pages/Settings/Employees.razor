@@ -89,6 +89,7 @@ else
                 @if (!BasicOnly)
                 {
                     <MudTh><MudTableSortLabel T="Employee" SortLabel="code">@T.T("common.code")</MudTableSortLabel></MudTh>
+                    <MudTh><MudTableSortLabel T="Employee" SortLabel="manual_sort_code">@T.T("settings.employee_manual_sort_code")</MudTableSortLabel></MudTh>
                 }
                 <MudTh>@T.T("common.name_ar")</MudTh>
                 @if (!BasicOnly)
@@ -111,6 +112,7 @@ else
                 @if (!BasicOnly)
                 {
                     <MudTd DataLabel="@T.T("common.code")"><span class="ubp-code">@context.Code</span></MudTd>
+                    <MudTd DataLabel="@T.T("settings.employee_manual_sort_code")">@(context.ManualSortCode?.ToString() ?? "—")</MudTd>
                 }
                 <MudTd DataLabel="@T.T("common.name_ar")">@context.DisplayName(IsEnglish)</MudTd>
                 @if (!BasicOnly)

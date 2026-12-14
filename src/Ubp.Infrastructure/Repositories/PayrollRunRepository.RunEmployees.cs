@@ -71,13 +71,16 @@ public sealed partial class PayrollRunRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollRunEmployeeState>(new CommandDefinition("""
-            SELECT id AS Id, run_id AS RunId, employee_id AS EmployeeId, run_segment AS RunSegment,
-                   branch_id AS BranchId, calculation_status AS CalculationStatus,
-                   attempts AS Attempts, error_code AS ErrorCode, engine_version AS EngineVersion,
-                   work_days AS WorkDays, calculated_at AS CalculatedAt
-            FROM payroll_run_employees
-            WHERE run_id = @payrollRunId
-            ORDER BY employee_id
+            SELECT re.id AS Id, re.run_id AS RunId, re.employee_id AS EmployeeId,
+                   re.run_segment AS RunSegment,
+                   re.branch_id AS BranchId, re.calculation_status AS CalculationStatus,
+                   re.attempts AS Attempts, re.error_code AS ErrorCode,
+                   re.engine_version AS EngineVersion,
+                   re.work_days AS WorkDays, re.calculated_at AS CalculatedAt
+            FROM payroll_run_employees re
+            LEFT JOIN employees e ON e.id = re.employee_id
+            WHERE re.run_id = @payrollRunId
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, re.run_segment
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }

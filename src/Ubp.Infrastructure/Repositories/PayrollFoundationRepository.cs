@@ -9,6 +9,8 @@ public interface IPayrollFoundationRepository
 {
     Task<PayrollEmployeeProfile?> GetProfileAsync(Guid employeeId, CancellationToken ct = default);
     Task<PayrollEmployeeProfile?> SaveProfileAsync(Guid employeeId, PayrollEmployeeProfileInput input, CancellationToken ct = default);
+    /// <summary>حفظ/مسح الكود اليدوي لترتيب الموظف (0289) على employees.</summary>
+    Task UpdateManualSortCodeAsync(Guid employeeId, int? manualSortCode, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollEmployeeContract>> ListContractsAsync(Guid employeeId, CancellationToken ct = default);
     Task<Guid> AddContractAsync(PayrollEmployeeContract contract, Guid? userId, CancellationToken ct = default);
 
@@ -195,7 +197,8 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
         p.time_management_enabled AS TimeManagementEnabled,
         p.salary_suspended AS SalarySuspended, p.non_working_wives AS NonWorkingWives,
         p.dependents AS Dependents, COALESCE(p.version, 0) AS Version,
-        (p.employee_id IS NOT NULL) AS HasProfile
+        (p.employee_id IS NOT NULL) AS HasProfile,
+        e.manual_sort_code AS ManualSortCode
         """;
 
     public async Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListProfilesAsync(string? status,
@@ -212,7 +215,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
               AND (@status IS NULL OR COALESCE(p.status, 'draft') = @status)
               AND (@search IS NULL OR e.code ILIKE @like OR e.name_ar ILIKE @like
                    OR COALESCE(e.phone, '') ILIKE @like)
-            ORDER BY e.code
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
             LIMIT 500
             """, new
         {
@@ -248,7 +251,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
             JOIN employees e ON e.id = p.employee_id
             WHERE p.national_id = @nationalId AND p.employee_id <> @excludeEmployeeId
               AND e.is_active
-            ORDER BY e.code
+            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
             """, new { nationalId, excludeEmployeeId }, cancellationToken: ct));
         return rows.ToList();
     }

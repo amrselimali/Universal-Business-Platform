@@ -78,6 +78,8 @@ public sealed class PayrollResult
     public string? EmployeeCode { get; set; }
     /// <summary>اسم الموظف للعرض فقط — لا يُخزَّن في payroll_results.</summary>
     public string? EmployeeName { get; set; }
+    /// <summary>الكود اليدوي لترتيب الموظف في الكشوف (0289) — للعرض/الترتيب فقط.</summary>
+    public int? ManualSortCode { get; set; }
     public string CurrencyCode { get; set; } = "";
     public decimal GrossAmount { get; set; }
     public decimal DeductionsAmount { get; set; }

@@ -35,12 +35,22 @@ public sealed class PayrollOpeningBalanceRepository : IPayrollOpeningBalanceRepo
         string? taxYearCode, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        var rows = await connection.QueryAsync<PayrollOpeningBalance>(new CommandDefinition($"""
-            SELECT {SelectColumns}
-            FROM payroll_opening_balances
-            WHERE (@companyId IS NULL OR company_id = @companyId)
-              AND (@taxYearCode IS NULL OR tax_year_code = @taxYearCode)
-            ORDER BY tax_year_code DESC, employee_id
+        var rows = await connection.QueryAsync<PayrollOpeningBalance>(new CommandDefinition("""
+            SELECT ob.id AS Id, ob.company_id AS CompanyId, ob.employee_id AS EmployeeId,
+                   ob.tax_year_code AS TaxYearCode, ob.tax_base AS TaxBase,
+                   ob.tax_withheld AS TaxWithheld, ob.insurance_base AS InsuranceBase,
+                   ob.insurance_employee AS InsuranceEmployee,
+                   ob.insurance_employer AS InsuranceEmployer,
+                   ob.health_base AS HealthBase, ob.health_employee AS HealthEmployee,
+                   ob.health_employer AS HealthEmployer, ob.notes AS Notes,
+                   ob.created_by AS CreatedBy, ob.created_at AS CreatedAt,
+                   ob.updated_at AS UpdatedAt
+            FROM payroll_opening_balances ob
+            LEFT JOIN employees e ON e.id = ob.employee_id
+            WHERE (@companyId IS NULL OR ob.company_id = @companyId)
+              AND (@taxYearCode IS NULL OR ob.tax_year_code = @taxYearCode)
+            ORDER BY ob.tax_year_code DESC,
+                     e.manual_sort_code ASC NULLS LAST, e.code
             LIMIT 1000
             """, new { companyId, taxYearCode }, cancellationToken: ct));
         return rows.ToList();

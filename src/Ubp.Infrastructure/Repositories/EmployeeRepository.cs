@@ -54,12 +54,14 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
         e.branch_id AS BranchId,
         (SELECT b.name_ar FROM branches b WHERE b.id = e.branch_id) AS BranchName,
         (SELECT p.status FROM payroll_employee_profiles p WHERE p.employee_id = e.id) AS PayrollProfileStatus,
-        e.notes AS Notes, e.is_active AS IsActive, e.version AS Version
+        e.notes AS Notes, e.is_active AS IsActive, e.version AS Version,
+        e.manual_sort_code AS ManualSortCode
         """;
 
     private static readonly IReadOnlyDictionary<string, string> SortMap =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        { ["code"] = "e.code", ["name_ar"] = "e.name_ar" };
+        { ["code"] = "e.code", ["name_ar"] = "e.name_ar",
+          ["manual_sort_code"] = "(e.manual_sort_code IS NULL), e.manual_sort_code" };
 
     private readonly IDbConnectionFactory _factory;
     public EmployeeRepository(IDbConnectionFactory factory) => _factory = factory;
@@ -183,14 +185,14 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO employees (id, code, name_ar, name_en, phone, email, user_id,
                 role_id, job_title, is_booking_receiver, is_seller, is_service_executor, hire_date,
-                treatment_account_id, branch_id, notes, is_active, created_by)
+                treatment_account_id, branch_id, notes, is_active, manual_sort_code, created_by)
             VALUES (@id, @Code, @NameAr, @NameEn, @Phone, @Email, @UserId, @RoleId, @JobTitle,
                     @IsBookingReceiver, @IsSeller, @IsServiceExecutor, @HireDate,
-                    @TreatmentAccountId, @BranchId, @Notes, @IsActive, @userId)
+                    @TreatmentAccountId, @BranchId, @Notes, @IsActive, @ManualSortCode, @userId)
             RETURNING id
             """, new { id, i.Code, i.NameAr, i.NameEn, i.Phone, i.Email, i.UserId, i.RoleId,
                 i.JobTitle, i.IsBookingReceiver, i.IsSeller, i.IsServiceExecutor, i.HireDate,
-                i.TreatmentAccountId, i.BranchId, i.Notes, i.IsActive, userId },
+                i.TreatmentAccountId, i.BranchId, i.Notes, i.IsActive, i.ManualSortCode, userId },
             cancellationToken: ct));
     }
 
@@ -204,11 +206,11 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
                 is_booking_receiver = @IsBookingReceiver, is_seller = @IsSeller,
                 is_service_executor = @IsServiceExecutor, hire_date = @HireDate,
                 treatment_account_id = @TreatmentAccountId, branch_id = @BranchId, notes = @Notes,
-                is_active = @IsActive, updated_by = @userId
+                is_active = @IsActive, manual_sort_code = @ManualSortCode, updated_by = @userId
             WHERE id = @id AND version = @version RETURNING id
             """, new { id, version, i.Code, i.NameAr, i.NameEn, i.Phone, i.Email, i.UserId,
                 i.RoleId, i.JobTitle, i.IsBookingReceiver, i.IsSeller, i.IsServiceExecutor,
-                i.HireDate, i.TreatmentAccountId, i.BranchId, i.Notes, i.IsActive, userId },
+                i.HireDate, i.TreatmentAccountId, i.BranchId, i.Notes, i.IsActive, i.ManualSortCode, userId },
             cancellationToken: ct));
         return updated is null ? null : await GetAsync(id, ct);
     }

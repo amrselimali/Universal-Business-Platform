@@ -213,7 +213,11 @@ public sealed class PayrollReportingService
                 result.NetAmount - paidByEmployee.GetValueOrDefault(result.EmployeeId), 2,
                 MidpointRounding.AwayFromZero)))
             .Where(pair => pair.Remaining > 0)
-            .OrderBy(pair => pair.Result.EmployeeCode, StringComparer.OrdinalIgnoreCase)
+            // ترتيب الكود اليدوي (0289): المرقّم أولاً تصاعدياً، وغير المرقّم
+            // أخيراً، والثانوي عند التساوي بالكود الحالي.
+            .OrderBy(pair => pair.Result.ManualSortCode is null)
+            .ThenBy(pair => pair.Result.ManualSortCode)
+            .ThenBy(pair => pair.Result.EmployeeCode, StringComparer.OrdinalIgnoreCase)
             .Select(pair => (IReadOnlyList<object?>)new object?[]
             {
                 pair.Result.EmployeeCode ?? "", pair.Result.EmployeeName ?? "", pair.Remaining,

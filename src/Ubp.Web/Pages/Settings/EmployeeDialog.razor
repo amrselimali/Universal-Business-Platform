@@ -19,6 +19,10 @@
                                   ReadOnly="true" Variant="Variant.Outlined" MaxLength="30"
                                   HelperText="@T.T("common.auto_generated")" />
                 }
+                <MudNumericField T="int?" @bind-Value="_input.ManualSortCode"
+                                 Label="@T.T("settings.employee_manual_sort_code")"
+                                 Variant="Variant.Outlined" Clearable="true"
+                                 HelperText="@T.T("settings.employee_manual_sort_code_hint")" />
                 <MudTextField @bind-Value="_input.NameAr" Label="@T.T("common.name_ar")"
                               Variant="Variant.Outlined" />
                 <MudTextField @bind-Value="_input.NameEn" Label="@T.T("common.name_en")"
@@ -119,7 +123,7 @@
             IsBookingReceiver = Model.IsBookingReceiver, IsSeller = Model.IsSeller,
             IsServiceExecutor = Model.IsServiceExecutor, Notes = Model.Notes,
             IsActive = Model.IsActive, TreatmentAccountId = Model.TreatmentAccountId,
-            BranchId = Model.BranchId
+            BranchId = Model.BranchId, ManualSortCode = Model.ManualSortCode
         };
         _hireDate = Model.HireDate;
     }

@@ -101,6 +101,9 @@ public sealed class PayrollEmployeeProfileService
 
         await _foundation.EnsureProfileAsync(employeeId, ct);
         await _foundation.SaveProfileAsync(employeeId, input, ct);
+        // الكود اليدوي (0289) على employees: يُحفظ/يُمسح من هنا فقط حتى
+        // لا يمسحه نسخ الإعدادات الذي يكتب الملف مباشرة.
+        await _foundation.UpdateManualSortCodeAsync(employeeId, input.ManualSortCode, ct);
         await _audit.WriteAsync(actor, "payroll_employee_profiles", employeeId.ToString(), "UPDATE",
             new { status = current.Status }, new { status = nextStatus }, ct);
         return await _foundation.GetProfileRowAsync(employeeId, ct)

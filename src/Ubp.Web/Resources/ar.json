@@ -1345,6 +1345,8 @@
   "settings.discount_days": "أيام الخصم",
   "settings.discount_percent": "نسبة الخصم %",
   "settings.email": "البريد الإلكتروني",
+  "settings.employee_manual_sort_code": "الكود اليدوي (ترتيب الكشوف)",
+  "settings.employee_manual_sort_code_hint": "رقم اختياري: الكشوف تظهر بترتيبه تصاعدياً، والفارغ يظهر بعد المرقّمين. التكرار مسموح.",
   "settings.employee_roles": "الأدوار",
   "settings.employees_hint": "الموظفون وعلامات الأدوار (حجز/بيع/تنفيذ)",
   "settings.general_hint": "الإعدادات الأساسية للنظام وسياسات الأمان.",

@@ -1345,6 +1345,8 @@
   "settings.discount_days": "Discount Days",
   "settings.discount_percent": "Discount %",
   "settings.email": "Email",
+  "settings.employee_manual_sort_code": "Manual code (statement order)",
+  "settings.employee_manual_sort_code_hint": "Optional number: statements are ordered by it ascending; blank appears after numbered employees. Duplicates allowed.",
   "settings.employee_roles": "Roles",
   "settings.employees_hint": "Employees and role flags",
   "settings.general_hint": "Core system settings and security policies.",
