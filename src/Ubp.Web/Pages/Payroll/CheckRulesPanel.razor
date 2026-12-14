@@ -3,14 +3,20 @@
 
 <MudPaper Elevation="0" Class="ubp-card mb-4">
 	<MudText Typo="Typo.h6" Class="mb-3">@T.T(TitleKey)</MudText>
+	<MudButton Variant="Variant.Text" Size="Size.Small" Class="mb-2"
+	           StartIcon="@(_showAdvanced ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+	           OnClick="@(() => _showAdvanced = !_showAdvanced)">@T.T("common.advanced_settings")</MudButton>
 	<MudTable Items="_rules" Dense="true" Hover="true">
 		<HeaderContent>
 			<MudTh>@T.T("payroll.validation.check")</MudTh>
 			<MudTh>@T.T("payroll.validation.enabled")</MudTh>
 			<MudTh>@T.T("payroll.validation.severity")</MudTh>
+			@if (_showAdvanced)
+			{
 			<MudTh>@T.T("payroll.validation.threshold")</MudTh>
 			<MudTh>@T.T("payroll.validation.threshold2")</MudTh>
 			<MudTh>@T.T("payroll.validation.applies_to")</MudTh>
+			}
 			<MudTh></MudTh>
 		</HeaderContent>
 		<RowTemplate>
@@ -28,6 +34,8 @@
 						@T.T("payroll.validation.severity_blocking")</MudSelectItem>
 				</MudSelect>
 			</MudTd>
+			@if (_showAdvanced)
+			{
 			<MudTd>
 				<MudNumericField T="decimal?" @bind-Value="context.ThresholdValue"
 				                 Disabled="!CanEdit" Min="0m" Format="N2"
@@ -47,6 +55,7 @@
 						@T.T("payroll.validation.applies_all")</MudSelectItem>
 				</MudSelect>
 			</MudTd>
+			}
 			<MudTd>
 				@if (CanEdit)
 				{

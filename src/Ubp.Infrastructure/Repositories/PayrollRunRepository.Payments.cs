@@ -29,9 +29,14 @@ public sealed partial class PayrollRunRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollResultDetail>(new CommandDefinition("""
-            SELECT id AS Id, payroll_result_id AS PayrollResultId, item_code AS ItemCode,
-                amount AS Amount, formula_reference AS FormulaReference
-            FROM payroll_result_details WHERE payroll_result_id = @payrollResultId ORDER BY item_code
+            SELECT d.id AS Id, d.payroll_result_id AS PayrollResultId,
+                d.item_code AS ItemCode, d.amount AS Amount,
+                d.formula_reference AS FormulaReference,
+                pi.name_ar AS ItemNameAr, pi.name_en AS ItemNameEn,
+                pi.nature AS ItemNature
+            FROM payroll_result_details d
+            LEFT JOIN payroll_items pi ON pi.code = d.item_code
+            WHERE d.payroll_result_id = @payrollResultId ORDER BY d.item_code
             """, new { payrollResultId }, cancellationToken: ct));
         return rows.ToList();
     }

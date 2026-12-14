@@ -73,6 +73,12 @@ public static partial class AppRegistry
             new[] { P(View), P(Export) }, "payroll.annual_tax_settlement"),
 
         // القسم 3 — إعدادات المرتبات
+        // إعداد المرتبات الأولي: خطوات الإعداد وحالتها وروابطها والإعداد
+        // الجاهز بضغطة واحدة — تجميع وروابط وحالة فقط، بلا منطق منقول.
+        new(ScreenCodes.PayrollSetup, "/payroll/setup", "Settings",
+            "screen.payroll_setup", GroupPayrollSettings,
+            new[] { P(View), P(Edit) }, "payroll.setup"),
+
         new(ScreenCodes.PayrollItems, "/payroll/items", "RequestQuote", "screen.payroll_items",
             GroupPayrollSettings,
             new[] { P(View), P(Create), P(Edit) }, "payroll.items"),

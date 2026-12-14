@@ -159,28 +159,7 @@ else
 					}
 				</MudStack>
 			</MudStack>
-			<MudTable Items="_results" Dense="true" Hover="true" Striped="true">
-				<HeaderContent>
-					<MudTh>الموظف</MudTh>
-					<MudTh>العملة</MudTh>
-					<MudTh>الإجمالي</MudTh>
-					<MudTh>الخصومات</MudTh>
-					<MudTh>الصافي</MudTh>
-					<MudTh>الإصدار</MudTh>
-					<MudTh></MudTh>
-				</HeaderContent>
-				<RowTemplate>
-					<MudTd>@EmployeeLabel(context)</MudTd>
-					<MudTd>@context.CurrencyCode</MudTd>
-					<MudTd>@context.GrossAmount.ToString("N2")</MudTd>
-					<MudTd>@context.DeductionsAmount.ToString("N2")</MudTd>
-					<MudTd>@context.NetAmount.ToString("N2")</MudTd>
-					<MudTd>@context.CalculationVersion</MudTd>
-					<MudTd><MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => SelectResultAsync(context))">التفاصيل</MudButton>
-						<a class="mud-button-root mud-button mud-button-text" target="_blank"
-						   href="@($"/payroll/employee-detail?runId={context.PayrollRunId}&employeeId={context.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a></MudTd>
-				</RowTemplate>
-			</MudTable>
+			<RunResultsPanel Results="_results" />
 			@if (_results.Count > 0 && _selectedRun.Status is not (PayrollRunStatuses.Paid
 					or PayrollRunStatuses.Closed or PayrollRunStatuses.Cancelled))
 			{ <PaymentPlanPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)" RunId="_selectedRun.Id"
@@ -281,22 +260,6 @@ else
 				<MudAlert Severity="Severity.Warning" Class="mt-3">قيود دفع بانتظار اعتماد مراجعة الشفت — قيود دفع هذه الدورة ما زالت مسودة ولم تُرحَّل إلى الأستاذ العام بعد؛ تُرحَّل تلقائياً مع اعتماد مراجعة الشفت.</MudAlert>
 			}
 
-			@if (_selectedResult is not null)
-			{
-				<MudText Typo="Typo.subtitle2" Class="mt-4">تفاصيل الموظف @_selectedResult.EmployeeId</MudText>
-				<MudTable Items="_details" Dense="true">
-					<HeaderContent>
-						<MudTh>البند</MudTh>
-						<MudTh>المبلغ</MudTh>
-						<MudTh>المعادلة</MudTh>
-					</HeaderContent>
-					<RowTemplate>
-						<MudTd>@context.ItemCode</MudTd>
-						<MudTd>@context.Amount.ToString("N2")</MudTd>
-						<MudTd>@context.FormulaReference</MudTd>
-					</RowTemplate>
-				</MudTable>
-			}
 		</MudPaper>
 	}
 }

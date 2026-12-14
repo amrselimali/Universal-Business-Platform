@@ -18,6 +18,8 @@ public partial class CheckRulesPanel
 
 	private IReadOnlyList<PayrollCheckRule> _rules = Array.Empty<PayrollCheckRule>();
 	private bool _busy;
+	/// <summary>إظهار أعمدة الحدود الدقيقة ونطاق التطبيق (مطوية افتراضياً — عرض فقط).</summary>
+	private bool _showAdvanced;
 
 	protected override async Task OnInitializedAsync() =>
 		_rules = (await Validation.ListRulesAsync())

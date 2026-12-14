@@ -31,8 +31,6 @@ public partial class Runs
 	private HashSet<Guid> _runsWithDraftPayments = new();
 	private IReadOnlyList<PayrollResult> _results = Array.Empty<PayrollResult>();
 	private PayrollRun? _selectedRun;
-	private PayrollResult? _selectedResult;
-	private IReadOnlyList<PayrollResultDetail> _details = Array.Empty<PayrollResultDetail>();
 	private IReadOnlyList<PayrollPayment> _payments = Array.Empty<PayrollPayment>();
 	private IReadOnlyList<PayrollRunIssue> _issues = Array.Empty<PayrollRunIssue>();
 	private PayrollRunEmployeeStats? _stats;
@@ -180,12 +178,6 @@ public partial class Runs
 		finally { _creatingAdjustment = false; }
 	}
 
-	private async Task SelectResultAsync(PayrollResult result)
-	{
-		_selectedResult = result;
-		_details = await PayrollRuns.ListResultDetailsAsync(result.Id);
-	}
-
 	/// <summary>عرض الموظف بكوده واسمه بدل معرّفه (GUID) في جداول الدورة والصرف.
 	/// يُرجع المعرّف فقط إن غاب الانضمام (سجل موظف محذوف/غير موجود).</summary>
 	private static string EmployeeLabel(PayrollResult result) =>
@@ -220,8 +212,6 @@ public partial class Runs
 	private async Task SelectRunAsync(PayrollRun run)
 	{
 		_selectedRun = run;
-		_selectedResult = null;
-		_details = Array.Empty<PayrollResultDetail>();
 		_results = await PayrollRuns.ListResultsAsync(run.Id);
 		_issues = await PayrollRuns.ListIssuesAsync(run.Id);
 		_stats = await PayrollRuns.GetRunEmployeeStatsAsync(run.Id);

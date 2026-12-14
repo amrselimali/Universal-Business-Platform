@@ -53,6 +53,7 @@ public static partial class ServiceRegistration
         services.AddScoped<PayrollCommissionEngine>();
         services.AddScoped<PayrollEmployeeExpenseService>();
         services.AddScoped<PayrollValidationService>();
+        services.AddScoped<PayrollSetupService>();
         services.AddScoped<PayrollPaymentPlanService>();
         services.AddScoped<PayrollAuditWriter>();
         services.AddScoped<PayrollConfigurationValidationService>();

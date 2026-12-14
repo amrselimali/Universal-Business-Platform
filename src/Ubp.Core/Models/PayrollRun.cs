@@ -92,6 +92,15 @@ public sealed class PayrollResultDetail
     public string ItemCode { get; set; } = "";
     public decimal Amount { get; set; }
     public string? FormulaReference { get; set; }
+    /// <summary>اسم البند للعرض — يُملأ بضم payroll_items على الكود (ليس عموداً).</summary>
+    public string? ItemNameAr { get; set; }
+    /// <summary>اسم البند بالإنجليزية للعرض — يُملأ بضم payroll_items (ليس عموداً).</summary>
+    public string? ItemNameEn { get; set; }
+    /// <summary>
+    /// طبيعة البند للعرض (addition/deduction) — تُملأ بضم payroll_items؛
+    /// null لسطور معلوماتية بلا بند (تكلفة صاحب عمل/أوعية).
+    /// </summary>
+    public string? ItemNature { get; set; }
 }
 
 public static class PayrollRunEmployeeStatuses

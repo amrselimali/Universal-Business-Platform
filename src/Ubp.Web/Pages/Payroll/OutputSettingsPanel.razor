@@ -21,6 +21,9 @@
 				{ <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">@account.Code — @account.NameAr</MudSelectItem> }
 			</MudSelect>
 		</MudItem>
+	</MudGrid>
+	<AdvancedSettingsSection>
+	<MudGrid Class="mt-1">
 		<MudItem xs="12" md="4">
 			<MudTextField @bind-Value="_settings.AttendanceGroupLabelAr" Disabled="!CanEdit"
 			              Label="@T.T("payroll.validation.group_label_ar")"
@@ -44,6 +47,7 @@
 			</MudItem>
 		}
 	</MudGrid>
+	</AdvancedSettingsSection>
 	@if (CanEdit)
 	{
 		<MudButton Color="Color.Primary" Variant="Variant.Filled" Class="mt-3"

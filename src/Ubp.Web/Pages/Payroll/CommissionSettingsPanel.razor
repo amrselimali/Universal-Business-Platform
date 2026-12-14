@@ -23,6 +23,9 @@
 			</MudSelect>
 		</MudItem>
 		<MudItem xs="12"><MudText Typo="Typo.caption">@T.T("payroll.commissions.item_hint")</MudText></MudItem>
+	</MudGrid>
+	<AdvancedSettingsSection>
+	<MudGrid Class="mt-1">
 		<MudItem xs="12" md="6">
 			<MudSelect T="string" @bind-Value="_settings.ExecutionProviderMode" Disabled="!CanEdit"
 			           Label="@T.T("payroll.commissions.provider_mode")" Variant="Variant.Outlined"
@@ -61,6 +64,9 @@
 					@T.T("payroll.commissions.guard_blocking")</MudSelectItem>
 			</MudSelect>
 		</MudItem>
+	</MudGrid>
+	</AdvancedSettingsSection>
+	<MudGrid Class="mt-1">
 		@if (CanEdit)
 		{
 			<MudItem xs="12">

@@ -1,0 +1,21 @@
+@inject UiCulture T
+
+@* قسم إعدادات متقدمة مطوي افتراضياً: الأساسية ظاهرة أولاً في الشاشة، والحدود
+   الدقيقة والخيارات النادرة هنا تُفتح عند الحاجة. الطي عرض فقط — القيم
+   والربط والحفظ كما هي، والمحتوى يبقى في الشجرة وهو مطوي. *@
+<MudButton Variant="Variant.Text" Size="Size.Small" Class="mt-2"
+           StartIcon="@(_expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+           OnClick="@(() => _expanded = !_expanded)">
+	@(Title ?? T.T("common.advanced_settings"))
+</MudButton>
+<MudCollapse Expanded="_expanded">
+	@ChildContent
+</MudCollapse>
+
+@code {
+	/// <summary>عنوان القسم؛ فارغ = «إعدادات متقدمة» بالترجمة.</summary>
+	[Parameter] public string? Title { get; set; }
+	[Parameter] public RenderFragment? ChildContent { get; set; }
+
+	private bool _expanded;
+}

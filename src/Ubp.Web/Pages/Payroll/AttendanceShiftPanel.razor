@@ -84,7 +84,7 @@
 			</MudSelect>
 		</MudItem>
 	</MudGrid>
-	<MudText Typo="Typo.subtitle2" Class="mt-3">قواعد الحضور الإضافية (كلها معطّلة حتى تُفعَّل هنا)</MudText>
+	<AdvancedSettingsSection Title="إعدادات متقدمة — قواعد الحضور الإضافية (كلها معطّلة حتى تُفعَّل هنا)">
 	<MudGrid Class="mt-1">
 		<MudItem xs="12" md="3">
 			<MudSelect T="string" Label="أساس خصم اليوم" @bind-Value="_shiftDayDeductionBasis" Variant="Variant.Outlined">
@@ -137,6 +137,7 @@
 			<MudCheckBox T="bool" @bind-Value="_shiftPaidLeaveClears" Label="إجازة مدفوعة معتمدة تمسح غياب صف اليومية" />
 		</MudItem>
 	</MudGrid>
+	</AdvancedSettingsSection>
 	<MudText Typo="Typo.caption" Class="ubp-muted">ساعات يوم العمل تُشتق من الوردية نفسها: (دقائق الوردية − الراحة) ÷ 60 = @ShiftHoursPerDay ساعة.</MudText>
 
 	<MudTable Items="_shifts" Dense="true" Hover="true" Class="mt-3">
