@@ -74,6 +74,9 @@ public sealed class ItemCategoryService
         var old = await _repository.GetAsync(id, ct) ?? throw new NotFoundAppException();
         if (await _repository.CountItemsAsync(id, ct) > 0 || await _repository.CountChildrenAsync(id, ct) > 0)
             throw new ValidationAppException("validation.category_in_use");
+        // قاعدة عمولة على التصنيف تمنع حذفه برسالة مفهومة بدل خطأ مفتاح أجنبي (0290).
+        if (await _repository.CountCommissionRulesAsync(id, ct) > 0)
+            throw new ValidationAppException("validation.category_in_use_commission");
 
         try
         {

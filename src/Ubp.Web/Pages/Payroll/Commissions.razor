@@ -14,9 +14,11 @@ else
 
 	<CommissionSettingsPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
 	                         PayrollItems="_payrollItems" />
-	<CommissionRulesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)" Items="_items" />
+	<CommissionRulesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)" Items="_items"
+	                     Categories="_categories" />
 	<CommissionExceptionsPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
-	                           Items="_items" Employees="_employees" />
+	                           Items="_items" Categories="_categories"
+	                           Employees="_employees" />
 	<CommissionHeldPanel Actor="Actor" CanApprove="Can(ActionCodes.Approve)"
 	                     Status="@PayrollCommissionEntryStatuses.HeldUnlisted"
 	                     TitleKey="payroll.commissions.held_unlisted"

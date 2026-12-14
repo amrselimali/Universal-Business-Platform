@@ -10,20 +10,23 @@ public sealed record PayrollCommissionResult(
     int HeldUncollectedCount, decimal HeldUncollectedAmount);
 
 /// <summary>
-/// محرك عمولات التنفيذ (0287) — يعمل داخل حساب الدورة فقط عند تفعيله من
-/// الشاشة واختيار بند مرتبات وتفعيله للموظف:
+/// محرك عمولات التنفيذ (0287 + 0290) — يعمل داخل حساب الدورة فقط عند تفعيله
+/// من الشاشة واختيار بند مرتبات وتفعيله للموظف:
 /// 1) المرشحون سطور التنفيذ الفعلي المرحَّلة المنسوبة للموظف في نافذة
 ///    متغيرات الدورة (نفس شروط مزوّد التنفيذ) + معلّقات دفتره السابقة؛
-/// 2) صنف بلا قاعدة مفعّلة: عمولته معلّقة (held_unlisted) بكمية وإيراد
-///    ظاهرين في قائمة التبليغ — لا صفر صامت — وتُحسم بإدراج الصنف في
-///    جدول القواعد أو استبعاده صراحة (قاعدة مستبعدة أو استبعاد يدوي)؛
-/// 3) إيقاف غير المحصّل (إن فُعِّل): حجز متبقيه فوق السماح تُعلَّق عمولته
+/// 2) حسم القاعدة (0290): قاعدة الصنف الفعالة تتغلب على قاعدة التصنيف،
+///    وقاعدة التصنيف لا تُطبَّق على تنفيذ سابق لتاريخ سريانها (منع الإفراج
+///    الرجعي)، والنسب الأخص أولاً: استثناء الموظف على الصنف ثم على التصنيف
+///    ثم قيم القاعدة؛
+/// 3) بلا قاعدة مفعّلة: العمولة معلّقة (held_unlisted) بكمية وإيراد ظاهرين
+///    في قائمة التبليغ — لا صفر صامت — وتُحسم بإدراج الصنف أو التصنيف في
+///    القواعد أو باستبعاد صريح (قاعدة مستبعدة أو استبعاد يدوي)؛
+/// 4) إيقاف غير المحصّل (إن فُعِّل): حجز متبقيه فوق السماح تُعلَّق عمولته
 ///    بمبلغها المحسوب على إجمالي قيمة السطر، وتُفرج في أول دورة بعد
 ///    اكتمال التحصيل؛
-/// 4) المحتسب يُكتب في الدفتر مرتبطاً بالدورة (صف فريد لكل سطر تنفيذ فلا
-///    حساب مزدوج أبداً، وإعادة حساب الدورة نفسها تعيد تقييم صفوفها فقط)؛
-/// 5) الحساب بقاعدة الصنف واستثناء الموظف عليها (يتغلب على العام) وقت
-///    الاحتساب، ولقطة النسب محفوظة في صف الدفتر.
+/// 5) المحتسب يُكتب في الدفتر مرتبطاً بالدورة (صف فريد لكل سطر تنفيذ فلا
+///    حساب مزدوج أبداً، وإعادة حساب الدورة نفسها تعيد تقييم صفوفها فقط)
+///    مع صورة القاعدة: نطاقها (صنف/تصنيف) ومعرّفها وتصنيف الصنف.
 /// </summary>
 public sealed class PayrollCommissionEngine
 {
@@ -31,6 +34,8 @@ public sealed class PayrollCommissionEngine
     private PayrollCommissionSettings? _settings;
     private IReadOnlyList<PayrollCommissionItemRule>? _rules;
     private IReadOnlyList<PayrollCommissionEmployeeException>? _exceptions;
+    private IReadOnlyList<PayrollCommissionCategoryRule>? _categoryRules;
+    private IReadOnlyList<PayrollCommissionEmployeeCategoryException>? _categoryExceptions;
 
     public PayrollCommissionEngine(IPayrollCommissionRepository repo) => _repo = repo;
 
@@ -43,6 +48,8 @@ public sealed class PayrollCommissionEngine
     {
         _rules ??= await _repo.ListRulesAsync(ct);
         _exceptions ??= await _repo.ListExceptionsAsync(ct);
+        _categoryRules ??= await _repo.ListCategoryRulesAsync(ct);
+        _categoryExceptions ??= await _repo.ListCategoryExceptionsAsync(ct);
     }
 
     /// <summary>
@@ -117,6 +124,7 @@ public sealed class PayrollCommissionEngine
         {
             ExecutionLineId = candidate.ExecutionLineId,
             EmployeeId = candidate.EmployeeId, ItemId = candidate.ItemId,
+            CategoryId = candidate.CategoryId,
             BookingId = candidate.BookingId, BranchId = candidate.BranchId,
             ExecutionDate = candidate.ExecutionDate,
             Quantity = candidate.Quantity, Revenue = candidate.Revenue
@@ -129,28 +137,28 @@ public sealed class PayrollCommissionEngine
             entry.Notes = "manual";
             return entry;
         }
-        var rule = _rules!.FirstOrDefault(r => r.ItemId == candidate.ItemId && r.IsActive);
-        if (rule is null)
+        var resolved = Resolve(candidate);
+        if (resolved is null)
         {
             entry.Status = PayrollCommissionEntryStatuses.HeldUnlisted;
             return entry;
         }
-        if (rule.IsExcluded)
+        entry.RuleScope = resolved.Scope;
+        entry.RuleId = resolved.RuleId;
+        if (resolved.IsExcluded)
         {
             entry.Status = PayrollCommissionEntryStatuses.Excluded;
             entry.Notes = "rule";
             return entry;
         }
-        var exception = _exceptions!.FirstOrDefault(x =>
-            x.EmployeeId == candidate.EmployeeId && x.ItemId == candidate.ItemId
-            && x.IsActive);
-        var rates = PayrollCommissionMath.ResolveRates(rule, exception);
+        // الحساب بمعادلة 0287 نفسها على القاعدة الفائزة بقيمها النهائية.
+        var rule = resolved.ToEffectiveRule();
         entry.Quantity = PayrollCommissionMath.QuantityOf(rule, candidate);
-        entry.Method = rule.Method;
-        entry.ProfitPercent = rule.ProfitPercent;
-        entry.EmployeePercent = rates.EmployeePercent;
-        entry.UnitValue = rates.UnitValue;
-        entry.Amount = PayrollCommissionMath.Compute(rule, exception, candidate);
+        entry.Method = resolved.Method;
+        entry.ProfitPercent = resolved.ProfitPercent;
+        entry.EmployeePercent = resolved.EmployeePercent;
+        entry.UnitValue = resolved.UnitValue;
+        entry.Amount = PayrollCommissionMath.Compute(rule, null, candidate);
         if (settings.HoldUncollectedEnabled
             && !PayrollCommissionMath.IsCollected(candidate.BookingRemaining,
                 settings.CollectionTolerance))
@@ -161,6 +169,26 @@ public sealed class PayrollCommissionEngine
         entry.Status = PayrollCommissionEntryStatuses.Included;
         entry.PayrollRunId = runId;
         return entry;
+    }
+
+    /// <summary>حسم القاعدة لسطر واحد: صنف ثم تصنيف، والنسب الأخص أولاً (0290).</summary>
+    private PayrollCommissionResolvedRule? Resolve(PayrollCommissionCandidate candidate)
+    {
+        var itemRule = _rules!.FirstOrDefault(r =>
+            r.ItemId == candidate.ItemId && r.IsActive);
+        var categoryRule = candidate.CategoryId is { } categoryId
+            ? _categoryRules!.FirstOrDefault(r => r.CategoryId == categoryId)
+            : null;
+        var itemException = _exceptions!.FirstOrDefault(x =>
+            x.EmployeeId == candidate.EmployeeId && x.ItemId == candidate.ItemId
+            && x.IsActive);
+        var categoryException = candidate.CategoryId is { } exceptionCategoryId
+            ? _categoryExceptions!.FirstOrDefault(x =>
+                x.EmployeeId == candidate.EmployeeId
+                && x.CategoryId == exceptionCategoryId && x.IsActive)
+            : null;
+        return PayrollCommissionResolution.Resolve(itemRule, categoryRule,
+            itemException, categoryException, candidate.ExecutionDate);
     }
 
     /// <summary>مجموع أجر جلسة موظف في فترة متغيرات الدورة — لحارس الازدواج.</summary>

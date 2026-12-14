@@ -21,6 +21,17 @@ public interface IPayrollCommissionRepository
         CancellationToken ct = default);
     Task<Guid> SaveExceptionAsync(PayrollCommissionEmployeeException exception,
         Guid? userId, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCommissionCategoryRule>> ListCategoryRulesAsync(
+        CancellationToken ct = default);
+    Task<Guid> SaveCategoryRuleAsync(PayrollCommissionCategoryRule rule, Guid? userId,
+        CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCommissionEmployeeCategoryException>>
+        ListCategoryExceptionsAsync(CancellationToken ct = default);
+    Task<Guid> SaveCategoryExceptionAsync(
+        PayrollCommissionEmployeeCategoryException exception, Guid? userId,
+        CancellationToken ct = default);
+    Task<PayrollCommissionCategoryImpact> PreviewCategoryRuleAsync(Guid categoryId,
+        DateOnly effectiveFrom, string revenueBasis, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCommissionCandidate>> ListCandidatesAsync(
         Guid employeeId, Guid? branchId, DateOnly from, DateOnly to, Guid runId,
         string revenueBasis, CancellationToken ct = default);

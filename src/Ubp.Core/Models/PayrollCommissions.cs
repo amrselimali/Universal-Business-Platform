@@ -122,6 +122,8 @@ public sealed class PayrollCommissionCandidate
     public Guid ItemId { get; set; }
     public string ItemCode { get; set; } = "";
     public string ItemNameAr { get; set; } = "";
+    /// <summary>تصنيف الصنف وقت القراءة — نطاق قاعدة التصنيف (0290).</summary>
+    public Guid? CategoryId { get; set; }
     public Guid BookingId { get; set; }
     public string? BookingNo { get; set; }
     public Guid BranchId { get; set; }
@@ -146,6 +148,8 @@ public sealed class PayrollCommissionEntry
     public Guid ItemId { get; set; }
     public string ItemCode { get; set; } = "";
     public string ItemNameAr { get; set; } = "";
+    public Guid? CategoryId { get; set; }
+    public string? CategoryNameAr { get; set; }
     public Guid BookingId { get; set; }
     public string? BookingNo { get; set; }
     public Guid BranchId { get; set; }
@@ -159,6 +163,9 @@ public sealed class PayrollCommissionEntry
     public decimal Amount { get; set; }
     public string Status { get; set; } = PayrollCommissionEntryStatuses.HeldUnlisted;
     public Guid? PayrollRunId { get; set; }
+    /// <summary>نطاق القاعدة التي حسمت السطر: item أو category (0290).</summary>
+    public string? RuleScope { get; set; }
+    public Guid? RuleId { get; set; }
     /// <summary>manual = استبعاد يدوي من الشاشة، rule = استبعاد بقاعدة الصنف.</summary>
     public string? Notes { get; set; }
 }

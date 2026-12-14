@@ -7,8 +7,8 @@ using Ubp.Core.Security;
 namespace Ubp.Web.Pages.Payroll;
 
 /// <summary>
-/// لوحة استثناءات نسب الموظفين على الأصناف (0287): النسبة/قيمة الوحدة
-/// الخاصة تتغلب على قاعدة الصنف العامة عند حساب عمولة ذلك الموظف.
+/// لوحة استثناءات نسب الموظفين على الأصناف (0287) وعلى التصنيفات كاملة
+/// (0290): النسبة/قيمة الوحدة الخاصة تتغلب على القيم العامة للقاعدة الفائزة.
 /// </summary>
 public partial class CommissionExceptionsPanel
 {
@@ -18,36 +18,74 @@ public partial class CommissionExceptionsPanel
 	[Parameter] public bool CanEdit { get; set; }
 	[Parameter] public IReadOnlyList<ItemOption> Items { get; set; } =
 		Array.Empty<ItemOption>();
+	[Parameter] public IReadOnlyList<ItemCategory> Categories { get; set; } =
+		Array.Empty<ItemCategory>();
 	[Parameter] public IReadOnlyList<Employee> Employees { get; set; } =
 		Array.Empty<Employee>();
 
 	private IReadOnlyList<PayrollCommissionEmployeeException> _exceptions =
 		Array.Empty<PayrollCommissionEmployeeException>();
+	private IReadOnlyList<PayrollCommissionEmployeeCategoryException> _categoryExceptions =
+		Array.Empty<PayrollCommissionEmployeeCategoryException>();
 	private PayrollCommissionEmployeeException _edit = new();
+	private PayrollCommissionEmployeeCategoryException _categoryEdit = new();
 	private Guid? _employeeId;
 	private Guid? _itemId;
+	private Guid? _categoryId;
+	private string _scope = PayrollCommissionScopes.Item;
+	private decimal? _percent;
+	private decimal? _unit;
+	private bool _isActive = true;
 	private bool _busy;
 
 	protected override async Task OnInitializedAsync() => await LoadAsync();
 
-	private async Task LoadAsync() =>
+	private async Task LoadAsync()
+	{
 		_exceptions = await Commissions.ListExceptionsAsync();
+		_categoryExceptions = await Commissions.ListCategoryExceptionsAsync();
+	}
 
 	private void New()
 	{
 		_edit = new PayrollCommissionEmployeeException();
+		_categoryEdit = new PayrollCommissionEmployeeCategoryException();
 		_employeeId = null;
 		_itemId = null;
+		_categoryId = null;
+		_percent = null;
+		_unit = null;
+		_isActive = true;
 	}
 
 	private void Edit(PayrollCommissionEmployeeException exception)
 	{
+		_scope = PayrollCommissionScopes.Item;
 		_employeeId = exception.EmployeeId;
 		_itemId = exception.ItemId;
+		_percent = exception.EmployeePercent;
+		_unit = exception.UnitValue;
+		_isActive = exception.IsActive;
 		_edit = new PayrollCommissionEmployeeException
 		{
 			Id = exception.Id, EmployeeId = exception.EmployeeId,
 			ItemId = exception.ItemId, EmployeePercent = exception.EmployeePercent,
+			UnitValue = exception.UnitValue, IsActive = exception.IsActive
+		};
+	}
+
+	private void EditCategory(PayrollCommissionEmployeeCategoryException exception)
+	{
+		_scope = PayrollCommissionScopes.Category;
+		_employeeId = exception.EmployeeId;
+		_categoryId = exception.CategoryId;
+		_percent = exception.EmployeePercent;
+		_unit = exception.UnitValue;
+		_isActive = exception.IsActive;
+		_categoryEdit = new PayrollCommissionEmployeeCategoryException
+		{
+			Id = exception.Id, EmployeeId = exception.EmployeeId,
+			CategoryId = exception.CategoryId, EmployeePercent = exception.EmployeePercent,
 			UnitValue = exception.UnitValue, IsActive = exception.IsActive
 		};
 	}
@@ -58,9 +96,24 @@ public partial class CommissionExceptionsPanel
 		_busy = true;
 		try
 		{
-			_edit.EmployeeId = _employeeId ?? Guid.Empty;
-			_edit.ItemId = _itemId ?? Guid.Empty;
-			await Commissions.SaveExceptionAsync(_edit, Actor);
+			if (_scope == PayrollCommissionScopes.Category)
+			{
+				_categoryEdit.EmployeeId = _employeeId ?? Guid.Empty;
+				_categoryEdit.CategoryId = _categoryId ?? Guid.Empty;
+				_categoryEdit.EmployeePercent = _percent;
+				_categoryEdit.UnitValue = _unit;
+				_categoryEdit.IsActive = _isActive;
+				await Commissions.SaveCategoryExceptionAsync(_categoryEdit, Actor);
+			}
+			else
+			{
+				_edit.EmployeeId = _employeeId ?? Guid.Empty;
+				_edit.ItemId = _itemId ?? Guid.Empty;
+				_edit.EmployeePercent = _percent;
+				_edit.UnitValue = _unit;
+				_edit.IsActive = _isActive;
+				await Commissions.SaveExceptionAsync(_edit, Actor);
+			}
 			await LoadAsync();
 			New();
 			Snackbar.Add(T.T("common.saved"), Severity.Success);

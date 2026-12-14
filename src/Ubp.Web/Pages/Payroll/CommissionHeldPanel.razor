@@ -18,6 +18,7 @@
 		<RowTemplate>
 			<MudTd>@context.EmployeeCode — @context.EmployeeNameAr</MudTd>
 			<MudTd>@context.ItemCode — @context.ItemNameAr</MudTd>
+			<MudTd>@(context.CategoryNameAr ?? "—")</MudTd>
 			<MudTd>@(context.BookingNo ?? "—")</MudTd>
 			<MudTd>@context.ExecutionDate.ToString("yyyy-MM-dd")</MudTd>
 			<MudTd>@context.Quantity.ToString("0.##")</MudTd>

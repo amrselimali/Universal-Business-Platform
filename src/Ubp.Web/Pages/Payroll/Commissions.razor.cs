@@ -12,6 +12,7 @@ public partial class Commissions
 {
 	private IReadOnlyList<PayrollItem> _payrollItems = Array.Empty<PayrollItem>();
 	private IReadOnlyList<ItemOption> _items = Array.Empty<ItemOption>();
+	private IReadOnlyList<ItemCategory> _categories = Array.Empty<ItemCategory>();
 	private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
 	private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
 
@@ -21,7 +22,8 @@ public partial class Commissions
 	{
 		_payrollItems = (await PayrollConfiguration.ListItemsAsync(true))
 			.Where(x => !PayrollSystemItemCodes.IsSystemItem(x.Code)).ToList();
-		_items = await Lookup.ItemsAsync(Actor!, null, take: 500);
+		_items = await Lookup.CommissionItemsAsync(Actor!, null, take: 500);
+		_categories = await Lookup.ItemCategoriesAsync(Actor!);
 		_employees = await MasterData.EmployeeBranchOptionsAsync(Actor!, null);
 		_accounts = await Lookup.PostableAccountsAsync(Actor!);
 	}

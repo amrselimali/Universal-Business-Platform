@@ -28,7 +28,8 @@ public sealed partial class PayrollCommissionRepository
             new CommandDefinition($"""
                 SELECT el.id AS ExecutionLineId, el.employee_id AS EmployeeId,
                        el.item_id AS ItemId, i.code AS ItemCode,
-                       i.name_ar AS ItemNameAr, be.booking_id AS BookingId,
+                       i.name_ar AS ItemNameAr, i.category_id AS CategoryId,
+                       be.booking_id AS BookingId,
                        b.doc_no AS BookingNo, be.branch_id AS BranchId,
                        be.execution_date AS ExecutionDate,
                        el.quantity AS Quantity, el.meter_units AS MeterUnits,
@@ -70,13 +71,14 @@ public sealed partial class PayrollCommissionRepository
         await using var connection = await _factory.OpenAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO payroll_commission_entries
-                (id, execution_line_id, employee_id, item_id, booking_id, branch_id,
-                 execution_date, quantity, revenue, method, profit_percent,
+                (id, execution_line_id, employee_id, item_id, category_id, booking_id,
+                 branch_id, execution_date, quantity, revenue, method, profit_percent,
                  employee_percent, unit_value, amount, status, payroll_run_id,
-                 included_at, notes, updated_at)
-            VALUES (@id, @ExecutionLineId, @EmployeeId, @ItemId, @BookingId, @BranchId,
-                    @ExecutionDate, @Quantity, @Revenue, @Method, @ProfitPercent,
+                 rule_scope, rule_id, included_at, notes, updated_at)
+            VALUES (@id, @ExecutionLineId, @EmployeeId, @ItemId, @CategoryId, @BookingId,
+                    @BranchId, @ExecutionDate, @Quantity, @Revenue, @Method, @ProfitPercent,
                     @EmployeePercent, @UnitValue, @Amount, @Status, @PayrollRunId,
+                    @RuleScope, @RuleId,
                     CASE WHEN @Status = 'included' THEN now() END, @Notes, now())
             ON CONFLICT (execution_line_id) DO UPDATE SET
                 quantity = EXCLUDED.quantity, revenue = EXCLUDED.revenue,
@@ -84,6 +86,8 @@ public sealed partial class PayrollCommissionRepository
                 employee_percent = EXCLUDED.employee_percent,
                 unit_value = EXCLUDED.unit_value, amount = EXCLUDED.amount,
                 status = EXCLUDED.status, payroll_run_id = EXCLUDED.payroll_run_id,
+                rule_scope = EXCLUDED.rule_scope, rule_id = EXCLUDED.rule_id,
+                category_id = EXCLUDED.category_id,
                 included_at = CASE WHEN EXCLUDED.status = 'included'
                                    THEN now() ELSE NULL END,
                 notes = EXCLUDED.notes, updated_at = now()
@@ -93,7 +97,8 @@ public sealed partial class PayrollCommissionRepository
             entry.ExecutionLineId, entry.EmployeeId, entry.ItemId, entry.BookingId,
             entry.BranchId, entry.ExecutionDate, entry.Quantity, entry.Revenue,
             entry.Method, entry.ProfitPercent, entry.EmployeePercent, entry.UnitValue,
-            entry.Amount, entry.Status, entry.PayrollRunId, Notes = entry.Notes
+            entry.Amount, entry.Status, entry.PayrollRunId, entry.RuleScope, entry.RuleId,
+            entry.CategoryId, Notes = entry.Notes
         }, cancellationToken: ct));
     }
 
@@ -107,6 +112,7 @@ public sealed partial class PayrollCommissionRepository
                        e.employee_id AS EmployeeId, emp.code AS EmployeeCode,
                        emp.name_ar AS EmployeeNameAr, e.item_id AS ItemId,
                        i.code AS ItemCode, i.name_ar AS ItemNameAr,
+                       e.category_id AS CategoryId, c.name_ar AS CategoryNameAr,
                        e.booking_id AS BookingId, b.doc_no AS BookingNo,
                        e.branch_id AS BranchId, e.execution_date AS ExecutionDate,
                        e.quantity AS Quantity, e.revenue AS Revenue,
@@ -114,10 +120,11 @@ public sealed partial class PayrollCommissionRepository
                        e.employee_percent AS EmployeePercent,
                        e.unit_value AS UnitValue, e.amount AS Amount,
                        e.status AS Status, e.payroll_run_id AS PayrollRunId,
-                       e.notes AS Notes
+                       e.notes AS Notes, e.rule_scope AS RuleScope, e.rule_id AS RuleId
                 FROM payroll_commission_entries e
                 JOIN employees emp ON emp.id = e.employee_id
                 JOIN items i ON i.id = e.item_id
+                LEFT JOIN item_categories c ON c.id = e.category_id
                 JOIN bookings b ON b.id = e.booking_id
                 WHERE e.status = @status
                   AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)

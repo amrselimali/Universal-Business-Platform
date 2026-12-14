@@ -11,7 +11,7 @@ namespace Ubp.Application.Services;
 /// الموظف. الكتابة بصلاحية تعديل شاشة العمولات، وحسم المعلّقات (استبعاد/
 /// إلغاء استبعاد) بصلاحية اعتمادها.
 /// </summary>
-public sealed class PayrollCommissionService
+public sealed partial class PayrollCommissionService
 {
     private readonly IPayrollCommissionRepository _repo;
     private readonly PermissionService _permissions;

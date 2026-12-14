@@ -15,6 +15,12 @@ public interface IItemRepository
     /// <summary>خدمات نشِطة للاختيار (أرصدة افتتاحية/حجوزات) — 0104.</summary>
     Task<IReadOnlyList<ItemOption>> ListServiceOptionsAsync(string? search, int take = 100,
         Guid? branchId = null, CancellationToken ct = default);
+    /// <summary>
+    /// أصناف وخدمات نشِطة لاختيار قواعد العمولة (0290): كل الأنواع بلا
+    /// استبعاد المستهلكات، فلا تختفي أصناف المخزون ولا الخدمات من القائمة.
+    /// </summary>
+    Task<IReadOnlyList<ItemOption>> ListCommissionOptionsAsync(string? search,
+        int take = 500, Guid? branchId = null, CancellationToken ct = default);
     /// <summary>أصناف وخدمات نشِطة لخلية جلسات الموظفين في نقطة البيع — 0282.</summary>
     Task<IReadOnlyList<ItemOption>> ListEmployeeSessionOptionsAsync(string? search,
         int take = 50, Guid? branchId = null, CancellationToken ct = default);
@@ -136,6 +142,10 @@ public sealed partial class ItemRepository : IItemRepository
     public Task<IReadOnlyList<ItemOption>> ListServiceOptionsAsync(string? search,
         int take = 100, Guid? branchId = null, CancellationToken ct = default) =>
         ListOptionsByTypeAsync(search, take, branchId, includeGoods: false, ct);
+
+    public Task<IReadOnlyList<ItemOption>> ListCommissionOptionsAsync(string? search,
+        int take = 500, Guid? branchId = null, CancellationToken ct = default) =>
+        ListOptionsByTypeAsync(search, take, branchId, includeGoods: true, ct);
 
     /// <summary>بحث جلسات الموظفين: منتجات وخدمات نشِطة بنفس نطاق فرع الخدمات — 0282.</summary>
     public Task<IReadOnlyList<ItemOption>> ListEmployeeSessionOptionsAsync(string? search,

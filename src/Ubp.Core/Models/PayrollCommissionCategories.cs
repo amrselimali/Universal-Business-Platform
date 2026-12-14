@@ -1,0 +1,139 @@
+namespace Ubp.Core.Models;
+
+/// <summary>نطاق القاعدة التي حسمت سطر التنفيذ (0290): صنف أو تصنيف كامل.</summary>
+public static class PayrollCommissionScopes
+{
+    public const string Item = "item";
+    public const string Category = "category";
+    public static IReadOnlyList<string> All { get; } = new[] { Item, Category };
+    public static bool IsValid(string? value) => value is not null && All.Contains(value);
+}
+
+/// <summary>
+/// قاعدة عمولة على تصنيف كامل (0290): نطاق أوسع من قاعدة الصنف، بنفس طريقة
+/// الحساب، وبنتيجة ربح واحدة على مستوى التصنيف، وبتاريخ سريان إلزامي فلا
+/// تُطبَّق على تنفيذ سابق له. لا تشمل التصنيفات الفرعية: مطابقة التصنيف نفسه.
+/// </summary>
+public sealed class PayrollCommissionCategoryRule
+{
+    public Guid Id { get; set; }
+    public Guid CategoryId { get; set; }
+    public string CategoryCode { get; set; } = "";
+    public string CategoryNameAr { get; set; } = "";
+    public string Method { get; set; } = PayrollCommissionMethods.Revenue;
+    public string QuantityBasis { get; set; } = PayrollCommissionQuantityBases.Quantity;
+    public decimal ProfitPercent { get; set; } = 100m;
+    public decimal EmployeePercent { get; set; }
+    public decimal UnitValue { get; set; }
+    public bool IsExcluded { get; set; }
+    public bool IsActive { get; set; } = true;
+    public DateOnly EffectiveFrom { get; set; }
+}
+
+/// <summary>
+/// استثناء موظف على تصنيف كامل (0290): نسبة و/أو قيمة وحدة خاصة تتغلب على
+/// القيم العامة للقاعدة الفائزة؛ الحقل الفارغ يقع على القيمة التي تحته.
+/// </summary>
+public sealed class PayrollCommissionEmployeeCategoryException
+{
+    public Guid Id { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string EmployeeCode { get; set; } = "";
+    public string EmployeeNameAr { get; set; } = "";
+    public Guid CategoryId { get; set; }
+    public string CategoryCode { get; set; } = "";
+    public string CategoryNameAr { get; set; } = "";
+    public decimal? EmployeePercent { get; set; }
+    public decimal? UnitValue { get; set; }
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>القاعدة الفائزة لسطر تنفيذ بصورتها النهائية وقت الحساب (0290).</summary>
+public sealed record PayrollCommissionResolvedRule(
+    string Scope, Guid RuleId, Guid? CategoryId, string Method, string QuantityBasis,
+    decimal ProfitPercent, decimal EmployeePercent, decimal UnitValue, bool IsExcluded);
+
+/// <summary>
+/// حسم قاعدة سطر التنفيذ عند تعارض القواعد (0290): قاعدة الصنف الأخص تتغلب
+/// على قاعدة التصنيف، وقاعدة التصنيف لا تُطبَّق قبل تاريخ سريانها. النسب
+/// الأخص أولاً: استثناء الموظف على الصنف، ثم استثناءه على التصنيف، ثم القيم
+/// العامة للقاعدة الفائزة. الاستبعاد الصريح في القاعدة الفائزة يغلب
+/// الاستثناءات (سلوك 0287 القائم). بلا قاعدة = null فيبقى السطر معلّقاً.
+/// </summary>
+public static class PayrollCommissionResolution
+{
+    public static PayrollCommissionResolvedRule? Resolve(
+        PayrollCommissionItemRule? itemRule,
+        PayrollCommissionCategoryRule? categoryRule,
+        PayrollCommissionEmployeeException? itemException,
+        PayrollCommissionEmployeeCategoryException? categoryException,
+        DateOnly executionDate)
+    {
+        if (itemRule is { IsActive: true })
+            return Build(PayrollCommissionScopes.Item, itemRule.Id, null,
+                itemRule.Method, itemRule.QuantityBasis, itemRule.ProfitPercent,
+                Percent(itemRule.EmployeePercent, itemException, categoryException),
+                UnitValue(itemRule.UnitValue, itemException, categoryException),
+                itemRule.IsExcluded);
+
+        if (categoryRule is { IsActive: true } category
+            && category.EffectiveFrom <= executionDate)
+            return Build(PayrollCommissionScopes.Category, category.Id, category.CategoryId,
+                category.Method, category.QuantityBasis, category.ProfitPercent,
+                Percent(category.EmployeePercent, itemException, categoryException),
+                UnitValue(category.UnitValue, itemException, categoryException),
+                category.IsExcluded);
+
+        return null;
+    }
+
+    /// <summary>هل تُطبَّق قاعدة التصنيف على تاريخ تنفيذ معيّن؟ (السريان إلزامي)</summary>
+    public static bool AppliesOn(PayrollCommissionCategoryRule? rule, DateOnly executionDate) =>
+        rule is { IsActive: true } && rule.EffectiveFrom <= executionDate;
+
+    private static PayrollCommissionResolvedRule Build(string scope, Guid ruleId,
+        Guid? categoryId, string method, string quantityBasis, decimal profitPercent,
+        decimal employeePercent, decimal unitValue, bool isExcluded) =>
+        new(scope, ruleId, categoryId, method, quantityBasis, profitPercent,
+            employeePercent, unitValue, isExcluded);
+
+    private static decimal Percent(decimal general,
+        PayrollCommissionEmployeeException? itemException,
+        PayrollCommissionEmployeeCategoryException? categoryException) =>
+        itemException is { IsActive: true, EmployeePercent: { } itemPercent } ? itemPercent
+        : categoryException is { IsActive: true, EmployeePercent: { } categoryPercent }
+            ? categoryPercent
+            : general;
+
+    private static decimal UnitValue(decimal general,
+        PayrollCommissionEmployeeException? itemException,
+        PayrollCommissionEmployeeCategoryException? categoryException) =>
+        itemException is { IsActive: true, UnitValue: { } itemUnit } ? itemUnit
+        : categoryException is { IsActive: true, UnitValue: { } categoryUnit } ? categoryUnit
+        : general;
+}
+
+/// <summary>تحويل القاعدة الفائزة لصيغة حساب 0287 نفسها فلا تتكرر معادلة المبلغ.</summary>
+public static class PayrollCommissionResolvedRuleExtensions
+{
+    public static PayrollCommissionItemRule ToEffectiveRule(
+        this PayrollCommissionResolvedRule resolved) => new()
+    {
+        Id = resolved.RuleId,
+        Method = resolved.Method,
+        QuantityBasis = resolved.QuantityBasis,
+        ProfitPercent = resolved.ProfitPercent,
+        EmployeePercent = resolved.EmployeePercent,
+        UnitValue = resolved.UnitValue,
+        IsExcluded = resolved.IsExcluded,
+        IsActive = true
+    };
+}
+
+/// <summary>
+/// أثر قاعدة تصنيف قبل حفظها (0290): كم سطر تنفيذ سيغطيه نطاقها، وكم موظف،
+/// وما إيراده، وكم منهم معلّق اليوم في الدفتر. تُعرض في الشاشة قبل الحفظ
+/// فلا تُفرَّج عمولات قديمة بلا علم.
+/// </summary>
+public sealed record PayrollCommissionCategoryImpact(
+    int LinesCount, int EmployeesCount, decimal Revenue, int HeldCount);

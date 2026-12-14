@@ -16,6 +16,8 @@ public interface IItemCategoryRepository
     Task<ItemCategory?> SetActiveAsync(Guid id, bool isActive, CancellationToken ct = default);
     Task<int> CountItemsAsync(Guid id, CancellationToken ct = default);
     Task<int> CountChildrenAsync(Guid id, CancellationToken ct = default);
+    /// <summary>عدد قواعد العمولة المرتبطة بالتصنيف — يمنع حذفه (0290).</summary>
+    Task<int> CountCommissionRulesAsync(Guid id, CancellationToken ct = default);
 }
 
 public sealed class ItemCategoryRepository : IItemCategoryRepository
@@ -138,5 +140,14 @@ public sealed class ItemCategoryRepository : IItemCategoryRepository
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT count(*)::int FROM item_categories WHERE parent_id = @id", new { id }, cancellationToken: ct));
+    }
+
+    /// <summary>قواعد عمولة على التصنيف تمنع حذفه برسالة مفهومة قبل قيد المفتاح (0290).</summary>
+    public async Task<int> CountCommissionRulesAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT count(*)::int FROM payroll_commission_category_rules WHERE category_id = @id",
+            new { id }, cancellationToken: ct));
     }
 }

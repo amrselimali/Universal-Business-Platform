@@ -31,19 +31,84 @@
 		</RowTemplate>
 		<NoRecordsContent><MudText Class="pa-4">@T.T("common.no_data")</MudText></NoRecordsContent>
 	</MudTable>
+
+	<MudText Typo="Typo.subtitle1" Class="mb-1">@T.T("payroll.commissions.category_rules")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.commissions.category_rules_hint")</MudText>
+	<MudTable Items="_categoryRules" Dense="true" Hover="true" Striped="true" Class="mb-3">
+		<HeaderContent>
+			<MudTh>@T.T("payroll.commissions.category")</MudTh>
+			<MudTh>@T.T("payroll.commissions.method")</MudTh>
+			<MudTh>@T.T("payroll.commissions.profit_percent")</MudTh>
+			<MudTh>@T.T("payroll.commissions.employee_percent")</MudTh>
+			<MudTh>@T.T("payroll.commissions.unit_value")</MudTh>
+			<MudTh>@T.T("payroll.commissions.effective_from")</MudTh>
+			<MudTh>@T.T("payroll.commissions.excluded")</MudTh>
+			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@context.CategoryCode — @context.CategoryNameAr</MudTd>
+			<MudTd>@MethodLabel(context.Method)</MudTd>
+			<MudTd>@context.ProfitPercent.ToString("0.##")</MudTd>
+			<MudTd>@context.EmployeePercent.ToString("0.##")</MudTd>
+			<MudTd>@context.UnitValue.ToString("N2")</MudTd>
+			<MudTd>@context.EffectiveFrom.ToString("yyyy-MM-dd")</MudTd>
+			<MudTd>@(context.IsExcluded ? T.T("common.yes") : T.T("common.no"))</MudTd>
+			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
+			<MudTd>
+				@if (CanEdit)
+				{
+					<MudButton Size="Size.Small" Variant="Variant.Outlined"
+					           OnClick="() => EditCategory(context)">@T.T("common.edit")</MudButton>
+				}
+			</MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-4">@T.T("common.no_data")</MudText></NoRecordsContent>
+	</MudTable>
+
 	@if (CanEdit)
 	{
 		<MudGrid>
-			<MudItem xs="12" md="4">
-				<MudSelect T="Guid?" @bind-Value="_itemId" Label="@T.T("common.item")"
+			<MudItem xs="12" md="2">
+				<MudSelect T="string" @bind-Value="_scope" Label="@T.T("payroll.commissions.scope")"
 				           Variant="Variant.Outlined" Margin="Margin.Dense">
-					@foreach (var item in Items)
-					{
-						<MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">@item.Code — @item.NameAr</MudSelectItem>
-					}
+					<MudSelectItem T="string" Value="@PayrollCommissionScopes.Item">
+						@T.T("payroll.commissions.scope_item")</MudSelectItem>
+					<MudSelectItem T="string" Value="@PayrollCommissionScopes.Category">
+						@T.T("payroll.commissions.scope_category")</MudSelectItem>
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="2">
+			@if (_scope == PayrollCommissionScopes.Category)
+			{
+				<MudItem xs="12" md="4">
+					<MudSelect T="Guid?" @bind-Value="_categoryId"
+					           Label="@T.T("payroll.commissions.category")"
+					           Variant="Variant.Outlined" Margin="Margin.Dense">
+						@foreach (var category in Categories)
+						{
+							<MudSelectItem T="Guid?" Value="@((Guid?)category.Id)">@CategoryLabel(category)</MudSelectItem>
+						}
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="3">
+					<MudDatePicker @bind-Date="_effectiveFrom"
+					               Label="@T.T("payroll.commissions.effective_from")"
+					               DateFormat="yyyy-MM-dd" Variant="Variant.Outlined"
+					               Margin="Margin.Dense" />
+				</MudItem>
+			}
+			else
+			{
+				<MudItem xs="12" md="4">
+					<MudSelect T="Guid?" @bind-Value="_itemId" Label="@T.T("common.item")"
+					           Variant="Variant.Outlined" Margin="Margin.Dense">
+						@foreach (var item in Items)
+						{
+							<MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">@item.Code — @item.NameAr</MudSelectItem>
+						}
+					</MudSelect>
+				</MudItem>
+			}
+			<MudItem xs="12" md="3">
 				<MudSelect T="string" @bind-Value="_edit.Method"
 				           Label="@T.T("payroll.commissions.method")" Variant="Variant.Outlined"
 				           Margin="Margin.Dense">
@@ -55,7 +120,7 @@
 						@T.T("payroll.commissions.method_both")</MudSelectItem>
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="2">
+			<MudItem xs="12" md="3">
 				<MudSelect T="string" @bind-Value="_edit.QuantityBasis"
 				           Label="@T.T("payroll.commissions.quantity_basis")" Variant="Variant.Outlined"
 				           Margin="Margin.Dense">
@@ -65,12 +130,12 @@
 						@T.T("payroll.commissions.qty_meter")</MudSelectItem>
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="6" md="1">
+			<MudItem xs="6" md="2">
 				<MudNumericField T="decimal" @bind-Value="_edit.ProfitPercent" Min="0m" Format="0.##"
 				                 Label="@T.T("payroll.commissions.profit_percent")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
-			<MudItem xs="6" md="1">
+			<MudItem xs="6" md="2">
 				<MudNumericField T="decimal" @bind-Value="_edit.EmployeePercent" Min="0m" Format="0.##"
 				                 Label="@T.T("payroll.commissions.employee_percent")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
@@ -87,12 +152,27 @@
 			<MudItem xs="6" md="3">
 				<MudCheckBox @bind-Value="_edit.IsActive" Label="@T.T("common.active")" />
 			</MudItem>
-			<MudItem xs="12" md="6">
+			<MudItem xs="12" md="9">
 				<MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"
 				           Disabled="_busy">@T.T("common.save")</MudButton>
 				<MudButton Variant="Variant.Outlined" OnClick="New"
 				           Disabled="_busy">@T.T("common.new")</MudButton>
+				@if (_scope == PayrollCommissionScopes.Category)
+				{
+					<MudButton Variant="Variant.Outlined" Color="Color.Info" OnClick="PreviewAsync"
+					           Disabled="_busy">@T.T("payroll.commissions.preview_impact")</MudButton>
+				}
 			</MudItem>
+			@if (_impact is not null)
+			{
+				<MudItem xs="12">
+					<MudAlert Severity="Severity.Info" Dense="true">
+						@T.T("payroll.commissions.preview_result")
+						@_impact.LinesCount · @_impact.EmployeesCount · @_impact.Revenue.ToString("N2")
+						· @_impact.HeldCount
+					</MudAlert>
+				</MudItem>
+			}
 		</MudGrid>
 	}
 </MudPaper>

@@ -86,6 +86,18 @@ public sealed class LookupService
         return _items.ListServiceOptionsAsync(search, take, ScopedBranch(actor, branchId), ct);
     }
 
+    /// <summary>
+    /// أصناف وخدمات نشِطة لاختيار قواعد العمولة (0290) — منفصلة عن
+    /// ItemsAsync فلا تتغير قوائم الشاشات القائمة (المصروفات التشغيلية ونقطة البيع).
+    /// </summary>
+    public Task<IReadOnlyList<ItemOption>> CommissionItemsAsync(ActorContext actor,
+        string? search, int take = 500, Guid? branchId = null, CancellationToken ct = default)
+    {
+        EnsureActor(actor);
+        return _items.ListCommissionOptionsAsync(search, take,
+            ScopedBranch(actor, branchId), ct);
+    }
+
     /// <summary>أصناف وخدمات نشِطة لخلية جلسات الموظفين فقط — 0282.</summary>
     public Task<IReadOnlyList<ItemOption>> EmployeeSessionItemsAsync(ActorContext actor,
         string? search, int take = 50, Guid? branchId = null,
