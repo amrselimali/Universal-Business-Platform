@@ -1,4 +1,5 @@
 using Ubp.Core.Models;
+using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -40,5 +41,30 @@ public sealed class AttendanceEmployeeOptionsTests : IClassFixture<TestDb>
         var executorsOnly = await _db.EmployeeRepo.ListOptionsAsync();
         Assert.DoesNotContain(executorsOnly, e => e.Id == regularId);
         Assert.Contains(executorsOnly, e => e.Id == executorId);
+    }
+
+    [Fact]
+    public async Task Appointment_employee_source_shows_time_managed_only()
+    {
+        var actor = await _db.AdminActorAsync();
+        var branch = await _db.CreateBranchAsync("ATT-B-TM", "فرع دوام");
+        var managedId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(managedId, new EmployeeInput
+        {
+            Code = "ATT-E-TM", NameAr = "موظف إدارة وقت", BranchId = branch
+        }, actor.UserId);
+        await new PayrollFoundationRepository(_db.Factory).SaveProfileAsync(managedId,
+            new PayrollEmployeeProfileInput { TimeManagementEnabled = true });
+        var plainId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(plainId, new EmployeeInput
+        {
+            Code = "ATT-E-PLAIN", NameAr = "موظف بلا إدارة وقت", BranchId = branch
+        }, actor.UserId);
+
+        // مصدر قائمة شاشة الدوام: الخاضعون لإدارة الوقت فقط.
+        var managed = await _db.EmployeeRepo.ListActiveOptionsAsync(
+            new[] { branch }, false, timeManagedOnly: true);
+        Assert.Contains(managed, e => e.Id == managedId);
+        Assert.DoesNotContain(managed, e => e.Id == plainId);
     }
 }

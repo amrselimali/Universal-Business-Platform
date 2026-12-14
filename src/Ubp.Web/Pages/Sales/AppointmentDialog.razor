@@ -126,12 +126,12 @@
         await LoadEmployeesAsync();
     }
 
-    /// <summary>كل الموظفين النشطين في الفرع لتسجيل المواعيد لهم — 0093.</summary>
+    /// <summary>الموظفون النشطون الخاضعون لإدارة الوقت في الفرع لتسجيل الدوام لهم.</summary>
     private async Task LoadEmployeesAsync(bool keepSelection = false)
     {
         var actor = await UserContext.GetAsync();
         if (actor is null) return;
-        _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId);
+        _employees = await MasterData.EmployeeBranchOptionsAsync(actor, _branchId, timeManagedOnly: true);
         if (!keepSelection) _employeeId = _employees.FirstOrDefault()?.Id ?? Guid.Empty;
     }
 

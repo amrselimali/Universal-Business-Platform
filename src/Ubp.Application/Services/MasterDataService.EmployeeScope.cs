@@ -11,7 +11,7 @@ public sealed partial class MasterDataService
     /// كل الموظفين النشطين في الفرع (بلا شرط «منفّذ خدمة») لشاشات المواعيد وصرف السلفة — 0093.
     /// </summary>
     public async Task<IReadOnlyList<Employee>> EmployeeBranchOptionsAsync(ActorContext actor,
-        Guid? branchId, CancellationToken ct = default)
+        Guid? branchId, CancellationToken ct = default, bool timeManagedOnly = false)
     {
         var allowed = await _permissions.HasAsync(actor, ScreenCodes.Employees, ActionCodes.View,
                           ct)
@@ -38,16 +38,16 @@ public sealed partial class MasterDataService
         if (branchId is { } id && id != Guid.Empty)
         {
             BranchScope.Ensure(actor, id);
-            return await _employees.ListActiveOptionsAsync(new[] { id }, false, ct);
+            return await _employees.ListActiveOptionsAsync(new[] { id }, false, ct, timeManagedOnly);
         }
 
         if (actor.IsSuperAdmin)
-            return await _employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true, ct);
+            return await _employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true, ct, timeManagedOnly);
         var scope = actor.CurrentBranchId is { } current
             ? new[] { current }
             : actor.AllowedBranchIds.ToArray();
         var allBranches = actor.AllowedBranchIds.Count == 0;
-        return await _employees.ListActiveOptionsAsync(scope, allBranches, ct);
+        return await _employees.ListActiveOptionsAsync(scope, allBranches, ct, timeManagedOnly);
     }
 
 }

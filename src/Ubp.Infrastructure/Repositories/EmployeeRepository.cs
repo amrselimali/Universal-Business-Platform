@@ -16,9 +16,10 @@ public interface IEmployeeRepository
     /// <summary>موظفو الفروع المحددة + موظفو الشركة (branch_id IS NULL) — 0094.</summary>
     Task<IReadOnlyList<Employee>> ListOptionsAsync(IReadOnlyCollection<Guid> branchIds,
         bool allBranches, CancellationToken ct = default);
-    /// <summary>كل الموظفين النشطين في الفروع المحددة (بلا شرط منفّذ الخدمة) — 0093.</summary>
+    /// <summary>كل الموظفين النشطين في الفروع المحددة (بلا شرط منفّذ الخدمة) — 0093.
+    /// timeManagedOnly يقصرها على الخاضعين لإدارة الوقت في ملفهم المرتبي.</summary>
     Task<IReadOnlyList<Employee>> ListActiveOptionsAsync(IReadOnlyCollection<Guid> branchIds,
-        bool allBranches, CancellationToken ct = default);
+        bool allBranches, CancellationToken ct = default, bool timeManagedOnly = false);
     /// <summary>
     /// مرشحو دورة المرتبات: النشطون + المنتهية خدمتهم (ملف Terminated) ليدخلوا
     /// SkipReasonAsync فيُسجَّل تخطيهم PAYROLL_EMPLOYEE_TERMINATED — بلا تغيير لباقي المرشحين.
@@ -120,15 +121,19 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
     }
 
     public async Task<IReadOnlyList<Employee>> ListActiveOptionsAsync(
-        IReadOnlyCollection<Guid> branchIds, bool allBranches, CancellationToken ct = default)
+        IReadOnlyCollection<Guid> branchIds, bool allBranches, CancellationToken ct = default,
+        bool timeManagedOnly = false)
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<Employee>(new CommandDefinition(
             $"SELECT {Columns} FROM employees e " +
             "WHERE e.is_active " +
             "AND (@allBranches OR e.branch_id IS NULL OR e.branch_id = ANY(@branchIds)) " +
+            "AND (NOT @timeManagedOnly OR EXISTS (SELECT 1 FROM payroll_employee_profiles p " +
+            "WHERE p.employee_id = e.id AND p.time_management_enabled)) " +
             "ORDER BY e.name_ar",
-            new { allBranches, branchIds = branchIds.ToArray() }, cancellationToken: ct));
+            new { allBranches, branchIds = branchIds.ToArray(), timeManagedOnly },
+            cancellationToken: ct));
         return rows.ToList();
     }
 

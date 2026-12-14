@@ -51,7 +51,7 @@ public interface IEmployeeOptionsQuery
     Task<IReadOnlyList<Employee>> ListOptionsAsync(IReadOnlyCollection<Guid> branchIds,
         bool allBranches, CancellationToken ct = default);
     Task<IReadOnlyList<Employee>> ListActiveOptionsAsync(IReadOnlyCollection<Guid> branchIds,
-        bool allBranches, CancellationToken ct = default);
+        bool allBranches, CancellationToken ct = default, bool timeManagedOnly = false);
 }
 
 /// <summary>عدد أعضاء كل مجموعة مرتبات (شاشة المجموعات).</summary>
