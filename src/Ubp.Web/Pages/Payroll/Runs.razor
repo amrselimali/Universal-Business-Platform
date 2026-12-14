@@ -157,7 +157,6 @@ else
 					}
 				</MudStack>
 			</MudStack>
-
 			<MudTable Items="_results" Dense="true" Hover="true" Striped="true">
 				<HeaderContent>
 					<MudTh>الموظف</MudTh>
@@ -180,11 +179,14 @@ else
 						   href="@($"/payroll/employee-detail?runId={context.PayrollRunId}&employeeId={context.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a></MudTd>
 				</RowTemplate>
 			</MudTable>
-
+			@if (_results.Count > 0 && _selectedRun.Status is not (PayrollRunStatuses.Paid
+					or PayrollRunStatuses.Closed or PayrollRunStatuses.Cancelled))
+			{ <PaymentPlanPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)" RunId="_selectedRun.Id"
+			                    Results="_results" Methods="_payMethods" /> }
 			@if (_selectedRun.Status is PayrollRunStatuses.Posted or PayrollRunStatuses.PartiallyPaid)
 			{
 				<MudPaper Elevation="0" Class="ubp-card mt-4">
-					<MudText Typo="Typo.subtitle2" Class="mb-2">صرف المرتبات (جماعي — طريقة + خزينة واحدة لكل الدورة)</MudText>
+					<MudText Typo="Typo.subtitle2" Class="mb-2">صرف المرتبات (جماعي — بخطة التقسيم إن وُجدت، وإلا طريقة + خزينة واحدة لكل الدورة)</MudText>
 					<MudGrid>
 						<MudItem xs="12" md="5">
 							<MudSelect T="string" Label="طريقة الدفع" @bind-Value="_payBulkMethod" Variant="Variant.Outlined">

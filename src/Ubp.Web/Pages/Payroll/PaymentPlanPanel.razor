@@ -1,0 +1,96 @@
+@inject PayrollPaymentPlanService Plans
+@inject PayrollValidationService Validation
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mt-4">
+	<MudText Typo="Typo.subtitle2" Class="mb-1">@T.T("payroll.validation.payment_plan")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.validation.payment_plan_hint")</MudText>
+	@if (_lines.Count > 0)
+	{
+		<MudTable Items="_lines" Dense="true" Hover="true" Class="mb-3">
+			<HeaderContent>
+				<MudTh>@T.T("payroll.validation.plan_employee")</MudTh>
+				<MudTh>@T.T("payroll.validation.plan_method")</MudTh>
+				<MudTh>@T.T("payroll.validation.plan_amount")</MudTh>
+				<MudTh>@T.T("payroll.validation.plan_fee")</MudTh>
+				<MudTh></MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@context.EmployeeCode — @context.EmployeeNameAr</MudTd>
+				<MudTd>@MethodLabel(context.MethodCode)</MudTd>
+				<MudTd>@context.Amount.ToString("N2")</MudTd>
+				<MudTd>@context.TransferFee.ToString("N2")</MudTd>
+				<MudTd>
+					@if (CanEdit)
+					{
+						<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+						           OnClick="@(() => DeleteAsync(context))">@T.T("common.delete")</MudButton>
+					}
+				</MudTd>
+			</RowTemplate>
+			<FooterContent>
+				<MudTd><strong>@T.T("payroll.validation.plan_total")</strong></MudTd>
+				<MudTd></MudTd>
+				<MudTd><strong>@_lines.Sum(x => x.Amount).ToString("N2")</strong></MudTd>
+				<MudTd><strong>@_lines.Sum(x => x.TransferFee).ToString("N2")</strong></MudTd>
+				<MudTd></MudTd>
+			</FooterContent>
+		</MudTable>
+	}
+	@if (CashTotal > 0)
+	{
+		<MudText Typo="Typo.subtitle2" Class="mb-2">
+			@T.T("payroll.validation.cash_breakdown"): @CashTotal.ToString("N2")</MudText>
+		<MudStack Row="true" Spacing="2" Class="mb-3">
+			@foreach (var line in _breakdown)
+			{
+				<MudChip T="string" Size="Size.Small" Color="Color.Default">
+					@line.Value.ToString("N2") × @line.Count</MudChip>
+			}
+			@if (_remainder > 0)
+			{
+				<MudChip T="string" Size="Size.Small" Color="Color.Warning">
+					@T.T("payroll.validation.cash_remainder"): @_remainder.ToString("N2")</MudChip>
+			}
+		</MudStack>
+	}
+	@if (CanEdit)
+	{
+		<MudGrid>
+			<MudItem xs="12" md="4">
+				<MudSelect T="Guid?" @bind-Value="_employeeId"
+				           Label="@T.T("payroll.validation.plan_employee")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					@foreach (var result in Results.Where(r => r.NetAmount > 0))
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)result.EmployeeId)">
+							@result.EmployeeCode — @result.EmployeeName (@result.NetAmount.ToString("N2"))
+						</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="string" @bind-Value="_methodCode"
+				           Label="@T.T("payroll.validation.plan_method")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					@foreach (var method in Methods)
+					{ <MudSelectItem T="string" Value="@method.Code">@method.NameAr — @method.TreasuryName</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudNumericField T="decimal" @bind-Value="_amount" Min="0m" Format="N2"
+				                 Label="@T.T("payroll.validation.plan_amount")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudNumericField T="decimal" @bind-Value="_fee" Min="0m" Format="N2"
+				                 Label="@T.T("payroll.validation.plan_fee")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="12" md="1" Class="d-flex align-center">
+				<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy"
+				           OnClick="AddAsync">@T.T("common.add")</MudButton>
+			</MudItem>
+		</MudGrid>
+	}
+</MudPaper>

@@ -21,29 +21,43 @@ public sealed partial class PayrollRunService
     /// مدفوعة عالقة في Posted أبداً.
     /// </summary>
     private async Task<(int Count, decimal Total)> PostPaymentsAsync(PayrollRun run,
-        IReadOnlyList<(Guid EmployeeId, decimal Amount, string CurrencyCode, string IdempotencyKey)> toPay,
-        string paymentMethodCode, DateTime entryDate, Guid userId, int expectedVersion,
+        IReadOnlyList<(Guid EmployeeId, decimal Amount, string CurrencyCode, string IdempotencyKey,
+            string MethodCode, decimal TransferFee, Guid? PlanLineId)> toPay,
+        DateTime entryDate, Guid userId, int expectedVersion,
         Func<decimal, string>? targetFor, CancellationToken ct)
     {
         var payableAccount = await GetPayrollPayableAccountAsync(ct);
+        // عمولة تحويل بلا حساب مصروف مضبوط من شاشة الفحوصات والمخرجات
+        // تُرفض قبل أي كتابة — لا حساب مفترض أبداً (0288).
+        Guid? feeAccount = null;
+        if (toPay.Any(x => x.TransferFee > 0))
+        {
+            feeAccount = _validationRepo is null
+                ? null
+                : (await _validationRepo.GetOutputSettingsAsync(ct)).TransferFeeAccountId;
+            if (feeAccount is null)
+                throw new ValidationAppException(
+                    "validation.payroll_transfer_fee_account_required");
+        }
         var plans = new List<PaymentPlan>();
-        foreach (var (employeeId, amount, currencyCode, idempotencyKey) in toPay)
+        foreach (var (employeeId, amount, currencyCode, idempotencyKey,
+                     methodCode, transferFee, planLineId) in toPay)
         {
             var employee = await _employees.GetAsync(employeeId, ct)
                 ?? throw new ValidationAppException("validation.payroll_result_not_found");
             if (employee.BranchId is not { } branchId)
                 throw new ValidationAppException("validation.payroll_employee_no_branch",
                     new Dictionary<string, string> { ["employee"] = employee.NameAr });
-            var method = await _paymentPosting.GetBranchMethodAsync(branchId, paymentMethodCode, ct)
+            var method = await _paymentPosting.GetBranchMethodAsync(branchId, methodCode, ct)
                 ?? throw new ValidationAppException("validation.payroll_payment_method_invalid",
-                    new Dictionary<string, string> { ["method"] = paymentMethodCode });
+                    new Dictionary<string, string> { ["method"] = methodCode });
             // نقدي: حساب الخزينة نفسها؛ غير نقدي: حساب المقاصة الخاص بالطريقة،
             // وإن لم يُربط حساب مقاصة فحساب الخزينة (نفس قاعدة سطور السندات).
             var creditAccount = method.IsCashTreasury
                 ? method.TreasuryAccountId
                 : method.ClearingAccountId ?? method.TreasuryAccountId;
             plans.Add(new PaymentPlan(employeeId, amount, currencyCode, idempotencyKey,
-                branchId, method, creditAccount));
+                branchId, method, creditAccount, methodCode, transferFee, planLineId));
         }
 
         await using var connection = await _factory.OpenAsync(ct);
@@ -86,7 +100,7 @@ public sealed partial class PayrollRunService
                          .Where(p => p.Method.IsCashTreasury)
                          .GroupBy(p => p.Method.TreasuryId))
                 await _paymentPosting.EnsureTreasuryCoversAsync(connection, tx,
-                    group.Key, group.Sum(p => p.Amount), ct);
+                    group.Key, group.Sum(p => p.Amount + p.TransferFee), ct);
 
             var count = 0;
             var total = 0m;
@@ -96,10 +110,11 @@ public sealed partial class PayrollRunService
                 var storedId = await _repository.AddPaymentAsync(connection, tx, new PayrollPayment
                 {
                     Id = paymentId, PayrollRunId = run.Id, EmployeeId = plan.EmployeeId,
-                    PaymentMethodCode = paymentMethodCode, Amount = plan.Amount,
+                    PaymentMethodCode = plan.MethodCode, Amount = plan.Amount,
                     CurrencyCode = plan.CurrencyCode, Status = "paid",
                     TreasuryId = plan.Method.TreasuryId, PaidAt = entryDate,
-                    IdempotencyKey = plan.IdempotencyKey
+                    IdempotencyKey = plan.IdempotencyKey,
+                    TransferFee = plan.TransferFee, PaymentPlanLineId = plan.PlanLineId
                 }, ct);
                 if (storedId != paymentId)
                     continue; // دفعة مسجلة من قبل بنفس مفتاح عدم التكرار — لا قيد ثانٍ.
@@ -108,7 +123,7 @@ public sealed partial class PayrollRunService
                         $"PAYROLL-PAY-{run.Id:N}",
                         $"Payroll payment {run.SalaryFrom:yyyy-MM-dd} - {run.SalaryTo:yyyy-MM-dd} / {plan.EmployeeId}",
                         payableAccount, plan.CreditAccountId, plan.Amount,
-                        plan.Method.TreasuryType),
+                        plan.Method.TreasuryType, plan.TransferFee, feeAccount),
                     userId, ct);
                 await _repository.SetPaymentJournalAsync(connection, tx, paymentId, entryId, ct);
                 await _repository.SaveJournalLinkAsync(connection, tx, run.Id, plan.EmployeeId,
@@ -137,7 +152,8 @@ public sealed partial class PayrollRunService
     }
 
     private sealed record PaymentPlan(Guid EmployeeId, decimal Amount, string CurrencyCode,
-        string IdempotencyKey, Guid BranchId, PayrollPaymentMethod Method, Guid CreditAccountId);
+        string IdempotencyKey, Guid BranchId, PayrollPaymentMethod Method, Guid CreditAccountId,
+        string MethodCode, decimal TransferFee, Guid? PlanLineId);
 
     private async Task<Guid> GetPayrollPayableAccountAsync(CancellationToken ct)
     {

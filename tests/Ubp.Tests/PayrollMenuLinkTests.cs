@@ -75,7 +75,8 @@ public sealed class PayrollMenuLinkTests
             ScreenCodes.PayrollTaxConfiguration, ScreenCodes.PayrollTaxTreatments,
             ScreenCodes.PayrollInsuranceStatuses,
             ScreenCodes.PayrollInsuranceConfiguration,
-            ScreenCodes.PayrollHealthInsurance, ScreenCodes.PayrollComprehensiveHealthStatuses
+            ScreenCodes.PayrollHealthInsurance, ScreenCodes.PayrollComprehensiveHealthStatuses,
+            ScreenCodes.PayrollCommissions, ScreenCodes.PayrollValidationOutputs
         }, codes);
     }
 

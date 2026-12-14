@@ -9,17 +9,22 @@ namespace Ubp.Web.Endpoints;
 /// <summary>
 /// تصدير تقارير المرتبات كملفات (بند 13.2): مصنّف Excel متعدد الأوراق + تقرير التأمين + الإعفاءات.
 /// الصلاحية: payroll.reports -- export لكل طلب، ولا يُولَّد أي ملف قبل التحقق.
+/// نطاق الفرع (0288): تصدير دورة خارج فروع المستخدم مرفوض كتقارير الشاشة.
 /// </summary>
 public static class PayrollReportEndpoints
 {
     public static IEndpointRouteBuilder MapPayrollReportEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/api/v1/payroll/runs/{runId:guid}/workbook.xls", async (Guid runId, HttpContext context,
-            PayrollReportingService reporting, PermissionService permissions, CancellationToken ct) =>
+            PayrollReportingService reporting, PermissionService permissions,
+            PayrollRunService runs, CancellationToken ct) =>
         {
             var actor = ActorOf(context);
             if (actor is null) return Results.Unauthorized();
             if (!await permissions.HasAsync(actor, ScreenCodes.PayrollReports, ActionCodes.Export, ct))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+            if (!await InBranchScopeAsync(runs, actor, runId, ct))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             var xml = await reporting.ExportWorkbookXmlAsync(runId, ct);
@@ -28,11 +33,15 @@ public static class PayrollReportEndpoints
         }).RequireAuthorization();
 
         app.MapGet("/api/v1/payroll/runs/{runId:guid}/insurance.csv", async (Guid runId, HttpContext context,
-            PayrollReportingService reporting, PermissionService permissions, CancellationToken ct) =>
+            PayrollReportingService reporting, PermissionService permissions,
+            PayrollRunService runs, CancellationToken ct) =>
         {
             var actor = ActorOf(context);
             if (actor is null) return Results.Unauthorized();
             if (!await permissions.HasAsync(actor, ScreenCodes.PayrollReports, ActionCodes.Export, ct))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+            if (!await InBranchScopeAsync(runs, actor, runId, ct))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             var csv = await reporting.ExportInsuranceCsvAsync(runId, ct);
@@ -41,7 +50,8 @@ public static class PayrollReportEndpoints
         }).RequireAuthorization();
 
         app.MapGet("/api/v1/payroll/tax-exemptions.csv", async (DateTime? asOf, HttpContext context,
-            PayrollReportingService reporting, PermissionService permissions, CancellationToken ct) =>
+            PayrollReportingService reporting, PermissionService permissions,
+            PayrollRunService runs, CancellationToken ct) =>
         {
             var actor = ActorOf(context);
             if (actor is null) return Results.Unauthorized();
@@ -55,11 +65,15 @@ public static class PayrollReportEndpoints
         }).RequireAuthorization();
 
         app.MapGet("/api/v1/payroll/runs/{runId:guid}/bank-file.csv", async (Guid runId, HttpContext context,
-            PayrollReportingService reporting, PermissionService permissions, CancellationToken ct) =>
+            PayrollReportingService reporting, PermissionService permissions,
+            PayrollRunService runs, CancellationToken ct) =>
         {
             var actor = ActorOf(context);
             if (actor is null) return Results.Unauthorized();
             if (!await permissions.HasAsync(actor, ScreenCodes.PayrollReports, ActionCodes.Export, ct))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+
+            if (!await InBranchScopeAsync(runs, actor, runId, ct))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             var csv = await reporting.ExportBankFileCsvAsync(runId, ct);
@@ -68,6 +82,16 @@ public static class PayrollReportEndpoints
         }).RequireAuthorization();
 
         return app;
+    }
+
+    /// <summary>الدورة موجودة وفرعها ضمن نطاق المستخدم (المشرف العام يرى الكل).</summary>
+    private static async Task<bool> InBranchScopeAsync(PayrollRunService runs,
+        ActorContext actor, Guid runId, CancellationToken ct)
+    {
+        var run = await runs.GetAsync(runId, ct);
+        if (run is null) return false;
+        return actor.IsSuperAdmin
+            || (run.BranchId is { } branchId && actor.CanAccessBranch(branchId));
     }
 
     /// <summary>سياق الفاعل من الجلسة — لا يُقبل أي طلب بلا جلسة مصادَق عليها.</summary>

@@ -36,7 +36,7 @@ else
 		<MudTable Items="_lines" Dense="true" Hover="false" Elevation="0">
 			<HeaderContent><MudTh>البند</MudTh><MudTh>المبلغ</MudTh><MudTh>المرجع</MudTh></HeaderContent>
 			<RowTemplate>
-				<MudTd>@context.ItemCode</MudTd>
+				<MudTd>@context.DisplayName()</MudTd>
 				<MudTd>@context.Amount.ToString("N2")</MudTd>
 				<MudTd>@context.FormulaReference</MudTd>
 			</RowTemplate>

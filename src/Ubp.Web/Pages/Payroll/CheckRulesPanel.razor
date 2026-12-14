@@ -1,0 +1,60 @@
+@inject PayrollValidationService Validation
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-3">@T.T(TitleKey)</MudText>
+	<MudTable Items="_rules" Dense="true" Hover="true">
+		<HeaderContent>
+			<MudTh>@T.T("payroll.validation.check")</MudTh>
+			<MudTh>@T.T("payroll.validation.enabled")</MudTh>
+			<MudTh>@T.T("payroll.validation.severity")</MudTh>
+			<MudTh>@T.T("payroll.validation.threshold")</MudTh>
+			<MudTh>@T.T("payroll.validation.threshold2")</MudTh>
+			<MudTh>@T.T("payroll.validation.applies_to")</MudTh>
+			<MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>
+				<MudText Typo="Typo.body2">@T.T($"payroll.validation.check_{context.CheckCode}")</MudText>
+				<MudText Typo="Typo.caption">@T.T($"payroll.validation.check_{context.CheckCode}_hint")</MudText>
+			</MudTd>
+			<MudTd><MudCheckBox @bind-Value="context.IsEnabled" Disabled="!CanEdit" /></MudTd>
+			<MudTd>
+				<MudSelect T="string" @bind-Value="context.Severity" Disabled="!CanEdit"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					<MudSelectItem T="string" Value="@PayrollIssueSeverities.Warning">
+						@T.T("payroll.validation.severity_warning")</MudSelectItem>
+					<MudSelectItem T="string" Value="@PayrollIssueSeverities.Blocking">
+						@T.T("payroll.validation.severity_blocking")</MudSelectItem>
+				</MudSelect>
+			</MudTd>
+			<MudTd>
+				<MudNumericField T="decimal?" @bind-Value="context.ThresholdValue"
+				                 Disabled="!CanEdit" Min="0m" Format="N2"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudTd>
+			<MudTd>
+				<MudNumericField T="decimal?" @bind-Value="context.ThresholdValue2"
+				                 Disabled="!CanEdit" Min="0m" Format="N2"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudTd>
+			<MudTd>
+				<MudSelect T="string" @bind-Value="context.AppliesTo" Disabled="!CanEdit"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					<MudSelectItem T="string" Value="@PayrollCheckAppliesTo.Executors">
+						@T.T("payroll.validation.applies_executors")</MudSelectItem>
+					<MudSelectItem T="string" Value="@PayrollCheckAppliesTo.AllActive">
+						@T.T("payroll.validation.applies_all")</MudSelectItem>
+				</MudSelect>
+			</MudTd>
+			<MudTd>
+				@if (CanEdit)
+				{
+					<MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+					           Disabled="_busy" OnClick="@(() => SaveAsync(context))">
+						@T.T("common.save")</MudButton>
+				}
+			</MudTd>
+		</RowTemplate>
+	</MudTable>
+</MudPaper>

@@ -52,7 +52,7 @@ public static partial class AppRegistry
 
         new(ScreenCodes.PayrollReviewApproval, "/payroll/review-approval", "FactCheck",
             "screen.payroll_review_approval", GroupPayrollEntries,
-            new[] { P(View), P(Approve), P(Override) }, "payroll.approval"),
+            new[] { P(View), P(Approve), P(Override), P(Calculate) }, "payroll.approval"),
 
         new(ScreenCodes.PayrollFinalSettlement, "/payroll/final-settlement", "Handshake",
             "screen.payroll_settlement", GroupPayrollEntries,
@@ -128,7 +128,13 @@ public static partial class AppRegistry
         // واستثناءات الموظفين وقوائم المعلّقات وأنواع صرف الموظف.
         new(ScreenCodes.PayrollCommissions, "/payroll/commissions", "Payments",
             "screen.payroll_commissions", GroupPayrollSettings,
-            new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.commissions")
+            new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.commissions"),
+
+        // فحوصات ومخرجات المرتبات (0288): قواعد الفحوصات والبوابات
+        // ونطاقات الأسعار وإعدادات المخرجات والفئات النقدية.
+        new(ScreenCodes.PayrollValidationOutputs, "/payroll/validation-outputs",
+            "FactCheck", "screen.payroll_validation_outputs", GroupPayrollSettings,
+            new[] { P(View), P(Create), P(Edit) }, "payroll.validation_outputs")
     };
 
     /// <summary>

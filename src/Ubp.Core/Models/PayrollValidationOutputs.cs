@@ -1,0 +1,156 @@
+namespace Ubp.Core.Models;
+
+/// <summary>
+/// المرحلة 3 (0288) — فحوصات المرتبات ومخرجاتها: أكواد الفحوصات
+/// والبوابات، وإعدادات المخرجات، وخطة تقسيم السداد، والفئات النقدية.
+/// كل حدّ وشدّة وتفعيل يُضبط من شاشة «فحوصات ومخرجات المرتبات»؛
+/// والافتراضي معطّل فلا يتغير سلوك قائم حتى التفعيل.
+/// </summary>
+public static class PayrollCheckCodes
+{
+    public const string ExecutionWithoutRevenue = "execution_without_revenue";
+    public const string AttendanceWithoutExecution = "attendance_without_execution";
+    public const string ExecutionWithoutAttendance = "execution_without_attendance";
+    public const string UnitPriceOutOfRange = "unit_price_out_of_range";
+    public const string SuspectDeductions = "suspect_deductions";
+    public const string GateIncompletePunches = "gate_incomplete_punches";
+    public const string GateHeldCommissions = "gate_held_commissions";
+    public const string GateMissingEmployeeData = "gate_missing_employee_data";
+    public const string GatePrecalcVerification = "gate_precalc_verification";
+
+    /// <summary>فحوصات البيانات (بلا نتائج دورة) — تصلح قبل الحساب وقبل الاعتماد.</summary>
+    public static readonly string[] DataChecks =
+    {
+        ExecutionWithoutRevenue, AttendanceWithoutExecution,
+        ExecutionWithoutAttendance, UnitPriceOutOfRange
+    };
+
+    public static readonly string[] PreApprovalChecks =
+    {
+        ExecutionWithoutRevenue, AttendanceWithoutExecution,
+        ExecutionWithoutAttendance, UnitPriceOutOfRange, SuspectDeductions
+    };
+
+    public static readonly string[] Gates =
+    {
+        GateIncompletePunches, GateHeldCommissions,
+        GateMissingEmployeeData, GatePrecalcVerification
+    };
+
+    /// <summary>كود ملاحظة الدورة لنتائج الفحص (بادئة VAL_ لتمييزها وإعادة توليدها).</summary>
+    public static string IssueCode(string checkCode) =>
+        "VAL_" + checkCode.ToUpperInvariant();
+}
+
+public static class PayrollCheckPhases
+{
+    public const string PreApproval = "pre_approval";
+    public const string PreCalculation = "pre_calculation";
+}
+
+public static class PayrollCheckAppliesTo
+{
+    /// <summary>المنفّذون فقط (is_service_executor) — «الموظفون المعنيون».</summary>
+    public const string Executors = "executors";
+    public const string AllActive = "all_active";
+    public static bool IsValid(string? value) =>
+        value is Executors or AllActive;
+}
+
+/// <summary>قاعدة فحص/بوابة واحدة كما تُضبط من الشاشة.</summary>
+public sealed class PayrollCheckRule
+{
+    public string CheckCode { get; set; } = "";
+    public string Phase { get; set; } = PayrollCheckPhases.PreApproval;
+    public bool IsEnabled { get; set; }
+    /// <summary>warning = تنبيه، blocking = مانعة (تمنع الحساب/الاعتماد).</summary>
+    public string Severity { get; set; } = PayrollIssueSeverities.Warning;
+    public decimal? ThresholdValue { get; set; }
+    public decimal? ThresholdValue2 { get; set; }
+    public string AppliesTo { get; set; } = PayrollCheckAppliesTo.Executors;
+}
+
+/// <summary>نتيجة فحص واحدة بالدليل — تُسجَّل ملاحظة على الدورة بلا أي خصم تلقائي.</summary>
+public sealed record PayrollCheckFinding(
+    string CheckCode, string Severity, Guid? EmployeeId, string Message);
+
+/// <summary>نطاق سعر وحدة تنفيذ لصنف واحد (يتغلب على النطاق العام).</summary>
+public sealed class PayrollItemPriceRange
+{
+    public Guid ItemId { get; set; }
+    public string? ItemCode { get; set; }
+    public string? ItemNameAr { get; set; }
+    public decimal? MinPrice { get; set; }
+    public decimal? MaxPrice { get; set; }
+    public bool IsEnabled { get; set; } = true;
+}
+
+/// <summary>إعدادات مخرجات المرتبات (صف واحد) — كلها من الشاشة.</summary>
+public sealed class PayrollOutputSettings
+{
+    public bool ShowRegisterTotals { get; set; } = true;
+    public bool GroupAttendanceItems { get; set; }
+    public string AttendanceGroupLabelAr { get; set; } = "بنود الحضور";
+    public string AttendanceGroupLabelEn { get; set; } = "Attendance items";
+    /// <summary>حساب مصروف عمولة التحويل — إلزامي قبل تنفيذ خطة بها عمولة.</summary>
+    public Guid? TransferFeeAccountId { get; set; }
+}
+
+/// <summary>فئة نقدية واحدة لتفصيل صرف النقدية.</summary>
+public sealed class PayrollCashDenomination
+{
+    public Guid Id { get; set; }
+    public decimal Value { get; set; }
+    public string? LabelAr { get; set; }
+    public string? LabelEn { get; set; }
+    public int SortOrder { get; set; }
+    public bool IsEnabled { get; set; } = true;
+}
+
+/// <summary>سطر خطة سداد: مبلغ لموظف بطريقة محددة صراحة + عمولة تحويل مدخلة.</summary>
+public sealed class PayrollPaymentPlanLine
+{
+    public Guid Id { get; set; }
+    public Guid PayrollRunId { get; set; }
+    public Guid EmployeeId { get; set; }
+    public string? EmployeeCode { get; set; }
+    public string? EmployeeNameAr { get; set; }
+    public string MethodCode { get; set; } = "";
+    public decimal Amount { get; set; }
+    public decimal TransferFee { get; set; }
+    public string? Notes { get; set; }
+}
+
+/// <summary>سطر تفصيل فئات نقدية لمبلغ نقدي.</summary>
+public sealed record PayrollCashBreakdownLine(decimal Value, string? Label, int Count)
+{
+    public decimal Total => Value * Count;
+}
+
+/// <summary>
+/// تفصيل مبلغ نقدي على الفئات المفعّلة (الأكبر أولاً) مع باقٍ لا تغطيه
+/// أي فئة — الباقي يُعرض صراحة ولا يُقرَّب بصمت.
+/// </summary>
+public static class PayrollCashBreakdown
+{
+    public static (IReadOnlyList<PayrollCashBreakdownLine> Lines, decimal Remainder)
+        Compute(decimal amount, IEnumerable<PayrollCashDenomination> denominations,
+            bool arabic = true)
+    {
+        var lines = new List<PayrollCashBreakdownLine>();
+        var remaining = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+        foreach (var denomination in denominations
+                     .Where(d => d.IsEnabled && d.Value > 0)
+                     .OrderByDescending(d => d.Value))
+        {
+            if (remaining < denomination.Value) continue;
+            var count = (int)Math.Floor(remaining / denomination.Value);
+            if (count <= 0) continue;
+            lines.Add(new PayrollCashBreakdownLine(denomination.Value,
+                arabic ? denomination.LabelAr : denomination.LabelEn, count));
+            remaining = Math.Round(remaining - count * denomination.Value, 2,
+                MidpointRounding.AwayFromZero);
+        }
+        return (lines, remaining);
+    }
+}

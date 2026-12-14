@@ -1,0 +1,61 @@
+@inject PayrollValidationService Validation
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-1">@T.T("payroll.validation.price_ranges")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.validation.price_ranges_hint")</MudText>
+	<MudTable Items="_ranges" Dense="true" Hover="true" Class="mb-3">
+		<HeaderContent>
+			<MudTh>@T.T("payroll.validation.item")</MudTh>
+			<MudTh>@T.T("payroll.validation.price_min")</MudTh>
+			<MudTh>@T.T("payroll.validation.price_max")</MudTh>
+			<MudTh>@T.T("payroll.validation.enabled")</MudTh>
+			<MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@context.ItemCode — @context.ItemNameAr</MudTd>
+			<MudTd>@(context.MinPrice?.ToString("N2") ?? "—")</MudTd>
+			<MudTd>@(context.MaxPrice?.ToString("N2") ?? "—")</MudTd>
+			<MudTd>@(context.IsEnabled ? "✓" : "—")</MudTd>
+			<MudTd>
+				@if (CanEdit)
+				{
+					<MudButton Size="Size.Small" Variant="Variant.Text"
+					           OnClick="@(() => Edit(context))">@T.T("common.edit")</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+					           OnClick="@(() => DeleteAsync(context))">@T.T("common.delete")</MudButton>
+				}
+			</MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-3">@T.T("payroll.validation.no_ranges")</MudText></NoRecordsContent>
+	</MudTable>
+	@if (CanEdit)
+	{
+		<MudGrid>
+			<MudItem xs="12" md="4">
+				<MudSelect T="Guid?" @bind-Value="_itemId" Label="@T.T("payroll.validation.item")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					@foreach (var item in Items)
+					{ <MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">@item.Code — @item.NameAr</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudNumericField T="decimal?" @bind-Value="_edit.MinPrice" Min="0m" Format="N2"
+				                 Label="@T.T("payroll.validation.price_min")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudNumericField T="decimal?" @bind-Value="_edit.MaxPrice" Min="0m" Format="N2"
+				                 Label="@T.T("payroll.validation.price_max")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="2" Class="d-flex align-center">
+				<MudCheckBox @bind-Value="_edit.IsEnabled" Label="@T.T("payroll.validation.enabled")" />
+			</MudItem>
+			<MudItem xs="6" md="2" Class="d-flex align-center">
+				<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy"
+				           OnClick="SaveAsync">@T.T("common.save")</MudButton>
+			</MudItem>
+		</MudGrid>
+	}
+</MudPaper>

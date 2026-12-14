@@ -39,6 +39,8 @@ public sealed partial class PayrollRunCalculationService
     private readonly PayrollShiftService? _shiftRules;
     // محرك عمولات التنفيذ وأجر الجلسة (0287) — اختياري كذلك، ومعطّل افتراضياً.
     private readonly PayrollCommissionEngine? _commissions;
+    // فحوصات وبوابات المرحلة 3 (0288) — اختيارية، ومعطّلة افتراضياً.
+    private readonly PayrollValidationService? _validation;
 
     public PayrollRunCalculationService(IPayrollRunRepository runs,
         IPayrollFoundationRepository foundation,
@@ -55,7 +57,8 @@ public sealed partial class PayrollRunCalculationService
         PayrollDataProviderService providers,
         ISettingsService settings, PermissionService? permissions = null,
         PayrollShiftService? shiftRules = null,
-        PayrollCommissionEngine? commissions = null)
+        PayrollCommissionEngine? commissions = null,
+        PayrollValidationService? validation = null)
     {
         _runs = runs;
         _foundation = foundation;
@@ -74,15 +77,22 @@ public sealed partial class PayrollRunCalculationService
         _permissions = permissions;
         _shiftRules = shiftRules;
         _commissions = commissions;
+        _validation = validation;
     }
 
     public async Task<PayrollRunCalculationSummary> CalculateRunAsync(Guid runId,
         string calculationVersion, ActorContext? actor = null,
         IReadOnlyCollection<Guid>? branchIds = null, CancellationToken ct = default)
     {
-        // حساب الدورة يتطلب فعل «حساب» على شاشة الدورات (مسار بلا مستخدم داخلي فقط بلا فحص).
-        if (actor is not null && _permissions is not null)
-            await _permissions.RequireAsync(actor, ScreenCodes.PayrollRuns, ActionCodes.Calculate, ct: ct);
+        // حساب الدورة يتطلب فعل «حساب» على شاشة الدورات أو شاشة المراجعة
+        // والاعتماد (زر إعادة الحساب فيها — إصلاح المرحلة 3)؛ مسار بلا
+        // مستخدم داخلي فقط بلا فحص.
+        if (actor is not null && _permissions is not null
+            && !await _permissions.HasAsync(actor, ScreenCodes.PayrollRuns,
+                ActionCodes.Calculate, ct)
+            && !await _permissions.HasAsync(actor, ScreenCodes.PayrollReviewApproval,
+                ActionCodes.Calculate, ct))
+            throw new Ubp.Core.Results.ForbiddenException();
         var run = await _runs.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
         // قائمة سماح (المرحلة 1): إعادة الحساب للمسودة/الجارية/المحسوبة/
@@ -96,6 +106,13 @@ public sealed partial class PayrollRunCalculationService
         var calculating = await TransitionAsync(run, PayrollRunStatuses.Calculating, ct);
         await _runs.ClearIssuesAsync(runId, ct);
         await _runs.ResetRunEmployeesAsync(runId, ct);
+
+        // بوابات قبل الحساب (0288): استكمال البيانات والتحقق. المانعة
+        // توقف الحساب قبل أي موظف وتترك قائمة النقص ملاحظات على الدورة
+        // بحالة «تحتاج تصحيحاً»؛ والتنبيهية تُسجَّل ويستمر الحساب.
+        var (gateFindings, gateSummary) =
+            await RunValidationGatesAsync(run, calculating, ct);
+        if (gateSummary is not null) return gateSummary;
 
         var scope = actor is null ? (branchIds ?? Array.Empty<Guid>()) : BranchScope.Resolve(actor, branchIds);
         var allBranches = actor is null ? scope.Count == 0 : actor.IsSuperAdmin && scope.Count == 0;
@@ -238,6 +255,10 @@ public sealed partial class PayrollRunCalculationService
                     $"provider snapshots were not written: {ex.Message}", ct);
             }
         }
+
+        // فحوصات قبل الاعتماد (0288) على النتائج والبيانات الحالية:
+        // المانعة تنقل الدورة «تحتاج تصحيحاً» بآلية الملاحظات القائمة.
+        await RecordValidationChecksAsync(run, gateFindings, ct);
 
         var totals = await _runs.GetTotalsAsync(runId, ct);
         var target = totals.BlockingIssueCount > 0

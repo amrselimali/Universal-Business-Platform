@@ -13,9 +13,11 @@ public sealed partial class PayrollPaymentPostingRepository
         NpgsqlTransaction? tx, PayrollPaymentEntryInput input, Guid userId,
         CancellationToken ct = default)
     {
-        // قيد صرف المرتبات يُبنى من الصفر بلا رسوم إطلاقاً — لا يُنسخ نمط قيد
-        // سند الصرف BuildVoucherGl (غير متوازن مع الرسوم بمقدار 2×Fee).
-        if (input.Amount <= 0)
+        // قيد صرف المرتبات يُبنى من الصفر — لا يُنسخ نمط قيد سند الصرف
+        // BuildVoucherGl (غير متوازن مع الرسوم بمقدار 2×Fee). عمولة
+        // التحويل المدخلة في خطة السداد (0288) سطر مدين متوازن هنا.
+        if (input.Amount <= 0 || input.TransferFee < 0
+            || (input.TransferFee > 0 && input.TransferFeeAccountId is null))
             throw new ValidationAppException("validation.payment_amount_invalid");
 
         var entryId = Guid.CreateVersion7();
@@ -30,7 +32,7 @@ public sealed partial class PayrollPaymentPostingRepository
                 // قيد الصرف يسوّي الصافي فقط (قرار المستخدم 2026-12-06): حسابا
                 // 2290 (مساهمات صاحب العمل) و2260 (الضريبة) لا يدخلان القيد
                 // إطلاقاً — يُسوَّيان لاحقاً بسند صرف يدوي.
-                var totalAmount = input.Amount;
+                var totalAmount = input.Amount + input.TransferFee;
 
                 var journalType = input.TreasuryType == TreasuryTypes.Cash ? "cash" : "bank";
                 var journalId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
@@ -65,15 +67,31 @@ public sealed partial class PayrollPaymentPostingRepository
                     branchId = input.BranchId, entryDate
                 }, tx, cancellationToken: ct));
 
+                if (input.TransferFee > 0)
+                    await connection.ExecuteAsync(new CommandDefinition("""
+                        INSERT INTO journal_entry_lines (id, entry_id, line_no, account_id, description,
+                            debit, credit, branch_id, entry_date)
+                        VALUES (@lineId, @entryId, 2, @accountId, @description, @amount, 0,
+                                @branchId, @entryDate)
+                        """, new
+                    {
+                        lineId = Guid.CreateVersion7(), entryId,
+                        accountId = input.TransferFeeAccountId!.Value,
+                        description = "Payroll transfer fee", amount = input.TransferFee,
+                        branchId = input.BranchId, entryDate
+                    }, tx, cancellationToken: ct));
+
                 await connection.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO journal_entry_lines (id, entry_id, line_no, account_id, description,
                         debit, credit, branch_id, entry_date)
-                    VALUES (@lineId, @entryId, 2, @accountId, @description, 0, @amount,
+                    VALUES (@lineId, @entryId, @lineNo, @accountId, @description, 0, @amount,
                             @branchId, @entryDate)
                     """, new
                 {
-                    lineId = Guid.CreateVersion7(), entryId, accountId = input.CreditAccountId,
-                    description = "Payroll payment", amount = input.Amount,
+                    lineId = Guid.CreateVersion7(), entryId,
+                    lineNo = input.TransferFee > 0 ? 3 : 2,
+                    accountId = input.CreditAccountId,
+                    description = "Payroll payment", amount = totalAmount,
                     branchId = input.BranchId, entryDate
                 }, tx, cancellationToken: ct));
 

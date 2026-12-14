@@ -19,6 +19,10 @@ public sealed class PayrollPayment
     public DateTime? PaidAt { get; set; }
     /// <summary>التسوية النهائية المصروفة (0246) — null لدفعات الدورات.</summary>
     public Guid? SettlementId { get; set; }
+    /// <summary>عمولة التحويل المنفذة مع الدفعة من خطة السداد (0288).</summary>
+    public decimal TransferFee { get; set; }
+    /// <summary>سطر خطة السداد المنفذ (0288) — null للدفع بلا خطة.</summary>
+    public Guid? PaymentPlanLineId { get; set; }
 }
 
 public sealed class PayrollJournalLink

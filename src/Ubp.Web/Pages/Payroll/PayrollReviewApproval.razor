@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject PayrollRunService PayrollRuns
+@inject PayrollRunCalculationService PayrollCalculation
 
 <PageTitle>مراجعة واعتماد المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -47,7 +48,8 @@ else
 					@if (_selected.Status == PayrollRunStatuses.NeedsCorrection)
 					{
 						<MudButton Size="Size.Small" Variant="Variant.Filled" Color="Color.Warning"
-								   OnClick="@(() => TransitionAsync(PayrollRunStatuses.Calculating))">إعادة الحساب</MudButton>
+								   Disabled="_recalculating"
+								   OnClick="RecalculateAsync">إعادة الحساب</MudButton>
 					}
 				</MudStack>
 			</MudStack>
@@ -82,11 +84,15 @@ else
 	private IReadOnlyList<PayrollRunIssue> _issues = Array.Empty<PayrollRunIssue>();
 	private string _overrideReason = "";
 	private PayrollRun? _selected;
+	private bool _recalculating;
 	protected override string ScreenCode => ScreenCodes.PayrollReviewApproval;
 
 	protected override async Task OnLoadAsync()
 	{
-		var runs = await PayrollRuns.ListAsync();
+		// قائمة المراجعة ضمن نطاق فروع المستخدم (0288).
+		var runs = Actor is null
+			? await PayrollRuns.ListAsync()
+			: await PayrollRuns.ListAsync(Actor);
 		var rows = new List<Row>();
 		foreach (var run in runs.Where(x => x.Status is PayrollRunStatuses.Calculated
 					 or PayrollRunStatuses.UnderReview or PayrollRunStatuses.NeedsCorrection
@@ -115,6 +121,29 @@ else
 			Snackbar.Add("تم تحديث حالة الدورة.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>
+	/// إعادة الحساب الفعلية (إصلاح المرحلة 3): الزر كان ينقل الحالة إلى
+	/// «جارٍ الحساب» فقط دون تشغيل الحساب فتعلق الدورة؛ الآن يُشغِّل
+	/// محرك الحساب نفسه ثم يحدّث القائمة والملاحظات.
+	/// </summary>
+	private async Task RecalculateAsync()
+	{
+		if (_selected is null || _recalculating) return;
+		_recalculating = true;
+		try
+		{
+			var summary = await PayrollCalculation.CalculateRunAsync(_selected.Id,
+				$"ui-{DateTime.UtcNow:yyyyMMddHHmmss}", Actor);
+			_selected = await PayrollRuns.GetAsync(_selected.Id);
+			_issues = await PayrollRuns.ListIssuesAsync(_selected!.Id);
+			await OnLoadAsync();
+			Snackbar.Add($"تمت إعادة حساب الدورة لـ {summary.CalculatedCount} موظف " +
+				$"({summary.Status}).", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+		finally { _recalculating = false; }
 	}
 
 	private async Task OverrideAsync(Guid issueId)

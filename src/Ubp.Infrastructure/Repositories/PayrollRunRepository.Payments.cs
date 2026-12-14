@@ -18,7 +18,8 @@ public sealed partial class PayrollRunRepository
                 currency_code AS CurrencyCode, status AS Status,
                 external_reference AS ExternalReference, idempotency_key AS IdempotencyKey,
                 treasury_id AS TreasuryId, journal_entry_id AS JournalEntryId,
-                paid_at AS PaidAt
+                paid_at AS PaidAt, transfer_fee AS TransferFee,
+                payment_plan_line_id AS PaymentPlanLineId
             FROM payroll_payments WHERE payroll_run_id = @payrollRunId ORDER BY employee_id
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
@@ -113,10 +114,12 @@ public sealed partial class PayrollRunRepository
                 INSERT INTO payroll_payments
                     (id, payroll_run_id, employee_id, payment_method_code, amount, currency_code,
                      status, external_reference, idempotency_key,
-                     treasury_id, journal_entry_id, paid_at, settlement_id)
+                     treasury_id, journal_entry_id, paid_at, settlement_id,
+                     transfer_fee, payment_plan_line_id)
                 VALUES (@Id, @RunId, @EmployeeId, @PaymentMethodCode, @Amount, @CurrencyCode,
                     @Status, @ExternalReference, @IdempotencyKey,
-                    @TreasuryId, @JournalEntryId, @PaidAt, @SettlementId)
+                    @TreasuryId, @JournalEntryId, @PaidAt, @SettlementId,
+                    @TransferFee, @PaymentPlanLineId)
                 ON CONFLICT (idempotency_key) DO UPDATE SET id = payroll_payments.id
                 RETURNING id
                 """, new
@@ -126,7 +129,8 @@ public sealed partial class PayrollRunRepository
                 payment.EmployeeId, payment.PaymentMethodCode, payment.Amount,
                 payment.CurrencyCode, payment.Status, payment.ExternalReference,
                 payment.IdempotencyKey, payment.TreasuryId, payment.JournalEntryId,
-                payment.PaidAt, payment.SettlementId
+                payment.PaidAt, payment.SettlementId,
+                payment.TransferFee, payment.PaymentPlanLineId
             }, tx, cancellationToken: ct));
         }
         finally

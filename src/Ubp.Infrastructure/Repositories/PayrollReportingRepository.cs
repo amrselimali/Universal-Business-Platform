@@ -57,9 +57,12 @@ public sealed class PayrollReportingRepository : IPayrollReportingRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollPayslipRow>(new CommandDefinition("""
-            SELECT d.item_code AS ItemCode, d.amount AS Amount, d.formula_reference AS FormulaReference
+            SELECT d.item_code AS ItemCode, pi.name_ar AS ItemNameAr,
+                   pi.name_en AS ItemNameEn, pi.id AS PayrollItemId,
+                   d.amount AS Amount, d.formula_reference AS FormulaReference
             FROM payroll_result_details d
             JOIN payroll_results r ON r.id = d.payroll_result_id
+            LEFT JOIN payroll_items pi ON pi.code = d.item_code
             WHERE r.payroll_run_id = @payrollRunId AND r.employee_id = @employeeId
             ORDER BY d.item_code
             """, new { payrollRunId, employeeId }, cancellationToken: ct));

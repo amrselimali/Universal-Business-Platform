@@ -54,10 +54,16 @@ public sealed partial class PayrollRunService
     public async Task<int> PayRunAsync(Guid runId, string paymentMethodCode, ActorContext? actor = null,
         DateTime? payDate = null, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(paymentMethodCode))
-            throw new ValidationAppException("validation.payment_method_required");
         var run = await _repository.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
+        // خطة تقسيم السداد (0288): إن وُجدت سطور خطة للدورة يُصرف بها
+        // حصراً (طريقة وعمولة كل سطر كما أُدخلت) ولا تُطلب طريقة جماعية؛
+        // وبلا خطة يبقى الصرف الجماعي بطريقة واحدة كما كان.
+        var planLines = _validationRepo is null
+            ? Array.Empty<PayrollPaymentPlanLine>()
+            : await _validationRepo.ListPlanLinesAsync(runId, ct);
+        if (planLines.Count == 0 && string.IsNullOrWhiteSpace(paymentMethodCode))
+            throw new ValidationAppException("validation.payment_method_required");
         if (actor is not null)
             await EnsureActionAsync(actor, ActionCodes.Pay, ct);
         if (run.Status is not (PayrollRunStatuses.Posted or PayrollRunStatuses.PartiallyPaid))
@@ -72,13 +78,34 @@ public sealed partial class PayrollRunService
         // هدف الدفع: الصوافي الموجبة فقط (المشكلة 3).
         var positiveTarget = results.Where(x => x.NetAmount > 0).Sum(x => x.NetAmount);
         var paidTotal = existing.Sum(x => x.Amount);
-        var toPay = results
-            .Where(x => x.NetAmount > 0)
-            .Select(x => (EmployeeId: x.EmployeeId, Amount: x.NetAmount - paidByEmployee.GetValueOrDefault(x.EmployeeId),
-                CurrencyCode: x.CurrencyCode,
-                IdempotencyKey: $"payroll:{runId:N}:{x.EmployeeId:N}"))
-            .Where(x => x.Amount > 0)
-            .ToList();
+        var currencyByEmployee = results.ToDictionary(x => x.EmployeeId, x => x.CurrencyCode);
+        var paidByPlanLine = existing
+            .Where(x => x.PaymentPlanLineId.HasValue)
+            .GroupBy(x => x.PaymentPlanLineId!.Value)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Amount));
+        var toPay = planLines.Count > 0
+            ? planLines
+                .Select(line => (EmployeeId: line.EmployeeId,
+                    Amount: line.Amount - paidByPlanLine.GetValueOrDefault(line.Id),
+                    CurrencyCode: currencyByEmployee.GetValueOrDefault(line.EmployeeId, ""),
+                    IdempotencyKey: $"payroll:{runId:N}:plan:{line.Id:N}",
+                    MethodCode: line.MethodCode,
+                    // العمولة تُحمَّل مرة واحدة مع أول تنفيذ للسطر.
+                    TransferFee: paidByPlanLine.GetValueOrDefault(line.Id) > 0
+                        ? 0m : line.TransferFee,
+                    PlanLineId: (Guid?)line.Id))
+                .Where(x => x.Amount > 0 && x.CurrencyCode != "")
+                .ToList()
+            : results
+                .Where(x => x.NetAmount > 0)
+                .Select(x => (EmployeeId: x.EmployeeId,
+                    Amount: x.NetAmount - paidByEmployee.GetValueOrDefault(x.EmployeeId),
+                    CurrencyCode: x.CurrencyCode,
+                    IdempotencyKey: $"payroll:{runId:N}:{x.EmployeeId:N}",
+                    MethodCode: paymentMethodCode.Trim(), TransferFee: 0m,
+                    PlanLineId: (Guid?)null))
+                .Where(x => x.Amount > 0)
+                .ToList();
         if (toPay.Count == 0)
         {
             // إصلاح idempotent (المشكلة 12): دورة مدفوعة بالكامل عالقة في Posted/
@@ -104,7 +131,7 @@ public sealed partial class PayrollRunService
         var userId = actor?.UserId ?? run.CreatedBy
             ?? throw new InvalidOperationException("Payroll payment requires a user (actor or run creator).");
         var entryDate = (payDate ?? DateTime.Today).Date;
-        var (count, paidNow) = await PostPaymentsAsync(run, toPay, paymentMethodCode.Trim(),
+        var (count, paidNow) = await PostPaymentsAsync(run, toPay,
             entryDate, userId, run.Version,
             now => paidTotal + now + 0.005m >= positiveTarget
                 ? PayrollRunStatuses.Paid
@@ -180,8 +207,9 @@ public sealed partial class PayrollRunService
         var priorPaid = payments.Sum(x => x.Amount);
         var (_, paidNow) = await PostPaymentsAsync(run,
             new[] { (EmployeeId: employeeId, Amount: toPay, CurrencyCode: result.CurrencyCode,
-                IdempotencyKey: $"payroll:{runId:N}:{employeeId:N}:{methodCode}:{toPay:0.##}") },
-            methodCode, entryDate, userId, run.Version,
+                IdempotencyKey: $"payroll:{runId:N}:{employeeId:N}:{methodCode}:{toPay:0.##}",
+                MethodCode: methodCode, TransferFee: 0m, PlanLineId: (Guid?)null) },
+            entryDate, userId, run.Version,
             now => priorPaid + now + 0.005m >= positiveTarget
                 ? PayrollRunStatuses.Paid
                 : PayrollRunStatuses.PartiallyPaid, ct);

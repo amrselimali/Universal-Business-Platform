@@ -44,9 +44,13 @@ public partial class Runs
 
 	protected override string ScreenCode => ScreenCodes.PayrollRuns;
 
+	// قائمة الدورات ضمن نطاق فروع المستخدم (0288) — كتقارير المرتبات.
+	private Task<IReadOnlyList<PayrollRun>> ListRunsAsync() =>
+		Actor is null ? PayrollRuns.ListAsync() : PayrollRuns.ListAsync(Actor);
+
 	protected override async Task OnLoadAsync()
 	{
-		_runs = await PayrollRuns.ListAsync();
+		_runs = await ListRunsAsync();
 		await RefreshDraftPaymentFlagsAsync();
 		if (Actor is not null)
 			_branches = await Branching.OptionsAsync(Actor);
@@ -127,7 +131,7 @@ public partial class Runs
 				CutoffAt = _cutoff?.ToUniversalTime()
 			};
 			await PayrollRuns.CreateAsync(_createdRun, Actor);
-			_runs = await PayrollRuns.ListAsync();
+			_runs = await ListRunsAsync();
 			Snackbar.Add("تم إنشاء دورة المرتبات.", Severity.Success);
 		}
 		catch (Exception ex)
@@ -169,7 +173,7 @@ public partial class Runs
 				CutoffAt = _cutoff?.ToUniversalTime()
 			};
 			await PayrollRuns.CreateAsync(run, Actor);
-			_runs = await PayrollRuns.ListAsync();
+			_runs = await ListRunsAsync();
 			Snackbar.Add("تم إنشاء دورة تسوية — تُحسب على حركات التسوية فقط بلا راتب أساسي.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
@@ -196,13 +200,13 @@ public partial class Runs
 		try
 		{
 			var summary = await PayrollCalculation.CalculateRunAsync(run.Id, $"ui-{DateTime.UtcNow:yyyyMMddHHmmss}", Actor);
-			_runs = await PayrollRuns.ListAsync();
+			_runs = await ListRunsAsync();
 			Snackbar.Add($"تم حساب الدورة لـ {summary.CalculatedCount} موظف.", Severity.Success);
 		}
 		catch (Exception ex)
 		{
 			Snackbar.Add(ex.Message, Severity.Error);
-			_runs = await PayrollRuns.ListAsync();
+			_runs = await ListRunsAsync();
 		}
 		finally
 		{
@@ -232,16 +236,12 @@ public partial class Runs
 	private async Task PayAsync()
 	{
 		if (_selectedRun is null) return;
-		if (string.IsNullOrWhiteSpace(_payBulkMethod))
-		{
-			Snackbar.Add("اختر طريقة الدفع من خزائن الفرع.", Severity.Warning);
-			return;
-		}
+		// بلا طريقة جماعية يُصرف بخطة التقسيم إن وُجدت (0288) وإلا ترفض الخدمة.
 		try
 		{
 			var count = await PayrollRuns.PayRunAsync(_selectedRun.Id, _payBulkMethod, Actor, _payBulkDate);
 			_selectedRun = await PayrollRuns.GetAsync(_selectedRun.Id);
-			_runs = await PayrollRuns.ListAsync();
+			_runs = await ListRunsAsync();
 			await RefreshDraftPaymentFlagsAsync();
 			_payments = await PayrollRuns.ListPaymentsAsync(_selectedRun!.Id);
 			Snackbar.Add($"تم صرف {count} دفعة.", Severity.Success);
@@ -256,7 +256,7 @@ public partial class Runs
 		{
 			var count = await PayrollPosting.PostRunAsync(_selectedRun.Id, userId, Actor);
 			_selectedRun = await PayrollRuns.GetAsync(_selectedRun.Id);
-			_runs = await PayrollRuns.ListAsync();
+			_runs = await ListRunsAsync();
 			Snackbar.Add($"تم ترحيل {count} قيد مرتبات.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
@@ -270,7 +270,7 @@ public partial class Runs
 			_selectedRun = await PayrollRuns.TransitionAsync(_selectedRun.Id, _selectedRun.Version,
 				targetStatus, null, Actor);
 			_issues = await PayrollRuns.ListIssuesAsync(_selectedRun.Id);
-			_runs = await PayrollRuns.ListAsync();
+			_runs = await ListRunsAsync();
 			Snackbar.Add("تم تحديث حالة دورة المرتبات.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
@@ -289,7 +289,7 @@ public partial class Runs
 		try
 		{
 			_selectedRun = await PayrollRuns.CloseAsync(_selectedRun.Id, _selectedRun.Version, Actor);
-			_runs = await PayrollRuns.ListAsync();
+			_runs = await ListRunsAsync();
 			Snackbar.Add(T.T("payroll.runs.close_success"), Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

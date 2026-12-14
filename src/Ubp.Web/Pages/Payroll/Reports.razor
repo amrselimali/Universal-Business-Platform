@@ -3,6 +3,7 @@
 @inherits SecurePageBase
 @inject PayrollRunService PayrollRuns
 @inject PayrollReportingService Reporting
+@inject PayrollValidationService Validation
 @inject IJSRuntime JS
 
 <PageTitle>تقارير المرتبات</PageTitle>
@@ -57,6 +58,18 @@ else
 						   href="@($"/payroll/employee-detail?runId={_runId}&employeeId={context.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a>
 					</MudTd>
 				</RowTemplate>
+				<FooterContent>
+					@if (_showTotals)
+					{
+						<MudTd></MudTd>
+						<MudTd><strong>@T.T("payroll.reports.totals") (@_register.Count)</strong></MudTd>
+						<MudTd></MudTd>
+						<MudTd><strong>@_register.Sum(r => r.GrossAmount).ToString("N2")</strong></MudTd>
+						<MudTd><strong>@_register.Sum(r => r.DeductionsAmount).ToString("N2")</strong></MudTd>
+						<MudTd><strong>@_register.Sum(r => r.NetAmount).ToString("N2")</strong></MudTd>
+						<MudTd></MudTd>
+					}
+				</FooterContent>
 			</MudTable>
 		</MudPaper>
 	}
@@ -169,9 +182,14 @@ else
 	private Guid? _runId;
 	private string _kind = "register";
 	private string _csv = "";
+	private bool _showTotals = true;
 	protected override string ScreenCode => ScreenCodes.PayrollReports;
 
-	protected override async Task OnLoadAsync() => _runs = Actor is null ? Array.Empty<PayrollRun>() : await PayrollRuns.ListAsync(Actor);
+	protected override async Task OnLoadAsync()
+	{
+		_runs = Actor is null ? Array.Empty<PayrollRun>() : await PayrollRuns.ListAsync(Actor);
+		_showTotals = (await Validation.GetOutputSettingsAsync()).ShowRegisterTotals;
+	}
 
 	private async Task LoadAsync()
 	{

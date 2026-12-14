@@ -15,20 +15,57 @@ public sealed class PayrollReportingService
     private readonly IPayrollReportingRepository _reports;
     private readonly IPayrollRunRepository _runs;
     private readonly IPayrollStatutoryRepository _statutory;
+    // إعدادات مخرجات المرحلة 3 (0288) — اختيارية حتى لا تنكسر المنشئات.
+    private readonly IPayrollValidationRepository? _validation;
 
     public PayrollReportingService(IPayrollReportingRepository reports, IPayrollRunRepository runs,
-        IPayrollStatutoryRepository statutory)
+        IPayrollStatutoryRepository statutory,
+        IPayrollValidationRepository? validation = null)
     {
         _reports = reports;
         _runs = runs;
         _statutory = statutory;
+        _validation = validation;
     }
+
+    private async Task<PayrollOutputSettings> OutputSettingsAsync(CancellationToken ct) =>
+        _validation is null
+            ? new PayrollOutputSettings()
+            : await _validation.GetOutputSettingsAsync(ct);
 
     public Task<IReadOnlyList<PayrollRegisterRow>> RegisterAsync(Guid runId, CancellationToken ct = default) =>
         _reports.RegisterAsync(runId, ct);
 
-    public Task<IReadOnlyList<PayrollPayslipRow>> PayslipAsync(Guid runId, Guid employeeId,
-        CancellationToken ct = default) => _reports.PayslipAsync(runId, employeeId, ct);
+    /// <summary>
+    /// قسيمة بأسماء البنود (0288)؛ وعند تفعيل تجميع بنود الحضور من
+    /// الشاشة تُجمَّع البنود المختارة في سطر واحد باسم مضبوط من الشاشة
+    /// بمجموع مبالغها — بلا أي تغيير في النتيجة المحفوظة.
+    /// </summary>
+    public async Task<IReadOnlyList<PayrollPayslipRow>> PayslipAsync(Guid runId,
+        Guid employeeId, CancellationToken ct = default)
+    {
+        var rows = await _reports.PayslipAsync(runId, employeeId, ct);
+        if (_validation is null) return rows;
+        var settings = await OutputSettingsAsync(ct);
+        if (!settings.GroupAttendanceItems) return rows;
+        var groupIds = (await _validation.ListGroupItemIdsAsync(ct)).ToHashSet();
+        if (groupIds.Count == 0) return rows;
+        var grouped = rows.Where(r => r.PayrollItemId is { } id && groupIds.Contains(id))
+            .ToList();
+        if (grouped.Count == 0) return rows;
+        var result = rows.Except(grouped).ToList();
+        result.Add(new PayrollPayslipRow
+        {
+            ItemCode = "",
+            ItemNameAr = settings.AttendanceGroupLabelAr,
+            ItemNameEn = settings.AttendanceGroupLabelEn,
+            IsGroup = true,
+            Amount = grouped.Sum(r => r.Amount),
+            FormulaReference = string.Join("؛ ",
+                grouped.Select(r => $"{r.DisplayName()} {r.Amount:0.00}"))
+        });
+        return result;
+    }
 
     public Task<IReadOnlyList<PayrollVarianceRow>> VarianceAsync(Guid runId, Guid? previousRunId,
         CancellationToken ct = default) => _reports.VarianceAsync(runId, previousRunId, ct);
@@ -93,11 +130,8 @@ public sealed class PayrollReportingService
             }),
             new("Register",
                 new[] { "Code", "Employee", "Branch", "Currency", "Gross", "Deductions", "Net", "Version" },
-                register.Select(row => (IReadOnlyList<object?>)new object?[]
-                {
-                    row.Code, row.NameAr, row.BranchName, row.CurrencyCode,
-                    row.GrossAmount, row.DeductionsAmount, row.NetAmount, row.CalculationVersion
-                }).ToList()),
+                RegisterRowsWithTotals(register,
+                    (await OutputSettingsAsync(ct)).ShowRegisterTotals)),
             new("Insurance",
                 new[]
                 {
@@ -215,18 +249,42 @@ public sealed class PayrollReportingService
                 Csv(row.Code), Csv(row.NameAr), Csv(row.BranchName ?? ""), Csv(row.CurrencyCode),
                 row.GrossAmount.ToString("0.00"), row.DeductionsAmount.ToString("0.00"),
                 row.NetAmount.ToString("0.00"), Csv(row.CalculationVersion)));
+        if ((await OutputSettingsAsync(ct)).ShowRegisterTotals && rows.Count > 0)
+            builder.AppendLine(string.Join(',', "", Csv("الإجمالي"), "", "",
+                rows.Sum(r => r.GrossAmount).ToString("0.00"),
+                rows.Sum(r => r.DeductionsAmount).ToString("0.00"),
+                rows.Sum(r => r.NetAmount).ToString("0.00"), ""));
         return builder.ToString();
     }
 
     public async Task<string> ExportPayslipCsvAsync(Guid runId, Guid employeeId, CancellationToken ct = default)
     {
-        var rows = await _reports.PayslipAsync(runId, employeeId, ct);
+        var rows = await PayslipAsync(runId, employeeId, ct);
         var builder = new StringBuilder();
-        builder.AppendLine("ItemCode,Amount,Reference");
+        builder.AppendLine("Item,Amount,Reference");
         foreach (var row in rows)
-            builder.AppendLine(string.Join(',', Csv(row.ItemCode),
+            builder.AppendLine(string.Join(',', Csv(row.DisplayName()),
                 row.Amount.ToString("0.00"), Csv(row.FormulaReference ?? "")));
         return builder.ToString();
+    }
+
+    /// <summary>صف إجماليات سجل المرتبات (0288) — يظهر/يختفي بإعداد الشاشة.</summary>
+    private static List<IReadOnlyList<object?>> RegisterRowsWithTotals(
+        IReadOnlyList<PayrollRegisterRow> register, bool showTotals)
+    {
+        var rows = register.Select(row => (IReadOnlyList<object?>)new object?[]
+        {
+            row.Code, row.NameAr, row.BranchName, row.CurrencyCode,
+            row.GrossAmount, row.DeductionsAmount, row.NetAmount, row.CalculationVersion
+        }).ToList();
+        if (showTotals && register.Count > 0)
+            rows.Add(new object?[]
+            {
+                "", "الإجمالي", "", "",
+                register.Sum(r => r.GrossAmount), register.Sum(r => r.DeductionsAmount),
+                register.Sum(r => r.NetAmount), ""
+            });
+        return rows;
     }
 
     private static string Csv(string value) =>

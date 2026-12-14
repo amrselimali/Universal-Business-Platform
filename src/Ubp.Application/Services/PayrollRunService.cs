@@ -26,13 +26,19 @@ public sealed partial class PayrollRunService
     private readonly IDbConnectionFactory _factory;
     private readonly IPayrollConfigurationRepository _configuration;
     private readonly IBranchRepository _branches;
+    // فحوصات المرحلة 3 قبل الاعتماد وخطة السداد (0288) — اختيارية حتى
+    // لا تنكسر منشئات الاختبارات؛ بلا تفعيل من الشاشة لا أثر لها.
+    private readonly PayrollValidationService? _validation;
+    private readonly IPayrollValidationRepository? _validationRepo;
 
     public PayrollRunService(IPayrollRunRepository repository, PayrollRunWorkflow workflow,
         PermissionService permissions, PayrollAuditWriter audit,
         IEmployeeRepository employees, IAccountingSettingsRepository settings,
         ITreasuryRepository treasuries, IPayrollPaymentPostingRepository paymentPosting,
         PayrollPostingService posting, IDbConnectionFactory factory,
-        IPayrollConfigurationRepository configuration, IBranchRepository branches)
+        IPayrollConfigurationRepository configuration, IBranchRepository branches,
+        PayrollValidationService? validation = null,
+        IPayrollValidationRepository? validationRepo = null)
     {
         _repository = repository;
         _workflow = workflow;
@@ -46,6 +52,8 @@ public sealed partial class PayrollRunService
         _factory = factory;
         _configuration = configuration;
         _branches = branches;
+        _validation = validation;
+        _validationRepo = validationRepo;
     }
 
     /// <summary>إنشاء دورة بلا سياق مستخدم (مسارات داخلية) — بلا فحص نطاق فرع.</summary>
@@ -179,6 +187,18 @@ public sealed partial class PayrollRunService
             if (overrideBlockingIssues && !await _permissions.HasAsync(actor, ScreenCodes.PayrollRuns,
                     ActionCodes.Override, ct))
                 throw new ForbiddenException();
+        }
+
+        // فحوصات قبل الاعتماد (0288): عند الإرسال للمراجعة أو الاعتماد
+        // تُعاد الفحوصات المفعّلة على البيانات الحالية وتُسجَّل ملاحظاتها
+        // بالدليل (مع حفظ التجاوزات الموثقة)؛ المانعة تمنع الاعتماد
+        // بآلية التجاوز القائمة، وبلا تفعيل لا يتغير شيء.
+        if (_validation is not null && issues is not { Count: > 0 }
+            && targetStatus is PayrollRunStatuses.UnderReview
+                or PayrollRunStatuses.Approved)
+        {
+            var findings = await _validation.RunPreApprovalChecksAsync(current, ct);
+            await _validation.RecordFindingsAsync(id, findings, ct);
         }
 
         var effectiveIssues = issues is { Count: > 0 }

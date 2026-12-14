@@ -1,0 +1,25 @@
+@page "/payroll/validation-outputs"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject IPayrollConfigurationRepository PayrollConfiguration
+@inject LookupService Lookup
+
+<PageTitle>@T.T("screen.payroll_validation_outputs")</PageTitle>
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+	<PageHeader Title="@T.T("screen.payroll_validation_outputs")"
+	            Subtitle="@T.T("payroll.validation.hint")" />
+
+	<CheckRulesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
+	                 Phase="@PayrollCheckPhases.PreCalculation"
+	                 TitleKey="payroll.validation.gates" />
+	<CheckRulesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
+	                 Phase="@PayrollCheckPhases.PreApproval"
+	                 TitleKey="payroll.validation.checks" />
+	<PriceRangesPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)" Items="_items" />
+	<OutputSettingsPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)"
+	                     PayrollItems="_payrollItems" Accounts="_accounts" />
+	<DenominationsPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)" />
+}

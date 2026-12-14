@@ -27,7 +27,9 @@ public sealed record PayrollPaymentMethod(
     public bool IsCashTreasury => TreasuryType == TreasuryTypes.Cash;
 }
 
-/// <summary>مدخلات قيد صرف مرتبات لموظف واحد — القيد يُبنى من الصفر (سطران، بلا رسوم).</summary>
+/// <summary>مدخلات قيد صرف مرتبات لموظف واحد — القيد يُبنى من الصفر؛
+/// عمولة التحويل (0288) إن وُجدت سطر مدين إضافي على حساب مصروفها
+/// ويُدائن حساب الخزينة بالمبلغ + العمولة (متوازن دائماً).</summary>
 public sealed record PayrollPaymentEntryInput(
     Guid PaymentId,
     Guid BranchId,
@@ -37,7 +39,9 @@ public sealed record PayrollPaymentEntryInput(
     Guid PayableAccountId,
     Guid CreditAccountId,
     decimal Amount,
-    string TreasuryType);
+    string TreasuryType,
+    decimal TransferFee = 0,
+    Guid? TransferFeeAccountId = null);
 
 /// <summary>
 /// قيد صرف المرتبات + فحص رصيد الخزينة (البند 1 من خطة باقي دورة المرتبات).
