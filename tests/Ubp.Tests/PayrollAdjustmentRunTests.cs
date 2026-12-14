@@ -10,7 +10,8 @@ public sealed class PayrollAdjustmentRunTests
     private static PayrollAdjustment Adj(decimal amount, bool taxable = false, bool insurable = false) => new()
     {
         Id = Guid.NewGuid(), EmployeeId = Guid.NewGuid(), Amount = amount,
-        EffectiveDate = new DateOnly(2026, 1, 15), IsTaxable = taxable, IsInsurable = insurable
+        EffectiveDate = new DateOnly(2026, 1, 15), IsTaxable = taxable, IsInsurable = insurable,
+        Status = PayrollAdjustmentStatuses.Approved
     };
 
     [Fact]

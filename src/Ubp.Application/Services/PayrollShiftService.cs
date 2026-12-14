@@ -178,13 +178,16 @@ public sealed class PayrollShiftService
         {
             var day = attendance.FirstOrDefault(x => x.WorkDate == evaluation.WorkDate);
             if (day is null) continue;
+            // المرحلة 1 — دمج لا كتابة كاملة: الوردية تملك الإضافي/الغياب/العطلة؛
+            // وقتا الدخول/الخروج (يدوي/بصمة) يُحفظان فلا يمسحهما تطبيق الوردية.
             await _operations.UpsertAttendanceAsync(new PayrollAttendanceDaily
             {
                 Id = day.Id, EmployeeId = employeeId, WorkDate = evaluation.WorkDate,
                 WorkedHours = day.WorkedHours, OvertimeHours = evaluation.OvertimeHours,
                 AbsenceHours = evaluation.AbsenceHours, Status = "processed",
                 WeekendOvertimeHours = evaluation.WeekendOvertimeHours,
-                WeekendOvertimeMultiplier = evaluation.WeekendOvertimeMultiplier
+                WeekendOvertimeMultiplier = evaluation.WeekendOvertimeMultiplier,
+                CheckIn = day.CheckIn, CheckOut = day.CheckOut
             }, ct);
             applied++;
         }

@@ -23,6 +23,12 @@ public sealed partial class PayrollRunCalculationService
             ?? throw new InvalidOperationException(
                 $"PAYROLL_TAX_TREATMENT_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
                 $"has unknown tax treatment '{code}'.");
+        // المرحلة 1: معاملة معطّلة، أو تاريخ سريانها على ملف الموظف بعد نهاية
+        // فترة الدورة، لا تسري على هذه الدورة — يُحسب بسياسة الشركة ورصيدها
+        // (بلا مساس بتراكمي المعاملة؛ يسري من أول دورة بعد تاريخها).
+        if (!treatment.IsActive ||
+            (profile?.TaxTreatmentEffectiveFrom is { } effectiveFrom && effectiveFrom > asOf))
+            return (null, companyTaxPolicy, null, null);
         if (treatment.CalculationMethod == PayrollTaxTreatmentMethods.Brackets)
         {
             var policy = await _statutory.GetTaxPolicyByCodeAsync(

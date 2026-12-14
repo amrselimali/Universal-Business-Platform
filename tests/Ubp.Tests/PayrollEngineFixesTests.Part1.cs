@@ -20,7 +20,8 @@ public sealed partial class PayrollEngineFixesTests
             new PayrollAdjustment
             {
                 Id = Guid.NewGuid(), EmployeeId = Guid.NewGuid(), PayrollItemId = overtimeItem.Id,
-                Amount = 3000m, EffectiveDate = new DateOnly(2026, 1, 10)
+                Amount = 3000m, EffectiveDate = new DateOnly(2026, 1, 10),
+                Status = PayrollAdjustmentStatuses.Approved
             }
         };
         var built = PayrollInputsBuilder.BuildInputs(30000m, 30000m, 30,

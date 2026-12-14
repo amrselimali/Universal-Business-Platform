@@ -51,8 +51,9 @@ public sealed partial class PayrollRunCalculationService
 
     /// <summary>
     /// يحفظ الرصيد التراكمي وحركات الضريبة، وحصص التأمين الاجتماعي والصحي.
-    /// الترتيب يضمن Idempotency: الحركات القديمة لنفس الدورة تُحذف قبل الحساب (في CalculateEmployeeAsync)
-    /// ثم تُعاد كتابتها هنا، فلا تتضاعف الأرصدة عند إعادة الحساب.
+    /// Idempotency وذرية (المرحلة 1): حركات الدورة القديمة تبقى حتى هنا،
+    /// وReplaceTaxTransactions يحذفها ويكتب الجديدة في معاملة واحدة بعد نجاح
+    /// الحساب — فلا تتضاعف الأرصدة عند إعادة الحساب ولا يضيع التراكمي عند الفشل.
     /// </summary>
     private async Task PersistStatutoryAsync(PayrollRun run, Employee employee, Guid companyId,
         PayrollTaxPeriodKey period, string scopeType, Guid? taxBranchId,

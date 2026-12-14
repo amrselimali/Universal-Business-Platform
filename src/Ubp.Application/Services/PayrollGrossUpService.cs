@@ -183,6 +183,14 @@ public sealed class PayrollGrossUpService
             ?? throw new InvalidOperationException(
                 $"PAYROLL_TAX_TREATMENT_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
                 $"has unknown tax treatment '{code}'.");
+        // المرحلة 1 (كما في الدورة): معاملة معطّلة لا تسري، ومعاملة الملف
+        // لا تسري قبل تاريخ سريانها (نهاية شهر الحساب حدّاً)؛ كود بديل صريح
+        // من الشاشة اختيار تجريبي فلا يحجبه تاريخ سريان معاملة الملف.
+        var monthEnd = new DateOnly(asOf.Year, asOf.Month, 1).AddMonths(1).AddDays(-1);
+        if (!treatment.IsActive ||
+            (string.IsNullOrWhiteSpace(overrideCode) &&
+             profile?.TaxTreatmentEffectiveFrom is { } effectiveFrom && effectiveFrom > monthEnd))
+            return (await _statutory.GetTaxPolicyAsync(asOf, ct), null, null, null);
         if (treatment.CalculationMethod == PayrollTaxTreatmentMethods.Brackets)
         {
             var policy = await _statutory.GetTaxPolicyByCodeAsync(

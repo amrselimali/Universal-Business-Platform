@@ -27,7 +27,11 @@ public sealed partial class PayrollEmployeeCalculator
         values["BASE"] = values.TryGetValue("BASE", out var baseValue) ? baseValue : input.ContractGross;
         values["GROSS"] = values.TryGetValue("GROSS", out var grossValue) ? grossValue : input.ContractGross;
         values["CONTRACT_GROSS"] = input.ContractGross;
-        values["INSURABLE"] = input.ContractInsurable ?? input.ContractGross;
+        // أساس «الراتب التأميني» لبنود النسبة/المعادلات = مجموع البنود الثابتة
+        // المفعّلة الخاضعة للتأمين عند توفره (المرحلة 1 — كان يقع على كامل
+        // إجمالي العقد لأن ContractInsurable فارغ في مسار البنود اليدوية).
+        values["INSURABLE"] = input.InsurableFixedAmount
+            ?? input.ContractInsurable ?? input.ContractGross;
         values["DEPENDENTS"] = Math.Max(0, input.Dependents);
         values["NON_WORKING_WIVES"] = Math.Max(0, input.NonWorkingWives);
         values["MEMBER_COUNT"] = Math.Max(0, input.Dependents) + Math.Max(0, input.NonWorkingWives);

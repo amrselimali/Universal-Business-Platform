@@ -459,18 +459,20 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
     /// </summary>
     public async Task<(decimal Taxable, decimal Due, decimal Withheld)> GetTaxYearToDateAsync(Guid employeeId,
         Guid taxPeriodId, string scopeType, Guid? branchId, Guid? policyId = null,
-        Guid? treatmentId = null, string? nationalId = null, CancellationToken ct = default)
+        Guid? treatmentId = null, string? nationalId = null, Guid? excludeRunId = null,
+        CancellationToken ct = default)
     {
         var balance = await GetTaxBalanceAsync(employeeId, taxPeriodId, scopeType, branchId,
             policyId, treatmentId, nationalId, ct);
         if (balance is null) return (0m, 0m, 0m);
         await using var connection = await _factory.OpenAsync(ct);
-        return await SumTaxTransactionsAsync(connection, new[] { balance.Id }, ct);
+        return await SumTaxTransactionsAsync(connection, new[] { balance.Id }, excludeRunId, ct);
     }
 
     /// <summary>مجموع حركات أرصدة معينة (برصيد واحد أو أكثر) — يجمع TAXABLE/DUE/WITHHELD.</summary>
     private static async Task<(decimal Taxable, decimal Due, decimal Withheld)> SumTaxTransactionsAsync(
-        Npgsql.NpgsqlConnection connection, IEnumerable<Guid> balanceIds, CancellationToken ct)
+        Npgsql.NpgsqlConnection connection, IEnumerable<Guid> balanceIds, Guid? excludeRunId,
+        CancellationToken ct)
     {
         var ids = balanceIds.ToArray();
         if (ids.Length == 0) return (0m, 0m, 0m);
@@ -481,7 +483,8 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
                 COALESCE(SUM(amount) FILTER (WHERE transaction_type = 'WITHHELD'), 0) AS Withheld
             FROM payroll_tax_transactions
             WHERE tax_balance_id = ANY(@ids)
-            """, new { ids }, cancellationToken: ct));
+              AND (@excludeRunId IS NULL OR run_id IS DISTINCT FROM @excludeRunId)
+            """, new { ids, excludeRunId }, cancellationToken: ct));
         return (row.Taxable, row.Due, row.Withheld);
     }
 
@@ -492,7 +495,7 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
     /// </summary>
     public async Task<(decimal Taxable, decimal Withheld)> GetTaxYearToDateAcrossScopesAsync(
         Guid employeeId, Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
-        string? nationalId = null, CancellationToken ct = default)
+        string? nationalId = null, Guid? excludeRunId = null, CancellationToken ct = default)
     {
         // (0269) أرصدة الشخص (بالرقم القومي عند تمريره) ثم حركاتها كلها.
         var balances = await ListTaxBalancesForYearAsync(employeeId, taxPeriodId, policyId,
@@ -500,7 +503,7 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
         if (balances.Count == 0) return (0m, 0m);
         await using var connection = await _factory.OpenAsync(ct);
         var (taxable, _, withheld) = await SumTaxTransactionsAsync(connection,
-            balances.Select(b => b.Id), ct);
+            balances.Select(b => b.Id), excludeRunId, ct);
         return (taxable, withheld);
     }
 
@@ -537,11 +540,4 @@ public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryReposi
         public decimal Withheld { get; set; }
     }
 
-    public async Task DeleteTaxTransactionsAsync(Guid runId, Guid employeeId, CancellationToken ct = default)
-    {
-        await using var connection = await _factory.OpenAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM payroll_tax_transactions WHERE run_id = @runId AND employee_id = @employeeId",
-            new { runId, employeeId }, cancellationToken: ct));
-    }
 }

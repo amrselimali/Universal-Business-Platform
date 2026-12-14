@@ -62,7 +62,8 @@ public sealed partial class PayrollNetCalculationService
     /// </summary>
     private async Task<(PayrollTaxPolicy? Policy, PayrollTaxTreatment? Treatment,
         Guid? PolicyId, Guid? TreatmentId)> ResolveEmployeeTaxAsync(Employee employee,
-        PayrollEmployeeProfile? profile, DateOnly asOf, CancellationToken ct)
+        PayrollEmployeeProfile? profile, DateOnly asOf, CancellationToken ct,
+        DateOnly? periodEnd = null)
     {
         var code = profile?.TaxTreatmentCode?.Trim();
         if (string.IsNullOrWhiteSpace(code))
@@ -71,6 +72,12 @@ public sealed partial class PayrollNetCalculationService
             ?? throw new InvalidOperationException(
                 $"PAYROLL_TAX_TREATMENT_NOT_FOUND: employee {employee.NameAr} ({employee.Code}) " +
                 $"has unknown tax treatment '{code}'.");
+        // المرحلة 1 (كما في الدورة): معاملة معطّلة أو سريانها بعد نهاية فترة
+        // المحاكاة لا تسري — سياسة الشركة ورصيدها بدلاً منها.
+        if (!treatment.IsActive ||
+            (profile?.TaxTreatmentEffectiveFrom is { } effectiveFrom &&
+             effectiveFrom > (periodEnd ?? asOf)))
+            return (await _statutory.GetTaxPolicyAsync(asOf, ct), null, null, null);
         if (treatment.CalculationMethod == PayrollTaxTreatmentMethods.Brackets)
         {
             var policy = await _statutory.GetTaxPolicyByCodeAsync(

@@ -218,7 +218,7 @@ public sealed class PayrollAttendanceRuleTests
             new PayrollAdjustment
             {
                 Id = Guid.NewGuid(), PayrollItemId = overtimeItem.Id, Amount = 500m,
-                IsTaxable = true, IsInsurable = true
+                IsTaxable = true, IsInsurable = true, Status = PayrollAdjustmentStatuses.Approved
             }
         };
 

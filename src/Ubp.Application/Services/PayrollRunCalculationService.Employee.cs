@@ -92,7 +92,10 @@ public sealed partial class PayrollRunCalculationService
             : await _statutory.GetTaxBaseComponentsAsync(taxPolicy.Code, ct);
         var previousBalance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
             scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, ct);
-        await _statutory.DeleteTaxTransactionsAsync(run.Id, employee.Id, ct);
+        // المرحلة 1 — لا حذف مبكر لحركات ضريبة الدورة: تُستبعد حركات هذه
+        // الدورة من قراءة التراكمي أدناه (excludeRunId) وتبقى في مكانها حتى
+        // ينجح حساب الموظف، فيحذفها ReplaceTaxTransactions ويكتب الجديدة
+        // ذرياً في معاملة واحدة؛ فشل الحساب يترك التراكمي متسقاً كما كان.
         // سياسة نقل الرصيد بين الفروع (B4): في نطاق الفرع مع CARRY_FORWARD يتبع
         // التراكمي السنوي الموظف عبر كل الفروع (حركات السنة كلها) ويُحمل الرصيد
         // الدائن من الفرع السابق كرصيد افتتاحي تحت الفرع الجديد؛ ومع RESET (أو
@@ -106,12 +109,12 @@ public sealed partial class PayrollRunCalculationService
         if (carryAcrossBranches)
         {
             ytd = await _statutory.GetTaxYearToDateAcrossScopesAsync(employee.Id, period.TaxPeriodId,
-                policyId, treatmentId, profile?.NationalId, ct);
+                policyId, treatmentId, profile?.NationalId, run.Id, ct);
         }
         else
         {
             var scoped = await _statutory.GetTaxYearToDateAsync(employee.Id, period.TaxPeriodId,
-                scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, ct);
+                scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, run.Id, ct);
             ytd = (scoped.Taxable, scoped.Withheld);
         }
         var carriedCredit = 0m;
@@ -188,8 +191,10 @@ public sealed partial class PayrollRunCalculationService
             CurrencyCode = currencyCode, PeriodFrom = run.SalaryFrom, PeriodTo = run.SalaryTo,
             AsOfDate = run.SalaryTo, CalculationVersion = calculationVersion,
             // الوعاء التأميني = مجموع سطور البنود الخاضعة للتأمين (null هنا فيعتمد
-            // الحاسب على مجموع السطور لا على عقد — 0270).
+            // الحاسب على مجموع السطور لا على عقد — 0270)؛ ومتغير INSURABLE لبنود
+            // النسبة = مجموع البنود الثابتة المفعّلة الخاضعة للتأمين (المرحلة 1).
             ContractGross = proratedGross, ContractInsurable = null,
+            InsurableFixedAmount = basis.InsurableFixed,
             SalarySuspended = profile?.SalarySuspended ?? false,
             TaxTreatmentCode = profile?.TaxTreatmentCode,
             InsuranceStatusCode = profile?.InsuranceStatusCode,

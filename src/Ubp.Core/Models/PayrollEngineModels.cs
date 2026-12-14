@@ -242,6 +242,14 @@ public sealed class PayrollEmployeeCalculationInput
 
     public decimal ContractGross { get; init; }
     public decimal? ContractInsurable { get; init; }
+    /// <summary>
+    /// مجموع البنود الثابتة المفعّلة الخاضعة للتأمين (منسَّباً) — قيمة متغير
+    /// INSURABLE الذي تُحسب منه بنود النسبة بأساس «الراتب التأميني» والمعادلات.
+    /// null تعني لا أساس بنود يدوية (مسار عقد/Gross-up) فيقع المتغير على
+    /// ContractInsurable ثم ContractGross كما قبل. لا يغيّر وعاء التأمينات
+    /// الاجتماعي نفسه (مجموع سطور البنود الخاضعة للتأمين في الحاسبة).
+    /// </summary>
+    public decimal? InsurableFixedAmount { get; init; }
     public bool SalarySuspended { get; init; }
     public string? TaxTreatmentCode { get; init; }
     public string? InsuranceStatusCode { get; init; }

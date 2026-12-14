@@ -57,6 +57,10 @@ public static class PayrollInputsBuilder
         IReadOnlyList<DuePenaltyRow> duePenalties,
         decimal missingAbsenceHours = 0m)
     {
+        // التسويات اليدوية المعتمدة فقط تدخل الحساب (المرحلة 1) — المسودة
+        // تبقى ظاهرة في شاشتها لكنها لا تؤثر في الدورة ولا المحاكاة.
+        adjustments = adjustments
+            .Where(x => PayrollAdjustmentStatuses.IsApproved(x.Status)).ToList();
         var days = Math.Max(1, periodDays);
         var basis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis);
         var basisSalary = string.Equals(basis, PayrollAttendanceBases.Insurable, StringComparison.OrdinalIgnoreCase)

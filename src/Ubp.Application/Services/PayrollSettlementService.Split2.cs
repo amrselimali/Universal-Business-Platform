@@ -131,13 +131,14 @@ public sealed partial class PayrollSettlementService
     /// <c>payroll_payable</c> / دائن حساب الخزينة أو المقاصة + بوابة الشفت) —
     /// ويُسجَّل الصرف في <c>payroll_payments</c> بمرجع التسوية. لا يُصرف إلا
     /// الصافي المعتمد (<c>net_settlement</c> — مقفول عند الصفر أصلاً).
-    /// قاعدة شهر الإنهاء (المشكلة 4): قبل الدفع يُفحص وجود دورة مرحّلة تغطي
-    /// شهر الإنهاء — فإن وُجدت ولم يُدفع صافي الشهر فيها بعد يُمنع الصرف برسالة
-    /// صريحة (ادفع الدورة أولاً)، وإن وُجدت ودُفع صافي الشهر فيها أصلاً يُمنع
-    /// الصرف برسالة صريحة (الدفع المزدوج)؛ وإن لم توجد دورة أصلاً فصافي الشهر
-    /// مشمول في قيد استحقاق التسوية نفسه فيُدفع بأمان.
-    /// قيد معروف موثّق: عند المنع بسبب دفع مسبق يبقى بدل الإجازات+المكافأة
-    /// بلا مسار صرف في هذه الدفعة — يلزم مسار صرف جزئي/متبقٍ لاحق أو سند يدوي.
+    /// قاعدة شهر الإنهاء (المشكلة 4 + المرحلة 1): قبل الدفع يُفحص وجود دورة
+    /// مرحّلة تغطي شهر الإنهاء — فإن وُجدت ولم يُدفع صافي الشهر فيها بعد
+    /// يُمنع الصرف برسالة صريحة (ادفع الدورة أولاً)؛ وإن وُجدت ودُفع صافي
+    /// الشهر فيها أصلاً يُصرف متبقي التسوية فقط (الصافي المعتمد مطروحاً منه
+    /// مكوّن صافي الشهر المخزّن — بدل الإجازات والمكافأة بعد الحجز) بلا
+    /// صرف مزدوج لصافي الشهر، وإن لم يتبقَّ شيء يُمنع برسالة الدفع المسبق؛
+    /// وإن لم توجد دورة أصلاً فصافي الشهر مشمول في قيد استحقاق التسوية
+    /// نفسه فيُدفع الصافي كاملاً بأمان.
     /// </summary>
     public async Task<Guid> PaySettlementAsync(Guid settlementId, string paymentMethodCode,
         ActorContext? actor = null, DateTime? payDate = null, CancellationToken ct = default)
@@ -157,14 +158,25 @@ public sealed partial class PayrollSettlementService
         if (settlement.NetSettlement <= 0)
             throw new ValidationAppException("validation.payment_amount_invalid");
 
-        // المشكلة 4 — حارس الدفع المزدوج لصافي شهر الإنهاء.
+        // المشكلة 4 + المرحلة 1 — حارس الدفع المزدوج لصافي شهر الإنهاء مع
+        // فتح مسار صرف المتبقي (بدل الإجازات والمكافأة) بعد صرف الشهر.
+        var payAmount = settlement.NetSettlement;
         var monthCover = await _runs.FindPostedRunForEmployeeMonthAsync(
             settlement.EmployeeId, settlement.TerminationDate, ct);
         if (monthCover is { NetAmount: > 0 })
         {
-            if (monthCover.PaidTotal + 0.005m >= monthCover.NetAmount)
+            if (monthCover.PaidTotal + 0.005m < monthCover.NetAmount)
+                throw new ValidationAppException("validation.payroll_settlement_month_run_unpaid");
+            // صافي الشهر صُرف في دورته: لا يُصرف من التسوية إلا ما فوق مكوّنه
+            // المخزّن فيها. تسوية قديمة بلا صافي شهر مخزّن ومستحقاتها تفوق
+            // بدل الإجازات+المكافأة لا يُعرف مكوّن شهرها — إعادة حساب أولاً.
+            if (settlement.NetSalary <= 0 &&
+                settlement.TotalEntitlements > settlement.LeavePayment + settlement.GratuityAmount + 0.005m)
+                throw new ValidationAppException("validation.payroll_settlement_recalculate_required");
+            payAmount = decimal.Round(
+                Math.Max(0, settlement.NetSettlement - settlement.NetSalary), 2);
+            if (payAmount <= 0)
                 throw new ValidationAppException("validation.payroll_settlement_month_already_paid");
-            throw new ValidationAppException("validation.payroll_settlement_month_run_unpaid");
         }
 
         var employee = await _employees.GetAsync(settlement.EmployeeId, ct)
@@ -200,7 +212,7 @@ public sealed partial class PayrollSettlementService
             // فحص الرصيد مانعاً للخزينة النقدية قبل تسجيل الدفعة (البند 1).
             if (method.IsCashTreasury)
                 await _paymentPosting.EnsureTreasuryCoversAsync(connection, tx,
-                    method.TreasuryId, settlement.NetSettlement, ct);
+                    method.TreasuryId, payAmount, ct);
 
             var paymentId = Guid.CreateVersion7();
             var storedId = await _runs.AddPaymentAsync(connection, tx, new PayrollPayment
@@ -208,7 +220,7 @@ public sealed partial class PayrollSettlementService
                 Id = paymentId,
                 EmployeeId = settlement.EmployeeId,
                 PaymentMethodCode = paymentMethodCode.Trim(),
-                Amount = settlement.NetSettlement,
+                Amount = payAmount,
                 CurrencyCode = currencyCode,
                 Status = "paid",
                 TreasuryId = method.TreasuryId,
@@ -223,7 +235,7 @@ public sealed partial class PayrollSettlementService
                 new PayrollPaymentEntryInput(paymentId, branchId, entryDate,
                     $"PAYROLL-STL-PAY-{settlementId:N}",
                     $"Final settlement payment / {settlement.EmployeeId}",
-                    payableAccount, creditAccount, settlement.NetSettlement,
+                    payableAccount, creditAccount, payAmount,
                     method.TreasuryType),
                 userId, ct);
             await _runs.SetPaymentJournalAsync(connection, tx, paymentId, entryId, ct);
@@ -233,7 +245,7 @@ public sealed partial class PayrollSettlementService
             if (actor is not null)
                 await _audit.WriteAsync(actor, "payroll_final_settlements",
                     settlementId.ToString(), "PAY", new { status = settlement.Status },
-                    new { status = "approved", paid = settlement.NetSettlement, method = paymentMethodCode }, ct);
+                    new { status = "approved", paid = payAmount, net_settlement = settlement.NetSettlement, method = paymentMethodCode }, ct);
             return paymentId;
         }
         catch

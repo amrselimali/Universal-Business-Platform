@@ -101,6 +101,17 @@ public sealed class PayrollLeaveRequest
     public string Status { get; set; } = "draft";
 }
 
+/// <summary>حالات تسوية المرتب اليدوية — المعتمدة فقط تدخل حساب الدورة/المحاكاة
+/// (المرحلة 1: المسودة كانت تُحسب كالمعتمدة).</summary>
+public static class PayrollAdjustmentStatuses
+{
+    public const string Draft = "draft";
+    public const string Approved = "approved";
+
+    public static bool IsApproved(string? status) =>
+        string.Equals(status, Approved, StringComparison.OrdinalIgnoreCase);
+}
+
 public sealed class PayrollAdjustment
 {
     public Guid Id { get; set; }

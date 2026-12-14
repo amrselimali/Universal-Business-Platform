@@ -55,13 +55,16 @@ public interface IPayrollStatutoryRepository
         Guid? branchId, decimal taxableIncome, decimal taxDue, decimal taxWithheld,
         string? taxYearCode = null, Guid? policyId = null, Guid? treatmentId = null,
         string? nationalId = null, CancellationToken ct = default);
+    /// <summary>excludeRunId يستبعد حركات دورة بعينها من التراكمي (إعادة حسابها)
+    /// دون حذفها — الحذف يحدث ذرياً داخل ReplaceTaxTransactions عند نجاح الحساب.</summary>
     Task<(decimal Taxable, decimal Due, decimal Withheld)> GetTaxYearToDateAsync(Guid employeeId,
         Guid taxPeriodId, string scopeType, Guid? branchId, Guid? policyId = null,
-        Guid? treatmentId = null, string? nationalId = null, CancellationToken ct = default);
+        Guid? treatmentId = null, string? nationalId = null, Guid? excludeRunId = null,
+        CancellationToken ct = default);
     /// <summary>مجموع حركات السنة الضريبية للموظف عبر كل النطاقات والفروع — أساس CARRY_FORWARD.</summary>
     Task<(decimal Taxable, decimal Withheld)> GetTaxYearToDateAcrossScopesAsync(Guid employeeId,
         Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
-        string? nationalId = null, CancellationToken ct = default);
+        string? nationalId = null, Guid? excludeRunId = null, CancellationToken ct = default);
     /// <summary>كل أرصدة الموظف في السنة الضريبية (كل النطاقات والفروع) — لمصدر رصيد النقل.</summary>
     Task<IReadOnlyList<PayrollTaxBalance>> ListTaxBalancesForYearAsync(Guid employeeId,
         Guid taxPeriodId, Guid? policyId = null, Guid? treatmentId = null,
@@ -73,7 +76,6 @@ public interface IPayrollStatutoryRepository
     /// </summary>
     Task<IReadOnlyList<PayrollTaxBalance>> ListTaxBalancesForPeriodAsync(Guid taxPeriodId,
         Guid? branchId, CancellationToken ct = default);
-    Task DeleteTaxTransactionsAsync(Guid runId, Guid employeeId, CancellationToken ct = default);
     Task<string?> GetBranchCodeAsync(Guid branchId, CancellationToken ct = default);
 
     /// <summary>معاملة ضريبية بكودها (أي حالة نشاط) — null تعني الكود غير موجود إطلاقاً.</summary>

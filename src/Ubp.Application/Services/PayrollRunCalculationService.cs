@@ -72,8 +72,12 @@ public sealed partial class PayrollRunCalculationService
     {
         var run = await _runs.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
-        if (run.Status is PayrollRunStatuses.Approved or PayrollRunStatuses.Posted
-            or PayrollRunStatuses.PartiallyPaid or PayrollRunStatuses.Paid or PayrollRunStatuses.Closed)
+        // قائمة سماح (المرحلة 1): إعادة الحساب للمسودة/الجارية/المحسوبة/
+        // المحتاجة تصحيحاً/قيد المراجعة فقط — الملغاة والمعتمدة وما بعدها
+        // وأي حالة غير معروفة مقفولة (كانت الملغاة تُعاد حسابها).
+        if (run.Status is not (PayrollRunStatuses.Draft or PayrollRunStatuses.Calculating
+                or PayrollRunStatuses.Calculated or PayrollRunStatuses.NeedsCorrection
+                or PayrollRunStatuses.UnderReview))
             throw new InvalidOperationException("PAYROLL_RUN_LOCKED");
 
         var calculating = await TransitionAsync(run, PayrollRunStatuses.Calculating, ct);

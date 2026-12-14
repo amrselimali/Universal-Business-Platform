@@ -52,8 +52,9 @@ public static class PayrollAdjustmentEngine
 {
     public static PayrollAdjustmentResult Calculate(IReadOnlyList<PayrollAdjustment> adjustments)
     {
+        // المعتمدة فقط (المرحلة 1) — مسودة التسوية لا تُحسب في دورة التسوية.
         var lines = adjustments
-            .Where(x => x.Amount != 0)
+            .Where(x => x.Amount != 0 && PayrollAdjustmentStatuses.IsApproved(x.Status))
             .Select(x => new PayrollAdjustmentLine
             {
                 AdjustmentId = x.Id, EmployeeId = x.EmployeeId, PayrollItemId = x.PayrollItemId,

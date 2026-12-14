@@ -12,8 +12,9 @@ namespace Ubp.Application.Services;
 /// - work_date = تاريخ event_time في إزاحته المرسَلة.
 /// - ساعات العمل = آخر خروج − أول دخول في اليوم (تُقرَّب لمنزلتين، ولا تقل عن 0)؛
 ///   بلا خروج (أو بلا دخول) تبقى 0 حتى يصل الطرف الآخر.
-/// - overtime_hours وabsence_hours تُتركان 0 لتكملهما قواعد الوردية عند تطبيقها.
-/// - الحالة raw دائماً (مثل اليدوي) وتُعتمَد من شاشة الحضور القائمة.
+/// - دمج لا كتابة كاملة (المرحلة 1): البصمة تحدّث ساعات العمل فقط وتحفظ
+///   إضافي/غياب/عطلة الوردية ووقتي الدخول/الخروج وحالة الصف القائم.
+/// - صف جديد حالته raw (مثل اليدوي) ويُعتمَد من شاشة الحضور القائمة.
 /// - صف يومية معتمَد (approved) لا يعيد الاستقبال كتابته أبداً — الحدث يُقبَل
 ///   ويُسجَّل، لكن اليومية المعتمَدة تبقى كما اعتُمدت.
 /// - الطوابع الزمنية بعد أكثر من 24 ساعة من الآن تُرفَض (future_timestamp).
@@ -193,15 +194,22 @@ public sealed class AttendanceIngestService
         if (firstIn != default && lastOut != default && lastOut > firstIn)
             worked = Math.Round((decimal)(lastOut - firstIn).TotalHours, 2);
 
+        // المرحلة 1 — دمج لا كتابة كاملة: البصمة تملك ساعات العمل فقط؛
+        // إضافي/غياب/عطلة الوردية ووقتا الدخول/الخروج اليدويان وحالة الصف
+        // تُحفظ كما هي فلا يمسح حدث بصمة تطبيقَ وردية سابقاً.
         await _operations.UpsertAttendanceAsync(new PayrollAttendanceDaily
         {
             Id = existing?.Id ?? Guid.NewGuid(),
             EmployeeId = employeeId,
             WorkDate = workDate,
             WorkedHours = worked,
-            OvertimeHours = 0,
-            AbsenceHours = 0,
-            Status = "raw"
+            OvertimeHours = existing?.OvertimeHours ?? 0,
+            AbsenceHours = existing?.AbsenceHours ?? 0,
+            WeekendOvertimeHours = existing?.WeekendOvertimeHours ?? 0,
+            WeekendOvertimeMultiplier = existing?.WeekendOvertimeMultiplier ?? 1m,
+            CheckIn = existing?.CheckIn,
+            CheckOut = existing?.CheckOut,
+            Status = existing?.Status ?? "raw"
         }, ct);
     }
 

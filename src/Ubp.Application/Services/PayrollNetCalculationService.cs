@@ -79,7 +79,7 @@ public sealed partial class PayrollNetCalculationService
         var duePenalties = await _operations.ListDuePenaltiesAsync(employee.Id, from, to, null, ct);
 
         var (taxPolicy, treatment, policyId, treatmentId) =
-            await ResolveEmployeeTaxAsync(employee, profile, asOf, ct);
+            await ResolveEmployeeTaxAsync(employee, profile, asOf, ct, to);
         var exemptions = await _statutory.ListTaxExemptionsAsync(asOf, ct);
         var defaultHealthRule = await _statutory.GetHealthInsuranceRuleAsync(asOf, ct);
         var branchCode = employee.BranchId is { } branchId
@@ -117,7 +117,7 @@ public sealed partial class PayrollNetCalculationService
         if (carryAcrossBranches)
         {
             var across = await _statutory.GetTaxYearToDateAcrossScopesAsync(employee.Id, period.TaxPeriodId,
-                policyId, treatmentId, profile?.NationalId, ct);
+                policyId, treatmentId, profile?.NationalId, null, ct);
             var carriedCredit = 0m;
             if (balance is null)
             {
@@ -228,7 +228,7 @@ public sealed partial class PayrollNetCalculationService
             EmployeeId = employee.Id, EmployeeName = employee.NameAr, BranchId = employee.BranchId,
             CurrencyCode = currencyCode, PeriodFrom = from, PeriodTo = to, AsOfDate = asOf,
             CalculationVersion = "simulation", ContractGross = grossBase,
-            ContractInsurable = null,
+            ContractInsurable = null, InsurableFixedAmount = basis.InsurableFixed,
             SalarySuspended = profile?.SalarySuspended ?? false,
             InsuranceStatusCode = profile?.InsuranceStatusCode, NationalityCode = profile?.NationalityCode,
             NonWorkingWives = profile?.NonWorkingWives ?? 0, Dependents = profile?.Dependents ?? 0,

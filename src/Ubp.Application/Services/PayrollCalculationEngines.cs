@@ -261,6 +261,8 @@ public sealed partial class PayrollCalculationEngines
     public InsuranceCalculation CalculateInsurance(decimal basis, decimal employeeRate,
         decimal employerRate, decimal? minimum = null, decimal? maximum = null)
     {
+        // المرحلة 1: وعاء صفري (لا دخل) لا يرفعه الحد الأدنى — لا تأمين بلا دخل.
+        if (basis <= 0) return new InsuranceCalculation(0m, 0m, 0m);
         var effectiveBasis = Math.Clamp(basis, minimum ?? decimal.MinValue, maximum ?? decimal.MaxValue);
         if (effectiveBasis < 0) effectiveBasis = 0;
         return new InsuranceCalculation(
@@ -280,6 +282,8 @@ public sealed partial class PayrollCalculationEngines
     {
         if (policy is null)
             return new InsuranceCalculation(0m, 0m, Math.Max(0, basis));
+        // المرحلة 1: وعاء صفري (لا دخل) لا يرفعه الحد الأدنى — لا تأمين بلا دخل.
+        if (basis <= 0) return new InsuranceCalculation(0m, 0m, 0m);
         var effectiveBasis = Math.Clamp(basis, policy.MinimumBasis ?? decimal.MinValue,
             policy.MaximumBasis ?? decimal.MaxValue);
         if (effectiveBasis < 0) effectiveBasis = 0;
