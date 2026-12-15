@@ -5,10 +5,11 @@ using Ubp.Core.Models;
 namespace Ubp.Web.Pages.Payroll;
 
 /// <summary>
-/// نتائج الدورة داخل شاشة الدورات مع تفاصيل بنود كل موظف قابلة
-/// للطي/التوسيع داخل النتائج نفسها: تُحمَّل تفاصيل الموظف عند توسيعه
-/// فقط (ListResultDetailsAsync القائمة) وتُخزَّن مؤقتاً، فلا تتباطأ
-/// الشاشة بتحميل تفاصيل كل الموظفين مقدماً. عرض فقط بلا أي حساب.
+/// نتائج الدورة داخل شاشة الدورات: تفاصيل بنود المرتب أعمدة في جدول
+/// النتائج نفسه (0293) — عمود لكل بند ظهر في الدورة مرتباً بكوده
+/// اليدوي (غير المرقّم أخيراً ثم الاسم)، وقيمة كل موظف في عمود بنده.
+/// تُحمَّل تفاصيل الدورة كلها دفعة واحدة عند تغيّر النتائج. عرض فقط
+/// بلا أي حساب: الخصم يظهر بسالب ولون، والمعلوماتي باهت مائل.
 /// </summary>
 public partial class RunResultsPanel
 {
@@ -17,44 +18,56 @@ public partial class RunResultsPanel
 	[Parameter] public IReadOnlyList<PayrollResult> Results { get; set; } =
 		Array.Empty<PayrollResult>();
 
-	private readonly HashSet<Guid> _expanded = new();
-	private readonly HashSet<Guid> _loading = new();
-	private readonly Dictionary<Guid, IReadOnlyList<PayrollResultDetail>> _details = new();
+	private IReadOnlyList<PayrollResultColumns.Column> _columns =
+		Array.Empty<PayrollResultColumns.Column>();
+	private readonly Dictionary<(Guid ResultId, string ItemCode), decimal> _amounts = new();
 	private IReadOnlyList<PayrollResult>? _shownResults;
+	private bool _loading;
+	private int _loadSequence;
 
-	/// <summary>نتائج جديدة (اختيار دورة/إعادة حساب) تصفّر التوسيع والتخزين المؤقت.</summary>
-	protected override void OnParametersSet()
+	/// <summary>نتائج جديدة (اختيار دورة/إعادة حساب) تعيد تحميل أعمدة البنود.</summary>
+	protected override async Task OnParametersSetAsync()
 	{
 		if (ReferenceEquals(_shownResults, Results)) return;
 		_shownResults = Results;
-		_expanded.Clear();
-		_loading.Clear();
-		_details.Clear();
-	}
-
-	private async Task ToggleAsync(PayrollResult result)
-	{
-		if (!_expanded.Remove(result.Id))
+		var sequence = ++_loadSequence;
+		_columns = Array.Empty<PayrollResultColumns.Column>();
+		_amounts.Clear();
+		if (Results.Count == 0) return;
+		_loading = true;
+		try
 		{
-			_expanded.Add(result.Id);
-			if (!_details.ContainsKey(result.Id))
+			var details = await PayrollRuns.ListRunResultDetailsAsync(
+				Results[0].PayrollRunId);
+			if (sequence != _loadSequence) return;
+			foreach (var detail in details)
 			{
-				_loading.Add(result.Id);
-				try
-				{
-					_details[result.Id] =
-						await PayrollRuns.ListResultDetailsAsync(result.Id);
-				}
-				catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-				finally { _loading.Remove(result.Id); }
+				var key = (detail.PayrollResultId, detail.ItemCode);
+				_amounts[key] = _amounts.GetValueOrDefault(key) + detail.Amount;
 			}
+			_columns = PayrollResultColumns.Build(details, ItemLabel);
 		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+		finally { if (sequence == _loadSequence) _loading = false; }
 	}
 
-	private IReadOnlyList<PayrollResultDetail> DetailsOf(PayrollResult result) =>
-		_details.TryGetValue(result.Id, out var details)
-			? details
-			: Array.Empty<PayrollResultDetail>();
+	private static string? CellClass(PayrollResultColumns.Column column) =>
+		column.Kind switch
+		{
+			PayrollResultDetailDisplay.Deduction => "ubp-deduction",
+			PayrollResultDetailDisplay.Info => "ubp-info",
+			_ => null
+		};
+
+	/// <summary>قيمة البند للموظف: الخصم بسالب، وغياب البند شرطة.</summary>
+	private string CellText(PayrollResult result, PayrollResultColumns.Column column)
+	{
+		if (!_amounts.TryGetValue((result.Id, column.ItemCode), out var amount))
+			return "—";
+		return column.Kind == PayrollResultDetailDisplay.Deduction
+			? (-Math.Abs(amount)).ToString("N2")
+			: amount.ToString("N2");
+	}
 
 	private static string EmployeeLabel(PayrollResult result) =>
 		string.IsNullOrWhiteSpace(result.EmployeeCode)

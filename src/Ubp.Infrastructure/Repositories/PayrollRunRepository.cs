@@ -54,6 +54,9 @@ public interface IPayrollRunRepository
     /// تحقق مسماة إن كانت مغلقة (البند 3: نفس نمط ترحيل السندات، الوحدة 'ACCOUNTING').</summary>
     Task AssertPeriodOpenAsync(DateOnly date, Guid branchId, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollResultDetail>> ListResultDetailsAsync(Guid payrollResultId, CancellationToken ct = default);
+    /// <summary>تفاصيل بنود نتائج الدورة كلها دفعة واحدة — لبناء أعمدة
+    /// البنود في جدول النتائج (0293) بدل تحميل كل موظف على حدة.</summary>
+    Task<IReadOnlyList<PayrollResultDetail>> ListRunResultDetailsAsync(Guid payrollRunId, CancellationToken ct = default);
     Task SaveResultDetailsAsync(Guid payrollRunId, Guid employeeId, IReadOnlyCollection<PayrollResultDetail> details, CancellationToken ct = default);
     Task<bool> UpdateStatusAsync(Guid id, int expectedVersion, string status, CancellationToken ct = default);
     /// <summary>تحديث حالة الدورة داخل اتصال/معاملة خارجية — ليتحد مع عكس القيود أو ترحيلها ذرياً (البند 2).</summary>

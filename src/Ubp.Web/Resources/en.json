@@ -2580,6 +2580,8 @@
   ,"payroll.loans.payroll_item": "Linked payroll item"
   ,"payroll.items.nature_addition": "Addition"
   ,"payroll.items.nature_deduction": "Deduction"
+  ,"payroll.items.manual_sort_code": "Manual code (column order)"
+  ,"payroll.items.manual_sort_code_hint": "Optional number: result columns and statements are ordered by it ascending; blank appears after numbered items. Duplicates allowed."
   ,"booking.price_adjust.action": "Correct price"
   ,"booking.price_adjust.title": "Correct booked service price"
   ,"booking.price_adjust.hint": "Changes the booking line unit price and posts an independent settlement entry for the difference: increase => customer debit / revenue credit, decrease => the reverse. Works even after the shift is closed and the review is approved."

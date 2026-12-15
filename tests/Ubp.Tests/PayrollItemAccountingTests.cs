@@ -36,14 +36,14 @@ public sealed class PayrollItemAccountingTests : IClassFixture<TestDb>
 
         // تعديل لاحق لطبيعة البند وحسابه — يُتيح ربط التسويات ببنود قديمة.
         await repo.UpdateItemAccountingAsync(itemId, PayrollItemNatures.Addition,
-            chart["5100"].Id);
+            chart["5100"].Id, null);
         var updated = Assert.Single((await repo.ListItemsAsync(true)).Where(i => i.Id == itemId));
         Assert.Equal(PayrollItemNatures.Addition, updated.Nature);
         Assert.Equal(chart["5100"].Id, updated.AccountId);
 
         // طبيعة غير صحيحة تُرفض.
         await Assert.ThrowsAsync<Ubp.Core.Results.ValidationAppException>(() =>
-            repo.UpdateItemAccountingAsync(itemId, "other", null));
+            repo.UpdateItemAccountingAsync(itemId, "other", null, null));
     }
 
     [Fact]

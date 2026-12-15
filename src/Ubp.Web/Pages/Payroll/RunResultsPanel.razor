@@ -1,93 +1,73 @@
 @inject PayrollRunService PayrollRuns
 @inject UiCulture T
 
-<MudSimpleTable Dense="true" Hover="true" Striped="true">
-	<thead>
-		<tr>
-			<th></th>
-			<th>@T.T("payroll.runs.result_employee")</th>
-			<th>@T.T("payroll.runs.result_currency")</th>
-			<th>@T.T("payroll.runs.result_gross")</th>
-			<th>@T.T("payroll.runs.result_deductions")</th>
-			<th>@T.T("payroll.runs.result_net")</th>
-			<th>@T.T("payroll.runs.result_version")</th>
-			<th></th>
-		</tr>
-	</thead>
-	<tbody>
-		@foreach (var result in Results)
-		{
+@* نتائج الدورة: تفاصيل بنود المرتب أعمدة في الجدول نفسه (0293) —
+   عمود لكل بند مرتباً بكوده اليدوي، والجدول يُمرَّر أفقياً عند كثرة
+   البنود مع تثبيت عمود الموظف. الخصم بسالب ولون، والمعلوماتي باهت. *@
+<style>
+	.ubp-run-results { overflow-x: auto; }
+	.ubp-run-results table { white-space: nowrap; }
+	.ubp-run-results .ubp-sticky-employee {
+		position: sticky; inset-inline-start: 0; z-index: 1;
+		background: var(--mud-palette-surface);
+	}
+	.ubp-run-results .ubp-deduction { color: var(--mud-palette-error); }
+	.ubp-run-results .ubp-info {
+		color: var(--mud-palette-text-secondary); font-style: italic;
+	}
+	.ubp-run-results .ubp-amount { text-align: end; }
+</style>
+<div class="ubp-run-results">
+	<MudSimpleTable Dense="true" Hover="true" Striped="true">
+		<thead>
 			<tr>
-				<td>
-					<MudIconButton Size="Size.Small"
-					               Icon="@(_expanded.Contains(result.Id)
-						               ? Icons.Material.Filled.ExpandLess
-						               : Icons.Material.Filled.ExpandMore)"
-					               Title="@T.T("payroll.runs.result_details")"
-					               OnClick="@(() => ToggleAsync(result))" />
-				</td>
-				<td>@EmployeeLabel(result)</td>
-				<td>@result.CurrencyCode</td>
-				<td>@result.GrossAmount.ToString("N2")</td>
-				<td>@result.DeductionsAmount.ToString("N2")</td>
-				<td>@result.NetAmount.ToString("N2")</td>
-				<td>@result.CalculationVersion</td>
-				<td>
-					<a class="mud-button-root mud-button mud-button-text" target="_blank"
-					   href="@($"/payroll/employee-detail?runId={result.PayrollRunId}&employeeId={result.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a>
-				</td>
+				<th class="ubp-sticky-employee">@T.T("payroll.runs.result_employee")</th>
+				<th>@T.T("payroll.runs.result_currency")</th>
+				@foreach (var column in _columns)
+				{
+					<th class="@(column.Kind == PayrollResultDetailDisplay.Info ? "ubp-info" : null)">
+						@ItemLabel(column.Representative)
+						@if (column.Kind == PayrollResultDetailDisplay.Info)
+						{
+							<span> (@T.T("payroll.runs.result_info"))</span>
+						}
+					</th>
+				}
+				<th>@T.T("payroll.runs.result_gross")</th>
+				<th>@T.T("payroll.runs.result_deductions")</th>
+				<th>@T.T("payroll.runs.result_net")</th>
+				<th>@T.T("payroll.runs.result_version")</th>
+				<th></th>
 			</tr>
-			@if (_expanded.Contains(result.Id))
+		</thead>
+		<tbody>
+			@foreach (var result in Results)
 			{
 				<tr>
-					<td colspan="8">
-						@if (_loading.Contains(result.Id))
-						{
-							<MudProgressCircular Indeterminate="true" Size="Size.Small" />
-						}
-						else if (DetailsOf(result).Count == 0)
-						{
-							<MudText Typo="Typo.body2">@T.T("payroll.runs.result_no_details")</MudText>
-						}
-						else
-						{
-							<MudSimpleTable Dense="true">
-								<thead>
-									<tr>
-										<th>@T.T("payroll.runs.result_item")</th>
-										<th>@T.T("payroll.runs.result_earning")</th>
-										<th>@T.T("payroll.runs.result_deduction")</th>
-									</tr>
-								</thead>
-								<tbody>
-									@foreach (var detail in DetailsOf(result))
-									{
-										var kind = PayrollResultDetailDisplay.KindOf(detail);
-										<tr>
-											<td>
-												@ItemLabel(detail)
-												@if (kind == PayrollResultDetailDisplay.Info)
-												{
-													<MudText Typo="Typo.caption"> (@T.T("payroll.runs.result_info"))</MudText>
-												}
-											</td>
-											@if (kind == PayrollResultDetailDisplay.Info)
-											{
-												<td colspan="2">@detail.Amount.ToString("N2")</td>
-											}
-											else
-											{
-												<td>@(kind == PayrollResultDetailDisplay.Earning ? detail.Amount.ToString("N2") : "")</td>
-												<td>@(kind == PayrollResultDetailDisplay.Deduction ? detail.Amount.ToString("N2") : "")</td>
-											}
-										</tr>
-									}
-								</tbody>
-							</MudSimpleTable>
-						}
+					<td class="ubp-sticky-employee">@EmployeeLabel(result)</td>
+					<td>@result.CurrencyCode</td>
+					@foreach (var column in _columns)
+					{
+						<td class="ubp-amount @CellClass(column)">@CellText(result, column)</td>
+					}
+					<td class="ubp-amount">@result.GrossAmount.ToString("N2")</td>
+					<td class="ubp-amount">@result.DeductionsAmount.ToString("N2")</td>
+					<td class="ubp-amount">@result.NetAmount.ToString("N2")</td>
+					<td>@result.CalculationVersion</td>
+					<td>
+						<a class="mud-button-root mud-button mud-button-text" target="_blank"
+						   href="@($"/payroll/employee-detail?runId={result.PayrollRunId}&employeeId={result.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a>
 					</td>
 				</tr>
 			}
-		}
-	</tbody>
-</MudSimpleTable>
+		</tbody>
+	</MudSimpleTable>
+	@if (_loading)
+	{
+		<MudProgressCircular Indeterminate="true" Size="Size.Small" />
+	}
+	else if (Results.Count > 0 && _columns.Count == 0)
+	{
+		<MudText Typo="Typo.body2">@T.T("payroll.runs.result_no_details")</MudText>
+	}
+</div>

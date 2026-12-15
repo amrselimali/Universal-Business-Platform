@@ -28,19 +28,42 @@ public sealed partial class PayrollRunRepository
         return rows.ToList();
     }
 
+    // أعمدة تفاصيل البند للعرض: الاسم والطبيعة والكود اليدوي لترتيب
+    // الأعمدة (0293) وهل يؤثر في الصافي (المعلوماتي) — بضم payroll_items.
+    private const string ResultDetailSelect = """
+        SELECT d.id AS Id, d.payroll_result_id AS PayrollResultId,
+            d.item_code AS ItemCode, d.amount AS Amount,
+            d.formula_reference AS FormulaReference,
+            pi.name_ar AS ItemNameAr, pi.name_en AS ItemNameEn,
+            pi.nature AS ItemNature, pi.manual_sort_code AS ItemManualSortCode,
+            pi.affects_net_salary AS ItemAffectsNetSalary
+        FROM payroll_result_details d
+        LEFT JOIN payroll_items pi ON pi.code = d.item_code
+        """;
+
+    private const string ResultDetailOrder =
+        " ORDER BY pi.manual_sort_code ASC NULLS LAST, " +
+        "COALESCE(pi.name_ar, d.item_code), d.item_code";
+
     public async Task<IReadOnlyList<PayrollResultDetail>> ListResultDetailsAsync(Guid payrollResultId, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        var rows = await connection.QueryAsync<PayrollResultDetail>(new CommandDefinition("""
-            SELECT d.id AS Id, d.payroll_result_id AS PayrollResultId,
-                d.item_code AS ItemCode, d.amount AS Amount,
-                d.formula_reference AS FormulaReference,
-                pi.name_ar AS ItemNameAr, pi.name_en AS ItemNameEn,
-                pi.nature AS ItemNature
-            FROM payroll_result_details d
-            LEFT JOIN payroll_items pi ON pi.code = d.item_code
-            WHERE d.payroll_result_id = @payrollResultId ORDER BY d.item_code
-            """, new { payrollResultId }, cancellationToken: ct));
+        var rows = await connection.QueryAsync<PayrollResultDetail>(new CommandDefinition(
+            ResultDetailSelect + " WHERE d.payroll_result_id = @payrollResultId" + ResultDetailOrder,
+            new { payrollResultId }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    /// <summary>تفاصيل بنود الدورة كلها — أعمدة جدول النتائج (0293).</summary>
+    public async Task<IReadOnlyList<PayrollResultDetail>> ListRunResultDetailsAsync(
+        Guid payrollRunId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollResultDetail>(new CommandDefinition(
+            ResultDetailSelect +
+            " JOIN payroll_results r ON r.id = d.payroll_result_id" +
+            " WHERE r.payroll_run_id = @payrollRunId" + ResultDetailOrder,
+            new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }
 

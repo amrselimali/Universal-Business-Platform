@@ -48,6 +48,11 @@ else
 					</MudSelect>
 				</MudItem>
 				<MudItem xs="12" md="2"><MudCheckBox @bind-Value="_newVariable" Label="بند متغير" /></MudItem>
+				<MudItem xs="12" md="3">
+					<MudNumericField T="int?" @bind-Value="_newManualSortCode" Variant="Variant.Outlined"
+					                 Label="@T.T("payroll.items.manual_sort_code")"
+					                 HelperText="@T.T("payroll.items.manual_sort_code_hint")" />
+				</MudItem>
 				<MudItem xs="12"><MudButton Variant="Variant.Filled" Color="Color.Success" OnClick="CreateAsync">حفظ</MudButton></MudItem>
 			</MudGrid>
 		</MudPaper>
@@ -80,12 +85,14 @@ else
 	<MudPaper Elevation="0" Class="ubp-card">
 		<MudTable Items="_items" Dense="true" Hover="true" Striped="true">
 			<HeaderContent>
-				<MudTh>الكود</MudTh><MudTh>الاسم</MudTh><MudTh>التصنيف</MudTh>
+				<MudTh>الكود</MudTh><MudTh>@T.T("payroll.items.manual_sort_code")</MudTh>
+				<MudTh>الاسم</MudTh><MudTh>التصنيف</MudTh>
 				<MudTh>الطبيعة</MudTh><MudTh>الحساب المربوط</MudTh>
 				<MudTh>متغير</MudTh><MudTh>ضريبي</MudTh><MudTh>تأمينات</MudTh><MudTh></MudTh>
 			</HeaderContent>
 			<RowTemplate>
 				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
+				<MudTd>@(context.ManualSortCode?.ToString() ?? "—")</MudTd>
 				<MudTd>@context.NameAr</MudTd>
 				<MudTd>@context.CategoryCode</MudTd>
 				<MudTd>@(context.Nature == PayrollItemNatures.Deduction ? "خصم" : "إضافة")</MudTd>
@@ -110,6 +117,9 @@ else
 									</MudSelectItem>
 								}
 							</MudSelect>
+							<MudNumericField T="int?" @bind-Value="_editManualSortCode" Dense="true"
+							                 Variant="Variant.Outlined" Style="max-width:9rem"
+							                 Label="@T.T("payroll.items.manual_sort_code")" />
 							<MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success"
 							               OnClick="SaveEditAsync" />
 							<MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="CancelEdit" />
@@ -138,6 +148,8 @@ else
 	private Guid? _editingId;
 	private string _editNature = PayrollItemNatures.Addition;
 	private Guid? _editAccountId;
+	private int? _newManualSortCode;
+	private int? _editManualSortCode;
 	private bool _newVariable;
 	private string _templateCode = PayrollActivityTemplates.Clinic;
 	private DateTime? _templateFrom = DateTime.Today;
@@ -149,10 +161,20 @@ else
 	{
 		if (Actor is not null)
 			_accounts = await Lookup.PostableAccountsAsync(Actor);
-		_items = await PayrollConfiguration.ListItemsAsync(false);
+		await ReloadItemsAsync();
 	}
 
 	private bool IsEnglish => T.Language == "en";
+
+	/// <summary>قائمة البنود بترتيب أعمدتها: الكود اليدوي تصاعدياً،
+	/// وغير المرقّم أخيراً، ثم الاسم (0293) — فيرى المستخدم ترتيب الأعمدة.</summary>
+	private async Task ReloadItemsAsync() =>
+		_items = (await PayrollConfiguration.ListItemsAsync(false))
+			.OrderBy(i => i.ManualSortCode is null)
+			.ThenBy(i => i.ManualSortCode)
+			.ThenBy(i => i.NameAr, StringComparer.OrdinalIgnoreCase)
+			.ThenBy(i => i.Code, StringComparer.OrdinalIgnoreCase)
+			.ToList();
 
 	private void ToggleCreate() => _showCreate = !_showCreate;
 
@@ -164,12 +186,14 @@ else
 			? PayrollItemNatures.Deduction
 			: PayrollItemNatures.Addition;
 		_editAccountId = item.AccountId;
+		_editManualSortCode = item.ManualSortCode;
 	}
 
 	private void CancelEdit()
 	{
 		_editingId = null;
 		_editAccountId = null;
+		_editManualSortCode = null;
 	}
 
 	private async Task SaveEditAsync()
@@ -189,8 +213,8 @@ else
 					new Dictionary<string, string> { ["item"] = code });
 			}
 			await PayrollConfiguration.UpdateItemAccountingAsync(itemId, _editNature,
-				_editAccountId);
-			_items = await PayrollConfiguration.ListItemsAsync(false);
+				_editAccountId, _editManualSortCode);
+			await ReloadItemsAsync();
 			_editingId = null;
 			Snackbar.Add("تم تحديث طبيعة البند وحسابه المربوط.", Severity.Success);
 		}
@@ -228,9 +252,10 @@ else
 			{
 				Id = Guid.NewGuid(), Code = _newCode.Trim(), NameAr = _newName.Trim(),
 				CategoryCode = _newCategory.Trim(), IsVariable = _newVariable,
-				Nature = _newNature, AccountId = _newAccountId
+				Nature = _newNature, AccountId = _newAccountId,
+				ManualSortCode = _newManualSortCode
 			});
-			_items = await PayrollConfiguration.ListItemsAsync(false);
+			await ReloadItemsAsync();
 			_showCreate = false;
 			Snackbar.Add("تم حفظ بند المرتبات.", Severity.Success);
 		}
@@ -254,7 +279,7 @@ else
 		{
 			_templateResult = await TemplatesService.ApplyAsync(_templateCode,
 				DateOnly.FromDateTime(_templateFrom.Value), Actor);
-			_items = await PayrollConfiguration.ListItemsAsync(false);
+			await ReloadItemsAsync();
 			Snackbar.Add($"تم إنشاء {_templateResult.CreatedCount} بنداً من القالب.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

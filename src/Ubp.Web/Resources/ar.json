@@ -2580,6 +2580,8 @@
   ,"payroll.loans.payroll_item": "بند المرتب المربوط"
   ,"payroll.items.nature_addition": "إضافة"
   ,"payroll.items.nature_deduction": "خصم"
+  ,"payroll.items.manual_sort_code": "الكود اليدوي (ترتيب الأعمدة)"
+  ,"payroll.items.manual_sort_code_hint": "رقم اختياري: أعمدة النتائج والكشوف تظهر بترتيبه تصاعدياً، والفارغ يظهر بعد المرقّمين. التكرار مسموح."
   ,"booking.price_adjust.action": "تصحيح سعر"
   ,"booking.price_adjust.title": "تصحيح سعر خدمة محجوزة"
   ,"booking.price_adjust.hint": "يعدّل سعر وحدة بند الحجز ويُرحّل قيد تسوية مستقلًا بالفرق: زيادة ⇒ مدين العميل / دائن الإيراد، تخفيض ⇒ العكس. يعمل حتى بعد إغلاق الشفت واعتماد المراجعة."

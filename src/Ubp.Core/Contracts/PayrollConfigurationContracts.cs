@@ -21,9 +21,10 @@ public interface IPayrollConfigurationRepository
     Task<PayrollAttendanceSettings> GetEmployeeAttendancePolicyAsync(Guid employeeId, DateOnly asOf,
         CancellationToken ct = default);
     Task<Guid> CreateItemAsync(PayrollItem item, CancellationToken ct = default);
-    /// <summary>تعديل طبيعة البند وحسابه المربوط من شجرة الحسابات — 0236.</summary>
+    /// <summary>تعديل طبيعة البند وحسابه المربوط من شجرة الحسابات — 0236،
+    /// وكوده اليدوي لترتيب الأعمدة والكشوف (0293: فارغ = بلا ترقيم).</summary>
     Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,
-        CancellationToken ct = default);
+        int? manualSortCode, CancellationToken ct = default);
     /// <summary>
     /// مزامنة حسابات بنود المرتبات المزروعة مع افتراضيات الترحيل الحية عند ضبطها
     /// من شاشة الإعدادات (فخ 0260: بذر 0239/0240 بلا افتراضيات يترك الحساب NULL

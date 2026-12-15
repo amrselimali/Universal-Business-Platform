@@ -32,6 +32,8 @@ public static class PayrollResultDetailDisplay
     /// <summary>تصنيف سطر التفصيل للعرض: استحقاق/خصم/معلوماتي.</summary>
     public static string KindOf(PayrollResultDetail detail)
     {
+        // بند لا يؤثر في الصافي = معلوماتي مهما كانت طبيعته (0293).
+        if (detail.ItemAffectsNetSalary == false) return Info;
         if (string.Equals(detail.ItemNature, PayrollItemNatures.Deduction,
                 StringComparison.OrdinalIgnoreCase))
             return Deduction;

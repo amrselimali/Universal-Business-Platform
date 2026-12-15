@@ -73,7 +73,8 @@ public sealed partial class PayrollReportingRepository : IPayrollReportingReposi
             JOIN payroll_results r ON r.id = d.payroll_result_id
             LEFT JOIN payroll_items pi ON pi.code = d.item_code
             WHERE r.payroll_run_id = @payrollRunId AND r.employee_id = @employeeId
-            ORDER BY d.item_code
+            ORDER BY pi.manual_sort_code ASC NULLS LAST,
+                COALESCE(pi.name_ar, d.item_code), d.item_code
             """, new { payrollRunId, employeeId }, cancellationToken: ct));
         return rows.ToList();
     }

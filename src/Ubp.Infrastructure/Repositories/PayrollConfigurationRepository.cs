@@ -23,7 +23,8 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
                 acc.name_ar AS AccountName, pi.is_variable AS IsVariable,
                 pi.affects_net_salary AS AffectsNetSalary, pi.is_taxable AS IsTaxable,
                 pi.is_insurable AS IsInsurable, pi.employer_borne AS EmployerBorne,
-                pi.allow_negative AS AllowNegative, pi.version AS Version
+                pi.allow_negative AS AllowNegative, pi.manual_sort_code AS ManualSortCode,
+                pi.version AS Version
             FROM payroll_items pi
             LEFT JOIN accounts acc ON acc.id = pi.account_id
             WHERE (@includeInactive OR pi.is_active)
@@ -150,9 +151,11 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_items
                 (id, code, name_ar, name_en, category_code, nature, account_id, is_variable,
-                 affects_net_salary, is_taxable, is_insurable, employer_borne, allow_negative)
+                 affects_net_salary, is_taxable, is_insurable, employer_borne, allow_negative,
+                 manual_sort_code)
             VALUES (@Id, @Code, @NameAr, @NameEn, @CategoryCode, @Nature, @AccountId, @IsVariable,
-                @AffectsNetSalary, @IsTaxable, @IsInsurable, @EmployerBorne, @AllowNegative)
+                @AffectsNetSalary, @IsTaxable, @IsInsurable, @EmployerBorne, @AllowNegative,
+                @ManualSortCode)
             RETURNING id
             """, item, cancellationToken: ct));
     }
@@ -166,7 +169,7 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
     };
 
     public async Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,
-        CancellationToken ct = default)
+        int? manualSortCode, CancellationToken ct = default)
     {
         if (!PayrollItemNatures.IsValid(nature))
             throw new ValidationAppException("validation.payroll_item_required");
@@ -193,9 +196,10 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
                     new Dictionary<string, string> { ["item"] = row.Code });
         }
         var rows = await connection.ExecuteAsync(new CommandDefinition("""
-            UPDATE payroll_items SET nature = @nature, account_id = @accountId
+            UPDATE payroll_items SET nature = @nature, account_id = @accountId,
+                manual_sort_code = @manualSortCode
             WHERE id = @itemId
-            """, new { itemId, nature, accountId }, cancellationToken: ct));
+            """, new { itemId, nature, accountId, manualSortCode }, cancellationToken: ct));
         if (rows == 0)
             throw new ValidationAppException("validation.not_found");
     }

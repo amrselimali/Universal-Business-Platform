@@ -103,6 +103,12 @@ public sealed class PayrollResultDetail
     /// null لسطور معلوماتية بلا بند (تكلفة صاحب عمل/أوعية).
     /// </summary>
     public string? ItemNature { get; set; }
+    /// <summary>الكود اليدوي لترتيب البند في الأعمدة (0293) — يُملأ بضم
+    /// payroll_items؛ null لبند غير مرقّم أو سطر نظامي بلا بند.</summary>
+    public int? ItemManualSortCode { get; set; }
+    /// <summary>هل يؤثر البند في الصافي — يُملأ بضم payroll_items؛
+    /// null لسطر نظامي بلا بند، وfalse يعني بنداً معلوماتياً للعرض.</summary>
+    public bool? ItemAffectsNetSalary { get; set; }
 }
 
 public static class PayrollRunEmployeeStatuses

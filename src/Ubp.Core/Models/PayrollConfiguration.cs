@@ -37,6 +37,9 @@ public sealed class PayrollItem
     public bool IsInsurable { get; set; }
     public bool EmployerBorne { get; set; }
     public bool AllowNegative { get; set; }
+    /// <summary>كود يدوي اختياري لترتيب البند في الأعمدة والكشوف (0293):
+    /// تصاعدي، والفارغ بعد المرقّمين، والتكرار مسموح بترتيب ثانوي بالاسم.</summary>
+    public int? ManualSortCode { get; set; }
     public int Version { get; set; }
 }
 

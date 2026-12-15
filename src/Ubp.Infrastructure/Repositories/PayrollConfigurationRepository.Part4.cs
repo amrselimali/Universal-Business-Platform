@@ -23,7 +23,8 @@ public sealed partial class PayrollConfigurationRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollEmployeeItem>(new CommandDefinition(
-            EmployeeItemsSelect + " WHERE ei.employee_id = @employeeId ORDER BY pi.code",
+            EmployeeItemsSelect + " WHERE ei.employee_id = @employeeId "
+            + "ORDER BY pi.manual_sort_code ASC NULLS LAST, pi.name_ar, pi.code",
             new { employeeId }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -45,7 +46,8 @@ public sealed partial class PayrollConfigurationRepository
                   WHERE ei.employee_id = @employeeId AND ei.payroll_item_id = pi.id)
             """, new { employeeId, userId }, cancellationToken: ct));
         var rows = await connection.QueryAsync<PayrollEmployeeItem>(new CommandDefinition(
-            EmployeeItemsSelect + " WHERE ei.employee_id = @employeeId ORDER BY pi.code",
+            EmployeeItemsSelect + " WHERE ei.employee_id = @employeeId "
+            + "ORDER BY pi.manual_sort_code ASC NULLS LAST, pi.name_ar, pi.code",
             new { employeeId }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -122,7 +124,8 @@ public sealed partial class PayrollConfigurationRepository
             FROM payroll_item_policies p
             JOIN payroll_items pi ON pi.id = p.payroll_item_id
             WHERE (@itemId IS NULL OR p.payroll_item_id = @itemId)
-            ORDER BY pi.code, p.effective_from DESC
+            ORDER BY pi.manual_sort_code ASC NULLS LAST, pi.name_ar, pi.code,
+                p.effective_from DESC
             """, new { itemId }, cancellationToken: ct));
         return rows.ToList();
     }

@@ -147,6 +147,10 @@ public sealed partial class PayrollRunService
     public Task<IReadOnlyList<PayrollResultDetail>> ListResultDetailsAsync(Guid payrollResultId,
         CancellationToken ct = default) => _repository.ListResultDetailsAsync(payrollResultId, ct);
 
+    /// <summary>تفاصيل بنود الدورة كلها — أعمدة جدول النتائج (0293).</summary>
+    public Task<IReadOnlyList<PayrollResultDetail>> ListRunResultDetailsAsync(Guid payrollRunId,
+        CancellationToken ct = default) => _repository.ListRunResultDetailsAsync(payrollRunId, ct);
+
     public Task<IReadOnlyList<PayrollRunIssue>> ListIssuesAsync(Guid payrollRunId,
         CancellationToken ct = default) => _repository.ListIssuesAsync(payrollRunId, ct);
 
