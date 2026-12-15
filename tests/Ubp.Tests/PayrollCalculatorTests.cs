@@ -162,4 +162,42 @@ public sealed class PayrollCalculatorTests
         Assert.Equal("UPDATE", PayrollAuditWriter.MapAction("PAY"));
         Assert.Equal("DELETE", PayrollAuditWriter.MapAction("DELETE"));
     }
+    [Fact]
+    public void CalculatedLineExplanationCarriesFormulaAndVariableValues()
+    {
+        // تفاصيل حساب الرقم عند الضغط عليه في نتائج الدورة: المعادلة
+        // وقيم متغيراتها الفعلية تُحفظ مع السطر.
+        var item = new PayrollItem
+        {
+            Id = Guid.NewGuid(), Code = "ABSENCE", NameAr = "خصم الغياب",
+            CategoryCode = "deduction", AffectsNetSalary = true
+        };
+        var breakdown = Calculator().Calculate(new PayrollEmployeeCalculationInput
+        {
+            EmployeeId = Guid.NewGuid(), CurrencyCode = "EGP",
+            AsOfDate = new DateOnly(2026, 1, 31),
+            PeriodFrom = new DateOnly(2026, 1, 1), PeriodTo = new DateOnly(2026, 1, 31),
+            ContractGross = 6000m,
+            Items = new[] { item },
+            Versions = new[]
+            {
+                new PayrollItemVersion
+                {
+                    PayrollItemId = item.Id, EffectiveFrom = new DateOnly(2020, 1, 1),
+                    CalculationType = "formula", FormulaCode = "ABSENCE_F"
+                }
+            },
+            Formulas = new[]
+            {
+                new PayrollFormula { Code = "ABSENCE_F", Expression = "ABSENCE_DAYS * CONTRACT_GROSS / 30" }
+            },
+            Inputs = new Dictionary<string, decimal> { ["ABSENCE_DAYS"] = 2m }
+        });
+
+        var line = Assert.Single(breakdown.Lines, l => l.Code == "ABSENCE");
+        Assert.Equal(400m, line.Amount);
+        Assert.Contains("formula:ABSENCE_DAYS * CONTRACT_GROSS / 30", line.Explanation);
+        Assert.Contains("ABSENCE_DAYS=2.00", line.Explanation);
+        Assert.Contains("CONTRACT_GROSS=6000.00", line.Explanation);
+    }
 }

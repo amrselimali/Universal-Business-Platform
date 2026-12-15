@@ -111,7 +111,8 @@ public sealed partial class PayrollEmployeeCalculator
                     TaxableAmount = taxableAmount, InsurableAmount = insurableAmount,
                     CostAmount = isEmployerCost ? line.Amount : 0m,
                     FormulaCode = line.FormulaCode,
-                    Explanation = $"item:{item.Code};version:{item.Version}"
+                    Explanation = $"item:{item.Code};version:{item.Version}" +
+                        (string.IsNullOrWhiteSpace(line.Explanation) ? "" : $";{line.Explanation}")
                 });
             }
         }
@@ -202,8 +203,8 @@ public sealed partial class PayrollEmployeeCalculator
                 Code = "SOCIAL_INSURANCE_EMPLOYEE", NameAr = "تأمينات اجتماعية — حصة الموظف",
                 Kind = PayrollLineKinds.Insurance, Amount = social.EmployeeShare,
                 Explanation = input.InsurancePolicy is null
-                    ? null
-                    : $"policy:{input.InsurancePolicy.Code};v{input.InsurancePolicy.Version}"
+                    ? $"basis:{social.Basis:0.00}"
+                    : $"policy:{input.InsurancePolicy.Code};v{input.InsurancePolicy.Version};basis:{social.Basis:0.00}"
             });
         if (social.EmployerShare != 0)
             lines.Add(new PayrollCalculationLine
@@ -220,7 +221,8 @@ public sealed partial class PayrollEmployeeCalculator
             {
                 Code = "HEALTH_INSURANCE_EMPLOYEE", NameAr = "تأمين صحي شامل — حصة الموظف",
                 Kind = PayrollLineKinds.HealthInsurance, Amount = healthCalc.EmployeeShare,
-                Explanation = healthRule is null ? null : $"rule:{healthRule.Code}"
+                Explanation = (healthRule is null ? "" : $"rule:{healthRule.Code};") +
+                    $"basis:{healthCalc.Basis:0.00}"
             });
         if (healthCalc.EmployerShare != 0)
             lines.Add(new PayrollCalculationLine
@@ -238,7 +240,8 @@ public sealed partial class PayrollEmployeeCalculator
                 Explanation = input.TaxPolicy is null
                     ? (treatment is null ? null : $"treatment:{treatment.Code}")
                     : $"policy:{input.TaxPolicy.Code};v{input.TaxPolicy.Version};ytd:{tax.PreviouslyWithheld}" +
-                      (treatment is null ? "" : $";treatment:{treatment.Code}")
+                      (treatment is null ? "" : $";treatment:{treatment.Code}") +
+                      $";taxable:{tax.TaxableIncome:0.00};exempt:{tax.ExemptAmount:0.00};cumulative-due:{tax.CumulativeDue:0.00}"
             });
         if (tax.CreditBalance > 0)
             lines.Add(new PayrollCalculationLine

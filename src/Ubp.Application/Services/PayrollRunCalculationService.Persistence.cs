@@ -20,7 +20,9 @@ public sealed partial class PayrollRunCalculationService
         var details = breakdown.Lines.Select(line => new PayrollResultDetail
         {
             Id = Guid.NewGuid(), ItemCode = line.Code, Amount = line.Amount,
-            FormulaReference = line.FormulaCode ?? line.Explanation
+            FormulaReference = string.Join(";", new[] { line.FormulaCode, line.Explanation }
+                .Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } reference
+                ? reference : null
         }).ToList();
         details.Add(new PayrollResultDetail
         {

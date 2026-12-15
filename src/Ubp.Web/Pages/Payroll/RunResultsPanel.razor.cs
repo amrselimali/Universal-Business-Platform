@@ -23,6 +23,10 @@ public partial class RunResultsPanel
 	private IReadOnlyList<PayrollResultColumns.Column> _columns =
 		Array.Empty<PayrollResultColumns.Column>();
 	private readonly Dictionary<(Guid ResultId, string ItemCode), decimal> _amounts = new();
+	private IReadOnlyList<PayrollResultDetail> _details = Array.Empty<PayrollResultDetail>();
+	private string? _detailTitle;
+	private IReadOnlyList<(string Label, decimal Amount)> _detailLines =
+		Array.Empty<(string, decimal)>();
 	private IReadOnlyList<PayrollResult>? _shownResults;
 	private bool _loading;
 	private int _loadSequence;
@@ -35,6 +39,8 @@ public partial class RunResultsPanel
 		var sequence = ++_loadSequence;
 		_columns = Array.Empty<PayrollResultColumns.Column>();
 		_amounts.Clear();
+		_details = Array.Empty<PayrollResultDetail>();
+		_detailTitle = null;
 		if (Results.Count == 0) return;
 		_loading = true;
 		try
@@ -42,6 +48,7 @@ public partial class RunResultsPanel
 			var details = await PayrollRuns.ListRunResultDetailsAsync(
 				Results[0].PayrollRunId);
 			if (sequence != _loadSequence) return;
+			_details = details;
 			foreach (var detail in details)
 			{
 				var key = (detail.PayrollResultId, detail.ItemCode);
@@ -52,6 +59,71 @@ public partial class RunResultsPanel
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { if (sequence == _loadSequence) _loading = false; }
 	}
+
+	private bool HasAmount(PayrollResult result, PayrollResultColumns.Column column) =>
+		_amounts.ContainsKey((result.Id, column.ItemCode));
+
+	/// <summary>تفاصيل حساب خلية بند: سطور مصدرها ومرجع حساب كل سطر.</summary>
+	private void ShowCellDetail(PayrollResult result, PayrollResultColumns.Column column)
+	{
+		_detailTitle = $"{EmployeeLabel(result)} — {ItemLabel(column.Representative)}";
+		_detailLines = _details
+			.Where(d => d.PayrollResultId == result.Id &&
+				string.Equals(d.ItemCode, column.ItemCode, StringComparison.OrdinalIgnoreCase))
+			.Select(d => (DetailLabel(d), PayrollResultColumns.SignedAmount(column, d.Amount)))
+			.ToList();
+	}
+
+	/// <summary>تفاصيل خصومات موظف: بنود الخصم المؤثرة في الصافي.</summary>
+	private void ShowDeductionsDetail(PayrollResult result)
+	{
+		_detailTitle = $"{EmployeeLabel(result)} — {T.T("payroll.runs.result_deductions")}";
+		_detailLines = _details
+			.Where(d => d.PayrollResultId == result.Id &&
+				PayrollResultDetailDisplay.KindOf(d) == PayrollResultDetailDisplay.Deduction)
+			.Select(d => ($"{ItemLabel(d)} — {DetailLabel(d)}", Math.Abs(d.Amount)))
+			.ToList();
+	}
+
+	/// <summary>تفاصيل صافي موظف: الاستحقاقات ناقص الخصومات.</summary>
+	private void ShowNetDetail(PayrollResult result)
+	{
+		_detailTitle = $"{EmployeeLabel(result)} — {T.T("payroll.runs.result_net")}";
+		_detailLines = new[]
+		{
+			(T.T("payroll.runs.result_gross"), result.GrossAmount),
+			(T.T("payroll.runs.result_deductions"), -result.DeductionsAmount)
+		};
+	}
+
+	/// <summary>تفاصيل إجمالي عمود: قيمة كل موظف فيه.</summary>
+	private void ShowColumnTotalDetail(PayrollResultColumns.Column column)
+	{
+		_detailTitle = $"{T.T("payroll.runs.result_total")} — {ItemLabel(column.Representative)}";
+		_detailLines = Results
+			.Where(r => _amounts.ContainsKey((r.Id, column.ItemCode)))
+			.Select(r => (EmployeeLabel(r),
+				PayrollResultColumns.SignedAmount(column, _amounts[(r.Id, column.ItemCode)])))
+			.ToList();
+	}
+
+	private void ShowDeductionsTotalDetail()
+	{
+		_detailTitle = $"{T.T("payroll.runs.result_total")} — {T.T("payroll.runs.result_deductions")}";
+		_detailLines = Results.Select(r => (EmployeeLabel(r), r.DeductionsAmount)).ToList();
+	}
+
+	private void ShowNetTotalDetail()
+	{
+		_detailTitle = $"{T.T("payroll.runs.result_total")} — {T.T("payroll.runs.result_net")}";
+		_detailLines = Results.Select(r => (EmployeeLabel(r), DisplayedNet(r))).ToList();
+	}
+
+	/// <summary>مرجع حساب السطر كما خُزن عند الحساب، أو اسم البند عند غيابه.</summary>
+	private string DetailLabel(PayrollResultDetail detail) =>
+		string.IsNullOrWhiteSpace(detail.FormulaReference)
+			? ItemLabel(detail)
+			: detail.FormulaReference;
 
 	private static string? CellClass(PayrollResultColumns.Column column) =>
 		column.Kind == PayrollResultDetailDisplay.Deduction

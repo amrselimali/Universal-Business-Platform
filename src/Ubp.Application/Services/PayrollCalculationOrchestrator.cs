@@ -19,6 +19,8 @@ public sealed class PayrollCalculatedLine
     public string ItemCode { get; init; } = "";
     public decimal Amount { get; init; }
     public string? FormulaCode { get; init; }
+    /// <summary>تفاصيل حساب القيمة بمدخلاتها الفعلية للعرض عند الضغط على الرقم.</summary>
+    public string? Explanation { get; init; }
 }
 
 public sealed class PayrollCalculationResult
@@ -77,9 +79,11 @@ public sealed class PayrollCalculationOrchestrator
         var effective = effectivePreview;
 
         var amounts = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var explanations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (item, version) in OrderForEvaluation(effective, formulas, orderIndex))
         {
             var amount = values.TryGetValue(item.Code, out var input) ? input : 0m;
+            var explanation = $"input:{amount:0.00}";
             if (version.CalculationType.Equals("percentage", StringComparison.OrdinalIgnoreCase))
             {
                 // نسبة مئوية من أساس عددي (إجمالي العقد/الراتب التأميني — من سياسة
@@ -95,12 +99,18 @@ public sealed class PayrollCalculationOrchestrator
                     throw new InvalidOperationException(
                         $"Percentage base '{baseKey}' is not available for payroll item '{item.Code}'.");
                 amount = decimal.Round(percent / 100m * baseValue, 2);
+                explanation = $"percent:{percent:0.##}%;base:{baseKey}={baseValue:0.00}";
             }
             else if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
             {
                 if (string.IsNullOrWhiteSpace(version.FormulaCode) || !formulas.TryGetValue(version.FormulaCode, out var formula))
                     throw new InvalidOperationException($"No formula is configured for payroll item '{item.Code}'.");
                 amount = _evaluator.Evaluate(formula.Expression, values);
+                explanation = $"formula:{formula.Expression};vars:" + string.Join(",",
+                    System.Text.RegularExpressions.Regex.Matches(formula.Expression, @"[A-Za-z_][A-Za-z0-9_]*")
+                        .Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Where(v => values.ContainsKey(v))
+                        .Select(v => $"{v}={values[v]:0.00}"));
             }
             if (!item.AllowNegative && amount < 0) amount = 0;
             if (version.MinimumValue is not null) amount = Math.Max(amount, version.MinimumValue.Value);
@@ -111,13 +121,17 @@ public sealed class PayrollCalculationOrchestrator
             if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase)
                 && !string.IsNullOrWhiteSpace(version.FormulaCode))
                 values[version.FormulaCode] = amount;
+            if (version.MinimumValue is not null) explanation += $";min:{version.MinimumValue.Value:0.00}";
+            if (version.MaximumValue is not null) explanation += $";max:{version.MaximumValue.Value:0.00}";
+            explanations[item.Code] = explanation;
             amounts[item.Code] = amount;
         }
 
         // السطور بترتيب البنود الأصلي (بالكود) كما قبل — ترتيب التقييم الجديد لا يغيّر العرض.
         var lines = effective.Select(x => new PayrollCalculatedLine
         {
-            ItemCode = x.Item.Code, Amount = amounts[x.Item.Code], FormulaCode = x.Version.FormulaCode
+            ItemCode = x.Item.Code, Amount = amounts[x.Item.Code], FormulaCode = x.Version.FormulaCode,
+            Explanation = explanations.GetValueOrDefault(x.Item.Code)
         }).ToList();
 
         var gross = lines.Where(x => request.Items.First(i => i.Code == x.ItemCode).AffectsNetSalary &&
