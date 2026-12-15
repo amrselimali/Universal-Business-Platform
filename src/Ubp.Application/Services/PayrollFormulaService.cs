@@ -21,6 +21,8 @@ public sealed class PayrollFormulaService
         // (0297) سعر ساعة الموظف نفسه الذي يسعّر به المحرك الغياب/التأخير/الإضافي —
         // متاح لأي معادلة تريد أجراً بالساعات بلا تكرار السعر في نص المعادلة.
         "HOURLY_RATE",
+        // (0298) وحدات العدّاد المنفذة للموظف في نافذة المتغيرات.
+        "METER_UNITS_TOTAL",
         "ADJUSTMENTS", "DEDUCTIONS", "LOAN_DEDUCTION", "PENALTY_DEDUCTION",
         "ABSENCE_DEDUCTION", "OVERTIME_AMOUNT",
         // إعداد يُحقن لكل موظف من جدول نسب الإدارة — صفر لمن لا سجل له (0291).

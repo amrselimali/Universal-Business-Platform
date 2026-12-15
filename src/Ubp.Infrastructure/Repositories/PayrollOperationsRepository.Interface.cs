@@ -7,6 +7,10 @@ public interface IPayrollOperationsRepository
 {
     Task<IReadOnlyList<PayrollAttendanceDaily>> ListAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
     Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default);
+    /// <summary>(0298) إجمالي وحدات العدّاد المنفذة للموظف في نافذة المتغيرات —
+    /// بنفس شروط سطور عمولات التنفيذ (مرحَّل، غير معكوس، منسوب للموظف، داخل النافذة).</summary>
+    Task<decimal> MeterUnitsTotalAsync(Guid employeeId, DateOnly from, DateOnly to,
+        CancellationToken ct = default);
     /// <summary>حالات البصمة الناقصة قبل الحساب (0286).</summary>
     Task<IReadOnlyList<PayrollIncompletePunchCase>> ListIncompletePunchCasesAsync(
         DateOnly from, DateOnly to, Guid? branchId = null, Guid? employeeId = null,

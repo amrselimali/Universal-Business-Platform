@@ -59,7 +59,8 @@ public static class PayrollInputsBuilder
         IReadOnlyList<DuePenaltyRow> duePenalties,
         decimal missingAbsenceHours = 0m,
         decimal? explicitHourlyRate = null,
-        bool latenessDeductionEnabled = true)
+        bool latenessDeductionEnabled = true,
+        decimal meterUnitsTotal = 0m)
     {
         // التسويات اليدوية المعتمدة فقط تدخل الحساب (المرحلة 1) — المسودة
         // تبقى ظاهرة في شاشتها لكنها لا تؤثر في الدورة ولا المحاكاة.
@@ -163,7 +164,9 @@ public static class PayrollInputsBuilder
             ["OVERTIME_AMOUNT"] = overtimeAmount,
             // (0297) سعر الساعة الفعلي (الصريح في ملف الموظف أو المشتق) كمتغير
             // متاح للمعادلات — لا يغيّر أي بند لا يستخدمه.
-            ["HOURLY_RATE"] = hourlyRate
+            ["HOURLY_RATE"] = hourlyRate,
+            // (0298) وحدات العدّاد المنفذة في نافذة المتغيرات — أساس عمولة البلصات.
+            ["METER_UNITS_TOTAL"] = meterUnitsTotal
         };
 
         // مبالغ التسويات الموجبة غير الخاضعة للضريبة/التأمين لكل بند — تُخصم من وعاء سطر البند

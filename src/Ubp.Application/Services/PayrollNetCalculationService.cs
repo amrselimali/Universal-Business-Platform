@@ -204,7 +204,7 @@ public sealed partial class PayrollNetCalculationService
         var built = PayrollInputsBuilder.BuildInputs(grossBase, insurableBase,
             to.DayNumber - from.DayNumber + 1, effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
             dueAdvanceInstallments, duePenalties, missingAbsenceHours, profile?.HourlyRate, PayrollManualItems.ResolveLatenessEnabled(
-                await _configuration.GetEmployeeLatenessDeductionEnabledAsync(employee.Id, asOf, ct), items, itemPolicies, asOf));
+                await _configuration.GetEmployeeLatenessDeductionEnabledAsync(employee.Id, asOf, ct), items, itemPolicies, asOf), await _operations.MeterUnitsTotalAsync(employee.Id, from, to, ct));
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {
