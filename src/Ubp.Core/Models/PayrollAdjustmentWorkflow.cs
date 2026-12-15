@@ -35,4 +35,8 @@ public sealed class PayrollAdjustmentAuditRow
     public string? ActorName { get; set; }
     public Guid? PayrollRunId { get; set; }
     public DateTime CreatedAt { get; set; }
+    /// <summary>مبلغ التسوية كما سُجّل في سطر التدقيق (إن وُجد) — للعرض.</summary>
+    public decimal? Amount { get; set; }
+    /// <summary>سبب التسوية كما سُجّل في سطر التدقيق (إن وُجد) — للعرض.</summary>
+    public string? Reason { get; set; }
 }

@@ -175,6 +175,11 @@ public sealed class PayrollAdjustment
     // حقول عرض من الجداول المرتبطة (قراءة فقط)
     public string? EmployeeCode { get; set; }
     public string? EmployeeNameAr { get; set; }
+    /// <summary>فرع الموظف للعرض — يمنع لبس الأكواد المكررة بين الفروع.</summary>
+    public string? EmployeeBranchName { get; set; }
+    /// <summary>فترة راتب الدورة التي حسبت التسوية (بدل عرض رقمها الخام).</summary>
+    public DateOnly? RunSalaryFrom { get; set; }
+    public DateOnly? RunSalaryTo { get; set; }
     public string? ItemCode { get; set; }
     public string? ItemNameAr { get; set; }
 }

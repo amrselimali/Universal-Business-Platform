@@ -13,11 +13,12 @@ else
 {
 	<PageHeader Title="تسويات المرتبات" Subtitle="بدلات وخصومات على بنود المرتبات: مسودة ← اعتماد ← حساب في الدورة مرة واحدة" />
 
-	<MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" Class="ubp-card mb-4">
+	<MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" Class="ubp-card mb-4"
+			 @bind-ActivePanelIndex="_activeTab">
 		<MudTabPanel Text="تسوية">
 			<MudGrid>
 				<MudItem xs="12" md="4">
-					<MudAutocomplete T="Employee" Label="الموظف (بحث بالاسم أو الكود)" @bind-Value="_employee"
+					<MudAutocomplete T="Employee" Label="الموظف (بحث بالاسم أو الكود أو الفرع)" @bind-Value="_employee"
 									 SearchFunc="SearchEmployees" ToStringFunc="@EmployeeLabel"
 									 Variant="Variant.Outlined" ResetValueOnEmptyText="true"
 									 CoerceText="true" CoerceValue="true" Dense="true" />
@@ -36,7 +37,7 @@ else
 									 Variant="Variant.Outlined" Dense="true" Immediate="true" />
 				</MudItem>
 				<MudItem xs="12" md="2">
-					<MudDatePicker T="DateTime?" @bind-Date="_date" Label="تاريخ السريان" DateFormat="yyyy-MM-dd"
+					<MudDatePicker T="DateTime?" @bind-Date="_date" Label="تاريخ السريان" DateFormat="dd/MM/yyyy"
 								   Variant="Variant.Outlined" Dense="true" />
 				</MudItem>
 				<MudItem xs="12" md="8">
@@ -68,13 +69,13 @@ else
 		<MudTabPanel Text="سجل التسويات">
 			<MudGrid Class="mb-2">
 				<MudItem xs="12" md="3">
-					<MudAutocomplete T="Employee" Label="فلترة بالموظف" @bind-Value="_filterEmployee"
+					<MudAutocomplete T="Employee" Label="فلترة بالموظف" Value="_filterEmployee" ValueChanged="OnFilterEmployeeChanged"
 									 SearchFunc="SearchEmployees" ToStringFunc="@EmployeeLabel"
 									 Variant="Variant.Outlined" ResetValueOnEmptyText="true"
 									 CoerceText="true" CoerceValue="true" Dense="true" Clearable="true" />
 				</MudItem>
 				<MudItem xs="12" md="3">
-					<MudSelect T="Guid?" Label="فلترة بالبند" @bind-Value="_filterItemId" Variant="Variant.Outlined"
+					<MudSelect T="Guid?" Label="فلترة بالبند" Value="_filterItemId" ValueChanged="OnFilterItemChanged" Variant="Variant.Outlined"
 							   Dense="true" Clearable="true">
 						@foreach (var item in _items)
 						{
@@ -83,7 +84,7 @@ else
 					</MudSelect>
 				</MudItem>
 				<MudItem xs="12" md="2">
-					<MudSelect T="string" Label="الحالة" @bind-Value="_filterStatus" Variant="Variant.Outlined" Dense="true">
+					<MudSelect T="string" Label="الحالة" Value="_filterStatus" ValueChanged="OnFilterStatusChanged" Variant="Variant.Outlined" Dense="true">
 						<MudSelectItem T="string" Value="@("")">الكل</MudSelectItem>
 						@foreach (var status in PayrollAdjustmentStatuses.All)
 						{
@@ -92,11 +93,11 @@ else
 					</MudSelect>
 				</MudItem>
 				<MudItem xs="6" md="2">
-					<MudDatePicker T="DateTime?" @bind-Date="_filterFrom" Label="من تاريخ" DateFormat="yyyy-MM-dd"
+					<MudDatePicker T="DateTime?" Date="_filterFrom" DateChanged="OnFilterFromChanged" Label="من تاريخ" DateFormat="dd/MM/yyyy"
 								   Variant="Variant.Outlined" Dense="true" />
 				</MudItem>
 				<MudItem xs="6" md="2">
-					<MudDatePicker T="DateTime?" @bind-Date="_filterTo" Label="إلى تاريخ" DateFormat="yyyy-MM-dd"
+					<MudDatePicker T="DateTime?" Date="_filterTo" DateChanged="OnFilterToChanged" Label="إلى تاريخ" DateFormat="dd/MM/yyyy"
 								   Variant="Variant.Outlined" Dense="true" />
 				</MudItem>
 			</MudGrid>
@@ -108,22 +109,27 @@ else
 					<MudTh>الدورة</MudTh><MudTh></MudTh>
 				</HeaderContent>
 				<RowTemplate>
-					<MudTd>@context.EffectiveDate.ToString("yyyy-MM-dd")</MudTd>
-					<MudTd>@EmployeeText(context)</MudTd>
+					<MudTd>@Fmt.DateOnly(context.EffectiveDate)</MudTd>
+					<MudTd>@EmployeeText(context)
+						@if (!string.IsNullOrWhiteSpace(context.EmployeeBranchName))
+						{
+							<div class="mud-text-secondary" style="font-size:.75rem">@context.EmployeeBranchName</div>
+						}
+					</MudTd>
 					<MudTd>@ItemText(context)</MudTd>
-					<MudTd>@context.Amount.ToString("N2")</MudTd>
+					<MudTd><span style="@(context.Amount < 0 ? "color:var(--mud-palette-error)" : null)">@context.Amount.ToString("N2")</span></MudTd>
 					<MudTd>@(context.IsTaxable ? "نعم" : "لا")</MudTd>
 					<MudTd>@(context.IsInsurable ? "نعم" : "لا")</MudTd>
 					<MudTd>@context.Reason</MudTd>
 					<MudTd><MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@StatusLabel(context.Status)</MudChip></MudTd>
-					<MudTd>@(context.CalculatedInRunId is { } run ? run.ToString()[..8] : "—")</MudTd>
+					<MudTd>@RunText(context)</MudTd>
 					<MudTd>
+						<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => ShowAuditAsync(context)">التدقيق</MudButton>
 						@if (PayrollAdjustmentStatuses.IsDraft(context.Status))
 						{
 							@if (Can(ActionCodes.Edit))
 							{
 								<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Edit(context)">تعديل</MudButton>
-								<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => DeleteAsync(context)">حذف</MudButton>
 							}
 							@if (Can(ActionCodes.Approve))
 							{
@@ -134,10 +140,49 @@ else
 						{
 							<MudButton Size="Size.Small" Color="Color.Warning" Variant="Variant.Text" OnClick="() => CancelAsync(context)">إلغاء</MudButton>
 						}
+						@if ((PayrollAdjustmentStatuses.IsDraft(context.Status)
+								|| PayrollAdjustmentStatuses.IsCancelled(context.Status))
+							&& Can(ActionCodes.Delete))
+						{
+							<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => DeleteAsync(context)">حذف</MudButton>
+						}
 					</MudTd>
 				</RowTemplate>
 				<NoRecordsContent><MudText Typo="Typo.body2">لا توجد تسويات مطابقة للفلاتر.</MudText></NoRecordsContent>
 			</MudTable>
+			@if (_rows.Count >= 500)
+			{
+				<MudText Typo="Typo.caption" Class="mt-1">معروض أول 500 تسوية — ضيّق الفلاتر لعرض الباقي.</MudText>
+			}
+			@if (_auditFor is not null)
+			{
+				<MudPaper Elevation="0" Class="pa-3 mt-3" Outlined="true">
+					<div class="d-flex justify-space-between align-center">
+						<MudText Typo="Typo.subtitle2">سجل تدقيق التسوية — @EmployeeText(_auditFor) — @_auditFor.Amount.ToString("N2")</MudText>
+						<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => _auditFor = null">إغلاق</MudButton>
+					</div>
+					@if (_auditRows.Count == 0)
+					{
+						<MudText Typo="Typo.body2">لا توجد حركات مسجلة على هذه التسوية.</MudText>
+					}
+					else
+					{
+						<MudTable Items="_auditRows" Dense="true" Hover="true" Elevation="0">
+							<HeaderContent>
+								<MudTh>الحركة</MudTh><MudTh>بواسطة</MudTh><MudTh>التاريخ والوقت</MudTh>
+								<MudTh>المبلغ</MudTh><MudTh>السبب</MudTh>
+							</HeaderContent>
+							<RowTemplate>
+								<MudTd>@AuditActionLabel(context.Action)</MudTd>
+								<MudTd>@(context.ActorName ?? "—")</MudTd>
+								<MudTd>@Fmt.DateTime(new DateTimeOffset(DateTime.SpecifyKind(context.CreatedAt, DateTimeKind.Utc)))</MudTd>
+								<MudTd>@(context.Amount?.ToString("N2") ?? "—")</MudTd>
+								<MudTd>@(context.Reason ?? "—")</MudTd>
+							</RowTemplate>
+						</MudTable>
+					}
+				</MudPaper>
+			}
 		</MudTabPanel>
 	</MudTabs>
 }

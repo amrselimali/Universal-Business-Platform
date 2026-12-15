@@ -19,10 +19,14 @@ public sealed partial class PayrollOperationsRepository
             a.calculated_in_run_id AS CalculatedInRunId, a.calculated_at AS CalculatedAt,
             a.cancelled_at AS CancelledAt, a.cancelled_by AS CancelledBy,
             e.code AS EmployeeCode, e.name_ar AS EmployeeNameAr,
-            pi.code AS ItemCode, pi.name_ar AS ItemNameAr
+            b.name_ar AS EmployeeBranchName,
+            pi.code AS ItemCode, pi.name_ar AS ItemNameAr,
+            pr.salary_from AS RunSalaryFrom, pr.salary_to AS RunSalaryTo
         FROM payroll_adjustments a
         JOIN employees e ON e.id = a.employee_id
+        LEFT JOIN branches b ON b.id = e.branch_id
         LEFT JOIN payroll_items pi ON pi.id = a.payroll_item_id
+        LEFT JOIN payroll_runs pr ON pr.id = a.calculated_in_run_id
         """;
 
     /// <summary>تسويات فترة الحساب: المعتمدة، ومعها المحسوبة في الدورة الممرَّرة نفسها.</summary>
@@ -142,21 +146,23 @@ public sealed partial class PayrollOperationsRepository
         }, cancellationToken: ct)) > 0;
     }
 
-    /// <summary>حذف مسودة فقط، ويبقى سطر التدقيق بعد الحذف (بلا مفتاح أجنبي).</summary>
+    /// <summary>حذف مسودة أو ملغاة فقط (المعتمدة والمحسوبة لا تُحذف)، ويبقى سطر التدقيق بعد الحذف.</summary>
     public async Task<bool> DeleteAdjustmentAsync(Guid id, Guid? actorUserId = null,
         string? actorName = null, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
             WITH del AS (
-                DELETE FROM payroll_adjustments WHERE id = @id AND lower(status) = 'draft'
-                RETURNING id, employee_id, payroll_item_id, amount, effective_date, reason
+                DELETE FROM payroll_adjustments
+                WHERE id = @id AND lower(status) IN ('draft', 'cancelled')
+                RETURNING id, employee_id, payroll_item_id, amount, effective_date, reason, status
             ), aud AS (
                 INSERT INTO payroll_adjustment_audit
                     (adjustment_id, action, actor_user_id, actor_name, old_data)
                 SELECT id, 'deleted', @ActorUserId, @ActorName,
                     jsonb_build_object('employee_id', employee_id, 'payroll_item_id', payroll_item_id,
-                        'amount', amount, 'effective_date', effective_date, 'reason', reason)
+                        'amount', amount, 'effective_date', effective_date, 'reason', reason,
+                        'status', status)
                 FROM del RETURNING adjustment_id
             )
             SELECT count(*)::int FROM aud;
@@ -263,7 +269,9 @@ public sealed partial class PayrollOperationsRepository
         var rows = await connection.QueryAsync<PayrollAdjustmentAuditRow>(new CommandDefinition("""
             SELECT id AS Id, adjustment_id AS AdjustmentId, action AS Action,
                 actor_user_id AS ActorUserId, actor_name AS ActorName,
-                payroll_run_id AS PayrollRunId, created_at AS CreatedAt
+                payroll_run_id AS PayrollRunId, created_at AS CreatedAt,
+                COALESCE(new_data->>'amount', old_data->>'amount')::numeric AS Amount,
+                COALESCE(new_data->>'reason', old_data->>'reason') AS Reason
             FROM payroll_adjustment_audit
             WHERE adjustment_id = @adjustmentId
             ORDER BY created_at DESC

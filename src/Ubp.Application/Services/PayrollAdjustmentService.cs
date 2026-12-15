@@ -31,8 +31,13 @@ public sealed class PayrollAdjustmentService
     public Task<IReadOnlyList<PayrollAdjustment>> ListAsync(PayrollAdjustmentFilter filter,
         CancellationToken ct = default) => _operations.ListAdjustmentsAsync(filter, ct);
 
-    public Task<IReadOnlyList<PayrollAdjustmentAuditRow>> AuditAsync(Guid id,
-        CancellationToken ct = default) => _operations.ListAdjustmentAuditAsync(id, ct);
+    /// <summary>سجل تدقيق تسوية واحدة — بصلاحية عرض الشاشة.</summary>
+    public async Task<IReadOnlyList<PayrollAdjustmentAuditRow>> AuditAsync(Guid id,
+        ActorContext actor, CancellationToken ct = default)
+    {
+        await EnsureAsync(actor, ActionCodes.View, ct);
+        return await _operations.ListAdjustmentAuditAsync(id, ct);
+    }
 
     public async Task<Guid> CreateAsync(PayrollAdjustment draft, ActorContext actor,
         CancellationToken ct = default)
@@ -59,8 +64,11 @@ public sealed class PayrollAdjustmentService
     {
         await EnsureAsync(actor, ActionCodes.Delete, ct);
         var current = await LoadAsync(id, ct);
-        if (!PayrollAdjustmentStatuses.IsDraft(current.Status))
-            throw new ValidationAppException("validation.payroll_adjustment_draft_only");
+        // المسودة والملغاة فقط: المعتمدة تُلغى أولاً، والمحسوبة لا تُحذف أبداً.
+        if (!PayrollAdjustmentStatuses.IsDraft(current.Status)
+            && !PayrollAdjustmentStatuses.IsCancelled(current.Status))
+            throw new ValidationAppException(
+                "validation.payroll_adjustment_delete_draft_or_cancelled_only");
         return await _operations.DeleteAdjustmentAsync(id, actor.UserId, ActorName(actor), ct);
     }
 
