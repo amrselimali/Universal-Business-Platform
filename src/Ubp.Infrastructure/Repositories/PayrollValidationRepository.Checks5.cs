@@ -106,7 +106,7 @@ public sealed partial class PayrollValidationRepository
     /// 14) مسودات غير معتمدة تؤثر على حساب المرتبات، كل نوع بعدده
     /// ومبلغه: شفتات مفتوحة، شفتات مقفلة غير معتمدة المراجعة، قيود
     /// مسودة، سلف مسودة، تسويات مرتبات مسودة، جلسات موظفين مسودة،
-    /// تحميلات مسودة، إجازات معلقة (مبلغها أيام).
+    /// تحميلات مسودة، تنفيذات جلسات مسودة، إجازات معلقة (مبلغها أيام).
     /// </summary>
     public Task<IReadOnlyList<PayrollCheckEvidenceRow>> UnapprovedDraftsAsync(
         PayrollRun run, CancellationToken ct = default) =>
@@ -154,6 +154,14 @@ public sealed partial class PayrollValidationRepository
             FROM booking_charges
             WHERE status = 'draft' AND doc_date BETWEEN @from AND @to
               AND (@branchId::uuid IS NULL OR branch_id = @branchId)
+            UNION ALL
+            SELECT 'draft_executions', COUNT(DISTINCT be.id)::int,
+                   COALESCE(SUM(COALESCE(el.net_amount, el.total_amount, 0)), 0)
+            FROM booking_executions be
+            LEFT JOIN booking_execution_lines el ON el.execution_id = be.id
+            WHERE be.status = 'draft' AND NOT be.is_reversed
+              AND be.execution_date BETWEEN @from AND @to
+              AND (@branchId::uuid IS NULL OR be.branch_id = @branchId)
             UNION ALL
             SELECT 'pending_leaves', COUNT(*)::int, COALESCE(SUM(lr.days), 0)
             FROM leave_requests lr

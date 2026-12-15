@@ -1,0 +1,106 @@
+@inject UiCulture T
+
+@* حالة حساب موظفي الدورة: اسم الموظف وفرعه وحالته وسببها بلغة العرض،
+   بلا أرقام داخلية ولا أكواد خطأ ولا محاولات ولا إصدار محرك — تلك
+   تفاصيل تنفيذ لا تعني المستخدم، وسبب كل حالة هو ما يحتاجه. *@
+<MudText Typo="Typo.subtitle2" Class="mt-4">@T.T("payroll.run_employees.title")</MudText>
+<MudText Typo="Typo.caption">@T.T("payroll.run_employees.hint")</MudText>
+<MudStack Row="true" Spacing="2" Class="mt-2">
+	<MudChip T="string" Size="Size.Small" Color="Color.Default">@T.T("payroll.run_employees.total", Stats.Total)</MudChip>
+	<MudChip T="string" Size="Size.Small" Color="Color.Success">@T.T("payroll.run_employees.calculated_count", Stats.Calculated)</MudChip>
+	@if (Stats.Calculating > 0)
+	{
+		<MudChip T="string" Size="Size.Small" Color="Color.Primary">@T.T("payroll.run_employees.calculating_count", Stats.Calculating)</MudChip>
+	}
+	<MudChip T="string" Size="Size.Small" Color="Color.Warning">@T.T("payroll.run_employees.skipped_count", Stats.Skipped)</MudChip>
+	<MudChip T="string" Size="Size.Small" Color="Color.Info">@T.T("payroll.run_employees.pending_count", Stats.Pending)</MudChip>
+	<MudChip T="string" Size="Size.Small" Color="Color.Error">@T.T("payroll.run_employees.failed_count", Stats.Failed)</MudChip>
+</MudStack>
+<MudTable Items="Items" Dense="true" Hover="true" Class="mt-2">
+	<HeaderContent>
+		<MudTh>@T.T("payroll.run_employees.employee")</MudTh>
+		<MudTh>@T.T("payroll.run_employees.status")</MudTh>
+		<MudTh>@T.T("payroll.run_employees.reason")</MudTh>
+	</HeaderContent>
+	<RowTemplate>
+		<MudTd>
+			<div>@EmployeeName(context)</div>
+			<MudText Typo="Typo.caption">@EmployeeSub(context)</MudText>
+		</MudTd>
+		<MudTd>
+			<MudChip T="string" Size="Size.Small" Color="@StatusColor(context.CalculationStatus)">
+				@T.T($"payroll.run_employees.status_{context.CalculationStatus}")
+			</MudChip>
+		</MudTd>
+		<MudTd>@Reason(context)</MudTd>
+	</RowTemplate>
+</MudTable>
+
+@code {
+	[Parameter] public IReadOnlyList<PayrollRunEmployeeState> Items { get; set; } =
+		Array.Empty<PayrollRunEmployeeState>();
+	[Parameter] public PayrollRunEmployeeStats Stats { get; set; } = new();
+
+	private bool English => T.Language == "en";
+
+	private string EmployeeName(PayrollRunEmployeeState row)
+	{
+		var name = English && !string.IsNullOrWhiteSpace(row.EmployeeNameEn)
+			? row.EmployeeNameEn : row.EmployeeNameAr;
+		return string.IsNullOrWhiteSpace(name)
+			? T.T("payroll.run_employees.unknown_employee") : name!;
+	}
+
+	private string EmployeeSub(PayrollRunEmployeeState row)
+	{
+		var branch = English && !string.IsNullOrWhiteSpace(row.BranchNameEn)
+			? row.BranchNameEn : row.BranchNameAr;
+		var parts = new[] { row.EmployeeCode, branch }
+			.Where(p => !string.IsNullOrWhiteSpace(p));
+		return string.Join(" — ", parts);
+	}
+
+	private static Color StatusColor(string status) => status switch
+	{
+		PayrollRunEmployeeStatuses.Calculated => Color.Success,
+		PayrollRunEmployeeStatuses.Skipped => Color.Warning,
+		PayrollRunEmployeeStatuses.Failed => Color.Error,
+		PayrollRunEmployeeStatuses.Calculating => Color.Primary,
+		_ => Color.Info
+	};
+
+	/// <summary>سبب الحالة بصياغة مفهومة: كود الخطأ المخزن لا يظهر أبداً،
+	/// وكل سبب معروف له شرح وما يجب فعله، والمجهول شرح عام يوجه للملاحظات.</summary>
+	private string Reason(PayrollRunEmployeeState row) => row.CalculationStatus switch
+	{
+		PayrollRunEmployeeStatuses.Calculated =>
+			T.T("payroll.run_employees.reason_calculated"),
+		PayrollRunEmployeeStatuses.Pending =>
+			T.T("payroll.run_employees.reason_pending"),
+		PayrollRunEmployeeStatuses.Calculating =>
+			T.T("payroll.run_employees.reason_calculating"),
+		PayrollRunEmployeeStatuses.Skipped => SkipReason(row.ErrorCode),
+		_ => FailReason(row.ErrorCode)
+	};
+
+	private string SkipReason(string? code) => code switch
+	{
+		"PAYROLL_EMPLOYEE_NOT_ACTIVE" => T.T("payroll.run_employees.skip_not_active"),
+		"PAYROLL_EMPLOYEE_TERMINATED" => T.T("payroll.run_employees.skip_terminated"),
+		"PAYROLL_EMPLOYEE_OUT_OF_RUN_BRANCH" => T.T("payroll.run_employees.skip_other_branch"),
+		"PAYROLL_EMPLOYEE_PROFILE_MISSING" => T.T("payroll.run_employees.skip_no_profile"),
+		"PAYROLL_EMPLOYEE_SUSPENDED" => T.T("payroll.run_employees.skip_suspended"),
+		"PAYROLL_EMPLOYEE_SERVICE_ENDED" => T.T("payroll.run_employees.skip_service_ended"),
+		"PAYROLL_EMPLOYEE_NOT_APPROVED" => T.T("payroll.run_employees.skip_not_approved"),
+		"PAYROLL_EMPLOYEE_OUT_OF_RUN_GROUP" => T.T("payroll.run_employees.skip_other_group"),
+		"PAYROLL_ADJUSTMENT_NO_LINES" => T.T("payroll.run_employees.skip_no_adjustment"),
+		_ => T.T("payroll.run_employees.skip_unknown")
+	};
+
+	private string FailReason(string? code) => code switch
+	{
+		"PAYROLL_TAX_TREATMENT_NOT_FOUND" => T.T("payroll.run_employees.fail_tax_treatment"),
+		"PAYROLL_TAX_POLICY_NOT_FOUND" => T.T("payroll.run_employees.fail_tax_policy"),
+		_ => T.T("payroll.run_employees.fail_unknown")
+	};
+}

@@ -139,6 +139,13 @@ public sealed class PayrollRunEmployeeState
     public Guid Id { get; set; }
     public Guid RunId { get; set; }
     public Guid EmployeeId { get; set; }
+    /// <summary>بيانات الموظف وفرعه للعرض — تُملأ بضم employees/branches
+    /// في ListRunEmployeesAsync حتى لا يعرض الجدول رقم الموظف الداخلي.</summary>
+    public string? EmployeeCode { get; set; }
+    public string? EmployeeNameAr { get; set; }
+    public string? EmployeeNameEn { get; set; }
+    public string? BranchNameAr { get; set; }
+    public string? BranchNameEn { get; set; }
     public int RunSegment { get; set; } = 1;
     public Guid? BranchId { get; set; }
     public string CalculationStatus { get; set; } = PayrollRunEmployeeStatuses.Pending;

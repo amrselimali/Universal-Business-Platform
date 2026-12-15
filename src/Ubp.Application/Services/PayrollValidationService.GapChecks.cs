@@ -76,6 +76,36 @@ public sealed partial class PayrollValidationService
            "and recalculate the run, or change the adjustment's item.");
 
     private static (string Ar, string En) UncoveredRecordMessage(
+        PayrollCheckEvidenceRow row) => row.Reason switch
+    {
+        "attendance_day" => (
+            $"{WhoAr(row)}: عنده {row.Count} يوم حضور بساعات عمل " +
+            $"{Num(row.Amount)} من قبل فترة هذه الدورة، وتاريخها لا تغطيه " +
+            $"أي دورة مرتبات{SampleAr(row)}، فلم تدخل حساب غياب أو تأخير " +
+            "أو إضافي قط. احسب دورة تغطي تاريخها إن كانت مقصودة، أو " +
+            "تجاوز الملاحظة بسبب موثق إن كانت قديمة لا تخص المرتبات.",
+            $"{WhoEn(row)}: has {row.Count} attendance day(s) with " +
+            $"{Num(row.Amount)} worked hours from before this run's " +
+            $"period, and no payroll run covers their date{SampleEn(row)}, " +
+            "so they never entered an absence, lateness or overtime " +
+            "calculation. Calculate a run covering their date if they " +
+            "belong in payroll, or override this note with a documented " +
+            "reason if they are old records that do not."),
+        "execution_line" => (
+            $"{WhoAr(row)}: نفّذ {row.Count} جلسة بإيراد {Money(row.Amount)} " +
+            "من قبل فترة هذه الدورة، وتاريخها لا تغطيه أي دورة مرتبات" +
+            $"{SampleAr(row)}، فلم تدخل حساب عمولة قط. احسب دورة تغطي " +
+            "تاريخها إن كانت لها عمولة، أو تجاوز الملاحظة بسبب موثق.",
+            $"{WhoEn(row)}: performed {row.Count} session(s) with revenue " +
+            $"{Money(row.Amount)} from before this run's period, and no " +
+            $"payroll run covers their date{SampleEn(row)}, so they never " +
+            "entered a commission calculation. Calculate a run covering " +
+            "their date if they earn commission, or override this note " +
+            "with a documented reason."),
+        _ => UncoveredAdjustmentOrCommissionMessage(row)
+    };
+
+    private static (string Ar, string En) UncoveredAdjustmentOrCommissionMessage(
         PayrollCheckEvidenceRow row) => row.Reason == "held_commission"
         ? ($"{WhoAr(row)}: عنده {row.Count} عمولة معلّقة بمبلغ " +
            $"{Money(row.Amount)} من قبل فترة هذه الدورة، وتاريخها لا تغطيه " +

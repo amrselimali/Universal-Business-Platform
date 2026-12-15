@@ -237,6 +237,9 @@ public sealed partial class PayrollValidationService
             "draft_charges" => ("تحميلات على موظفين أو حسابات مسودة لم تُرحَّل",
                 "draft charges to employees or accounts that are not posted yet",
                 "بمبلغ", "totalling"),
+            "draft_executions" => ("تنفيذات جلسات مسودة لم تُرحَّل",
+                "draft session executions that are not posted yet",
+                "بإيراد", "with revenue"),
             _ => ("إجازات معلقة لم تُعتمد بعد",
                 "pending leave requests that are not approved yet",
                 "بمجموع أيام", "totalling days")

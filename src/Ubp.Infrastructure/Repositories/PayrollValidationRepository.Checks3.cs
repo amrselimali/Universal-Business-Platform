@@ -119,7 +119,8 @@ public sealed partial class PayrollValidationRepository
             ORDER BY d.kind LIMIT 200
             """, new { branchId = run.BranchId, executorsOnly }, ct);
 
-    /// <summary>7) تسوية مرتبات معتمدة بلا بند في فترة متغيرات الدورة.</summary>
+    /// <summary>7) تسوية مرتبات معتمدة بلا بند حتى نهاية فترة الدورة
+    /// (داخل الفترة أو قبلها — بلا بند لا تدخل أي حساب أبداً).</summary>
     public Task<IReadOnlyList<PayrollCheckEvidenceRow>> ApprovedAdjustmentWithoutItemAsync(
         PayrollRun run, bool executorsOnly, CancellationToken ct = default) =>
         QueryRowsAsync($"""
@@ -132,7 +133,7 @@ public sealed partial class PayrollValidationRepository
             FROM payroll_adjustments a
             JOIN employees e ON e.id = a.employee_id
             WHERE a.payroll_item_id IS NULL
-              AND a.effective_date BETWEEN @from AND @to
+              AND a.effective_date <= @to
               AND (lower(a.status) = 'approved'
                    OR (lower(a.status) = 'calculated'
                        AND a.calculated_in_run_id = @runId))

@@ -47,6 +47,11 @@ public interface IPayrollOperationsRepository
     /// <summary>إلغاء معتمد قبل الحساب فقط (0303).</summary>
     Task<bool> CancelAdjustmentAsync(Guid id, Guid? actorUserId = null, string? actorName = null, CancellationToken ct = default);
     /// <summary>تعليم التسويات التي دخلت الحساب: calculated + رقم الدورة (0303).</summary>
+    /// <summary>قفل حساب المرتبات قبل بدء حساب أي دورة: يمنع دورتين
+    /// متزامنتين من قراءة نفس التسوية المعتمدة وحسابها مرتين. يعيد null
+    /// إن كان حساب آخر جارياً، ويُحرَّر القفل بالتخلص من المعاد.</summary>
+    Task<IAsyncDisposable?> TryAcquirePayrollCalculationLockAsync(
+        CancellationToken ct = default);
     Task<int> MarkAdjustmentsCalculatedAsync(IReadOnlyCollection<Guid> ids, Guid runId, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollAdjustmentAuditRow>> ListAdjustmentAuditAsync(Guid adjustmentId, CancellationToken ct = default);
     /// <summary>إلغاء دورة: تسوياتها المحسوبة ترجع مسودة (0303).</summary>

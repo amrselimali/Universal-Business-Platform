@@ -93,6 +93,15 @@ public sealed partial class PayrollRunCalculationService
                 or PayrollRunStatuses.UnderReview))
             throw new InvalidOperationException("PAYROLL_RUN_LOCKED");
 
+        // قفل قبل الحساب: حساب دورة واحدة في المرة، حتى لا تقرأ دورتان
+        // متزامنتان نفس التسوية المعتمدة فتحسبانها مرتين قبل تعليمها.
+        await using var calculationLock =
+            await _operations.TryAcquirePayrollCalculationLockAsync(ct)
+            ?? throw new InvalidOperationException(
+                "يوجد حساب دورة مرتبات جارٍ الآن، فلم يبدأ حساب هذه الدورة " +
+                "حتى لا تُحسب تسوية واحدة مرتين. انتظر انتهاء الحساب الجاري " +
+                "ثم أعد المحاولة.");
+
         var calculating = await TransitionAsync(run, PayrollRunStatuses.Calculating, ct);
         await _runs.ClearIssuesAsync(runId, ct);
         await _runs.ResetRunEmployeesAsync(runId, ct);

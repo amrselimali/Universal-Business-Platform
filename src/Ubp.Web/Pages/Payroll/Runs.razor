@@ -224,21 +224,7 @@ else
 			}
 			@if (_stats is { Total: > 0 })
 			{
-				<MudStack Row="true" Spacing="2" Class="mt-4">
-					<MudChip T="string" Size="Size.Small" Color="Color.Default">إجمالي: @_stats.Total</MudChip>
-					<MudChip T="string" Size="Size.Small" Color="Color.Success">محسوب: @_stats.Calculated</MudChip>
-					<MudChip T="string" Size="Size.Small" Color="Color.Error">فاشل: @_stats.Failed</MudChip>
-					<MudChip T="string" Size="Size.Small" Color="Color.Warning">مستبعد: @_stats.Skipped</MudChip>
-					<MudChip T="string" Size="Size.Small" Color="Color.Info">معلق: @_stats.Pending</MudChip>
-				</MudStack>
-				<MudTable Items="_runEmployees" Dense="true" Class="mt-2">
-					<HeaderContent><MudTh>الموظف</MudTh><MudTh>الحالة</MudTh><MudTh>المحاولات</MudTh><MudTh>كود الخطأ</MudTh><MudTh>إصدار المحرك</MudTh></HeaderContent>
-					<RowTemplate>
-						<MudTd>@context.EmployeeId</MudTd><MudTd>@context.CalculationStatus</MudTd>
-						<MudTd>@context.Attempts</MudTd><MudTd>@context.ErrorCode</MudTd>
-						<MudTd>@context.EngineVersion</MudTd>
-					</RowTemplate>
-				</MudTable>
+				<PayrollRunEmployeesTable Items="_runEmployees" Stats="_stats" />
 			}
 
 			@if (_selectedRun.Status == PayrollRunStatuses.Paid)

@@ -168,7 +168,8 @@ public sealed partial class PayrollValidationRepository
 
     /// <summary>
     /// سجلات قبل فترة الدورة لا تغطيها أي دورة مرتبات: تسويات معتمدة لم
-    /// تُحسب قط، وعمولات معلّقة، وتاريخها خارج نوافذ متغيرات كل الدورات
+    /// تُحسب قط، وعمولات معلّقة، وأيام حضور، وسطور تنفيذ مرحَّلة،
+    /// وتاريخها خارج نوافذ متغيرات كل الدورات
     /// غير الملغاة لفرعها — تقرير بما لن يفحصه أحد إن لم يُنتبه له.
     /// </summary>
     public Task<IReadOnlyList<PayrollCheckEvidenceRow>> RecordsWithoutCoveringRunAsync(
@@ -207,6 +208,40 @@ public sealed partial class PayrollValidationRepository
                         AND (r.branch_id IS NULL OR e.branch_id IS NULL
                              OR r.branch_id = e.branch_id)
                         AND ce.execution_date
+                            BETWEEN r.variables_from AND r.variables_to)
+                UNION ALL
+                SELECT d.employee_id, 'attendance_day', d.work_date,
+                       COALESCE(d.worked_hours, 0)
+                FROM attendance_daily d
+                JOIN employees e ON e.id = d.employee_id
+                WHERE d.work_date < @from
+                  AND (@branchId::uuid IS NULL OR e.branch_id = @branchId
+                       OR e.branch_id IS NULL)
+                  AND (NOT @executorsOnly OR e.is_service_executor)
+                  AND NOT EXISTS (SELECT 1 FROM payroll_runs r
+                      WHERE r.status <> 'cancelled'
+                        AND COALESCE(r.run_type, 'REGULAR') = 'REGULAR'
+                        AND (r.branch_id IS NULL OR e.branch_id IS NULL
+                             OR r.branch_id = e.branch_id)
+                        AND d.work_date
+                            BETWEEN r.variables_from AND r.variables_to)
+                UNION ALL
+                SELECT el.employee_id, 'execution_line', be.execution_date,
+                       COALESCE(el.net_amount, el.total_amount, 0)
+                FROM booking_execution_lines el
+                JOIN booking_executions be ON be.id = el.execution_id
+                JOIN employees e ON e.id = el.employee_id
+                WHERE be.status = 'posted' AND NOT be.is_reversed
+                  AND be.execution_date < @from
+                  AND (@branchId::uuid IS NULL OR e.branch_id = @branchId
+                       OR e.branch_id IS NULL)
+                  AND (NOT @executorsOnly OR e.is_service_executor)
+                  AND NOT EXISTS (SELECT 1 FROM payroll_runs r
+                      WHERE r.status <> 'cancelled'
+                        AND COALESCE(r.run_type, 'REGULAR') = 'REGULAR'
+                        AND (r.branch_id IS NULL OR e.branch_id IS NULL
+                             OR r.branch_id = e.branch_id)
+                        AND be.execution_date
                             BETWEEN r.variables_from AND r.variables_to))
             SELECT {EmpCols}, COUNT(*)::int AS Count,
                    COALESCE(SUM(u.amount), 0) AS Amount, u.kind AS Reason,
