@@ -13,10 +13,11 @@
 		white-space: nowrap; border-collapse: collapse;
 		table-layout: fixed; width: max-content; min-width: 100%;
 	}
-	.ubp-run-results tr { height: 14px; }
+	/* ارتفاع موحد لكل الصفوف: الهيدر والموظفون والإجمالي 28px. */
+	.ubp-run-results tr { height: 28px; }
 	.ubp-run-results th, .ubp-run-results td {
-		width: 130px; height: 14px; max-height: 14px;
-		padding: 0 8px !important; line-height: 1 !important;
+		width: 130px; height: 28px; max-height: 28px;
+		padding: 2px 8px !important; line-height: 1.15 !important;
 		border-bottom: 1px solid var(--mud-palette-lines-default);
 		overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
 	}
@@ -47,6 +48,12 @@
 	.ubp-run-results tbody tr:nth-child(even) td { background: var(--mud-palette-background-grey); }
 	.ubp-run-results .ubp-deduction { color: var(--mud-palette-error); }
 	.ubp-run-results .ubp-actions { width: 44px; text-align: center; }
+	/* زر قائمة ⋮ بحجمه الافتراضي كان يرفع صفوف الموظفين فوق الهيدر
+	   والإجمالي رغم تحديد ارتفاع الصف، فيُقيَّد داخل ارتفاع الصف. */
+	.ubp-run-results .ubp-actions .mud-icon-button {
+		width: 28px; height: 24px; min-height: 24px; padding: 0 !important;
+	}
+	.ubp-run-results .ubp-actions .mud-icon-root { font-size: 1.1rem; }
 	.ubp-run-results .ubp-amount button {
 		background: none; border: none; padding: 0; font: inherit; color: inherit;
 		font-variant-numeric: tabular-nums; text-decoration: none;
