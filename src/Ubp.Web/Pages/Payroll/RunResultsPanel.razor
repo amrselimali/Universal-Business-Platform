@@ -1,42 +1,65 @@
 @inject PayrollRunService PayrollRuns
 @inject UiCulture T
 
-@* نتائج الدورة: بنود المرتب أعمدة بأسمائها حرفياً، وكل رقم قابل
-   للضغط لعرض تفاصيل حسابه أسفل الجدول، وهيدر وصف إجمالي مميزان
-   وصفوف مضغوطة. عرض فقط بلا أي تغيير حساب. *@
+@* كشف مرتبات الدورة: بنود المرتب أعمدة بأسمائها حرفياً وكل رقم قابل
+   للضغط لعرض أسطر مصدره الفعلية أسفل الجدول، بلا عمود خصومات تجميعي.
+   تنسيق موحد: كل الصفوف ارتفاع واحد ضيق، الهيدر بنفس تنسيق صف
+   الإجمالي تماماً، أعمدة البنود وما بعدها بعرض واحد ومحاذاة لليمين
+   (عناوين وأرقام وإجماليات) والموظف وحده أوسع، وبلا خط تحت الأرقام
+   ومؤشر يد عند المرور فقط. عرض فقط بلا أي تغيير حساب. *@
 <style>
 	.ubp-run-results { overflow-x: auto; font-size: .82rem; }
-	.ubp-run-results table { white-space: nowrap; border-collapse: collapse; }
+	.ubp-run-results table {
+		white-space: nowrap; border-collapse: collapse;
+		table-layout: fixed; width: max-content; min-width: 100%;
+	}
+	.ubp-run-results tr { height: 28px; }
 	.ubp-run-results th, .ubp-run-results td {
+		width: 130px; height: 28px; max-height: 28px;
 		padding: 2px 8px !important; line-height: 1.15 !important;
 		border-bottom: 1px solid var(--mud-palette-lines-default);
+		overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
 	}
-	.ubp-run-results thead th {
-		background: var(--mud-palette-primary); color: var(--mud-palette-primary-text);
-		font-weight: 700; text-align: center; position: sticky; top: 0; z-index: 2;
+	.ubp-run-results thead th, .ubp-run-results tfoot td {
+		background: var(--mud-palette-primary-lighten, var(--mud-palette-background-grey));
+		color: var(--mud-palette-text-primary);
+		font-weight: 800; border-top: 2px solid var(--mud-palette-primary);
+		border-bottom: 2px solid var(--mud-palette-primary);
 	}
-	.ubp-run-results thead th.ubp-sticky-employee { z-index: 3; text-align: start; }
+	.ubp-run-results thead th { position: sticky; top: 0; z-index: 2; }
+	.ubp-run-results th.ubp-amount, .ubp-run-results td.ubp-amount {
+		text-align: right; font-variant-numeric: tabular-nums;
+	}
 	.ubp-run-results .ubp-sticky-employee {
-		position: sticky; inset-inline-start: 0; z-index: 1;
-		background: var(--mud-palette-surface); font-weight: 600;
+		width: 240px; position: sticky; inset-inline-start: 0; z-index: 1;
+		background: var(--mud-palette-surface); font-weight: 600; text-align: start;
+	}
+	.ubp-run-results thead th.ubp-sticky-employee { z-index: 3; }
+	.ubp-run-results thead th.ubp-sticky-employee,
+	.ubp-run-results tfoot td.ubp-sticky-employee {
+		background: var(--mud-palette-primary-lighten, var(--mud-palette-background-grey));
 	}
 	.ubp-run-results tbody tr:nth-child(even) td { background: var(--mud-palette-background-grey); }
-	.ubp-run-results tbody tr:nth-child(even) td.ubp-sticky-employee { background: var(--mud-palette-background-grey); }
-	.ubp-run-results tfoot td {
-		background: var(--mud-palette-primary-lighten, var(--mud-palette-background-grey));
-		font-weight: 800; border-top: 2px solid var(--mud-palette-primary);
-	}
 	.ubp-run-results .ubp-deduction { color: var(--mud-palette-error); }
-	.ubp-run-results .ubp-amount { text-align: end; font-variant-numeric: tabular-nums; }
-	.ubp-run-results .ubp-actions { width: 1%; text-align: center; }
+	.ubp-run-results .ubp-actions { width: 44px; text-align: center; }
 	.ubp-run-results .ubp-amount button {
-		background: none; border: none; padding: 0; cursor: pointer;
-		font: inherit; color: inherit; font-variant-numeric: tabular-nums;
-		text-decoration: underline dotted; text-underline-offset: 3px;
+		background: none; border: none; padding: 0; font: inherit; color: inherit;
+		font-variant-numeric: tabular-nums; text-decoration: none;
 	}
-	.ubp-run-results .ubp-amount button:hover { color: var(--mud-palette-primary); }
+	.ubp-run-results .ubp-amount button:hover {
+		cursor: pointer; color: var(--mud-palette-primary);
+	}
 	.ubp-amount-detail { margin-top: 8px; }
-	.ubp-amount-detail table { white-space: normal; }
+	.ubp-amount-detail table { white-space: normal; width: 100%; }
+	.ubp-amount-detail tr { height: auto; }
+	.ubp-amount-detail th, .ubp-amount-detail td {
+		width: auto; height: auto; max-height: none; overflow: visible;
+	}
+	.ubp-amount-detail .ubp-detail-date { width: 110px; white-space: nowrap; }
+	.ubp-amount-detail .ubp-detail-amount {
+		width: 130px; text-align: right; font-variant-numeric: tabular-nums;
+	}
+	.ubp-amount-detail tr.ubp-detail-info td { color: var(--mud-palette-text-secondary); }
 </style>
 <div class="ubp-run-results">
 	<MudSimpleTable Dense="true" Hover="true">
@@ -45,10 +68,9 @@
 				<th class="ubp-sticky-employee">@T.T("payroll.runs.result_employee")</th>
 				@foreach (var column in _columns)
 				{
-					<th>@ItemLabel(column.Representative)</th>
+					<th class="ubp-amount" title="@ItemLabel(column.Representative)">@ItemLabel(column.Representative)</th>
 				}
-				<th>@T.T("payroll.runs.result_deductions")</th>
-				<th>@T.T("payroll.runs.result_net")</th>
+				<th class="ubp-amount">@T.T("payroll.runs.result_net")</th>
 				<th class="ubp-actions"></th>
 			</tr>
 		</thead>
@@ -56,13 +78,13 @@
 			@foreach (var result in Results)
 			{
 				<tr>
-					<td class="ubp-sticky-employee">@EmployeeLabel(result)</td>
+					<td class="ubp-sticky-employee" title="@EmployeeLabel(result)">@EmployeeLabel(result)</td>
 					@foreach (var column in _columns)
 					{
 						<td class="ubp-amount @CellClass(column)">
 							@if (HasAmount(result, column))
 							{
-								<button type="button" @onclick="() => ShowCellDetail(result, column)">@CellText(result, column)</button>
+								<button type="button" @onclick="() => ShowCellDetailAsync(result, column)">@CellText(result, column)</button>
 							}
 							else
 							{
@@ -70,9 +92,6 @@
 							}
 						</td>
 					}
-					<td class="ubp-amount">
-						<button type="button" @onclick="() => ShowDeductionsDetail(result)">@result.DeductionsAmount.ToString("N2")</button>
-					</td>
 					<td class="ubp-amount">
 						<button type="button" @onclick="() => ShowNetDetail(result)">@DisplayedNet(result).ToString("N2")</button>
 					</td>
@@ -100,9 +119,6 @@
 						</td>
 					}
 					<td class="ubp-amount">
-						<button type="button" @onclick="ShowDeductionsTotalDetail">@Results.Sum(r => r.DeductionsAmount).ToString("N2")</button>
-					</td>
-					<td class="ubp-amount">
 						<button type="button" @onclick="ShowNetTotalDetail">@Results.Sum(DisplayedNet).ToString("N2")</button>
 					</td>
 					<td class="ubp-actions"></td>
@@ -118,29 +134,51 @@
 				<MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
 							   OnClick="() => _detailTitle = null" />
 			</MudStack>
-			<MudSimpleTable Dense="true">
-				<thead>
-					<tr>
-						<th>@T.T("payroll.runs.detail_source")</th>
-						<th class="ubp-amount">@T.T("payroll.runs.detail_amount")</th>
-					</tr>
-				</thead>
-				<tbody>
-					@foreach (var line in _detailLines)
-					{
+			@if (_detailLoading)
+			{
+				<MudProgressCircular Indeterminate="true" Size="Size.Small" />
+			}
+			else
+			{
+				<MudSimpleTable Dense="true">
+					<thead>
 						<tr>
-							<td>@line.Label</td>
-							<td class="ubp-amount">@line.Amount.ToString("N2")</td>
+							<th class="ubp-detail-date">@T.T("payroll.runs.detail_date")</th>
+							<th>@T.T("payroll.runs.detail_source")</th>
+							<th>@T.T("payroll.runs.detail_info")</th>
+							<th class="ubp-detail-amount">@T.T("payroll.runs.detail_amount")</th>
 						</tr>
-					}
-				</tbody>
-				<tfoot>
-					<tr>
-						<td>@T.T("payroll.runs.result_total")</td>
-						<td class="ubp-amount">@_detailLines.Sum(l => l.Amount).ToString("N2")</td>
-					</tr>
-				</tfoot>
-			</MudSimpleTable>
+					</thead>
+					<tbody>
+						@foreach (var line in _detailLines)
+						{
+							<tr class="@(line.IsInfo ? "ubp-detail-info" : null)">
+								<td class="ubp-detail-date">@(line.Date?.ToString("yyyy-MM-dd") ?? "—")</td>
+								<td>@DetailLineTitle(line)</td>
+								<td>@DetailLineInfo(line)</td>
+								<td class="ubp-detail-amount">@DetailLineAmount(line).ToString("N2")</td>
+							</tr>
+						}
+						@if (DetailTotal() != _detailClickedAmount)
+						{
+							<tr class="ubp-detail-info">
+								<td class="ubp-detail-date">—</td>
+								<td>@T.T("payroll.runs.detail_difference")</td>
+								<td>@T.T("payroll.runs.detail_difference_note")</td>
+								<td class="ubp-detail-amount">@((_detailClickedAmount - DetailTotal()).ToString("N2"))</td>
+							</tr>
+						}
+					</tbody>
+					<tfoot>
+						<tr>
+							<td class="ubp-detail-date"></td>
+							<td>@T.T("payroll.runs.result_total")</td>
+							<td></td>
+							<td class="ubp-detail-amount">@DetailTotal().ToString("N2")</td>
+						</tr>
+					</tfoot>
+				</MudSimpleTable>
+			}
 		</MudPaper>
 	}
 	@if (_loading)
