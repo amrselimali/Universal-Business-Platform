@@ -18,6 +18,9 @@ public sealed class PayrollFormulaService
     public static readonly string[] BaseVariables =
     {
         "BASE", "GROSS", "CONTRACT_GROSS", "WORKED_HOURS", "OVERTIME_HOURS", "ABSENCE_HOURS",
+        // (0297) سعر ساعة الموظف نفسه الذي يسعّر به المحرك الغياب/التأخير/الإضافي —
+        // متاح لأي معادلة تريد أجراً بالساعات بلا تكرار السعر في نص المعادلة.
+        "HOURLY_RATE",
         "ADJUSTMENTS", "DEDUCTIONS", "LOAN_DEDUCTION", "PENALTY_DEDUCTION",
         "ABSENCE_DEDUCTION", "OVERTIME_AMOUNT",
         // إعداد يُحقن لكل موظف من جدول نسب الإدارة — صفر لمن لا سجل له (0291).

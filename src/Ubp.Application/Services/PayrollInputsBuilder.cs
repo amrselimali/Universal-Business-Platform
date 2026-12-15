@@ -160,7 +160,10 @@ public static class PayrollInputsBuilder
             ["ABSENCE_DEDUCTION"] = absenceDeduction,
             ["LATE_HOURS"] = totalLateHours,
             ["LATE_DEDUCTION"] = lateDeduction,
-            ["OVERTIME_AMOUNT"] = overtimeAmount
+            ["OVERTIME_AMOUNT"] = overtimeAmount,
+            // (0297) سعر الساعة الفعلي (الصريح في ملف الموظف أو المشتق) كمتغير
+            // متاح للمعادلات — لا يغيّر أي بند لا يستخدمه.
+            ["HOURLY_RATE"] = hourlyRate
         };
 
         // مبالغ التسويات الموجبة غير الخاضعة للضريبة/التأمين لكل بند — تُخصم من وعاء سطر البند
