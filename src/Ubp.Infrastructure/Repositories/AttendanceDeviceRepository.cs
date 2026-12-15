@@ -119,9 +119,9 @@ public sealed partial class AttendanceDeviceRepository : IAttendanceDeviceReposi
         var inserted = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
             INSERT INTO attendance_ingest_log
                 (id, device_id, device_employee_code, employee_id, event_timestamp, work_date,
-                 direction, device_record_no, status, reason, payload, event_local_time)
+                 direction, device_record_no, status, reason, payload, event_local_time, import_batch_id)
             VALUES (@Id, @DeviceId, @DeviceEmployeeCode, @EmployeeId, @EventTimestamp, @WorkDate,
-                 @Direction, @DeviceRecordNo, 'accepted', 'accepted', @Payload, @EventLocalTime)
+                 @Direction, @DeviceRecordNo, 'accepted', 'accepted', @Payload, @EventLocalTime, @ImportBatchId)
             ON CONFLICT (device_id, device_employee_code, event_timestamp, direction)
                 WHERE status = 'accepted' DO NOTHING
             RETURNING id
@@ -135,9 +135,9 @@ public sealed partial class AttendanceDeviceRepository : IAttendanceDeviceReposi
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO attendance_ingest_log
                 (id, device_id, device_employee_code, employee_id, event_timestamp, work_date,
-                 direction, device_record_no, status, reason, payload, event_local_time)
+                 direction, device_record_no, status, reason, payload, event_local_time, import_batch_id)
             VALUES (@Id, @DeviceId, @DeviceEmployeeCode, @EmployeeId, @EventTimestamp, @WorkDate,
-                 @Direction, @DeviceRecordNo, 'rejected', @Reason, @Payload, @EventLocalTime)
+                 @Direction, @DeviceRecordNo, 'rejected', @Reason, @Payload, @EventLocalTime, @ImportBatchId)
             """, row, cancellationToken: ct));
     }
 

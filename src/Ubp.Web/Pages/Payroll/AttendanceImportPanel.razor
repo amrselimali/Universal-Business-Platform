@@ -1,6 +1,7 @@
 @inject IAttendanceDeviceRepository Devices
 @inject AttendanceSyncService Sync
 @inject AttendanceFileImportService FileImport
+@inject AttendanceCorrectionService Corrections
 
 <MudPaper Elevation="0" Class="ubp-card mb-4">
 	<MudText Typo="Typo.h6" class="mb-2">استيراد البصمة — سحب أون لاين (Pull) أو ملف Excel / CSV</MudText>
@@ -91,4 +92,44 @@
 		}
 	}
 
+
+	<MudDivider Class="my-3" />
+	<MudText Typo="Typo.subtitle2" class="mb-2">دفعات الاستيراد الأخيرة</MudText>
+	@if (_batches.Count == 0)
+	{ <MudText Typo="Typo.caption" class="ubp-muted">لا توجد دفعات استيراد مسجلة بعد.</MudText> }
+	else
+	{
+		<MudSimpleTable Dense="true">
+			<thead><tr><th>الوقت</th><th>الجهاز</th><th>الملف</th><th>مقبول</th><th>مرفوض</th><th>الحالة</th><th></th></tr></thead>
+			<tbody>
+			@foreach (var batch in _batches)
+			{
+				<tr>
+					<td>@batch.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+					<td>@batch.DeviceCode</td>
+					<td>@(batch.FileName ?? batch.Source)</td>
+					<td>@batch.AcceptedCount</td>
+					<td>@batch.RejectedCount</td>
+					<td>@(batch.Status == "cancelled" ? "ملغاة" : "نشطة")</td>
+					<td>
+						@if (batch.Status == "active")
+						{ <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" OnClick="() => AskCancelBatch(batch)">إلغاء الدفعة</MudButton> }
+					</td>
+				</tr>
+			}
+			</tbody>
+		</MudSimpleTable>
+	}
+
+	<MudDialog @bind-Visible="_cancelVisible">
+		<TitleContent>إلغاء دفعة الاستيراد @(_cancelBatch?.FileName)</TitleContent>
+		<DialogContent>
+			<MudText Typo="Typo.body2" Class="mb-2">ستُلغى بصمات الدفعة وتُعاد حساب الأيام المتأثرة. الأيام المعتمدة أو داخل دورة معتمدة تمنع الإلغاء.</MudText>
+			<MudTextField @bind-Value="_cancelReason" Label="السبب (إلزامي)" Variant="Variant.Outlined" Lines="2" Immediate="true" />
+		</DialogContent>
+		<DialogActions>
+			<MudButton OnClick="() => _cancelVisible = false">رجوع</MudButton>
+			<MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="ConfirmCancelBatchAsync">إلغاء الدفعة</MudButton>
+		</DialogActions>
+	</MudDialog>
 </MudPaper>

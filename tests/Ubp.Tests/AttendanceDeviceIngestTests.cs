@@ -204,10 +204,11 @@ public sealed class AttendanceDeviceIngestTests : IClassFixture<TestDb>
         });
         Assert.Equal(1, await OperationsRepo().ApproveAttendanceAsync(date, date, employeeId, actor.UserId));
 
-        // حدث مستورَد بعد الاعتماد يُقبَل ويُسجَّل، لكن اليومية المعتمَدة لا تُمس.
+        // حدث مستورَد بعد الاعتماد يُرفَض صراحة (0292) واليومية المعتمَدة لا تُمس.
         var response = await IngestService().IngestAsync(device,
             new[] { Ev("M-S8", DayIn, "in"), Ev("M-S8", DayOut, "out") });
-        Assert.All(response.Results, r => Assert.True(r.Accepted));
+        Assert.All(response.Results, r => Assert.False(r.Accepted));
+        Assert.All(response.Results, r => Assert.Equal("attendance_day_locked", r.Reason));
 
         var row = Assert.Single(await OperationsRepo().ListAttendanceAsync(date, date, employeeId));
         Assert.Equal("approved", row.Status);

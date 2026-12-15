@@ -33,4 +33,15 @@ public interface IAttendanceDeviceRepository
     Task<IReadOnlyList<AttendanceSyncRun>> ListRecentSyncRunsAsync(Guid deviceId, int limit = 20, CancellationToken ct = default);
     Task<IReadOnlyList<AttendanceImportProfile>> ListImportProfilesAsync(Guid deviceId, CancellationToken ct = default);
     Task UpsertImportProfileAsync(AttendanceImportProfile profile, Guid? createdBy, CancellationToken ct = default);
+
+    // -- دفعات الاستيراد وإلغاء البصمات (0292) --
+    Task<Guid> CreateImportBatchAsync(AttendanceImportBatch batch, Guid? createdBy, CancellationToken ct = default);
+    Task FinishImportBatchAsync(Guid batchId, int accepted, int rejected, CancellationToken ct = default);
+    Task<IReadOnlyList<AttendanceImportBatch>> ListRecentImportBatchesAsync(Guid? deviceId = null, int limit = 20, CancellationToken ct = default);
+    Task<AttendanceImportBatch?> GetImportBatchAsync(Guid batchId, CancellationToken ct = default);
+    Task<IReadOnlyList<(Guid EmployeeId, DateOnly WorkDate)>> ListBatchAffectedDaysAsync(Guid batchId, CancellationToken ct = default);
+    Task<int> CancelImportBatchAsync(Guid batchId, Guid userId, string reason, CancellationToken ct = default);
+    Task<IReadOnlyList<AttendanceIngestLogRow>> ListDayPunchesAsync(Guid employeeId, DateOnly workDate, CancellationToken ct = default);
+    Task<AttendanceIngestLogRow?> CancelPunchAsync(Guid punchId, Guid userId, string reason, CancellationToken ct = default);
+    Task<int> CancelDayPunchesAsync(Guid employeeId, DateOnly workDate, Guid userId, string reason, CancellationToken ct = default);
 }

@@ -4,6 +4,7 @@
 @inject IPayrollAttendanceQueries Operations
 @inject IBranchRepository Branches
 @inject IEmployeeOptionsQuery EmployeeOptions
+@inject AttendanceCorrectionService Corrections
 
 <PageTitle>الحضور والانصراف</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -115,13 +116,76 @@ else
 				<MudTd>@context.TotalOvertimeHours.ToString("N2")</MudTd>
 				<MudTd>@context.AbsenceHours.ToString("N2")</MudTd>
 				<MudTd>@context.AbsenceDays.ToString("N2")</MudTd>
-				<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == "processed" ? Color.Success : Color.Default)">@StatusLabel(context.Status)</MudChip></MudTd>
-				<MudTd><MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => EditRow(context)">تعديل</MudButton></MudTd>
+				<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == "approved" ? Color.Primary : context.Status == "processed" ? Color.Success : Color.Default)">@StatusLabel(context.Status)</MudChip></MudTd>
+				<MudTd>
+					<MudStack Row="true" Spacing="1">
+						<MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => EditRow(context)">تعديل</MudButton>
+						<MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => ShowPunchesAsync(context)">بصمات</MudButton>
+						@if (CanDelete)
+						{ <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="() => DeleteDay(context)">حذف اليوم</MudButton> }
+						@if (CanApprove && context.Status == "approved")
+						{ <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning" OnClick="() => UnapproveDay(context)">تراجع عن الاعتماد</MudButton> }
+					</MudStack>
+				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد يوميات في الفترة المحددة — سجّل يدوياً أو استورد البصمة.</MudText></NoRecordsContent>
 		</MudTable>
 
-		<MudButton OnClick="ApproveAsync" Color="Color.Success" Variant="Variant.Outlined" Class="mt-3"
-				   StartIcon="@Icons.Material.Filled.DoneAll" Disabled="_busy">اعتماد اليوميات في الفترة المعروضة</MudButton>
+		<MudStack Row="true" Spacing="2" Class="mt-3">
+			@if (CanApprove)
+			{
+				<MudButton OnClick="ApproveAsync" Color="Color.Success" Variant="Variant.Outlined"
+						   StartIcon="@Icons.Material.Filled.DoneAll" Disabled="_busy">اعتماد اليوميات في الفترة المعروضة</MudButton>
+				<MudButton OnClick="UnapprovePeriod" Color="Color.Warning" Variant="Variant.Outlined"
+						   Disabled="_busy">تراجع عن اعتماد الفترة</MudButton>
+			}
+			@if (CanEdit)
+			{
+				<MudButton OnClick="EditRangeAsync" Color="Color.Primary" Variant="Variant.Outlined"
+						   Disabled="_busy">تطبيق الوقتين على أيام الموظف في الفترة</MudButton>
+			}
+		</MudStack>
 	</MudPaper>
+	<MudDialog @bind-Visible="_reasonVisible">
+		<TitleContent>@_reasonTitle</TitleContent>
+		<DialogContent>
+			<MudTextField @bind-Value="_reasonText" Label="السبب (إلزامي)" Variant="Variant.Outlined"
+						  Lines="2" Immediate="true" />
+		</DialogContent>
+		<DialogActions>
+			<MudButton OnClick="() => _reasonVisible = false">إلغاء</MudButton>
+			<MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="ConfirmReasonAsync">تأكيد</MudButton>
+		</DialogActions>
+	</MudDialog>
+
+	<MudDialog @bind-Visible="_punchesVisible">
+		<TitleContent>بصمات @(_punchRow?.EmployeeName) — @(_punchRow?.WorkDate.ToString("yyyy-MM-dd"))</TitleContent>
+		<DialogContent>
+			@if (_punches.Count == 0)
+			{ <MudText>لا توجد بصمات مقبولة في هذا اليوم.</MudText> }
+			else
+			{
+				<MudSimpleTable Dense="true">
+					<thead><tr><th>الوقت</th><th>الاتجاه</th><th>رقم السجل</th><th></th></tr></thead>
+					<tbody>
+					@foreach (var punch in _punches)
+					{
+						<tr>
+							<td>@(punch.EventLocalTime?.ToString("HH:mm") ?? punch.EventTimestamp.ToString("HH:mm"))</td>
+							<td>@(punch.Direction == "in" ? "دخول" : "خروج")</td>
+							<td>@(punch.DeviceRecordNo ?? "—")</td>
+							<td>
+								@if (CanDelete)
+								{ <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" OnClick="() => DeletePunch(punch)">حذف البصمة</MudButton> }
+							</td>
+						</tr>
+					}
+					</tbody>
+				</MudSimpleTable>
+			}
+		</DialogContent>
+		<DialogActions>
+			<MudButton OnClick="() => _punchesVisible = false">إغلاق</MudButton>
+		</DialogActions>
+	</MudDialog>
 }

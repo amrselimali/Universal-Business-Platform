@@ -55,7 +55,9 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
             || attendance.WeekendOvertimeHours < 0)
             throw new ArgumentOutOfRangeException(nameof(attendance), "Attendance hours cannot be negative.");
         await using var connection = await _factory.OpenAsync(ct);
-        await connection.ExecuteAsync(new CommandDefinition("""
+        // حارس مركزي (0292): لا كتابة فوق يومية معتمدة من أي باب (استيراد،
+        // حفظ يدوي، تطبيق وردية، استكمال) — التراجع عن الاعتماد أولاً.
+        var written = await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO attendance_daily
                 (id, employee_id, work_date, worked_hours, overtime_hours, absence_hours,
                  weekend_overtime_hours, weekend_overtime_multiplier, check_in, check_out, status)
@@ -69,7 +71,10 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
                 check_in = EXCLUDED.check_in, check_out = EXCLUDED.check_out,
                 status = EXCLUDED.status,
                 version = attendance_daily.version + 1
+            WHERE attendance_daily.status <> 'approved'
             """, attendance, cancellationToken: ct));
+        if (written == 0)
+            throw new ValidationAppException("validation.attendance_day_approved");
     }
 
     public async Task<IReadOnlyList<PayrollLeaveRequest>> ListLeavesAsync(DateOnly from, DateOnly to,

@@ -3273,5 +3273,11 @@
   "payroll.runs.detail_employer_cost": "تكلفة صاحب العمل",
   "payroll.runs.detail_tax_credit_carried": "رصيد ضريبي مرحّل للفترة التالية",
   "payroll.runs.detail_insurable_base": "الوعاء التأميني",
-  "payroll.runs.detail_health_base": "وعاء التأمين الصحي الشامل"
+  "payroll.runs.detail_health_base": "وعاء التأمين الصحي الشامل",
+  "validation.attendance_day_approved": "يوم الحضور معتمد — تراجع عن الاعتماد أولاً قبل التعديل أو الحذف.",
+  "validation.attendance_day_in_approved_run": "يوم الحضور داخل دورة مرتبات معتمدة أو مرحّلة — لا يمكن تعديله أو حذفه أو التراجع عن اعتماده.",
+  "validation.attendance_reason_required": "السبب إلزامي لهذا الإجراء.",
+  "validation.attendance_batch_already_cancelled": "دفعة الاستيراد ملغاة بالفعل.",
+  "validation.attendance_range_invalid": "فترة التعديل غير صالحة.",
+  "validation.attendance_times_required": "وقت الدخول ووقت الخروج مطلوبان."
 }

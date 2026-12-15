@@ -69,6 +69,9 @@ public sealed class AttendanceIngestResponse
 {
     [JsonPropertyName("results")]
     public List<AttendanceIngestResultItem> Results { get; set; } = new();
+    /// <summary>دفعة الاستيراد القابلة للإلغاء (0292) لاستيراد الملف.</summary>
+    [JsonPropertyName("import_batch_id")]
+    public Guid? ImportBatchId { get; set; }
 }
 
 /// <summary>أسباب الرفض/القبول الموحدة (تُخزَّن في attendance_ingest_log.reason).</summary>
@@ -81,4 +84,8 @@ public static class AttendanceIngestReasons
     public const string InvalidTimestamp = "invalid_timestamp";
     public const string FutureTimestamp = "future_timestamp";
     public const string MissingField = "missing_field";
+    /// <summary>يوم معتمد أو داخل دورة معتمدة: الحدث مرفوض واليومية لا تتغير (0292).</summary>
+    public const string AttendanceDayLocked = "attendance_day_locked";
+    /// <summary>قُبل الحدث وأُعيد يوم معالَج إلى خام لأن ساعاته تغيرت (0292).</summary>
+    public const string AcceptedDayReopened = "accepted_day_reopened";
 }

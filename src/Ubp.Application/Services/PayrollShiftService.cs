@@ -240,7 +240,7 @@ public sealed partial class PayrollShiftService
                      && (!onlyCycleEnabled || x.ApplyRulesInCycle)))
         {
             var day = attendance.FirstOrDefault(x => x.WorkDate == evaluation.WorkDate);
-            if (day is null) continue;
+            if (day is null || day.Status == "approved") continue; // المعتمد لا يُمسّ (0292)
             // دمج لا كتابة كاملة: الوردية تملك الإضافي/الغياب/العطلة؛
             // وقتا الدخول/الخروج (يدوي/بصمة) يُحفظان فلا يمسحهما تطبيق الوردية.
             await _operations.UpsertAttendanceAsync(new PayrollAttendanceDaily

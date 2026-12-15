@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Text;
 using ClosedXML.Excel;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
+using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
 
@@ -59,8 +61,18 @@ public sealed partial class AttendanceFileImportService
     public const int MaxRows = 5000;
 
     private readonly AttendanceIngestService _ingest;
+    private readonly IAttendanceDeviceRepository _devices;
+    private readonly PermissionService _permissions;
+    private readonly AuditService _audit;
 
-    public AttendanceFileImportService(AttendanceIngestService ingest) => _ingest = ingest;
+    public AttendanceFileImportService(AttendanceIngestService ingest,
+        IAttendanceDeviceRepository devices, PermissionService permissions, AuditService audit)
+    {
+        _ingest = ingest;
+        _devices = devices;
+        _permissions = permissions;
+        _audit = audit;
+    }
 
     /// <summary>يبني ملف القالب XLSX (ترويسة + صفا مثال) بالكاتب اليدوي القائم.</summary>
     public static async Task<byte[]> BuildTemplateAsync(CancellationToken ct = default)
@@ -227,17 +239,6 @@ public sealed partial class AttendanceFileImportService
         preview.ValidEvents = events;
         preview.Errors = errors;
         return preview;
-    }
-
-    /// <summary>ينفّذ معاينة نظيفة فقط — مع أي خطأ يرفض بلا كتابة.</summary>
-    public Task<AttendanceIngestResponse> ExecuteAsync(AttendanceDevice device,
-        AttendanceFileImportPreview preview, CancellationToken ct = default)
-    {
-        if (preview.HasErrors)
-            throw new InvalidOperationException("لا يمكن التنفيذ: المعاينة فيها أخطاء — صحّح الملف والربط أولاً.");
-        if (preview.ValidEvents.Count == 0)
-            throw new InvalidOperationException("لا توجد صفوف صالحة للتنفيذ.");
-        return _ingest.IngestAsync(device, preview.ValidEvents, ct);
     }
 
     // -- قراءة الملفات --

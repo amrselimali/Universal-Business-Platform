@@ -20,7 +20,15 @@ public interface IPayrollOperationsRepository
     Task<bool> ApproveLeaveAsync(Guid leaveId, Guid userId, CancellationToken ct = default);
     /// <summary>اعتماد يوميات الحضور في نطاق تاريخي (لا تُعدَّل بعد الاعتماد بصمت).</summary>
     Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId, Guid userId,
+        Guid? branchId = null, CancellationToken ct = default);
+    /// <summary>هل اليوم داخل دورة مرتبات معتمدة/مرحّلة للموظف؟ (0292)</summary>
+    Task<bool> IsAttendanceLockedByPayrollAsync(Guid employeeId, DateOnly workDate,
         CancellationToken ct = default);
+    Task<bool> DeleteAttendanceDayAsync(Guid employeeId, DateOnly workDate,
+        CancellationToken ct = default);
+    /// <summary>تراجع اعتماد يوميات في نطاق إلى processed/raw (0292).</summary>
+    Task<int> UnapproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId,
+        Guid? branchId = null, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, CancellationToken ct = default);
     Task<bool> ApproveAdjustmentAsync(Guid id, CancellationToken ct = default);

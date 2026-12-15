@@ -50,6 +50,8 @@ public sealed class AttendanceIngestLogRow
     public string? Reason { get; set; }
     public string? Payload { get; set; }
     public DateTimeOffset ReceivedAt { get; set; }
+    /// <summary>دفعة الاستيراد (0292)؛ NULL للأحداث قبلها.</summary>
+    public Guid? ImportBatchId { get; set; }
 }
 
 /// <summary>حدث مقبول يُستخدم لإعادة حساب يومية الحضور (الطابع UTC كما يعيده Npgsql).</summary>
@@ -112,4 +114,23 @@ public sealed class AttendanceSyncRun
     public string? Message { get; set; }
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
+}
+
+/// <summary>دفعة استيراد بصمة واحدة قابلة للإلغاء كاملة (0292).</summary>
+public sealed class AttendanceImportBatch
+{
+    public Guid Id { get; set; }
+    public Guid DeviceId { get; set; }
+    public string? DeviceCode { get; set; }
+    public string? DeviceName { get; set; }
+    /// <summary>file | pull | api.</summary>
+    public string Source { get; set; } = "file";
+    public string? FileName { get; set; }
+    /// <summary>active | cancelled.</summary>
+    public string Status { get; set; } = "active";
+    public int AcceptedCount { get; set; }
+    public int RejectedCount { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? CancelledAt { get; set; }
+    public string? CancelReason { get; set; }
 }

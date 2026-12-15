@@ -141,23 +141,10 @@ public partial class Attendance
 		try
 		{
 			var workDate = DateOnly.FromDateTime(_entryDate.Value);
-			// الحفاظ على القيم المحسوبة السابقة (إضافي/غياب/عطلة ومعاملها) عند تعديل الوقتين.
-			var existing = _rows.FirstOrDefault(r =>
-				r.EmployeeId == _entryEmployee.Id && r.WorkDate == workDate);
-			await Operations.UpsertAttendanceAsync(new PayrollAttendanceDaily
-			{
-				Id = existing?.Id ?? Guid.NewGuid(),
-				EmployeeId = _entryEmployee.Id,
-				WorkDate = workDate,
-				WorkedHours = hours,
-				OvertimeHours = existing?.OvertimeHours ?? 0m,
-				AbsenceHours = existing?.AbsenceHours ?? 0m,
-				WeekendOvertimeHours = existing?.WeekendOvertimeHours ?? 0m,
-				WeekendOvertimeMultiplier = existing?.WeekendOvertimeMultiplier ?? 1m,
-				CheckIn = ToTimeOnly(_checkIn),
-				CheckOut = ToTimeOnly(_checkOut),
-				Status = "processed"
-			});
+			// عبر خدمة التصحيح: صلاحية تعديل، منع الكتابة فوق معتمد أو داخل
+			// دورة معتمدة، جلب القائم من قاعدة البيانات، وتدقيق (0292).
+			await Corrections.EditDayAsync(_entryEmployee.Id, workDate,
+				ToTimeOnly(_checkIn)!.Value, ToTimeOnly(_checkOut)!.Value, Actor!);
 			Snackbar.Add("تم حفظ يومية الحضور.", Severity.Success);
 			await LoadRowsAsync();
 		}
@@ -182,7 +169,7 @@ public partial class Attendance
 		try
 		{
 			var (from, to) = FilterRange();
-			var count = await Operations.ApproveAttendanceAsync(from, to, _filterEmployee?.Id, Actor.UserId);
+			var count = await Operations.ApproveAttendanceAsync(from, to, _filterEmployee?.Id, Actor.UserId, _filterBranchId);
 			await LoadRowsAsync();
 			Snackbar.Add($"تم اعتماد {count} يومية في الفترة المعروضة.", Severity.Success);
 		}
@@ -193,6 +180,7 @@ public partial class Attendance
 	private static string StatusLabel(string status) => status switch
 	{
 		"processed" => "معالجة",
+		"approved" => "معتمدة",
 		"raw" => "خام",
 		_ => status
 	};

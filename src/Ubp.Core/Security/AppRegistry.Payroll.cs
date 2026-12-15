@@ -20,7 +20,7 @@ public static partial class AppRegistry
 
         new(ScreenCodes.PayrollAttendance, "/payroll/attendance", "AccessTime",
             "screen.payroll_attendance", GroupPayrollEntries,
-            new[] { P(View), P(Create), P(Edit), P(Approve) }, "payroll.attendance"),
+            new[] { P(View), P(Create), P(Edit), P(Approve), P(Delete), P(Reopen) }, "payroll.attendance"),
 
         new(ScreenCodes.PayrollLeaves, "/payroll/leaves", "EventAvailable", "screen.payroll_leaves",
             GroupPayrollEntries,

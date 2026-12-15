@@ -107,17 +107,21 @@ public sealed partial class PayrollOperationsRepository
     }
 
     public async Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId,
-        Guid userId, CancellationToken ct = default)
+        Guid userId, Guid? branchId = null, CancellationToken ct = default)
     {
         ValidateRange(from, to);
         await using var connection = await _factory.OpenAsync(ct);
+        // فلتر الفرع يُحترم (0292): الاعتماد على المعروض فقط لا كل الفروع.
         return await connection.ExecuteAsync(new CommandDefinition("""
-            UPDATE attendance_daily
-            SET status = 'approved', version = version + 1
-            WHERE work_date BETWEEN @from AND @to
-              AND status <> 'approved'
-              AND (@employeeId IS NULL OR employee_id = @employeeId)
-            """, new { from, to, employeeId }, cancellationToken: ct));
+            UPDATE attendance_daily d
+            SET status = 'approved', version = d.version + 1
+            FROM employees e
+            WHERE e.id = d.employee_id
+              AND d.work_date BETWEEN @from AND @to
+              AND d.status <> 'approved'
+              AND (@employeeId::uuid IS NULL OR d.employee_id = @employeeId)
+              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+            """, new { from, to, employeeId, branchId }, cancellationToken: ct));
     }
 
     private static void ValidateRange(DateOnly from, DateOnly to)

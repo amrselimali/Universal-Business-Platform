@@ -65,7 +65,8 @@ public sealed partial class AttendanceDeviceSyncImportTests : IClassFixture<Test
         new IAttendanceDeviceAdapter[] { new GenericHttpJsonAttendanceAdapter() },
         allowPrivateHosts);
 
-    private AttendanceFileImportService ImportService() => new(IngestService());
+    private AttendanceFileImportService ImportService() => new(IngestService(), DeviceRepo(),
+        _db.Permissions(), new AuditService(_db.AuditRepo));
 
     private static readonly DateTimeOffset DayIn = new(2026, 12, 5, 8, 0, 0, TimeSpan.FromHours(2));
     private static readonly DateTimeOffset DayOut = new(2026, 12, 5, 16, 30, 0, TimeSpan.FromHours(2));

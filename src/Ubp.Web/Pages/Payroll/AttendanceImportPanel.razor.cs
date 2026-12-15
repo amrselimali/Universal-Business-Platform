@@ -35,12 +35,17 @@ public partial class AttendanceImportPanel
 	private AttendanceFileImportPreview? _importPreview;
 	private Dictionary<string, string> _mapping = new(StringComparer.OrdinalIgnoreCase);
 	private bool _importBusy;
+	private IReadOnlyList<AttendanceImportBatch> _batches = Array.Empty<AttendanceImportBatch>();
+	private bool _cancelVisible;
+	private AttendanceImportBatch? _cancelBatch;
+	private string _cancelReason = "";
 
 	protected override async Task OnInitializedAsync()
 	{
 		var devices = await Devices.ListDevicesAsync();
 		_devices = devices.Where(d => d.IsActive).ToList();
 		if (_devices.Count > 0) await OnDeviceChangedAsync(_devices[0].Id);
+		await LoadBatchesAsync();
 	}
 
 	private async Task OnDeviceChangedAsync(Guid? deviceId)
@@ -148,10 +153,16 @@ public partial class AttendanceImportPanel
 			var device = _devices.FirstOrDefault(d => d.Id == deviceId)
 				?? await Devices.GetDeviceAsync(deviceId);
 			if (device is null) { Snackbar.Add("الجهاز غير موجود.", Severity.Warning); return; }
-			var response = await FileImport.ExecuteAsync(device, _importPreview);
+			var response = await FileImport.ExecuteAsync(device, _importPreview, Actor);
 			var accepted = response.Results.Count(r => r.Accepted);
 			var rejected = response.Results.Count - accepted;
-			Snackbar.Add($"تم الاستيراد: مقبول {accepted}، مرفوض {rejected}.", Severity.Success);
+			var locked = response.Results.Count(r => r.Reason == AttendanceIngestReasons.AttendanceDayLocked);
+			var reopened = response.Results.Count(r => r.Reason == AttendanceIngestReasons.AcceptedDayReopened);
+			var message = $"تم الاستيراد: مقبول {accepted}، مرفوض {rejected}.";
+			if (locked > 0) message += $" منها {locked} على أيام معتمدة/مقفولة لم تتغير.";
+			if (reopened > 0) message += $" و{reopened} أعادت أياماً معالَجة إلى خام لتغيّر ساعاتها.";
+			Snackbar.Add(message, locked > 0 ? Severity.Warning : Severity.Success);
+			await LoadBatchesAsync();
 			_importPreview = null;
 			_importBytes = null;
 			_importFileName = null;
@@ -159,5 +170,34 @@ public partial class AttendanceImportPanel
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _importBusy = false; }
+	}
+	private async Task LoadBatchesAsync()
+	{
+		if (Actor is null) return;
+		try { _batches = await Corrections.ListBatchesAsync(Actor, _deviceId); }
+		catch { _batches = Array.Empty<AttendanceImportBatch>(); }
+	}
+
+	private void AskCancelBatch(AttendanceImportBatch batch)
+	{
+		_cancelBatch = batch;
+		_cancelReason = "";
+		_cancelVisible = true;
+	}
+
+	private async Task ConfirmCancelBatchAsync()
+	{
+		if (_cancelBatch is null || Actor is null) return;
+		if (string.IsNullOrWhiteSpace(_cancelReason))
+		{ Snackbar.Add("السبب إلزامي.", Severity.Warning); return; }
+		_cancelVisible = false;
+		try
+		{
+			var cancelled = await Corrections.CancelBatchAsync(_cancelBatch.Id, _cancelReason, Actor);
+			Snackbar.Add($"أُلغيت الدفعة: {cancelled} بصمة، وأُعيد حساب الأيام المتأثرة.", Severity.Success);
+			await LoadBatchesAsync();
+			await OnImported.InvokeAsync();
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 }

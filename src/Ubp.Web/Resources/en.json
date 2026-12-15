@@ -3273,5 +3273,11 @@
   "payroll.runs.detail_employer_cost": "Employer cost",
   "payroll.runs.detail_tax_credit_carried": "Tax credit carried forward",
   "payroll.runs.detail_insurable_base": "Insurable base",
-  "payroll.runs.detail_health_base": "Comprehensive health insurance base"
+  "payroll.runs.detail_health_base": "Comprehensive health insurance base",
+  "validation.attendance_day_approved": "The attendance day is approved — unapprove it before editing or deleting.",
+  "validation.attendance_day_in_approved_run": "The attendance day is inside an approved or posted payroll run and cannot be changed.",
+  "validation.attendance_reason_required": "A reason is required for this action.",
+  "validation.attendance_batch_already_cancelled": "The import batch is already cancelled.",
+  "validation.attendance_range_invalid": "The edit range is invalid.",
+  "validation.attendance_times_required": "Check-in and check-out times are required."
 }

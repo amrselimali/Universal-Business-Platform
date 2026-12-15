@@ -31,7 +31,7 @@ public interface IPayrollAttendanceQueries
     Task SavePeriodDefaultsAsync(PayrollPeriodDefaults defaults, Guid? userId,
         CancellationToken ct = default);
     Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId, Guid userId,
-        CancellationToken ct = default);
+        Guid? branchId = null, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollLeaveRequest>> ListLeavesAsync(DateOnly from, DateOnly to,
         Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateLeaveAsync(PayrollLeaveRequest leave, CancellationToken ct = default);

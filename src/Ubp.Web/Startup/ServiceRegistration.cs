@@ -166,6 +166,7 @@ public static partial class ServiceRegistration
         services.AddScoped<AttendanceIngestService>();
         services.AddScoped<AttendanceSyncService>();
         services.AddScoped<AttendanceFileImportService>();
+        services.AddScoped<AttendanceCorrectionService>();
         services.AddSingleton<GenericHttpJsonAttendanceAdapter>();
         services.AddSingleton<IAttendanceDeviceAdapter>(sp =>
             sp.GetRequiredService<GenericHttpJsonAttendanceAdapter>());
