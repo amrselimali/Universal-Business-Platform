@@ -145,6 +145,33 @@ public sealed class PayrollDueDeductionCheckDbTests : IClassFixture<TestDb>
         await PenaltyAsync("treatment", 400m, "2026-12-07", "DDC-TRT");
         await PenaltyAsync("manual", 150m, "2026-12-12", "DDC-PEN");
 
+        // موظفة من فرع آخر وبلا ملف مرتبات أصلاً وعليها قسط مستحق:
+        // خارج مرشحي الدورة تماماً، ومع ذلك يجب أن يظهر تنبيهها.
+        var otherBranch = await _db.CreateBranchAsync("DDC2", "فرع آخر");
+        var outsiderId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(outsiderId, new EmployeeInput
+        {
+            Code = "DDC-2", NameAr = "موظفة بلا ملف مرتبات", BranchId = otherBranch,
+            HireDate = new DateTime(2025, 1, 1), IsActive = true
+        }, actor.UserId);
+        var outsiderAdvanceId = Guid.CreateVersion7();
+        await ExecAsync("""
+            INSERT INTO employee_advances
+                (id, branch_id, doc_no, doc_date, employee_id, treasury_id,
+                 charge_account_id, amount, status)
+            VALUES (@advanceId, @branch, 'DDC-ADV2', '2026-11-01', @employeeId,
+                    @treasury, @account, 700, 'posted')
+            """, new
+        {
+            advanceId = outsiderAdvanceId, branch = otherBranch,
+            employeeId = outsiderId, treasury, account
+        });
+        await ExecAsync("""
+            INSERT INTO employee_advance_installments
+                (id, advance_id, no, due_date, amount, paid_amount, status)
+            VALUES (@id, @advanceId, 1, '2026-12-15', 700, 0, 'open')
+            """, new { id = Guid.CreateVersion7(), advanceId = outsiderAdvanceId });
+
         var runRepo = new PayrollRunRepository(_db.Factory);
         var runId = await runRepo.CreateAsync(new PayrollRun
         {
@@ -164,7 +191,11 @@ public sealed class PayrollDueDeductionCheckDbTests : IClassFixture<TestDb>
         var issues = (await runRepo.ListIssuesAsync(runId))
             .Where(x => x.Code == "PAYROLL_DUE_DEDUCTION_NOT_CALCULATED")
             .ToList();
-        Assert.Equal(4, issues.Count);
+        Assert.Equal(5, issues.Count);
+        Assert.Contains(issues, x => x.Message.Contains("قسط سلفة")
+            && x.Message.Contains("موظفة بلا ملف مرتبات")
+            && x.Message.Contains("700.00")
+            && x.Message.Contains("15/12/2026"));
         Assert.All(issues, x => Assert.Equal(
             PayrollIssueSeverities.Warning, x.Severity));
         Assert.Contains(issues, x => x.Message.Contains("قسط سلفة")

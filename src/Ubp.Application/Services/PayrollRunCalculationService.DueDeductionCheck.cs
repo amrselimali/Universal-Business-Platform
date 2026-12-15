@@ -7,15 +7,27 @@ namespace Ubp.Application.Services;
 /// فحص مستحقات الخصم لموظف غير محسوب في الدورة: قسط سلفة أو جلسة
 /// موظف أو علاج أو جزاء مستحق، تنبيه لكل مستحق بالاسم والمبلغ وتاريخ
 /// الاستحقاق والنوع في ملاحظات الدورة — بلا دخول في الحساب وبلا منع
-/// اعتماد، حتى لا يمر مستحق بصمت لأن صاحبه خارج حساب الدورة.
+/// اعتماد، حتى لا يمر مستحق بصمت لأن صاحبه خارج حساب الدورة. النطاق
+/// كل الموظفين الذين عليهم مستحقات، حتى من ليس من موظفي المرتبات
+/// أصلاً أو خارج فرع الدورة أو غير نشط، لا مرشحو الدورة وحدهم.
 /// </summary>
 public sealed partial class PayrollRunCalculationService
 {
     private async Task RecordDueDeductionsOfNotCalculatedAsync(PayrollRun run,
-        IReadOnlyList<Employee> notCalculated, DateOnly cutoffDate,
+        IReadOnlyList<Employee> notCalculated,
+        IReadOnlyCollection<Guid> calculatedIds, DateOnly cutoffDate,
         CancellationToken ct)
     {
-        foreach (var employee in notCalculated)
+        var withDues = await _operations.ListEmployeesWithDueDeductionsAsync(
+            run.VariablesFrom, cutoffDate, run.Id, ct);
+        var employees = notCalculated
+            .Concat(withDues)
+            .Where(e => !calculatedIds.Contains(e.Id))
+            .GroupBy(e => e.Id)
+            .Select(g => g.First())
+            .OrderBy(e => e.NameAr).ThenBy(e => e.Code)
+            .ToList();
+        foreach (var employee in employees)
         {
             var name = string.IsNullOrWhiteSpace(employee.NameAr)
                 ? employee.Code : employee.NameAr;

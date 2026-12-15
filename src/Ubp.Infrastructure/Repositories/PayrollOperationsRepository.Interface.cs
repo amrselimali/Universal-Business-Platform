@@ -56,6 +56,11 @@ public interface IPayrollOperationsRepository
     Task<IReadOnlyList<DueEmployeeSessionRow>> ListDueEmployeeSessionsAsync(
         Guid employeeId, DateOnly to, Guid? payrollRunId = null,
         CancellationToken ct = default);
+    /// <summary>كل الموظفين الذين عليهم مستحق خصم في الفترة (سلفة/جلسة/
+    /// علاج/جزاء) بلا قيد ملف مرتبات أو فرع أو نشاط — لفحص غير المحسوبين.</summary>
+    Task<IReadOnlyList<Employee>> ListEmployeesWithDueDeductionsAsync(
+        DateOnly from, DateOnly to, Guid payrollRunId,
+        CancellationToken ct = default);
     /// <summary>السلف القائمة (المتبقي) لموظف — للتسوية النهائية.</summary>
     Task<IReadOnlyList<OutstandingAdvanceRow>> ListOutstandingAdvancesAsync(Guid employeeId,
         CancellationToken ct = default);

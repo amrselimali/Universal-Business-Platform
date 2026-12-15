@@ -133,6 +133,9 @@ public sealed partial class PayrollAmountDetailService
             || reference.Contains(PayrollBranchAdminFee.PercentVariable,
                 StringComparison.OrdinalIgnoreCase))
             return await AdminFeeLinesAsync(connection, context, ct);
+        if (await MeterUnitsLinesAsync(connection, context, ct)
+            is { } meterUnits)
+            return meterUnits;
         if (await WorkedHoursLinesAsync(connection, context, code, ct)
             is { } workedHours)
             return workedHours;
