@@ -20,11 +20,16 @@
 		border-bottom: 1px solid var(--mud-palette-lines-default);
 		overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
 	}
+	/* الهيدر والإجمالي بتنسيق واحد مستوحى من لون الشركة في الإعدادات
+	   (--ubp-primary): خلفية فاتحة مريحة للعين يظهر عليها خط الخصم
+	   الأحمر بوضوح، ونص داكن مقروء، وتتكيف مع الوضع الداكن بمزجها
+	   بسطح الواجهة بدل الأبيض الثابت. */
 	.ubp-run-results thead th, .ubp-run-results tfoot td {
-		background: var(--mud-palette-primary-lighten, var(--mud-palette-background-grey));
+		background: color-mix(in srgb, var(--ubp-primary, #0F766E) 12%, var(--mud-palette-surface));
 		color: var(--mud-palette-text-primary);
-		font-weight: 800; border-top: 2px solid var(--mud-palette-primary);
-		border-bottom: 2px solid var(--mud-palette-primary);
+		font-weight: 800;
+		border-top: 2px solid color-mix(in srgb, var(--ubp-primary, #0F766E) 55%, var(--mud-palette-surface));
+		border-bottom: 2px solid color-mix(in srgb, var(--ubp-primary, #0F766E) 55%, var(--mud-palette-surface));
 	}
 	.ubp-run-results thead th { position: sticky; top: 0; z-index: 2; }
 	.ubp-run-results th.ubp-amount, .ubp-run-results td.ubp-amount {
@@ -37,7 +42,7 @@
 	.ubp-run-results thead th.ubp-sticky-employee { z-index: 3; }
 	.ubp-run-results thead th.ubp-sticky-employee,
 	.ubp-run-results tfoot td.ubp-sticky-employee {
-		background: var(--mud-palette-primary-lighten, var(--mud-palette-background-grey));
+		background: color-mix(in srgb, var(--ubp-primary, #0F766E) 12%, var(--mud-palette-surface));
 	}
 	.ubp-run-results tbody tr:nth-child(even) td { background: var(--mud-palette-background-grey); }
 	.ubp-run-results .ubp-deduction { color: var(--mud-palette-error); }
