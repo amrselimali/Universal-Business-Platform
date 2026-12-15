@@ -7,7 +7,9 @@ namespace Ubp.Application.Services;
 public sealed record PayrollCommissionResult(
     decimal Amount, int IncludedCount,
     int HeldUnlistedCount, decimal HeldUnlistedRevenue,
-    int HeldUncollectedCount, decimal HeldUncollectedAmount);
+    int HeldUncollectedCount, decimal HeldUncollectedAmount,
+    /// <summary>(0299) المبالغ موزعة على بنود المرتبات المستهدفة؛ المجموع فيها = Amount.</summary>
+    IReadOnlyDictionary<Guid, decimal>? AmountsByItem = null);
 
 /// <summary>
 /// محرك عمولات التنفيذ (0287 + 0290) — يعمل داخل حساب الدورة فقط عند تفعيله
@@ -68,6 +70,7 @@ public sealed class PayrollCommissionEngine
             variablesFrom, variablesTo, runId, settings.RevenueBasis, ct);
 
         var amount = 0m;
+        var includedEntries = new List<PayrollCommissionEntry>();
         var included = 0;
         var heldUnlisted = 0;
         var heldUnlistedRevenue = 0m;
@@ -82,6 +85,7 @@ public sealed class PayrollCommissionEngine
             {
                 case PayrollCommissionEntryStatuses.Included:
                     amount += entry.Amount;
+                    includedEntries.Add(entry);
                     included++;
                     break;
                 case PayrollCommissionEntryStatuses.HeldUnlisted:
@@ -95,7 +99,8 @@ public sealed class PayrollCommissionEngine
             }
         }
         return new PayrollCommissionResult(decimal.Round(amount, 2), included,
-            heldUnlisted, heldUnlistedRevenue, heldUncollected, heldUncollectedAmount);
+            heldUnlisted, heldUnlistedRevenue, heldUncollected, heldUncollectedAmount,
+            PayrollCommissionTargets.Group(includedEntries, settings.PayrollItemId));
     }
 
     /// <summary>
@@ -145,6 +150,8 @@ public sealed class PayrollCommissionEngine
         }
         entry.RuleScope = resolved.Scope;
         entry.RuleId = resolved.RuleId;
+        // بند القاعدة المستهدف (0299): فارغ يعني البند العام عند التجميع.
+        entry.PayrollItemId = resolved.PayrollItemId;
         if (resolved.IsExcluded)
         {
             entry.Status = PayrollCommissionEntryStatuses.Excluded;

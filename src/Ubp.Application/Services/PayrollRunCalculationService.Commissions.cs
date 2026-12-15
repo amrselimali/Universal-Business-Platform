@@ -31,15 +31,39 @@ public sealed partial class PayrollRunCalculationService
         PayrollCommissionSettings? settings, PayrollItem? commissionItem,
         bool commissionActivated, PayrollCalculationInputs built,
         Dictionary<string, decimal> mergedInputs, DateOnly variablesTo,
-        decimal proratedGross, CancellationToken ct)
+        decimal proratedGross, IReadOnlyList<PayrollItem> items,
+        IReadOnlyList<PayrollEmployeeItem> employeeItems, CancellationToken ct)
     {
         if (_commissions is null || settings is null) return;
         if (commissionActivated && commissionItem is not null)
         {
             var commission = await _commissions.CalculateForRunAsync(run.Id, employee.Id,
                 employee.BranchId, run.VariablesFrom, variablesTo, ct);
-            mergedInputs[commissionItem.Code] =
-                built.Values.GetValueOrDefault(commissionItem.Code) + commission.Amount;
+            // (0299) كل بند مستهدف يأخذ مبلغه: قواعد موجَّهة لبندها، وما لا
+            // قاعدة موجَّهة له يبقى على بند الإعدادات كما كان تماماً.
+            var targets = commission.AmountsByItem is { Count: > 0 } split
+                ? split
+                : new Dictionary<Guid, decimal> { [commissionItem.Id] = commission.Amount };
+            foreach (var (targetId, targetAmount) in targets)
+            {
+                var target = items.FirstOrDefault(x => x.Id == targetId);
+                if (target is null) continue;
+                mergedInputs[target.Code] =
+                    built.Values.GetValueOrDefault(target.Code) + targetAmount;
+                var cell = employeeItems.FirstOrDefault(x => x.PayrollItemId == targetId);
+                if (cell is not { IsActive: true })
+                    await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
+                        "PAYROLL_COMMISSION_TARGET_NOT_ACTIVATED",
+                        $"Employee {employee.Code}: commission {targetAmount:N2} targets " +
+                        $"payroll item '{target.Code}' not activated in the employee " +
+                        "file, so it does not appear in the run.", ct);
+                else if (cell.Amount != 0 && targetId != commissionItem.Id)
+                    await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
+                        "PAYROLL_COMMISSION_TARGET_HAS_VALUE",
+                        $"Employee {employee.Code}: payroll item '{target.Code}' carries " +
+                        $"cell value {cell.Amount:N2} plus commission {targetAmount:N2}; " +
+                        "the cell value stays in contract gross as before.", ct);
+            }
             mergedInputs["COMMISSION_TOTAL"] = commission.Amount;
             if (string.Equals(settings.ExecutionProviderMode,
                     PayrollCommissionProviderModes.ZeroWhenCommission,

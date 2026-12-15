@@ -4,6 +4,7 @@
 <MudPaper Elevation="0" Class="ubp-card mb-4">
 	<MudText Typo="Typo.h6" Class="mb-2">@T.T("payroll.commissions.rules")</MudText>
 	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.commissions.rules_hint")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.commissions.target_item_hint")</MudText>
 	<MudTable Items="_rules" Dense="true" Hover="true" Striped="true" Class="mb-3">
 		<HeaderContent>
 			<MudTh>@T.T("common.item")</MudTh><MudTh>@T.T("payroll.commissions.method")</MudTh>
@@ -11,6 +12,7 @@
 			<MudTh>@T.T("payroll.commissions.employee_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.unit_value")</MudTh>
 			<MudTh>@T.T("payroll.commissions.max_percent_of_revenue")</MudTh>
+			<MudTh>@T.T("payroll.commissions.target_item")</MudTh>
 			<MudTh>@T.T("payroll.commissions.excluded")</MudTh>
 			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
 		</HeaderContent>
@@ -21,6 +23,7 @@
 			<MudTd>@context.EmployeePercent.ToString("0.##")</MudTd>
 			<MudTd>@context.UnitValue.ToString("N2")</MudTd>
 			<MudTd>@(context.MaxPercentOfRevenue is { } capPercent ? capPercent.ToString("N2") + "%" : "—")</MudTd>
+			<MudTd>@(context.PayrollItemCode ?? T.T("payroll.commissions.target_default"))</MudTd>
 			<MudTd>@(context.IsExcluded ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>
@@ -44,6 +47,7 @@
 			<MudTh>@T.T("payroll.commissions.employee_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.unit_value")</MudTh>
 			<MudTh>@T.T("payroll.commissions.max_percent_of_revenue")</MudTh>
+			<MudTh>@T.T("payroll.commissions.target_item")</MudTh>
 			<MudTh>@T.T("payroll.commissions.effective_from")</MudTh>
 			<MudTh>@T.T("payroll.commissions.excluded")</MudTh>
 			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
@@ -55,6 +59,7 @@
 			<MudTd>@context.EmployeePercent.ToString("0.##")</MudTd>
 			<MudTd>@context.UnitValue.ToString("N2")</MudTd>
 			<MudTd>@(context.MaxPercentOfRevenue is { } capPercent ? capPercent.ToString("N2") + "%" : "—")</MudTd>
+			<MudTd>@(context.PayrollItemCode ?? T.T("payroll.commissions.target_default"))</MudTd>
 			<MudTd>@context.EffectiveFrom.ToString("yyyy-MM-dd")</MudTd>
 			<MudTd>@(context.IsExcluded ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
@@ -153,6 +158,19 @@
 				<MudNumericField T="decimal?" @bind-Value="_edit.MaxPercentOfRevenue" Min="0m" Format="N2" Immediate="true"
 				                 Label="@T.T("payroll.commissions.max_percent_of_revenue")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" @bind-Value="_edit.PayrollItemId"
+				           Label="@T.T("payroll.commissions.target_item")"
+				           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+					<MudSelectItem T="Guid?" Value="@((Guid?)null)">
+						@T.T("payroll.commissions.target_default")</MudSelectItem>
+					@foreach (var payrollItem in PayrollItems)
+					{
+						<MudSelectItem T="Guid?" Value="@((Guid?)payrollItem.Id)">
+							@payrollItem.Code — @payrollItem.NameAr</MudSelectItem>
+					}
+				</MudSelect>
 			</MudItem>
 			<MudItem xs="6" md="3">
 				<MudCheckBox @bind-Value="_edit.IsExcluded"

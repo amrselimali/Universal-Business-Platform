@@ -21,10 +21,13 @@ public sealed partial class PayrollCommissionRepository
                        r.profit_percent AS ProfitPercent,
                        r.employee_percent AS EmployeePercent,
                        r.unit_value AS UnitValue, r.max_percent_of_revenue AS MaxPercentOfRevenue,
+                       r.payroll_item_id AS PayrollItemId,
+                       p.code AS PayrollItemCode,
                        r.is_excluded AS IsExcluded,
                        r.is_active AS IsActive, r.effective_from AS EffectiveFrom
                 FROM payroll_commission_category_rules r
                 JOIN item_categories c ON c.id = r.category_id
+                LEFT JOIN payroll_items p ON p.id = r.payroll_item_id
                 ORDER BY c.code
                 """, cancellationToken: ct))).ToList();
     }
@@ -37,16 +40,18 @@ public sealed partial class PayrollCommissionRepository
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_commission_category_rules
                 (id, category_id, method, quantity_basis, profit_percent,
-                 employee_percent, unit_value, max_percent_of_revenue, is_excluded, is_active,
-                 effective_from, created_by, updated_by, updated_at)
+                 employee_percent, unit_value, max_percent_of_revenue, payroll_item_id,
+                 is_excluded, is_active, effective_from, created_by, updated_by,
+                 updated_at)
             VALUES (@id, @CategoryId, @Method, @QuantityBasis, @ProfitPercent,
-                    @EmployeePercent, @UnitValue, @MaxPercentOfRevenue, @IsExcluded, @IsActive,
-                    @EffectiveFrom, @userId, @userId, now())
+                    @EmployeePercent, @UnitValue, @MaxPercentOfRevenue, @PayrollItemId,
+                    @IsExcluded, @IsActive, @EffectiveFrom, @userId, @userId, now())
             ON CONFLICT (category_id) DO UPDATE SET
                 method = EXCLUDED.method, quantity_basis = EXCLUDED.quantity_basis,
                 profit_percent = EXCLUDED.profit_percent,
                 employee_percent = EXCLUDED.employee_percent,
                 unit_value = EXCLUDED.unit_value, max_percent_of_revenue = EXCLUDED.max_percent_of_revenue,
+                payroll_item_id = EXCLUDED.payroll_item_id,
                 is_excluded = EXCLUDED.is_excluded, is_active = EXCLUDED.is_active,
                 effective_from = EXCLUDED.effective_from,
                 updated_by = EXCLUDED.updated_by, updated_at = now()
@@ -56,7 +61,7 @@ public sealed partial class PayrollCommissionRepository
             id = rule.Id == Guid.Empty ? Guid.CreateVersion7() : rule.Id,
             rule.CategoryId, rule.Method, rule.QuantityBasis, rule.ProfitPercent,
             rule.EmployeePercent, rule.UnitValue, rule.MaxPercentOfRevenue,
-            rule.IsExcluded, rule.IsActive,
+            rule.PayrollItemId, rule.IsExcluded, rule.IsActive,
             rule.EffectiveFrom, userId
         }, cancellationToken: ct));
     }

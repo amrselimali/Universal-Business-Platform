@@ -87,6 +87,9 @@ public sealed class PayrollCommissionItemRule
     public Guid ItemId { get; set; }
     public string ItemCode { get; set; } = "";
     public string ItemNameAr { get; set; } = "";
+    /// <summary>بند المرتبات المستهدف؛ فارغ = البند العام (0299)، والكود للعرض بضم.</summary>
+    public Guid? PayrollItemId { get; set; }
+    public string? PayrollItemCode { get; set; }
     public string Method { get; set; } = PayrollCommissionMethods.Revenue;
     public string QuantityBasis { get; set; } = PayrollCommissionQuantityBases.Quantity;
     public decimal ProfitPercent { get; set; } = 100m;
@@ -176,6 +179,7 @@ public sealed class PayrollCommissionEntry
     public Guid? RuleId { get; set; }
     /// <summary>manual = استبعاد يدوي من الشاشة، rule = استبعاد بقاعدة الصنف.</summary>
     public string? Notes { get; set; }
+    public Guid? PayrollItemId { get; set; }
 }
 
 /// <summary>نوع صرف موظف بحساب مصروف؛ IsSessionFee يميّز أجر الجلسة (0287).</summary>

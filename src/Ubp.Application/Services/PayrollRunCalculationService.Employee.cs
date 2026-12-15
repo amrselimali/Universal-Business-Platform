@@ -224,7 +224,7 @@ public sealed partial class PayrollRunCalculationService
 
         // عمولة المحرك وحارس أجر الجلسة (0287) — التفاصيل في الجزء Commissions.
         await ApplyCommissionsAsync(run, employee, commissionSettings, commissionItem,
-            commissionActivated, built, mergedInputs, variablesTo, proratedGross, ct);
+            commissionActivated, built, mergedInputs, variablesTo, proratedGross, items, employeeItems, ct);
 
         // أيام العمل منذ بداية السنة الضريبية (30/360) لمعادلة السنوية — المادة 10.
         var daysWorkedYtd = PayrollCalculationEngines.TaxYearDaysWorked(

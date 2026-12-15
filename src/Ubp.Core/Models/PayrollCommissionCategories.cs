@@ -20,6 +20,10 @@ public sealed class PayrollCommissionCategoryRule
     public Guid CategoryId { get; set; }
     public string CategoryCode { get; set; } = "";
     public string CategoryNameAr { get; set; } = "";
+    /// <summary>بند المرتبات المستهدف لهذه القاعدة؛ فارغ = البند العام (0299).</summary>
+    public Guid? PayrollItemId { get; set; }
+    /// <summary>كود بند المرتبات المستهدف للعرض — يُملأ بضم payroll_items (0299).</summary>
+    public string? PayrollItemCode { get; set; }
     public string Method { get; set; } = PayrollCommissionMethods.Revenue;
     public string QuantityBasis { get; set; } = PayrollCommissionQuantityBases.Quantity;
     public decimal ProfitPercent { get; set; } = 100m;
@@ -47,6 +51,7 @@ public static class PayrollCommissionRuleForm
         Method = rule.Method, QuantityBasis = rule.QuantityBasis,
         ProfitPercent = rule.ProfitPercent, EmployeePercent = rule.EmployeePercent,
         UnitValue = rule.UnitValue, MaxPercentOfRevenue = rule.MaxPercentOfRevenue,
+        PayrollItemId = rule.PayrollItemId,
         IsExcluded = rule.IsExcluded,
         IsActive = rule.IsActive
     };
@@ -61,6 +66,7 @@ public static class PayrollCommissionRuleForm
         rule.EmployeePercent = form.EmployeePercent;
         rule.UnitValue = form.UnitValue;
         rule.MaxPercentOfRevenue = form.MaxPercentOfRevenue;
+        rule.PayrollItemId = form.PayrollItemId;
         rule.IsExcluded = form.IsExcluded;
         rule.IsActive = form.IsActive;
     }
@@ -90,7 +96,9 @@ public sealed class PayrollCommissionEmployeeCategoryException
 public sealed record PayrollCommissionResolvedRule(
     string Scope, Guid RuleId, Guid? CategoryId, string Method, string QuantityBasis,
     decimal ProfitPercent, decimal EmployeePercent, decimal UnitValue,
-    decimal? MaxPercentOfRevenue, bool IsExcluded);
+    decimal? MaxPercentOfRevenue, bool IsExcluded,
+    /// <summary>بند المرتبات المستهدف من القاعدة الفائزة؛ فارغ = البند العام (0299).</summary>
+    Guid? PayrollItemId = null);
 
 /// <summary>
 /// حسم قاعدة سطر التنفيذ عند تعارض القواعد (0290): قاعدة الصنف الأخص تتغلب
@@ -114,7 +122,7 @@ public static class PayrollCommissionResolution
                 Percent(itemRule.EmployeePercent, itemException, categoryException),
                 UnitValue(itemRule.UnitValue, itemException, categoryException),
                 MaxPercentOfRevenue(itemRule.MaxPercentOfRevenue, itemException, categoryException),
-                itemRule.IsExcluded);
+                itemRule.IsExcluded, itemRule.PayrollItemId);
 
         if (categoryRule is { IsActive: true } category
             && category.EffectiveFrom <= executionDate)
@@ -123,7 +131,7 @@ public static class PayrollCommissionResolution
                 Percent(category.EmployeePercent, itemException, categoryException),
                 UnitValue(category.UnitValue, itemException, categoryException),
                 MaxPercentOfRevenue(category.MaxPercentOfRevenue, itemException, categoryException),
-                category.IsExcluded);
+                category.IsExcluded, category.PayrollItemId);
 
         return null;
     }
@@ -134,9 +142,10 @@ public static class PayrollCommissionResolution
 
     private static PayrollCommissionResolvedRule Build(string scope, Guid ruleId,
         Guid? categoryId, string method, string quantityBasis, decimal profitPercent,
-        decimal employeePercent, decimal unitValue, decimal? maxAmount, bool isExcluded) =>
+        decimal employeePercent, decimal unitValue, decimal? maxAmount, bool isExcluded,
+        Guid? payrollItemId) =>
         new(scope, ruleId, categoryId, method, quantityBasis, profitPercent,
-            employeePercent, unitValue, maxAmount, isExcluded);
+            employeePercent, unitValue, maxAmount, isExcluded, payrollItemId);
 
     private static decimal Percent(decimal general,
         PayrollCommissionEmployeeException? itemException,
@@ -176,6 +185,7 @@ public static class PayrollCommissionResolvedRuleExtensions
         EmployeePercent = resolved.EmployeePercent,
         UnitValue = resolved.UnitValue,
         MaxPercentOfRevenue = resolved.MaxPercentOfRevenue,
+        PayrollItemId = resolved.PayrollItemId,
         IsExcluded = resolved.IsExcluded,
         IsActive = true
     };

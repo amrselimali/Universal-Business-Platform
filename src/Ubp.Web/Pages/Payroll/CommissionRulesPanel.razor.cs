@@ -20,6 +20,9 @@ public partial class CommissionRulesPanel
 		Array.Empty<ItemOption>();
 	[Parameter] public IReadOnlyList<ItemCategory> Categories { get; set; } =
 		Array.Empty<ItemCategory>();
+	/// <summary>بنود المرتبات التي يمكن توجيه مبلغ القاعدة إليها (0299).</summary>
+	[Parameter] public IReadOnlyList<PayrollItem> PayrollItems { get; set; } =
+		Array.Empty<PayrollItem>();
 
 	private IReadOnlyList<PayrollCommissionItemRule> _rules =
 		Array.Empty<PayrollCommissionItemRule>();
@@ -73,6 +76,7 @@ public partial class CommissionRulesPanel
 			QuantityBasis = rule.QuantityBasis, ProfitPercent = rule.ProfitPercent,
 			EmployeePercent = rule.EmployeePercent, UnitValue = rule.UnitValue,
 			MaxPercentOfRevenue = rule.MaxPercentOfRevenue,
+			PayrollItemId = rule.PayrollItemId,
 			IsExcluded = rule.IsExcluded, IsActive = rule.IsActive
 		};
 	}
@@ -89,6 +93,7 @@ public partial class CommissionRulesPanel
 			QuantityBasis = rule.QuantityBasis, ProfitPercent = rule.ProfitPercent,
 			EmployeePercent = rule.EmployeePercent, UnitValue = rule.UnitValue,
 			MaxPercentOfRevenue = rule.MaxPercentOfRevenue,
+			PayrollItemId = rule.PayrollItemId,
 			IsExcluded = rule.IsExcluded, IsActive = rule.IsActive,
 			EffectiveFrom = rule.EffectiveFrom
 		};

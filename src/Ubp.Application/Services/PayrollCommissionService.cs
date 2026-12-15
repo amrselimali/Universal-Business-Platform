@@ -77,6 +77,7 @@ public sealed partial class PayrollCommissionService
                 profit_percent = rule.ProfitPercent,
                 employee_percent = rule.EmployeePercent, unit_value = rule.UnitValue,
                 max_percent_of_revenue = rule.MaxPercentOfRevenue,
+                payroll_item_id = rule.PayrollItemId,
                 excluded = rule.IsExcluded, active = rule.IsActive
             }, ct);
         return id;
