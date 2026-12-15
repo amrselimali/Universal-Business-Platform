@@ -108,7 +108,9 @@ else
 								<MudSelectItem T="string" Value="@PayrollItemNatures.Addition">إضافة</MudSelectItem>
 								<MudSelectItem T="string" Value="@PayrollItemNatures.Deduction">خصم</MudSelectItem>
 							</MudSelect>
-							<MudSelect T="Guid?" @bind-Value="_editAccountId" Dense="true" Variant="Variant.Outlined"
+							<MudSelect T="Guid?" @bind-Value="_editAccountId"
+							           @bind-Value:after="MarkAccountTouched" @key="_editingId"
+							           Dense="true" Variant="Variant.Outlined"
 							           Clearable="true">
 								@foreach (var account in _accounts)
 								{
@@ -150,6 +152,11 @@ else
 	private Guid? _editAccountId;
 	private int? _newManualSortCode;
 	private int? _editManualSortCode;
+	// حارس مسح الحساب (0293): إعادة رسم الحقل الرقمي كانت تفرّغ اختيار الحساب
+	// قبل الحفظ فيُمسح الربط. القيمة الأصلية محفوظة، واللمس الصريح وحده يغيّرها.
+	private Guid? _editAccountIdOriginal;
+	private string _editNatureOriginal = PayrollItemNatures.Addition;
+	private bool _accountTouched;
 	private bool _newVariable;
 	private string _templateCode = PayrollActivityTemplates.Clinic;
 	private DateTime? _templateFrom = DateTime.Today;
@@ -187,13 +194,21 @@ else
 			: PayrollItemNatures.Addition;
 		_editAccountId = item.AccountId;
 		_editManualSortCode = item.ManualSortCode;
+		_editAccountIdOriginal = item.AccountId;
+		_editNatureOriginal = _editNature;
+		_accountTouched = false;
 	}
+
+	/// <summary>تغيير صريح في اختيار الحساب من المستخدم (لا إعادة رسم) — 0293.</summary>
+	private void MarkAccountTouched() => _accountTouched = true;
 
 	private void CancelEdit()
 	{
 		_editingId = null;
 		_editAccountId = null;
 		_editManualSortCode = null;
+		_editAccountIdOriginal = null;
+		_accountTouched = false;
 	}
 
 	private async Task SaveEditAsync()
@@ -205,15 +220,30 @@ else
 		// خط الدفاع الثاني للأكواد الأربعة.
 		try
 		{
+			// الحساب الفعلي: لم يلمسه المستخدم ← تبقى القيمة الأصلية مهما أفرغها
+			// إعادة الرسم؛ ولمسها ← القيمة المختارة (بما فيها المسح الصريح).
+			var accountId = _accountTouched ? _editAccountId : _editAccountIdOriginal;
 			if (string.Equals(_editNature, PayrollItemNatures.Deduction,
-					StringComparison.OrdinalIgnoreCase) && _editAccountId is null)
+					StringComparison.OrdinalIgnoreCase) && accountId is null)
 			{
 				var code = _items.FirstOrDefault(x => x.Id == itemId)?.Code ?? itemId.ToString();
 				throw new ValidationAppException("validation.payroll_item_account_required",
 					new Dictionary<string, string> { ["item"] = code });
 			}
-			await PayrollConfiguration.UpdateItemAccountingAsync(itemId, _editNature,
-				_editAccountId, _editManualSortCode);
+			var natureChanged = !string.Equals(_editNature, _editNatureOriginal,
+				StringComparison.OrdinalIgnoreCase);
+			var accountChanged = _accountTouched && _editAccountId != _editAccountIdOriginal;
+			if (!natureChanged && !accountChanged)
+			{
+				// تغيير الكود اليدوي وحده: UPDATE على عمود واحد، فلا يمسّ الربط.
+				await PayrollConfiguration.UpdateItemManualSortCodeAsync(itemId,
+					_editManualSortCode);
+			}
+			else
+			{
+				await PayrollConfiguration.UpdateItemAccountingAsync(itemId, _editNature,
+					accountId, _editManualSortCode);
+			}
 			await ReloadItemsAsync();
 			_editingId = null;
 			Snackbar.Add("تم تحديث طبيعة البند وحسابه المربوط.", Severity.Success);

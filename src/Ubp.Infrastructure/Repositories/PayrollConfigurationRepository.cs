@@ -203,4 +203,20 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
         if (rows == 0)
             throw new ValidationAppException("validation.not_found");
     }
+
+    /// <summary>
+    /// حفظ الكود اليدوي وحده (0293): UPDATE على عمود واحد فقط، فيبقى ربط
+    /// الحساب والطبيعة كما هما مهما كانت حالة الواجهة.
+    /// </summary>
+    public async Task UpdateItemManualSortCodeAsync(Guid itemId, int? manualSortCode,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_items SET manual_sort_code = @manualSortCode
+            WHERE id = @itemId
+            """, new { itemId, manualSortCode }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
+    }
 }

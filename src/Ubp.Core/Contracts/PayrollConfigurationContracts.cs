@@ -26,6 +26,12 @@ public interface IPayrollConfigurationRepository
     Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,
         int? manualSortCode, CancellationToken ct = default);
     /// <summary>
+    /// حفظ الكود اليدوي وحده (0293): لا يمسّ الطبيعة ولا الحساب المربوط إطلاقاً،
+    /// فلا يمسحه إعادة رسم الواجهة عند تغيير الكود.
+    /// </summary>
+    Task UpdateItemManualSortCodeAsync(Guid itemId, int? manualSortCode,
+        CancellationToken ct = default);
+    /// <summary>
     /// مزامنة حسابات بنود المرتبات المزروعة مع افتراضيات الترحيل الحية عند ضبطها
     /// من شاشة الإعدادات (فخ 0260: بذر 0239/0240 بلا افتراضيات يترك الحساب NULL
     /// إلى الأبد). تتبع البنودُ الحسابَ الحي: بنود الخصم المزروعة (LOAN / PENALTY /
