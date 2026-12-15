@@ -48,6 +48,7 @@ public sealed partial class PayrollOperationsRepository
         public Guid BranchId { get; set; }
         public Guid ChargeAccountId { get; set; }
         public decimal DueAmount { get; set; }
+        public DateTime DueDate { get; set; }
     }
 
     private sealed class DueAdvanceInstallmentRaw
@@ -75,6 +76,7 @@ public sealed partial class PayrollOperationsRepository
         public decimal InstallmentAmount { get; set; }
         public decimal InstallmentPaid { get; set; }
         public decimal PenaltyRemaining { get; set; }
+        public string Kind { get; set; } = "manual";
     }
 
     private sealed class DuePenaltyRaw
@@ -85,6 +87,8 @@ public sealed partial class PayrollOperationsRepository
         public Guid BranchId { get; set; }
         public Guid DebitAccountId { get; set; }
         public decimal PenaltyRemaining { get; set; }
+        public DateTime DueDate { get; set; }
+        public string Kind { get; set; } = "manual";
     }
 
     public async Task<PayrollLeaveRequest?> GetLeaveAsync(Guid leaveId, CancellationToken ct = default)

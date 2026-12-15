@@ -22,12 +22,14 @@ public sealed partial class PayrollOperationsRepository
                        p.debit_account_id AS DebitAccountId,
                        i.due_date AS DueDate, i.no AS No,
                        i.amount AS InstallmentAmount, i.paid_amount AS InstallmentPaid,
+                       COALESCE(bc.employee_charge_type, p.kind) AS Kind,
                        p.amount - COALESCE((SELECT SUM(s.amount)
                                             FROM employee_advance_settlements s
                                             WHERE s.source_line_id = p.source_line_id), 0)
                            AS PenaltyRemaining
                 FROM employee_penalty_installments i
                 JOIN employee_penalties p ON p.id = i.penalty_id
+                LEFT JOIN booking_charges bc ON bc.penalty_id = p.id
                 WHERE p.employee_id = @employeeId AND p.doc_date <= @to
                   AND p.source_line_id IS NOT NULL
                   AND i.superseded_at IS NULL AND i.status IN ('open', 'partial')
@@ -39,11 +41,14 @@ public sealed partial class PayrollOperationsRepository
         var noPlan = (await connection.QueryAsync<DuePenaltyRaw>(new CommandDefinition("""
             SELECT p.id AS PenaltyId, p.source_line_id AS SourceLineId,
                    p.branch_id AS BranchId, p.debit_account_id AS DebitAccountId,
+                   p.doc_date AS DueDate,
+                   COALESCE(bc.employee_charge_type, p.kind) AS Kind,
                    p.amount - COALESCE((SELECT SUM(s.amount)
                                         FROM employee_advance_settlements s
                                         WHERE s.source_line_id = p.source_line_id), 0)
                        AS PenaltyRemaining
             FROM employee_penalties p
+            LEFT JOIN booking_charges bc ON bc.penalty_id = p.id
             WHERE p.employee_id = @employeeId AND p.doc_date <= @to
               AND p.source_line_id IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM employee_penalty_installments i
@@ -60,12 +65,14 @@ public sealed partial class PayrollOperationsRepository
                 if (take <= 0) continue;
                 budget -= take;
                 due.Add(new DuePenaltyRow(row.PenaltyId, row.SourceLineId, row.InstallmentId,
-                    row.BranchId, row.DebitAccountId, take));
+                    row.BranchId, row.DebitAccountId, take,
+                    DateOnly.FromDateTime(row.DueDate), row.Kind));
             }
         }
         foreach (var row in noPlan.Where(x => x.PenaltyRemaining > 0))
             due.Add(new DuePenaltyRow(row.PenaltyId, row.SourceLineId, null,
-                row.BranchId, row.DebitAccountId, row.PenaltyRemaining));
+                row.BranchId, row.DebitAccountId, row.PenaltyRemaining,
+                DateOnly.FromDateTime(row.DueDate), row.Kind));
 
         // إعادة حساب دورة محسوبة — نفس منطق الأقساط أعلاه: الجزاء/القسط المستهلك فيها
         // صار مسوّى فتستثنيه القائمة أعلاه فيرجع الخصم 0 — فيُضاف مبلغ استهلاك هذه
@@ -84,9 +91,13 @@ public sealed partial class PayrollOperationsRepository
         var consumed = await connection.QueryAsync<DuePenaltyRaw>(new CommandDefinition("""
             SELECT p.id AS PenaltyId, s.source_line_id AS SourceLineId,
                    s.installment_id AS InstallmentId, s.branch_id AS BranchId,
-                   s.credit_account_id AS DebitAccountId, s.amount AS PenaltyRemaining
+                   s.credit_account_id AS DebitAccountId, s.amount AS PenaltyRemaining,
+                   COALESCE(i.due_date, p.doc_date) AS DueDate,
+                   COALESCE(bc.employee_charge_type, p.kind) AS Kind
             FROM employee_advance_settlements s
             JOIN employee_penalties p ON p.source_line_id = s.source_line_id
+            LEFT JOIN employee_penalty_installments i ON i.id = s.installment_id
+            LEFT JOIN booking_charges bc ON bc.penalty_id = p.id
             WHERE s.payroll_run_id = @runId AND s.origin = 'engine'
               AND s.employee_id = @employeeId AND s.source_line_id IS NOT NULL
             """, new { runId, employeeId }, cancellationToken: ct));
@@ -104,7 +115,8 @@ public sealed partial class PayrollOperationsRepository
             else
             {
                 var added = new DuePenaltyRow(row.PenaltyId, row.SourceLineId, row.InstallmentId,
-                    row.BranchId, row.DebitAccountId, row.PenaltyRemaining);
+                    row.BranchId, row.DebitAccountId, row.PenaltyRemaining,
+                    DateOnly.FromDateTime(row.DueDate), row.Kind);
                 due.Add(added);
                 byKey.Add(key, added);
             }

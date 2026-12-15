@@ -189,7 +189,7 @@ public sealed partial class PayrollRunCalculationService
 
         var calculated = 0;
         var skipped = 0;
-        var failed = 0;
+        var failed = 0; var notCalculated = new List<Employee>();
 
         foreach (var batch in employees.Chunk(BatchSize))
         {
@@ -208,7 +208,7 @@ public sealed partial class PayrollRunCalculationService
                 var skipReason = await SkipReasonAsync(employee, run, ct);
                 if (skipReason is not null)
                 {
-                    skipped++;
+                    skipped++; notCalculated.Add(employee);
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Skipped, employee.BranchId, null,
                         calculationVersion, skipReason, ct);
@@ -235,6 +235,7 @@ public sealed partial class PayrollRunCalculationService
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     failed++;
+                    notCalculated.Add(employee);
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Failed, employee.BranchId, null,
                         calculationVersion, ErrorCodeOf(ex), ct);
@@ -264,6 +265,10 @@ public sealed partial class PayrollRunCalculationService
                     $"provider snapshots were not written: {ex.Message}", ct);
             }
         }
+
+        // فحص مستحقات الخصم لغير المحسوبين: تنبيه لكل مستحق بلا حساب ولا منع.
+        if (!PayrollRunTypes.IsAdjustment(run.RunType))
+            await RecordDueDeductionsOfNotCalculatedAsync(run, notCalculated, cutoffDate, ct);
 
         // فحوصات قبل الاعتماد (0288) على النتائج والبيانات الحالية:
         // المانعة تنقل الدورة «تحتاج تصحيحاً» بآلية الملاحظات القائمة.

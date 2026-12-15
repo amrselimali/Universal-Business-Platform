@@ -8,12 +8,13 @@ namespace Ubp.Infrastructure.Repositories;
 
 /// <summary>قسط سلفة مستحق في فترة دورة — ما يخصمه المحرك عبر LOAN_DEDUCTION (الإصلاح 1).</summary>
 public sealed record DueAdvanceInstallmentRow(Guid InstallmentId, Guid AdvanceId, Guid BranchId,
-    Guid ChargeAccountId, decimal DueAmount);
+    Guid ChargeAccountId, decimal DueAmount, DateOnly DueDate = default);
 
 /// <summary>جزاء مستحق في فترة دورة — ما يخصمه المحرك عبر PENALTY_DEDUCTION (الإصلاح 1).
 /// بلا خطة: المتبقي كاملاً وInstallmentId فارغ؛ وبخطة: قسط واحد مستحق.</summary>
 public sealed record DuePenaltyRow(Guid PenaltyId, Guid? SourceLineId, Guid? InstallmentId,
-    Guid BranchId, Guid DebitAccountId, decimal DueAmount);
+    Guid BranchId, Guid DebitAccountId, decimal DueAmount, DateOnly DueDate = default,
+    string Kind = "manual");
 
 /// <summary>جلسة موظف مرحّلة غير مسوّاة مستحقة الخصم من المرتب (0301):
 /// المتبقي بعد تسويات الجلسة، وحساب مديونيتها هو الحساب الدائن عند التسوية.</summary>
@@ -233,7 +234,8 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
                 if (take <= 0) continue;
                 budget -= take;
                 due.Add(new DueAdvanceInstallmentRow(row.InstallmentId, row.AdvanceId,
-                    row.BranchId, row.ChargeAccountId, take));
+                    row.BranchId, row.ChargeAccountId, take,
+                    DateOnly.FromDateTime(row.DueDate)));
             }
         }
 
@@ -255,8 +257,9 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
         var consumed = await connection.QueryAsync<DueAdvanceConsumedRaw>(new CommandDefinition("""
             SELECT s.installment_id AS InstallmentId, s.advance_id AS AdvanceId,
                    s.branch_id AS BranchId, s.credit_account_id AS ChargeAccountId,
-                   s.amount AS DueAmount
+                   s.amount AS DueAmount, i.due_date AS DueDate
             FROM employee_advance_settlements s
+            LEFT JOIN employee_advance_installments i ON i.id = s.installment_id
             WHERE s.payroll_run_id = @runId AND s.origin = 'engine'
               AND s.employee_id = @employeeId AND s.installment_id IS NOT NULL
               AND EXISTS (SELECT 1 FROM employee_advances a
@@ -275,7 +278,8 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
             else
             {
                 var added = new DueAdvanceInstallmentRow(row.InstallmentId, row.AdvanceId,
-                    row.BranchId, row.ChargeAccountId, row.DueAmount);
+                    row.BranchId, row.ChargeAccountId, row.DueAmount,
+                    DateOnly.FromDateTime(row.DueDate));
                 due.Add(added);
                 byInstallment.Add(row.InstallmentId, added);
             }
