@@ -298,6 +298,13 @@ public sealed class PayrollEmployeeCalculationInput
     public IReadOnlyList<PayrollInsuranceBracket>? InsuranceBrackets { get; init; }
     public PayrollHealthInsuranceRule? HealthRule { get; init; }
     public decimal EmployerBorneAmount { get; init; }
+    /// <summary>
+    /// خطوة تقريب صرف الصافي المضبوطة من الشاشة (0294): يُقرَّب صافي
+    /// الموظف لأقرب مضاعف لها عند الحساب فيكون هو مبلغ الصرف والقيود،
+    /// مع سطر فرق تقريب يوازن الإجمالي والخصومات والصافي.
+    /// صفر (الافتراضي) = بلا تقريب كما قبل.
+    /// </summary>
+    public decimal NetRoundingStep { get; init; }
     /// <summary>قواعد تحمّل الشركة لكل بند (Gross-up) — مفتاحها معرف بند المرتب.</summary>
     public IReadOnlyDictionary<Guid, PayrollGrossUpItemRule>? GrossUpRules { get; init; }
 }

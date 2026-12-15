@@ -13,6 +13,17 @@
 			             Label="@T.T("payroll.validation.group_attendance")" />
 		</MudItem>
 		<MudItem xs="12" md="4">
+			<MudCheckBox @bind-Value="_settings.NetRoundingEnabled" Disabled="!CanEdit"
+			             Label="@T.T("payroll.validation.net_rounding_enabled")" />
+		</MudItem>
+		<MudItem xs="12" md="4">
+			<MudNumericField T="decimal" @bind-Value="_settings.NetRoundingStep"
+			                 Disabled="@(!CanEdit || !_settings.NetRoundingEnabled)"
+			                 Min="0.01m" Step="1m"
+			                 Label="@T.T("payroll.validation.net_rounding_step")"
+			                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+		</MudItem>
+		<MudItem xs="12" md="4">
 			<MudSelect T="Guid?" @bind-Value="_settings.TransferFeeAccountId"
 			           Disabled="!CanEdit" Clearable="true"
 			           Label="@T.T("payroll.validation.transfer_fee_account")"

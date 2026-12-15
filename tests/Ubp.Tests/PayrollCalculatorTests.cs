@@ -65,6 +65,33 @@ public sealed class PayrollCalculatorTests
         Assert.Equal(1220m, breakdown.EmployerCost);
     }
 
+    [Theory]
+    [InlineData(4142, 4140, -2)]
+    [InlineData(4143, 4145, 2)]
+    public void NetRoundingIsActualPayWithBalancingDifferenceLine(
+        decimal gross, decimal expectedNet, decimal expectedDifference)
+    {
+        // تقريب صرف فعلي (0294): الصافي المقرب هو مبلغ الصرف،
+        // وفرق التقريب سطر واضح يوازن الإجمالي والخصومات والصافي.
+        var breakdown = Calculator().Calculate(new PayrollEmployeeCalculationInput
+        {
+            EmployeeId = Guid.NewGuid(), CurrencyCode = "EGP",
+            AsOfDate = new DateOnly(2026, 1, 31),
+            PeriodFrom = new DateOnly(2026, 1, 1),
+            PeriodTo = new DateOnly(2026, 1, 31),
+            ContractGross = gross, NetRoundingStep = 5m
+        });
+
+        Assert.Equal(expectedNet, breakdown.NetAmount);
+        Assert.Equal(expectedNet, breakdown.GrossAmount);
+        Assert.Equal(0m, breakdown.DeductionsAmount);
+        Assert.Equal(breakdown.NetAmount,
+            breakdown.GrossAmount - breakdown.DeductionsAmount);
+        var rounding = Assert.Single(breakdown.Lines,
+            l => l.Code == "NET_ROUNDING");
+        Assert.Equal(expectedDifference, rounding.Amount);
+    }
+
     [Fact]
     public void SuspendedSalaryProducesZeroBreakdownWithNote()
     {

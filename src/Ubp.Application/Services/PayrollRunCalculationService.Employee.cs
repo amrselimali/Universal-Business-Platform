@@ -18,7 +18,7 @@ public sealed partial class PayrollRunCalculationService
         IReadOnlyList<PayrollPolicy> policies,
         IReadOnlyList<PayrollItemPolicy> itemPolicies,
         PayrollDataProviderService.ProviderContext? providerContext,
-        CancellationToken ct)
+        decimal netRoundingStep, CancellationToken ct)
     {
         // أساس المرتب اليدوي (0270): مجموع البنود الثابتة المفعّلة يحلّ محل عقد
         // الموظف — والعقد (إن وُجد) لا يقدّم إلا عملته؛ فبلا عقد وبلا بنود مفعّلة
@@ -271,7 +271,7 @@ public sealed partial class PayrollRunCalculationService
             TaxCreditBalance = previousBalance?.CreditBalance ?? carriedCredit,
             InsurancePolicy = insurancePolicy, InsuranceBrackets = insuranceBrackets,
             HealthRule = healthApplicable ? employeeHealthRule : null,
-            GrossUpRules = grossUpRules
+            GrossUpRules = grossUpRules, NetRoundingStep = netRoundingStep
         });
 
         await PersistResultAsync(run, employee, breakdown, calculationVersion, ct);

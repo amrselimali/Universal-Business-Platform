@@ -3,7 +3,9 @@
 
 @* نتائج الدورة: تفاصيل بنود المرتب أعمدة في الجدول نفسه (0293) —
    عمود لكل بند مرتباً بكوده اليدوي، والجدول يُمرَّر أفقياً عند كثرة
-   البنود مع تثبيت عمود الموظف. الخصم بسالب ولون، والمعلوماتي باهت. *@
+   البنود مع تثبيت عمود الموظف. الأعمدة المعلوماتية والإصدار والعملة
+   والإجمالي مخفية، والخصم بسالب ولون، وإجمالي لكل عمود أسفل الجدول،
+   والصافي هو صافي الصرف الفعلي المقرب عند الحساب، وكشف الموظف من قائمة ⋮. *@
 <style>
 	.ubp-run-results { overflow-x: auto; }
 	.ubp-run-results table { white-space: nowrap; }
@@ -12,32 +14,22 @@
 		background: var(--mud-palette-surface);
 	}
 	.ubp-run-results .ubp-deduction { color: var(--mud-palette-error); }
-	.ubp-run-results .ubp-info {
-		color: var(--mud-palette-text-secondary); font-style: italic;
-	}
 	.ubp-run-results .ubp-amount { text-align: end; }
+	.ubp-run-results .ubp-actions { width: 1%; text-align: center; }
+	.ubp-run-results tfoot td { font-weight: 700; }
 </style>
 <div class="ubp-run-results">
 	<MudSimpleTable Dense="true" Hover="true" Striped="true">
 		<thead>
 			<tr>
 				<th class="ubp-sticky-employee">@T.T("payroll.runs.result_employee")</th>
-				<th>@T.T("payroll.runs.result_currency")</th>
 				@foreach (var column in _columns)
 				{
-					<th class="@(column.Kind == PayrollResultDetailDisplay.Info ? "ubp-info" : null)">
-						@ItemLabel(column.Representative)
-						@if (column.Kind == PayrollResultDetailDisplay.Info)
-						{
-							<span> (@T.T("payroll.runs.result_info"))</span>
-						}
-					</th>
+					<th>@ItemLabel(column.Representative)</th>
 				}
-				<th>@T.T("payroll.runs.result_gross")</th>
 				<th>@T.T("payroll.runs.result_deductions")</th>
 				<th>@T.T("payroll.runs.result_net")</th>
-				<th>@T.T("payroll.runs.result_version")</th>
-				<th></th>
+				<th class="ubp-actions"></th>
 			</tr>
 		</thead>
 		<tbody>
@@ -45,22 +37,39 @@
 			{
 				<tr>
 					<td class="ubp-sticky-employee">@EmployeeLabel(result)</td>
-					<td>@result.CurrencyCode</td>
 					@foreach (var column in _columns)
 					{
 						<td class="ubp-amount @CellClass(column)">@CellText(result, column)</td>
 					}
-					<td class="ubp-amount">@result.GrossAmount.ToString("N2")</td>
 					<td class="ubp-amount">@result.DeductionsAmount.ToString("N2")</td>
-					<td class="ubp-amount">@result.NetAmount.ToString("N2")</td>
-					<td>@result.CalculationVersion</td>
-					<td>
-						<a class="mud-button-root mud-button mud-button-text" target="_blank"
-						   href="@($"/payroll/employee-detail?runId={result.PayrollRunId}&employeeId={result.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a>
+					<td class="ubp-amount">@DisplayedNet(result).ToString("N2")</td>
+					<td class="ubp-actions">
+						<MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true"
+								 AnchorOrigin="Origin.BottomRight">
+							<MudMenuItem Href="@($"/payroll/employee-detail?runId={result.PayrollRunId}&employeeId={result.EmployeeId}")"
+										 Target="_blank">
+								@T.T("payroll.runs.employee_detail")
+							</MudMenuItem>
+						</MudMenu>
 					</td>
 				</tr>
 			}
 		</tbody>
+		@if (Results.Count > 0)
+		{
+			<tfoot>
+				<tr>
+					<td class="ubp-sticky-employee">@T.T("payroll.runs.result_total")</td>
+					@foreach (var column in _columns)
+					{
+						<td class="ubp-amount @CellClass(column)">@ColumnTotalText(column)</td>
+					}
+					<td class="ubp-amount">@Results.Sum(r => r.DeductionsAmount).ToString("N2")</td>
+					<td class="ubp-amount">@Results.Sum(DisplayedNet).ToString("N2")</td>
+					<td class="ubp-actions"></td>
+				</tr>
+			</tfoot>
+		}
 	</MudSimpleTable>
 	@if (_loading)
 	{

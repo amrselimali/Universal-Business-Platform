@@ -149,7 +149,9 @@ public sealed partial class PayrollValidationRepository : IPayrollValidationRepo
                        group_attendance_items AS GroupAttendanceItems,
                        attendance_group_label_ar AS AttendanceGroupLabelAr,
                        attendance_group_label_en AS AttendanceGroupLabelEn,
-                       transfer_fee_account_id AS TransferFeeAccountId
+                       transfer_fee_account_id AS TransferFeeAccountId,
+                       net_rounding_enabled AS NetRoundingEnabled,
+                       net_rounding_step AS NetRoundingStep
                 FROM payroll_output_settings WHERE id = 1
                 """, cancellationToken: ct)) ?? new PayrollOutputSettings();
     }
@@ -162,22 +164,27 @@ public sealed partial class PayrollValidationRepository : IPayrollValidationRepo
             INSERT INTO payroll_output_settings
                 (id, show_register_totals, group_attendance_items,
                  attendance_group_label_ar, attendance_group_label_en,
-                 transfer_fee_account_id, updated_by)
+                 transfer_fee_account_id, net_rounding_enabled,
+                 net_rounding_step, updated_by)
             VALUES (1, @ShowRegisterTotals, @GroupAttendanceItems,
                     @AttendanceGroupLabelAr, @AttendanceGroupLabelEn,
-                    @TransferFeeAccountId, @userId)
+                    @TransferFeeAccountId, @NetRoundingEnabled,
+                    @NetRoundingStep, @userId)
             ON CONFLICT (id) DO UPDATE SET
                 show_register_totals = EXCLUDED.show_register_totals,
                 group_attendance_items = EXCLUDED.group_attendance_items,
                 attendance_group_label_ar = EXCLUDED.attendance_group_label_ar,
                 attendance_group_label_en = EXCLUDED.attendance_group_label_en,
                 transfer_fee_account_id = EXCLUDED.transfer_fee_account_id,
+                net_rounding_enabled = EXCLUDED.net_rounding_enabled,
+                net_rounding_step = EXCLUDED.net_rounding_step,
                 updated_by = EXCLUDED.updated_by, updated_at = now()
             """, new
         {
             settings.ShowRegisterTotals, settings.GroupAttendanceItems,
             settings.AttendanceGroupLabelAr, settings.AttendanceGroupLabelEn,
-            settings.TransferFeeAccountId, userId
+            settings.TransferFeeAccountId, settings.NetRoundingEnabled,
+            settings.NetRoundingStep, userId
         }, cancellationToken: ct));
     }
 

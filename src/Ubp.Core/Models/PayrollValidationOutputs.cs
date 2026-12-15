@@ -94,6 +94,13 @@ public sealed class PayrollOutputSettings
     public string AttendanceGroupLabelEn { get; set; } = "Attendance items";
     /// <summary>حساب مصروف عمولة التحويل — إلزامي قبل تنفيذ خطة بها عمولة.</summary>
     public Guid? TransferFeeAccountId { get; set; }
+    /// <summary>تقريب صرف فعلي لصافي المرتب (0294) — مفعّل افتراضياً.</summary>
+    public bool NetRoundingEnabled { get; set; } = true;
+    /// <summary>قيمة تقريب الصافي: يُقرَّب لأقرب مضاعف لها (0294).</summary>
+    public decimal NetRoundingStep { get; set; } = 5m;
+    /// <summary>خطوة التقريب الفعالة للحساب: صفر عند الإيقاف.</summary>
+    public decimal EffectiveNetRoundingStep =>
+        NetRoundingEnabled && NetRoundingStep > 0 ? NetRoundingStep : 0m;
 }
 
 /// <summary>فئة نقدية واحدة لتفصيل صرف النقدية.</summary>

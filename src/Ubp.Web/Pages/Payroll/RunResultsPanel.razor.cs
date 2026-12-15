@@ -9,7 +9,9 @@ namespace Ubp.Web.Pages.Payroll;
 /// النتائج نفسه (0293) — عمود لكل بند ظهر في الدورة مرتباً بكوده
 /// اليدوي (غير المرقّم أخيراً ثم الاسم)، وقيمة كل موظف في عمود بنده.
 /// تُحمَّل تفاصيل الدورة كلها دفعة واحدة عند تغيّر النتائج. عرض فقط
-/// بلا أي حساب: الخصم يظهر بسالب ولون، والمعلوماتي باهت مائل.
+/// بلا أي حساب: الأعمدة المعلوماتية مخفية، والخصم يظهر بسالب ولون،
+/// وإجمالي لكل عمود أسفل الجدول. الصافي المعروض هو صافي الحساب
+/// نفسه، مقرباً تقريب صرف فعلياً عند الحساب (0294).
 /// </summary>
 public partial class RunResultsPanel
 {
@@ -45,34 +47,41 @@ public partial class RunResultsPanel
 				var key = (detail.PayrollResultId, detail.ItemCode);
 				_amounts[key] = _amounts.GetValueOrDefault(key) + detail.Amount;
 			}
-			_columns = PayrollResultColumns.Build(details, ItemLabel);
+			_columns = PayrollResultColumns.BuildVisible(details, ItemLabel);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { if (sequence == _loadSequence) _loading = false; }
 	}
 
 	private static string? CellClass(PayrollResultColumns.Column column) =>
-		column.Kind switch
-		{
-			PayrollResultDetailDisplay.Deduction => "ubp-deduction",
-			PayrollResultDetailDisplay.Info => "ubp-info",
-			_ => null
-		};
+		column.Kind == PayrollResultDetailDisplay.Deduction
+			? "ubp-deduction"
+			: null;
 
 	/// <summary>قيمة البند للموظف: الخصم بسالب، وغياب البند شرطة.</summary>
 	private string CellText(PayrollResult result, PayrollResultColumns.Column column)
 	{
 		if (!_amounts.TryGetValue((result.Id, column.ItemCode), out var amount))
 			return "—";
-		return column.Kind == PayrollResultDetailDisplay.Deduction
-			? (-Math.Abs(amount)).ToString("N2")
-			: amount.ToString("N2");
+		return PayrollResultColumns.SignedAmount(column, amount).ToString("N2");
 	}
 
+	/// <summary>إجمالي عمود البند أسفل الجدول بإشارته المعروضة.</summary>
+	private string ColumnTotalText(PayrollResultColumns.Column column) =>
+		PayrollResultColumns.ColumnTotal(column,
+			Results
+				.Where(r => _amounts.ContainsKey((r.Id, column.ItemCode)))
+				.Select(r => _amounts[(r.Id, column.ItemCode)]))
+			.ToString("N2");
+
+	/// <summary>الصافي كما حُسب وصُرف — تقريبه فعلي عند الحساب (0294).</summary>
+	private static decimal DisplayedNet(PayrollResult result) => result.NetAmount;
+
+	/// <summary>اسم الموظف وحده بلا كوده.</summary>
 	private static string EmployeeLabel(PayrollResult result) =>
-		string.IsNullOrWhiteSpace(result.EmployeeCode)
-			? result.EmployeeId.ToString()
-			: $"{result.EmployeeCode} — {result.EmployeeName}";
+		string.IsNullOrWhiteSpace(result.EmployeeName)
+			? "—"
+			: result.EmployeeName;
 
 	/// <summary>اسم البند: ترجمة السطر النظامي، ثم اسم البند باللغة الحالية، ثم الكود.</summary>
 	private string ItemLabel(PayrollResultDetail detail)

@@ -51,6 +51,40 @@ public static class PayrollResultColumns
         return columns;
     }
 
+    /// <summary>
+    /// الأعمدة الظاهرة في نتائج الدورة: نفس ترتيب Build مع إخفاء
+    /// الأعمدة المعلوماتية (لا تؤثر في الصافي) من العرض فقط.
+    /// </summary>
+    public static IReadOnlyList<Column> BuildVisible(
+        IEnumerable<PayrollResultDetail> details,
+        Func<PayrollResultDetail, string> nameOf) =>
+        Build(details, nameOf)
+            .Where(c => c.Kind != PayrollResultDetailDisplay.Info)
+            .ToList();
+
+    /// <summary>قيمة الخلية بإشارتها المعروضة: الخصم سالب دائماً.</summary>
+    public static decimal SignedAmount(Column column, decimal amount) =>
+        column.Kind == PayrollResultDetailDisplay.Deduction
+            ? -Math.Abs(amount)
+            : amount;
+
+    /// <summary>
+    /// إجمالي عمود بند أسفل نتائج الدورة: مجموع قيمه بإشارتها
+    /// المعروضة على نتائج الدورة المعروضة.
+    /// </summary>
+    public static decimal ColumnTotal(Column column,
+        IEnumerable<decimal> amounts) =>
+        amounts.Sum(amount => SignedAmount(column, amount));
+
+    /// <summary>
+    /// تقريب صرف فعلي للصافي لأقرب مضاعف لخطوة التقريب المضبوطة
+    /// من الشاشة (0294) — الصافي المقرب هو مبلغ الصرف والقيود،
+    /// ونصف الخطوة يُقرَّب بعيداً عن الصفر. خطوة صفر أو أقل = بلا تقريب.
+    /// </summary>
+    public static decimal RoundNet(decimal net, decimal step) =>
+        step <= 0 ? decimal.Round(net, 2)
+            : Math.Round(net / step, MidpointRounding.AwayFromZero) * step;
+
     /// <summary>المرقّم قبل غير المرقّم، وبين المرقّمين تصاعدياً.</summary>
     public static int CompareManual(int? left, int? right) => (left, right) switch
     {

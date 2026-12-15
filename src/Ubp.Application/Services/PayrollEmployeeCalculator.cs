@@ -250,6 +250,8 @@ public sealed partial class PayrollEmployeeCalculator
 
         var employeeDeductions = deductions + social.EmployeeShare + healthCalc.EmployeeShare + tax.CurrentDue;
         var net = gross - employeeDeductions;
+        // تقريب صرف فعلي للصافي (0294) — التفاصيل في جزء Rounding.
+        (gross, net) = ApplyNetRounding(gross, net, input.NetRoundingStep, lines);
         if (net < 0) notes.Add("PAYROLL_NET_NEGATIVE");
         var employerCost = gross + social.EmployerShare + healthCalc.EmployerShare + employerBorne;
 

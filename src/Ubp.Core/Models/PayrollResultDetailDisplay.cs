@@ -19,7 +19,7 @@ public static class PayrollResultDetailDisplay
 
     private static readonly HashSet<string> EarningCodes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "BASIC", "INCOME_TAX_CREDIT"
+        "BASIC", "INCOME_TAX_CREDIT", "NET_ROUNDING"
     };
 
     private static readonly HashSet<string> InfoCodes = new(StringComparer.OrdinalIgnoreCase)
@@ -54,6 +54,7 @@ public static class PayrollResultDetailDisplay
     public static string? NameKey(string itemCode) => itemCode.ToUpperInvariant() switch
     {
         "BASIC" => "payroll.runs.detail_basic",
+        "NET_ROUNDING" => "payroll.runs.detail_net_rounding",
         "SOCIAL_INSURANCE_EMPLOYEE" => "payroll.runs.detail_social_employee",
         "SOCIAL_INSURANCE_EMPLOYER" => "payroll.runs.detail_social_employer",
         "HEALTH_INSURANCE_EMPLOYEE" => "payroll.runs.detail_health_employee",

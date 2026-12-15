@@ -84,13 +84,15 @@ public sealed class PayrollValidationService
     {
         await RequireEditAsync(actor, ct);
         if (string.IsNullOrWhiteSpace(settings.AttendanceGroupLabelAr)
-            || string.IsNullOrWhiteSpace(settings.AttendanceGroupLabelEn))
+            || string.IsNullOrWhiteSpace(settings.AttendanceGroupLabelEn)
+            || settings.NetRoundingStep <= 0)
             throw new ValidationAppException("validation.payroll_output_settings");
         await _repo.SaveOutputSettingsAsync(settings, actor.UserId, ct);
         await _repo.SaveGroupItemIdsAsync(groupItemIds, actor.UserId, ct);
         await _audit.WriteAsync(actor, "payroll_output_settings", "1", "SAVE", null,
             new { settings.ShowRegisterTotals, settings.GroupAttendanceItems,
-                settings.TransferFeeAccountId, groupItems = groupItemIds.Count }, ct);
+                settings.TransferFeeAccountId, settings.NetRoundingEnabled,
+                settings.NetRoundingStep, groupItems = groupItemIds.Count }, ct);
     }
 
     public Task<IReadOnlyList<Guid>> ListGroupItemIdsAsync(

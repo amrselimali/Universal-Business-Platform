@@ -24,6 +24,8 @@ public sealed partial class PayrollNetCalculationService
     private readonly ISettingsService _settings;
     // معاينة عمولات التنفيذ (0287) بلا كتابة دفتر — اختياري كمنشئات الاختبارات.
     private readonly PayrollCommissionEngine? _commissions;
+    // تقريب صرف الصافي (0294) — اختياري كمنشئات الاختبارات.
+    private readonly PayrollValidationService? _validation;
 
     public PayrollNetCalculationService(IPayrollFoundationRepository foundation,
         IPayrollConfigurationRepository configuration, IPayrollOperationsRepository operations,
@@ -32,7 +34,8 @@ public sealed partial class PayrollNetCalculationService
         IEmployeeRepository employees, PayrollEmployeeCalculator calculator,
         IPayrollSimulationRepository simulations, PayrollPolicyResolver policyResolver,
         PayrollDataProviderService providers, ISettingsService settings,
-        PayrollCommissionEngine? commissions = null)
+        PayrollCommissionEngine? commissions = null,
+        PayrollValidationService? validation = null)
     {
         _foundation = foundation;
         _configuration = configuration;
@@ -47,6 +50,7 @@ public sealed partial class PayrollNetCalculationService
         _providers = providers;
         _settings = settings;
         _commissions = commissions;
+        _validation = validation;
     }
 
     public async Task<PayrollSimulationResult> SimulateAsync(PayrollSimulationRequest request,
@@ -272,7 +276,10 @@ public sealed partial class PayrollNetCalculationService
             TaxWithheldYtd = taxYtdWithheld,
             TaxCreditBalance = taxCreditBalance,
             InsurancePolicy = insurancePolicy, InsuranceBrackets = insuranceBrackets,
-            HealthRule = healthApplicable ? healthRule : null
+            HealthRule = healthApplicable ? healthRule : null,
+            NetRoundingStep = _validation is null
+                ? 0m
+                : (await _validation.GetOutputSettingsAsync(ct)).EffectiveNetRoundingStep
         });
 
         var notes = new List<string> { "SIMULATION_ONLY_NO_WRITE" };

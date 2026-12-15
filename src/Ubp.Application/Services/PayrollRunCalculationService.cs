@@ -140,6 +140,11 @@ public sealed partial class PayrollRunCalculationService
             run.SalaryTo, ct);
         // خضوع الشركة (0268): يُقرأ مرة للدورة كلها ويُمرَّر لكل موظف.
         var appSettings = await _settings.GetAsync(ct);
+        // تقريب صرف الصافي (0294) من إعدادات المخرجات — يُقرأ مرة
+        // للدورة كلها؛ بلا خدمة فحوصات (منشئات اختبارات قديمة) بلا تقريب.
+        var netRoundingStep = _validation is null
+            ? 0m
+            : (await _validation.GetOutputSettingsAsync(ct)).EffectiveNetRoundingStep;
         var grossUpRules = (await _statutory.ListGrossUpRulesAsync(companyId, run.SalaryTo, ct))
             .GroupBy(x => x.PayrollItemId).ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EffectiveFrom).First());
         // نافذة القراءة تُقصّ عند لحظة القطع ولا تُنشئ نافذة مقلوبة (PayrollWindow).
@@ -220,7 +225,8 @@ public sealed partial class PayrollRunCalculationService
                 {
                     await CalculateEmployeeAsync(run, employee, companyId, items, versions, formulas,
                         companyTaxPolicy, exemptions, healthRule, taxSettings, appSettings, grossUpRules, cutoffDate,
-                        calculationVersion, actor, policies, itemPolicies, providerContext, ct);
+                        calculationVersion, actor, policies, itemPolicies, providerContext,
+                        netRoundingStep, ct);
                     calculated++;
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Calculated, employee.BranchId, null,

@@ -158,4 +158,44 @@ public sealed class PayrollResultColumnsTests
         Assert.Equal(PayrollResultDetailDisplay.Info, columns[0].Kind);
         Assert.Equal(PayrollResultDetailDisplay.Deduction, columns[1].Kind);
     }
+
+    [Fact]
+    public void Visible_columns_hide_info_and_totals_and_net_rounding_are_display_only()
+    {
+        var details = new[]
+        {
+            new PayrollResultDetail
+            {
+                ItemCode = "EARN", ItemNameAr = "استحقاق", ItemManualSortCode = 1,
+                ItemNature = PayrollItemNatures.Addition
+            },
+            new PayrollResultDetail
+            {
+                ItemCode = "INFO", ItemNameAr = "معلوماتي", ItemManualSortCode = 2,
+                ItemNature = PayrollItemNatures.Addition,
+                ItemAffectsNetSalary = false
+            },
+            new PayrollResultDetail
+            {
+                ItemCode = "DEDUCT", ItemNameAr = "خصم", ItemManualSortCode = 3,
+                ItemNature = PayrollItemNatures.Deduction
+            }
+        };
+        var columns = PayrollResultColumns.BuildVisible(details,
+            d => d.ItemNameAr ?? d.ItemCode);
+        // المعلوماتي مخفي من نتائج الدورة، والباقي بترتيبه.
+        Assert.Equal(new[] { "EARN", "DEDUCT" },
+            columns.Select(c => c.ItemCode).ToArray());
+        // إجمالي العمود بإشارته المعروضة: الخصم سالب.
+        Assert.Equal(1500m, PayrollResultColumns.ColumnTotal(
+            columns[0], new[] { 1000m, 500m }));
+        Assert.Equal(-300m, PayrollResultColumns.ColumnTotal(
+            columns[1], new[] { 100m, 200m }));
+        // تقريب الصرف الفعلي لأقرب خطوة مضبوطة، ونصفها بعيداً عن الصفر.
+        Assert.Equal(4140m, PayrollResultColumns.RoundNet(4142m, 5m));
+        Assert.Equal(4145m, PayrollResultColumns.RoundNet(4143m, 5m));
+        Assert.Equal(4145m, PayrollResultColumns.RoundNet(4142.50m, 5m));
+        Assert.Equal(0m, PayrollResultColumns.RoundNet(2.49m, 5m));
+        Assert.Equal(4142m, PayrollResultColumns.RoundNet(4142m, 0m));
+    }
 }
