@@ -125,7 +125,12 @@ public sealed partial class PayrollOperationsRepository
                 LIMIT 1
             ) shift_info ON true
             WHERE d.work_date BETWEEN @from AND @to
-              AND ((d.check_in IS NULL) <> (d.check_out IS NULL))
+              AND (((d.check_in IS NULL) <> (d.check_out IS NULL))
+                   OR (d.check_in IS NULL AND d.check_out IS NULL
+                       AND COALESCE(d.worked_hours, 0) = 0
+                       AND COALESCE(d.absence_hours, 0) = 0
+                       AND COALESCE(d.overtime_hours, 0) = 0
+                       AND COALESCE(d.late_hours, 0) = 0))
               AND (@branchId IS NULL OR e.branch_id = @branchId)
               AND (@employeeId IS NULL OR d.employee_id = @employeeId)
             ORDER BY d.work_date, e.code

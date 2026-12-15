@@ -65,7 +65,8 @@ public sealed partial class PayrollValidationRepository
             percentLimit, amountLimit, executorsOnly
         }, ct);
 
-    /// <summary>2) صافي أو إجمالي صفر رغم حضور أو تنفيذ في الفترة.</summary>
+    /// <summary>2) صافي أو إجمالي صفر لأي موظف محسوب (0305: بلا شرط
+    /// حضور أو تنفيذ — الصفر الصامت نفسه هو الدليل، والنشاط في الرسالة).</summary>
     public Task<IReadOnlyList<PayrollCheckEvidenceRow>> ZeroPayWithActivityAsync(
         PayrollRun run, bool executorsOnly, CancellationToken ct = default) =>
         QueryRowsAsync($"""
@@ -91,11 +92,9 @@ public sealed partial class PayrollValidationRepository
                 JOIN booking_executions be ON be.id = el.execution_id
                 WHERE el.employee_id = e.id AND be.status = 'posted'
                   AND NOT be.is_reversed
-                  AND be.execution_date BETWEEN @from AND @to
-                  AND (@branchId::uuid IS NULL OR be.branch_id = @branchId)) exe ON true
+                  AND be.execution_date BETWEEN @from AND @to) exe ON true
             WHERE r.payroll_run_id = @runId
               AND (r.gross_amount = 0 OR r.net_amount = 0)
-              AND (COALESCE(att.days, 0) > 0 OR COALESCE(exe.lines, 0) > 0)
               AND (NOT @executorsOnly OR e.is_service_executor)
             ORDER BY e.name_ar LIMIT 200
             """, new
@@ -167,7 +166,8 @@ public sealed partial class PayrollValidationRepository
                 LEFT JOIN payroll_commission_settings s ON s.id = 1
                 WHERE be.status = 'posted' AND NOT be.is_reversed
                   AND be.execution_date BETWEEN @from AND @to
-                  AND (@branchId::uuid IS NULL OR be.branch_id = @branchId)
+                  AND (@branchId::uuid IS NULL OR e.branch_id = @branchId
+                       OR e.branch_id IS NULL)
                   AND (NOT @executorsOnly OR e.is_service_executor)
                   AND (ce.id IS NULL OR NOT (ce.status = 'included' AND ce.amount > 0 AND EXISTS (
                       SELECT 1 FROM payroll_employee_items ei

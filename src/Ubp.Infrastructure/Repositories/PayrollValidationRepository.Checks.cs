@@ -15,7 +15,8 @@ public sealed partial class PayrollValidationRepository
         JOIN employees e ON e.id = el.employee_id
         WHERE be.status = 'posted' AND NOT be.is_reversed
           AND be.execution_date BETWEEN @from AND @to
-          AND (@branchId::uuid IS NULL OR be.branch_id = @branchId)
+          AND (@branchId::uuid IS NULL OR e.branch_id = @branchId
+               OR e.branch_id IS NULL)
           AND (NOT @executorsOnly OR e.is_service_executor)
         """;
 
@@ -28,6 +29,7 @@ public sealed partial class PayrollValidationRepository
             SELECT e.id AS EmployeeId, e.code AS EmployeeCode, e.name_ar AS EmployeeNameAr, e.name_en AS EmployeeNameEn,
                    COUNT(*)::int AS Count,
                    COALESCE(SUM(COALESCE(el.net_amount, el.total_amount, 0)), 0) AS Amount,
+                   @ceiling AS Amount2,
                    array_to_string((array_agg(DISTINCT b.doc_no))[1:3], ', ') AS Sample
             {ExecutionScope}
               AND COALESCE(el.net_amount, el.total_amount, 0) <= @ceiling
@@ -36,33 +38,42 @@ public sealed partial class PayrollValidationRepository
             cancellationToken: ct))).ToList();
     }
 
+    /// <summary>
+    /// حضور بتنفيذ أقل كثيراً من أيامه (0305): أيام الحضور فوق الحد،
+    /// والتنفيذ أقل من جلسة لكل عدد أيام مضبوط — عملية واحدة لا تغطي
+    /// شهر حضور. بلا قصر على النشطين: السجل نفسه هو الدليل.
+    /// </summary>
     public async Task<IReadOnlyList<PayrollCheckEvidenceRow>> AttendanceWithoutExecutionAsync(
-        Guid? branchId, DateOnly from, DateOnly to, int minDays, bool executorsOnly,
+        Guid? branchId, DateOnly from, DateOnly to, int minDays,
+        decimal daysPerExecution, bool executorsOnly,
         CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         return (await connection.QueryAsync<PayrollCheckEvidenceRow>(new CommandDefinition("""
             SELECT e.id AS EmployeeId, e.code AS EmployeeCode, e.name_ar AS EmployeeNameAr, e.name_en AS EmployeeNameEn,
                    COUNT(DISTINCT d.work_date)::int AS Count,
-                   COALESCE(SUM(d.worked_hours), 0) AS Amount
+                   COALESCE(SUM(d.worked_hours), 0) AS Amount,
+                   COALESCE(exe.lines, 0) AS Amount2
             FROM employees e
             JOIN attendance_daily d ON d.employee_id = e.id
                  AND d.work_date BETWEEN @from AND @to
                  AND (d.worked_hours > 0 OR d.check_in IS NOT NULL)
-            WHERE e.is_active
-              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+            LEFT JOIN LATERAL (
+                SELECT COUNT(*) AS lines
+                FROM booking_execution_lines el
+                JOIN booking_executions be ON be.id = el.execution_id
+                WHERE el.employee_id = e.id AND be.status = 'posted'
+                  AND NOT be.is_reversed
+                  AND be.execution_date BETWEEN @from AND @to) exe ON true
+            WHERE (@branchId::uuid IS NULL OR e.branch_id = @branchId
+                   OR e.branch_id IS NULL)
               AND (NOT @executorsOnly OR e.is_service_executor)
-              AND NOT EXISTS (
-                  SELECT 1 FROM booking_execution_lines el
-                  JOIN booking_executions be ON be.id = el.execution_id
-                  WHERE el.employee_id = e.id AND be.status = 'posted'
-                    AND NOT be.is_reversed
-                    AND be.execution_date BETWEEN @from AND @to
-                    AND (@branchId::uuid IS NULL OR be.branch_id = @branchId))
-            GROUP BY e.id, e.code, e.name_ar, e.name_en
+            GROUP BY e.id, e.code, e.name_ar, e.name_en, exe.lines
             HAVING COUNT(DISTINCT d.work_date) >= @minDays
+               AND COALESCE(exe.lines, 0) * @daysPerExecution
+                   < COUNT(DISTINCT d.work_date)
             ORDER BY e.code LIMIT 200
-            """, new { branchId, from, to, minDays, executorsOnly },
+            """, new { branchId, from, to, minDays, daysPerExecution, executorsOnly },
             cancellationToken: ct))).ToList();
     }
 
@@ -118,7 +129,8 @@ public sealed partial class PayrollValidationRepository
                    ON r.item_id = el.item_id AND r.is_enabled
             WHERE be.status = 'posted' AND NOT be.is_reversed
               AND be.execution_date BETWEEN @from AND @to
-              AND (@branchId::uuid IS NULL OR be.branch_id = @branchId)
+              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId
+                   OR e.branch_id IS NULL)
               AND (NOT @executorsOnly OR e.is_service_executor)
               AND el.unit_price IS NOT NULL
               AND (COALESCE(r.min_price, @generalMin) IS NOT NULL
@@ -175,13 +187,19 @@ public sealed partial class PayrollValidationRepository
         return (await connection.QueryAsync<PayrollCheckEvidenceRow>(new CommandDefinition("""
             SELECT e.id AS EmployeeId, e.code AS EmployeeCode, e.name_ar AS EmployeeNameAr, e.name_en AS EmployeeNameEn,
                    COUNT(*)::int AS Count, 0 AS Amount,
-                   array_to_string((array_agg(d.work_date::text ORDER BY d.work_date))[1:3],
+                   array_to_string((array_agg(to_char(d.work_date, 'DD/MM/YYYY') ORDER BY d.work_date))[1:3],
                        ', ') AS Sample
             FROM attendance_daily d
             JOIN employees e ON e.id = d.employee_id
             WHERE d.work_date BETWEEN @from AND @to
-              AND ((d.check_in IS NULL) <> (d.check_out IS NULL))
-              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+              AND (((d.check_in IS NULL) <> (d.check_out IS NULL))
+                   OR (d.check_in IS NULL AND d.check_out IS NULL
+                       AND COALESCE(d.worked_hours, 0) = 0
+                       AND COALESCE(d.absence_hours, 0) = 0
+                       AND COALESCE(d.overtime_hours, 0) = 0
+                       AND COALESCE(d.late_hours, 0) = 0))
+              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId
+                   OR e.branch_id IS NULL)
             GROUP BY e.id, e.code, e.name_ar, e.name_en ORDER BY e.code LIMIT 200
             """, new { branchId, from, to }, cancellationToken: ct))).ToList();
     }

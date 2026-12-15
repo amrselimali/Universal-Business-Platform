@@ -124,15 +124,16 @@ public sealed partial class PayrollValidationService
 
     /// <summary>فحوصات قبل الاعتماد المفعّلة على دورة (بيانات + خصومات مشتبه فيها).</summary>
     public async Task<IReadOnlyList<PayrollCheckFinding>> RunPreApprovalChecksAsync(
-        PayrollRun run, CancellationToken ct = default)
+        PayrollRun originalRun, CancellationToken ct = default)
     {
+        var run = EffectiveRun(originalRun);
         var rules = (await _repo.ListRulesAsync(ct))
             .Where(r => r.IsEnabled && r.Phase == PayrollCheckPhases.PreApproval)
             .ToList();
         var findings = new List<PayrollCheckFinding>();
         foreach (var rule in rules)
             findings.AddRange(await EvaluateAsync(rule, run, rule.Severity, ct));
-        return findings;
+        return await FilterToRunGroupAsync(run, findings, ct);
     }
 
     /// <summary>
@@ -142,8 +143,9 @@ public sealed partial class PayrollValidationService
     /// مسموح به إجمالاً؛ تجاوزه يُنتج قائمة النقص بالدليل.
     /// </summary>
     public async Task<IReadOnlyList<PayrollCheckFinding>> RunPreCalculationGatesAsync(
-        PayrollRun run, CancellationToken ct = default)
+        PayrollRun originalRun, CancellationToken ct = default)
     {
+        var run = EffectiveRun(originalRun);
         var all = await _repo.ListRulesAsync(ct);
         var findings = new List<PayrollCheckFinding>();
         foreach (var gate in all.Where(r => r.IsEnabled
@@ -177,11 +179,45 @@ public sealed partial class PayrollValidationService
                     gate.CheckCode, gate.Severity, row.EmployeeId, ar, en);
             }));
         }
-        return findings;
+        return await FilterToRunGroupAsync(run, findings, ct);
     }
 
     /// <summary>تسجيل النتائج ملاحظات VAL_* على الدورة مع حفظ التجاوزات الموثقة.</summary>
     public Task RecordFindingsAsync(Guid runId,
         IReadOnlyList<PayrollCheckFinding> findings, CancellationToken ct = default) =>
         _repo.ReplaceValidationIssuesAsync(runId, findings, ct);
+
+    /// <summary>
+    /// نسخة الدورة بنافذة متغيرات مقصوصة عند لحظة القطع كما يقرأها
+    /// الحساب بالحرف (0305): الفحص لا يرى سجلات تجاهلها الحساب بعد
+    /// القطع، ولا يفوته ما دخل الحساب داخل النافذة.
+    /// </summary>
+    private static PayrollRun EffectiveRun(PayrollRun run) => new()
+    {
+        Id = run.Id, Status = run.Status, RunType = run.RunType,
+        SourceRunId = run.SourceRunId, BranchId = run.BranchId,
+        GroupId = run.GroupId, BranchName = run.BranchName,
+        GroupName = run.GroupName, SalaryFrom = run.SalaryFrom,
+        SalaryTo = run.SalaryTo, VariablesFrom = run.VariablesFrom,
+        VariablesTo = PayrollWindow.ClampTo(
+            run.VariablesFrom, run.VariablesTo, run.CutoffAt),
+        ExpectedPaymentDate = run.ExpectedPaymentDate,
+        CutoffAt = run.CutoffAt, VariablesToBeforeCutoff = run.VariablesTo,
+        CreatedBy = run.CreatedBy,
+        Version = run.Version
+    };
+
+    /// <summary>
+    /// توحيد نطاق الفحص مع الحساب (0305): دورة بمجموعة لا تُنتج
+    /// ملاحظات عن موظفين خارج مجموعتها — الحساب لا يحسبهم أصلاً.
+    /// </summary>
+    private async Task<IReadOnlyList<PayrollCheckFinding>> FilterToRunGroupAsync(
+        PayrollRun run, List<PayrollCheckFinding> findings, CancellationToken ct)
+    {
+        if (run.GroupId is not { } groupId) return findings;
+        var members = (await _repo.RunGroupEmployeeIdsAsync(groupId, ct))
+            .ToHashSet();
+        return findings.Where(f => f.EmployeeId is null
+            || members.Contains(f.EmployeeId.Value)).ToList();
+    }
 }

@@ -41,6 +41,9 @@ public sealed class PayrollRun
     public DateOnly? ExpectedPaymentDate { get; set; }
     /// <summary>لحظة قطع بيانات المصادر (Data Cutoff) — لا تُقرأ أي حركة بعدها في هذه الدورة.</summary>
     public DateTime? CutoffAt { get; set; }
+    /// <summary>نهاية فترة المتغيرات قبل قصّها عند القطع — للعرض/الفحص
+    /// فقط (0305)، تُملأ في نسخة الفحص ولا تُخزَّن.</summary>
+    public DateOnly? VariablesToBeforeCutoff { get; set; }
     /// <summary>منشئ الدورة — أساس فصل المهام عند الاعتماد.</summary>
     public Guid? CreatedBy { get; set; }
     public int Version { get; set; }

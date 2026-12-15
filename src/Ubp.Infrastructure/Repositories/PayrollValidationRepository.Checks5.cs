@@ -34,7 +34,7 @@ public sealed partial class PayrollValidationRepository
                    string_agg(DISTINCT COALESCE(h.name_en, h.name_ar), ', ')
                        AS SampleEn
             FROM hourly h
-            JOIN employees e ON e.id = h.employee_id AND e.is_active
+            JOIN employees e ON e.id = h.employee_id
             LEFT JOIN payroll_employee_profiles p ON p.employee_id = e.id
             LEFT JOIN LATERAL (
                 SELECT COALESCE(SUM(worked_hours), 0) AS hours
@@ -42,7 +42,7 @@ public sealed partial class PayrollValidationRepository
                 WHERE employee_id = e.id AND work_date BETWEEN @from AND @to) att
                 ON true
             WHERE (COALESCE(p.hourly_rate, 0) <= 0 OR COALESCE(att.hours, 0) <= 0)
-              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId OR e.branch_id IS NULL)
               AND (NOT @executorsOnly OR e.is_service_executor)
             GROUP BY e.id, e.code, e.name_ar, e.name_en, att.hours, p.hourly_rate
             ORDER BY e.name_ar LIMIT 200
@@ -142,7 +142,7 @@ public sealed partial class PayrollValidationRepository
             JOIN employees e ON e.id = a.employee_id
             WHERE lower(a.status) = 'draft'
               AND a.effective_date BETWEEN @from AND @to
-              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId OR e.branch_id IS NULL)
             UNION ALL
             SELECT 'draft_employee_sessions', COUNT(*)::int,
                    COALESCE(SUM(total_amount), 0)
@@ -160,7 +160,7 @@ public sealed partial class PayrollValidationRepository
             JOIN employees e ON e.id = lr.employee_id
             WHERE lower(lr.status) IN ('draft', 'pending')
               AND lr.from_date <= @to AND lr.to_date >= @from
-              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId OR e.branch_id IS NULL)
             """, new
         {
             branchId = run.BranchId, from = run.VariablesFrom, to = run.VariablesTo

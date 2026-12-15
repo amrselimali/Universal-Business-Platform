@@ -60,7 +60,8 @@ public interface IPayrollValidationRepository
         Guid? branchId, DateOnly from, DateOnly to, decimal ceiling, bool executorsOnly,
         CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCheckEvidenceRow>> AttendanceWithoutExecutionAsync(
-        Guid? branchId, DateOnly from, DateOnly to, int minDays, bool executorsOnly,
+        Guid? branchId, DateOnly from, DateOnly to, int minDays,
+        decimal daysPerExecution, bool executorsOnly,
         CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCheckEvidenceRow>> ExecutionWithoutAttendanceAsync(
         Guid? branchId, DateOnly from, DateOnly to, int minExecutions, int maxDays,
@@ -106,6 +107,21 @@ public interface IPayrollValidationRepository
     Task<IReadOnlyList<PayrollCheckEvidenceRow>> ResultLinesMismatchAsync(PayrollRun run,
         decimal tolerance, bool executorsOnly, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCheckEvidenceRow>> UnapprovedDraftsAsync(PayrollRun run,
+        CancellationToken ct = default);
+    // ثقوب 0305 — نفس نطاق الحساب: فترة المتغيرات مقصوصة عند القطع،
+    // وفرع الموظف، وبلا قصر على النشطين وحدهم.
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> UnapprovedAttendanceDaysAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> ApprovedAdjustmentNotAppliedAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> UnpostedMeterUnitsAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> ExecutionRuleWithoutEntryAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> RecordsWithoutCoveringRunAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    /// <summary>موظفو مجموعة الدورة — لتوحيد نطاق الفحص مع نطاق الحساب.</summary>
+    Task<IReadOnlyList<Guid>> RunGroupEmployeeIdsAsync(Guid groupId,
         CancellationToken ct = default);
     /// <summary>سماح تحصيل العمولات من إعدادات المحرك (لتحقق 9 عند حد صفر).</summary>
     Task<decimal> CommissionCollectionToleranceAsync(CancellationToken ct = default);

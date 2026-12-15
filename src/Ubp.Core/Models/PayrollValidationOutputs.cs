@@ -28,6 +28,13 @@ public static class PayrollCheckCodes
     public const string HourlyEmployeeMissingRateOrHours = "hourly_employee_missing_rate_or_hours";
     public const string ResultLinesTotalMismatch = "result_lines_total_mismatch";
     public const string UnapprovedDraftsAffectingPayroll = "unapproved_drafts_affecting_payroll";
+    // ثقوب 0305 — حضور غير معتمد، تسوية لم تدخل، وحدات غير مرحّلة،
+    // تنفيذ له قاعدة بلا سطر عمولة، وسجلات لا تغطيها أي دورة.
+    public const string UnapprovedAttendanceDays = "unapproved_attendance_days";
+    public const string ApprovedAdjustmentNotApplied = "approved_adjustment_not_applied";
+    public const string UnpostedMeterUnits = "unposted_meter_units";
+    public const string ExecutionRuleWithoutCommissionEntry = "execution_rule_without_commission_entry";
+    public const string RecordsWithoutCoveringRun = "records_without_covering_run";
     public const string GateIncompletePunches = "gate_incomplete_punches";
     public const string GateHeldCommissions = "gate_held_commissions";
     public const string GateMissingEmployeeData = "gate_missing_employee_data";
@@ -41,7 +48,9 @@ public static class PayrollCheckCodes
         AbnormalDayHours, ExecutedSessionWithoutCommission,
         TwoCommissionItemsSameCategory, DuplicateEmployeeRecord,
         ApprovedAdjustmentWithoutItem, HourlyEmployeeMissingRateOrHours,
-        UnapprovedDraftsAffectingPayroll
+        UnapprovedDraftsAffectingPayroll, UnapprovedAttendanceDays,
+        ApprovedAdjustmentNotApplied, UnpostedMeterUnits,
+        ExecutionRuleWithoutCommissionEntry, RecordsWithoutCoveringRun
     };
 
     public static readonly string[] PreApprovalChecks =
@@ -54,7 +63,9 @@ public static class PayrollCheckCodes
         AdjustmentInMultipleRuns, CommissionOnUncollectedRevenue,
         CommissionOverCap, DueLoanInstallmentNotInRun,
         HourlyEmployeeMissingRateOrHours, ResultLinesTotalMismatch,
-        UnapprovedDraftsAffectingPayroll
+        UnapprovedDraftsAffectingPayroll, UnapprovedAttendanceDays,
+        ApprovedAdjustmentNotApplied, UnpostedMeterUnits,
+        ExecutionRuleWithoutCommissionEntry, RecordsWithoutCoveringRun
     };
 
     public static readonly string[] Gates =

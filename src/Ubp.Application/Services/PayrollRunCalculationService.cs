@@ -205,12 +205,9 @@ public sealed partial class PayrollRunCalculationService
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Skipped, employee.BranchId, null,
                         calculationVersion, skipReason, ct);
-                    if (skipReason != "PAYROLL_EMPLOYEE_NOT_ACTIVE")
-                    {
-                        var (skipAr, skipEn) = SkipMessage(employee, skipReason);
-                        await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
-                            skipReason, skipAr, skipEn, ct);
-                    }
+                    var (skipAr, skipEn) = SkipMessage(employee, skipReason);
+                    await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
+                        skipReason, skipAr, skipEn, ct);
                     continue;
                 }
 

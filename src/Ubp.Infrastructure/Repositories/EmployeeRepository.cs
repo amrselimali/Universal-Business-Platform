@@ -145,10 +145,9 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<Employee>(new CommandDefinition(
             $"SELECT {Columns} FROM employees e " +
-            // النشطون + المنتهية خدمتهم (ملف Terminated — ومنه من أُنهيت خدمته باعتماد
-            // تسوية: IsActive=false معاً)؛ غير النشط لغير إنهاء الخدمة يبقى خارج المرشحين.
-            "WHERE (e.is_active OR EXISTS (SELECT 1 FROM payroll_employee_profiles p " +
-            "WHERE p.employee_id = e.id AND p.status = 'terminated')) " +
+            // كل موظفي نطاق الفرع (0305): غير النشط والمنتهية خدمته يدخلان
+            // المرشحين ليُسجَّل تخطيهما بملاحظة واضحة، لا يختفيان بصمت.
+            "WHERE true " +
             "AND (@allBranches OR e.branch_id IS NULL OR e.branch_id = ANY(@branchIds)) " +
             "ORDER BY e.name_ar",
             new { allBranches, branchIds = branchIds.ToArray() }, cancellationToken: ct));

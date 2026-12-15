@@ -41,9 +41,16 @@ public static class PayrollAttendancePhase1Rules
         !hasApprovedLeave && !attendance.Any(day =>
             day.WorkedHours > 0 || day.CheckIn is not null || day.CheckOut is not null);
 
-    /// <summary>عدد أيام البصمة الناقصة (طرف واحد فقط) في الفترة — للتنبيه قبل الحساب.</summary>
+    /// <summary>
+    /// عدد أيام البصمة الناقصة في الفترة (0305): طرف واحد فقط، أو يوم
+    /// بلا أي بصمة ولا ساعات مسجلة أصلاً — يوم الغياب المسجل بساعات
+    /// غياب ليس ناقصاً.
+    /// </summary>
     public static int IncompletePunchDays(IReadOnlyList<PayrollAttendanceDaily> attendance) =>
-        attendance.Count(day => (day.CheckIn is null) != (day.CheckOut is null));
+        attendance.Count(day => (day.CheckIn is null) != (day.CheckOut is null)
+            || (day.CheckIn is null && day.CheckOut is null
+                && day.WorkedHours == 0 && day.AbsenceHours == 0
+                && day.OvertimeHours == 0 && day.LateHours == 0));
 
     /// <summary>تواريخ إجازة معتمدة مدفوعة/غير مدفوعة من قائمة الإجازات (مقصوصة بالنافذة).</summary>
     public static (HashSet<DateOnly> Approved, HashSet<DateOnly> Paid, HashSet<DateOnly> Unpaid)

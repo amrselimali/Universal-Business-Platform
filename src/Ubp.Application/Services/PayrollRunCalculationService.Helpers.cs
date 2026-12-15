@@ -102,6 +102,14 @@ public sealed partial class PayrollRunCalculationService
     private static (string Ar, string En) SkipMessage(Employee employee, string reason) =>
         reason switch
         {
+            "PAYROLL_EMPLOYEE_NOT_ACTIVE" => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة لأنه موظف غير نشط. " +
+                "إن كان ما زال يعمل فعّله من ملفه ثم أعد الحساب، وإن انتهت " +
+                "خدمته فهذا التخطي مقصود.",
+                $"{NameEn(employee)}: was not calculated in this run because " +
+                "the employee is inactive. If they still work here, activate " +
+                "them in their file and recalculate; if their service has " +
+                "ended, this skip is intended."),
             "PAYROLL_EMPLOYEE_TERMINATED" => (
                 $"{NameAr(employee)}: لم يُحسب في الدورة لأن خدمته منتهية.",
                 $"{NameEn(employee)}: was not calculated in this run because " +

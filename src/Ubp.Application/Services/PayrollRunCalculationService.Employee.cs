@@ -121,11 +121,13 @@ public sealed partial class PayrollRunCalculationService
                 await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                     "PAYROLL_INCOMPLETE_PUNCH",
                     $"{NameAr(employee)}: عنده {incompleteDays} يوم بصمة " +
-                    "ناقصة في فترة المتغيرات (دخول بلا خروج أو العكس). " +
+                    "ناقصة في فترة المتغيرات (دخول بلا خروج، أو خروج بلا دخول، " +
+                    "أو يوم بلا أي بصمة ولا ساعات مسجلة). " +
                     "راجعها واعتمدها أو عدّلها من شاشة الحضور قبل اعتماد الدورة.",
                     $"{NameEn(employee)}: has {incompleteDays} day(s) with an " +
-                    "incomplete punch in the variables period (in without out, " +
-                    "or the reverse). Review and approve or fix them in the " +
+                    "incomplete punch in the variables period (in without " +
+                    "out, out without in, or a day with no punch and no " +
+                    "recorded hours). Review and approve or fix them in the " +
                     "attendance screen before approving the run.", ct);
         }
 
@@ -260,6 +262,7 @@ public sealed partial class PayrollRunCalculationService
             GrossUpRules = grossUpRules, NetRoundingStep = netRoundingStep
         });
 
+        await RecordCalculatorNotesAsync(run, employee, breakdown, ct);
         await PersistResultAsync(run, employee, breakdown, calculationVersion, ct);
         // (0303) تعليم التسويات التي دخلت سطره بـ calculated + رقم الدورة (منع التكرار).
         await MarkAppliedAdjustmentsAsync(run, adjustments, basis, ct);

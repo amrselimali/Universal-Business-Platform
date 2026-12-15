@@ -37,9 +37,9 @@ public sealed partial class PayrollValidationRepository
             JOIN payroll_items pi ON pi.id = cov.payroll_item_id
             JOIN payroll_employee_items ei
                  ON ei.payroll_item_id = cov.payroll_item_id AND ei.is_active
-            JOIN employees e ON e.id = ei.employee_id AND e.is_active
+            JOIN employees e ON e.id = ei.employee_id
             WHERE cov.payroll_item_id IS NOT NULL
-              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId OR e.branch_id IS NULL)
               AND (NOT @executorsOnly OR e.is_service_executor)
             GROUP BY e.id, e.code, e.name_ar, e.name_en, cat.name_ar, cat.name_en
             HAVING COUNT(DISTINCT cov.payroll_item_id) >= 2
@@ -63,8 +63,7 @@ public sealed partial class PayrollValidationRepository
                            AS phone_key,
                        NULLIF(btrim(COALESCE(p.national_id, '')), '') AS national_key
                 FROM employees e
-                LEFT JOIN payroll_employee_profiles p ON p.employee_id = e.id
-                WHERE e.is_active),
+                LEFT JOIN payroll_employee_profiles p ON p.employee_id = e.id),
             dup AS (
                 SELECT 'code' AS kind, code_key AS key_value FROM people
                 WHERE code_key <> '' GROUP BY code_key
@@ -137,7 +136,7 @@ public sealed partial class PayrollValidationRepository
               AND (lower(a.status) = 'approved'
                    OR (lower(a.status) = 'calculated'
                        AND a.calculated_in_run_id = @runId))
-              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+              AND (@branchId::uuid IS NULL OR e.branch_id = @branchId OR e.branch_id IS NULL)
               AND (NOT @executorsOnly OR e.is_service_executor)
             GROUP BY e.id, e.code, e.name_ar, e.name_en
             ORDER BY e.name_ar LIMIT 200

@@ -25,7 +25,9 @@ public sealed partial class PayrollValidationService
             PayrollCheckCodes.AttendanceWithoutExecution =>
                 await _repo.AttendanceWithoutExecutionAsync(run.BranchId,
                     run.VariablesFrom, run.VariablesTo,
-                    Math.Max(1, (int)(rule.ThresholdValue ?? 1)), executorsOnly, ct),
+                    Math.Max(1, (int)(rule.ThresholdValue ?? 1)),
+                    rule.ThresholdValue2 is > 0 ? rule.ThresholdValue2.Value : 5m,
+                    executorsOnly, ct),
             PayrollCheckCodes.ExecutionWithoutAttendance =>
                 await _repo.ExecutionWithoutAttendanceAsync(run.BranchId,
                     run.VariablesFrom, run.VariablesTo,
@@ -73,6 +75,16 @@ public sealed partial class PayrollValidationService
                     rule.ThresholdValue ?? 0.01m, executorsOnly, ct),
             PayrollCheckCodes.UnapprovedDraftsAffectingPayroll =>
                 await DraftRowsAsync(rule, run, ct),
+            PayrollCheckCodes.UnapprovedAttendanceDays =>
+                await _repo.UnapprovedAttendanceDaysAsync(run, executorsOnly, ct),
+            PayrollCheckCodes.ApprovedAdjustmentNotApplied =>
+                await _repo.ApprovedAdjustmentNotAppliedAsync(run, executorsOnly, ct),
+            PayrollCheckCodes.UnpostedMeterUnits =>
+                await _repo.UnpostedMeterUnitsAsync(run, executorsOnly, ct),
+            PayrollCheckCodes.ExecutionRuleWithoutCommissionEntry =>
+                await _repo.ExecutionRuleWithoutEntryAsync(run, executorsOnly, ct),
+            PayrollCheckCodes.RecordsWithoutCoveringRun =>
+                await _repo.RecordsWithoutCoveringRunAsync(run, executorsOnly, ct),
             _ => Array.Empty<PayrollCheckEvidenceRow>()
         };
         return rows.Select(row =>
@@ -126,18 +138,23 @@ public sealed partial class PayrollValidationService
         PayrollCheckRule rule, PayrollCheckEvidenceRow row) => rule.CheckCode switch
     {
         PayrollCheckCodes.ExecutionWithoutRevenue => (
-            $"{WhoAr(row)}: نفّذ {row.Count} جلسة بلا إيراد مقابل " +
-            $"(إجمالي الإيراد {Money(row.Amount)}){SampleAr(row)}. " +
-            "راجع تسعير هذه الجلسات أو إيرادها قبل الاعتماد.",
-            $"{WhoEn(row)}: performed {row.Count} session(s) with no revenue " +
-            $"(total revenue {Money(row.Amount)}){SampleEn(row)}. " +
-            "Review the pricing or revenue of these sessions before approval."),
+            $"{WhoAr(row)}: نفّذ {row.Count} جلسة إيراد كل منها صفر أو أقل " +
+            $"من السقف المضبوط {Money(row.Amount2)} (إجمالي الإيراد " +
+            $"{Money(row.Amount)}){SampleAr(row)}. راجع تسعير هذه الجلسات " +
+            "أو إيرادها أو سقف الفحص قبل الاعتماد.",
+            $"{WhoEn(row)}: performed {row.Count} session(s) whose revenue " +
+            $"is zero or at or below the set ceiling of {Money(row.Amount2)} " +
+            $"(total revenue {Money(row.Amount)}){SampleEn(row)}. Review " +
+            "the pricing or revenue of these sessions, or the check " +
+            "ceiling, before approval."),
         PayrollCheckCodes.AttendanceWithoutExecution => (
             $"{WhoAr(row)}: حضر {row.Count} يوم ({Num(row.Amount)} ساعة) " +
-            "في الفترة بلا أي تنفيذ. راجع حضوره وتوزيع الجلسات عليه.",
-            $"{WhoEn(row)}: attended {row.Count} day(s) ({Num(row.Amount)} hours) " +
-            "in the period with no execution at all. Review attendance and " +
-            "how sessions were assigned."),
+            $"في الفترة ونفّذ {Num(row.Amount2)} جلسة فقط، أي تنفيذاً أقل " +
+            "كثيراً من أيام حضوره. راجع حضوره وتوزيع الجلسات عليه.",
+            $"{WhoEn(row)}: attended {row.Count} day(s) ({Num(row.Amount)} " +
+            $"hours) in the period and performed only {Num(row.Amount2)} " +
+            "session(s), far less execution than attendance days. Review " +
+            "attendance and how sessions were assigned."),
         PayrollCheckCodes.ExecutionWithoutAttendance => (
             $"{WhoAr(row)}: نفّذ {row.Count} جلسة بإيراد {Money(row.Amount2)} " +
             $"وحضوره المسجل {Num(row.Amount)} يوم فقط في الفترة. " +
@@ -161,17 +178,19 @@ public sealed partial class PayrollValidationService
             $"{Money(row.Amount2)} are a large share worth reviewing" +
             $"{SampleEn(row)}. Nothing was deducted automatically; " +
             "this is a review note only."),
-        _ => NewCheckMessage(rule, row)
+        _ => GapCheckMessage(rule, row) ?? NewCheckMessage(rule, row)
     };
 
     private static (string Ar, string En) GateMessage(
         string code, PayrollCheckEvidenceRow row) => code switch
     {
         PayrollCheckCodes.GateIncompletePunches => (
-            $"{WhoAr(row)}: عنده {row.Count} يوم بصمة ناقصة (دخول بلا خروج " +
-            $"أو العكس){SampleAr(row)}. أكمل البصمات من شاشة الحضور قبل الحساب.",
+            $"{WhoAr(row)}: عنده {row.Count} يوم بصمة ناقصة (دخول بلا خروج، " +
+            $"أو خروج بلا دخول، أو يوم بلا أي بصمة ولا ساعات مسجلة)" +
+            $"{SampleAr(row)}. أكمل البصمات من شاشة الحضور قبل الحساب.",
             $"{WhoEn(row)}: has {row.Count} day(s) with an incomplete punch " +
-            $"(in without out, or the reverse){SampleEn(row)}. Complete the " +
+            $"(in without out, out without in, or a day with no punch and " +
+            $"no recorded hours at all){SampleEn(row)}. Complete the " +
             "punches in the attendance screen before calculation."),
         PayrollCheckCodes.GateHeldCommissions => (
             $"{WhoAr(row)}: عنده {row.Count} عمولة معلّقة بمبلغ " +
