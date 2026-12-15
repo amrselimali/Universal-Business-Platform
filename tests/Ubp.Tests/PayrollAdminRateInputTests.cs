@@ -47,6 +47,20 @@ public sealed class PayrollAdminRateInputTests
         Assert.Contains("EffectiveFrom = _effectiveFrom is null", code);
     }
 
+    [Theory]
+    [InlineData("CommissionRulesPanel.razor", 4)]
+    [InlineData("CommissionExceptionsPanel.razor", 2)]
+    [InlineData("BranchAdminRatesPanel.razor", 2)]
+    public void Every_numeric_field_in_the_commissions_panels_commits_while_typing(
+        string file, int expected)
+    {
+        var markup = Read(file);
+        var fields = markup.Split("MudNumericField").Length - 1
+                     + (markup.Split("MudDatePicker").Length - 1);
+        Assert.Equal(expected, fields);
+        Assert.Equal(expected, markup.Split("Immediate=\"true\"").Length - 1);
+    }
+
     private static string FindRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

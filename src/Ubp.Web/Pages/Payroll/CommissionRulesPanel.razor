@@ -90,7 +90,7 @@
 					</MudSelect>
 				</MudItem>
 				<MudItem xs="12" md="3">
-					<MudDatePicker @bind-Date="_effectiveFrom"
+					<MudDatePicker @bind-Date="_effectiveFrom" Immediate="true"
 					               Label="@T.T("payroll.commissions.effective_from")"
 					               DateFormat="yyyy-MM-dd" Variant="Variant.Outlined"
 					               Margin="Margin.Dense" />
@@ -131,17 +131,17 @@
 				</MudSelect>
 			</MudItem>
 			<MudItem xs="6" md="2">
-				<MudNumericField T="decimal" @bind-Value="_edit.ProfitPercent" Min="0m" Format="0.##"
+				<MudNumericField T="decimal" @bind-Value="_edit.ProfitPercent" Min="0m" Format="0.##" Immediate="true"
 				                 Label="@T.T("payroll.commissions.profit_percent")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
 			<MudItem xs="6" md="2">
-				<MudNumericField T="decimal" @bind-Value="_edit.EmployeePercent" Min="0m" Format="0.##"
+				<MudNumericField T="decimal" @bind-Value="_edit.EmployeePercent" Min="0m" Format="0.##" Immediate="true"
 				                 Label="@T.T("payroll.commissions.employee_percent")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
 			<MudItem xs="6" md="2">
-				<MudNumericField T="decimal" @bind-Value="_edit.UnitValue" Min="0m" Format="N2"
+				<MudNumericField T="decimal" @bind-Value="_edit.UnitValue" Min="0m" Format="N2" Immediate="true"
 				                 Label="@T.T("payroll.commissions.unit_value")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>

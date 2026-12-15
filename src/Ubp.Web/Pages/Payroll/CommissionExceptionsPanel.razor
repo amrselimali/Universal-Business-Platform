@@ -101,12 +101,12 @@
 				</MudItem>
 			}
 			<MudItem xs="6" md="2">
-				<MudNumericField T="decimal?" @bind-Value="_percent" Min="0m"
+				<MudNumericField T="decimal?" @bind-Value="_percent" Min="0m" Immediate="true"
 				                 Format="0.##" Label="@T.T("payroll.commissions.exception_percent")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
 			<MudItem xs="6" md="2">
-				<MudNumericField T="decimal?" @bind-Value="_unit" Min="0m"
+				<MudNumericField T="decimal?" @bind-Value="_unit" Min="0m" Immediate="true"
 				                 Format="N2" Label="@T.T("payroll.commissions.exception_unit")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
