@@ -202,9 +202,9 @@ public sealed partial class PayrollNetCalculationService
                 missingAbsenceHours = 0m;
         }
         var built = PayrollInputsBuilder.BuildInputs(grossBase, insurableBase,
-            to.DayNumber - from.DayNumber + 1, effectiveAttendance, basis.ActivatedItems,
-            attendance, adjustments, dueAdvanceInstallments, duePenalties, missingAbsenceHours,
-            profile?.HourlyRate);
+            to.DayNumber - from.DayNumber + 1, effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
+            dueAdvanceInstallments, duePenalties, missingAbsenceHours, profile?.HourlyRate, PayrollManualItems.ResolveLatenessEnabled(
+                await _configuration.GetEmployeeLatenessDeductionEnabledAsync(employee.Id, asOf, ct), items, itemPolicies, asOf));
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {

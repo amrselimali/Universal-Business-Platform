@@ -237,7 +237,7 @@ public sealed class AttendanceIngestService
             WorkDate = workDate,
             WorkedHours = worked,
             OvertimeHours = existing?.OvertimeHours ?? 0,
-            AbsenceHours = existing?.AbsenceHours ?? 0,
+            AbsenceHours = existing?.AbsenceHours ?? 0, LateHours = existing?.LateHours ?? 0,
             WeekendOvertimeHours = existing?.WeekendOvertimeHours ?? 0,
             WeekendOvertimeMultiplier = existing?.WeekendOvertimeMultiplier ?? 1m,
             CheckIn = checkIn,

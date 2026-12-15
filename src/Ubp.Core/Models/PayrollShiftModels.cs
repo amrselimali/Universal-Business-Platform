@@ -189,6 +189,8 @@ public sealed class ShiftDayEvaluation
     public Guid? ShiftId { get; init; }
     public string? ShiftCode { get; init; }
     public int ScheduledMinutes { get; init; }
+    /// <summary>الجزء المتأخر من اليوم (0295) — مفصول عن <see cref="AbsenceHours"/>.</summary>
+    public decimal LateHours { get; init; }
     public int WorkedMinutes { get; init; }
     public decimal AbsenceHours { get; init; }
     public decimal OvertimeHours { get; init; }

@@ -139,7 +139,7 @@ else
 					@if (_method == PayrollItemPolicyMethods.Absence)
 					{
 						<MudItem xs="12" md="3">
-							<MudCheckBox T="bool" @bind-Value="_absenceEnabled" Label="@T.T("payroll.policy.absence_enabled")" />
+							<MudCheckBox T="bool" @bind-Value="_absenceEnabled" Label="@(IsLateItem ? "تفعيل خصم التأخير" : T.T("payroll.policy.absence_enabled"))" />
 						</MudItem>
 						<MudItem xs="12" md="3">
 							<MudSelect T="string" Label="@T.T("payroll.policy.absence_basis")" @bind-Value="_absenceBasis"

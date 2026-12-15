@@ -65,7 +65,8 @@ public partial class ItemPolicies
 	{
 		if (string.Equals(item.Code, PayrollSystemItemCodes.Overtime, StringComparison.OrdinalIgnoreCase))
 			return new[] { PayrollItemPolicyMethods.Overtime };
-		if (string.Equals(item.Code, PayrollSystemItemCodes.AbsenceDeduction, StringComparison.OrdinalIgnoreCase))
+		if (string.Equals(item.Code, PayrollSystemItemCodes.AbsenceDeduction, StringComparison.OrdinalIgnoreCase)
+			|| string.Equals(item.Code, PayrollSystemItemCodes.LateDeduction, StringComparison.OrdinalIgnoreCase))
 			return new[] { PayrollItemPolicyMethods.Absence };
 		return new[]
 		{
@@ -73,6 +74,10 @@ public partial class ItemPolicies
 			PayrollItemPolicyMethods.Formula
 		};
 	}
+
+	/// <summary>(0295) سياسة بند خصم التأخير تستخدم طريقة الغياب نفسها، والمفتاح هنا للتأخير.</summary>
+	private bool IsLateItem => _items.FirstOrDefault(x => x.Id == _selectedItemId) is { } item &&
+		string.Equals(item.Code, PayrollSystemItemCodes.LateDeduction, StringComparison.OrdinalIgnoreCase);
 
 	private IReadOnlyList<string> AllowedMethods(Guid itemId)
 	{
@@ -181,7 +186,7 @@ public partial class ItemPolicies
 				new PayrollAttendanceSettings
 				{
 					OvertimeMultiplier = _multiplier ?? 1m,
-					HoursPerDay = _hoursPerDay ?? 8m,
+					HoursPerDay = _hoursPerDay ?? 0m,
 					ProrationMethod = _prorationMethod,
 					WeekendDays = _weekendDays
 				}, includeAbsence: false),
@@ -190,7 +195,7 @@ public partial class ItemPolicies
 				{
 					AbsenceDeductionEnabled = _absenceEnabled,
 					AbsenceBasis = _absenceBasis,
-					HoursPerDay = _hoursPerDay ?? 8m,
+					HoursPerDay = _hoursPerDay ?? 0m,
 					ProrationMethod = _prorationMethod,
 					WeekendDays = _weekendDays
 				}, includeAbsence: true),

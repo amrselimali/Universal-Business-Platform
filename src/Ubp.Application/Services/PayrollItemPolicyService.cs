@@ -95,13 +95,17 @@ public sealed class PayrollItemPolicyService
                     new PayrollAttendanceSettings
                     {
                         OvertimeMultiplier = @params.OvertimeMultiplier ?? 1m,
-                        HoursPerDay = @params.HoursPerDay ?? 8m,
+                        HoursPerDay = @params.HoursPerDay ?? 0m,
                         ProrationMethod = @params.ProrationMethod ?? PayrollProrationMethods.Calendar,
                         WeekendDays = @params.WeekendDays
                     }, includeAbsence: false);
                 break;
             case PayrollItemPolicyMethods.Absence:
+                // (0295) نفس الطريقة تخدم بند الغياب وبند التأخير؛ ومفتاح absence_enabled
+                // في سياسة بند التأخير يعني «تفعيل خصم التأخير».
                 if (!string.Equals(item.Code, PayrollSystemItemCodes.AbsenceDeduction,
+                        StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(item.Code, PayrollSystemItemCodes.LateDeduction,
                         StringComparison.OrdinalIgnoreCase))
                     throw new ValidationAppException("validation.payroll_policy_method");
                 ValidateAttendanceParams(@params);
@@ -114,7 +118,7 @@ public sealed class PayrollItemPolicyService
                     {
                         AbsenceDeductionEnabled = @params.AbsenceEnabled ?? true,
                         AbsenceBasis = @params.AbsenceBasis ?? PayrollAttendanceBases.Gross,
-                        HoursPerDay = @params.HoursPerDay ?? 8m,
+                        HoursPerDay = @params.HoursPerDay ?? 0m,
                         ProrationMethod = @params.ProrationMethod ?? PayrollProrationMethods.Calendar,
                         WeekendDays = @params.WeekendDays
                     }, includeAbsence: true);

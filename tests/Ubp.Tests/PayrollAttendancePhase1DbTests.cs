@@ -179,7 +179,10 @@ public sealed class PayrollAttendancePhase1DbTests : IClassFixture<TestDb>
             new DateOnly(2026, 4, 1), new DateOnly(2026, 4, 30), actor);
         Assert.Equal(1, applied);
         var day = Assert.Single(await ops.ListAttendanceAsync(workDate, workDate, employeeId));
-        Assert.Equal(0.5m, day.AbsenceHours);
+        // (0295) التأخير صار عموداً مفصولاً: 0.5 ساعة تأخير والغياب صافي (صفر هنا)،
+        // والمجموع هو نفسه الرقم المدمج القديم فلا يتغير أي مبلغ.
+        Assert.Equal(0.5m, day.LateHours);
+        Assert.Equal(0m, day.AbsenceHours);
         Assert.Equal("processed", day.Status);
     }
 }

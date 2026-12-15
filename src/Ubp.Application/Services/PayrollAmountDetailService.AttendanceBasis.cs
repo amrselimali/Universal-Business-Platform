@@ -104,9 +104,14 @@ public sealed partial class PayrollAmountDetailService
         var explicitRate = profile.HourlyRate is > 0;
         var hourly = explicitRate ? profile.HourlyRate!.Value
             : settings.HoursPerDay > 0 ? basisSalary / divisor / settings.HoursPerDay : 0m;
+        // (0295) مفتاح خصم التأخير: من الوردية، وتغليه سياسة بند خصم التأخير.
+        var latenessEnabled = PayrollManualItems.ResolveLatenessEnabled(
+            await _configuration.GetEmployeeLatenessDeductionEnabledAsync(
+                context.EmployeeId, context.SalaryTo, ct),
+            items, policies, context.SalaryTo);
         return new AttendanceBasis(settings, hourly, basisSalary, divisor,
             basis.ContractGross, explicitRate, items, policies, hireDate,
-            profile.ServiceEndDate, profile.TimeManaged);
+            profile.ServiceEndDate, profile.TimeManaged, latenessEnabled);
     }
 
 }

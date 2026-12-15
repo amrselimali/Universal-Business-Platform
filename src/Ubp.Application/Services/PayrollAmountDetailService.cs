@@ -111,8 +111,9 @@ public sealed partial class PayrollAmountDetailService
             return await StatutoryLinesAsync(connection, context, ct);
         if (code == PayrollInputsBuilder.OvertimeItemCode)
             return await AttendanceLinesAsync(connection, context, overtime: true, ct);
+        if (code == PayrollInputsBuilder.LateDeductionItemCode)
+            return await AttendanceLinesAsync(connection, context, overtime: false, ct, lateness: true);
         if (code == PayrollInputsBuilder.AbsenceDeductionItemCode
-            || code.Contains("LATE", StringComparison.Ordinal)
             || (reference.Contains("ABSENCE_HOURS", StringComparison.OrdinalIgnoreCase)
                 && !reference.Contains("OVERTIME", StringComparison.OrdinalIgnoreCase)))
             return await AttendanceLinesAsync(connection, context, overtime: false, ct);

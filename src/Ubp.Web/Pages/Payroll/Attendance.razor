@@ -114,7 +114,7 @@ else
 				<MudTd>@(context.CheckOut?.ToString("HH:mm") ?? "—")</MudTd>
 				<MudTd>@context.WorkedHours.ToString("N2")</MudTd>
 				<MudTd>@context.TotalOvertimeHours.ToString("N2")</MudTd>
-				<MudTd>@context.AbsenceHours.ToString("N2")</MudTd>
+				<MudTd>@context.LateHours.ToString("N2")</MudTd>
 				<MudTd>@context.AbsenceDays.ToString("N2")</MudTd>
 				<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == "approved" ? Color.Primary : context.Status == "processed" ? Color.Success : Color.Default)">@StatusLabel(context.Status)</MudChip></MudTd>
 				<MudTd>

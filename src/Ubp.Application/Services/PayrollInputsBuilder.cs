@@ -19,6 +19,8 @@ public static class PayrollInputsBuilder
 {
     public const string OvertimeItemCode = "OVERTIME";
     public const string AbsenceDeductionItemCode = "ABSENCE_DEDUCTION";
+    /// <summary>بند خصم التأخير المفصول عن الغياب (0295).</summary>
+    public const string LateDeductionItemCode = "LATE_DEDUCTION";
 
     /// <summary>
     /// مدخلات البنود: الأساس المنسَّب + الحضور + التسويات (مرتبطة بالبند إن وُجد)
@@ -56,7 +58,8 @@ public static class PayrollInputsBuilder
         IReadOnlyList<DueAdvanceInstallmentRow> dueAdvanceInstallments,
         IReadOnlyList<DuePenaltyRow> duePenalties,
         decimal missingAbsenceHours = 0m,
-        decimal? explicitHourlyRate = null)
+        decimal? explicitHourlyRate = null,
+        bool latenessDeductionEnabled = true)
     {
         // التسويات اليدوية المعتمدة فقط تدخل الحساب (المرحلة 1) — المسودة
         // تبقى ظاهرة في شاشتها لكنها لا تؤثر في الدورة ولا المحاكاة.
@@ -90,12 +93,25 @@ public static class PayrollInputsBuilder
         // خصم الغياب — يُحسب فقط عند التفعيل، ومقفول بالراتب الإجمالي المنسَّب كحد أقصى.
         // ساعات الأيام المفقودة (0271) تُضاف إلى ساعات الغياب المسجلة — نفس الحساب والقفل.
         // المفتاح العام «لا يوجد خصم تأخيرات» (0274) يلغي الخصم كلياً.
+        // (0295) خصم الغياب وخصم التأخير: ساعتان منفصلتان وسقف واحد على مجموعهما كما
+        // كان قبل الفصل على الرقم المدمج — فمجموع الخصمين = الرقم القديم بالقرش.
         var absenceDeduction = 0m;
+        var lateDeduction = 0m;
         var totalAbsenceHours = attendance.Sum(x => x.AbsenceHours) + missingAbsenceHours;
-        if (settings.AbsenceDeductionEnabled)
+        var totalLateHours = attendance.Sum(x => x.LateHours);
+        var mergedHours = totalAbsenceHours + totalLateHours;
+        if (settings.AbsenceDeductionEnabled || latenessDeductionEnabled)
         {
-            var computed = decimal.Round(totalAbsenceHours * hourlyRate, 2);
-            absenceDeduction = Math.Min(computed, Math.Max(0, proratedGross));
+            var mergedAmount = Math.Min(decimal.Round(mergedHours * hourlyRate, 2),
+                Math.Max(0, proratedGross));
+            // توزيع المبلغ على الساعتين بنسبة ساعاتهما (والباقي للغياب) فلا يضيع قرش
+            // في التقريب، وبلا ساعات تأخير يبقى الخصم كله غياباً كما قبل تماماً.
+            lateDeduction = latenessDeductionEnabled && mergedHours > 0
+                ? decimal.Round(mergedAmount * totalLateHours / mergedHours, 2)
+                : 0m;
+            absenceDeduction = settings.AbsenceDeductionEnabled
+                ? mergedAmount - lateDeduction
+                : 0m;
         }
 
         // الإضافي — قيمة يدوية مدخلة لبند الإضافي تغلب على المحسوب (لا تُكسر سلوك الإدخال اليدوي).
@@ -142,6 +158,8 @@ public static class PayrollInputsBuilder
             // الجزاء المستحق = المتبقي كاملاً بلا خطة، أو أقساط الفترة بخطة — الإصلاح 1.
             ["PENALTY_DEDUCTION"] = duePenalties.Sum(x => x.DueAmount),
             ["ABSENCE_DEDUCTION"] = absenceDeduction,
+            ["LATE_HOURS"] = totalLateHours,
+            ["LATE_DEDUCTION"] = lateDeduction,
             ["OVERTIME_AMOUNT"] = overtimeAmount
         };
 

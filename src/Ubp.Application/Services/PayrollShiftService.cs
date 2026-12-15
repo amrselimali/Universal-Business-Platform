@@ -151,17 +151,19 @@ public sealed partial class PayrollShiftService
             var overtimeScheduled = ResolveOvertimeMinutes(shift, appointment);
             // سماح تأخير الموظف الخاص (0286) يغلب سماح الوردية إن ضُبط في ملفه.
             var graceMinutes = employeeGrace ?? shift.GraceMinutes;
-            var (absenceHours, overtimeHours) = Compute(lateScheduled, overtimeScheduled, workedMinutes,
+            var (mergedHours, overtimeHours) = Compute(lateScheduled, overtimeScheduled, workedMinutes,
                 graceMinutes, shift.OvertimeAfterMinutes);
             // التأخير بوقت الوصول (0286): وصول بعد الحضور المعياري للفرع يُخصم
             // حتى لو عوّض الموظف الساعات لاحقاً — الأكبر من نقص الساعات والتأخير
             // (لا مجموعهما فلا خصم مضاعف).
+            var lateHours = 0m;
             if (shift.LatenessByArrivalEnabled && branchStandard is { } standardArrival
                 && day.CheckIn is { } checkIn)
             {
-                var lateHours = decimal.Round(PayrollArrivalLateness.LateMinutes(
+                var arrivalLate = decimal.Round(PayrollArrivalLateness.LateMinutes(
                     checkIn, standardArrival, graceMinutes, lateScheduled) / 60m, 2);
-                absenceHours = Math.Max(absenceHours, lateHours);
+                mergedHours = Math.Max(mergedHours, arrivalLate);
+                lateHours = Math.Min(mergedHours, arrivalLate);
             }
 
             // قواعد الوردية (0275/0276): حضور العطلة إضافي، والمفتاحان، ومعامل العطلة.
@@ -173,19 +175,27 @@ public sealed partial class PayrollShiftService
             if (shift.WeekendAsOvertime && weekend.Contains(day.WorkDate.DayOfWeek))
             {
                 weekendOvertimeHours = Math.Max(0, day.WorkedHours);
-                absenceHours = 0m;
+                mergedHours = 0m;
+                lateHours = 0m;
             }
             if (!shift.OvertimeEnabled) { overtimeHours = 0m; weekendOvertimeHours = 0m; }
-            if (!shift.LatenessDeductionEnabled) absenceHours = 0m;
             // إجازة مدفوعة معتمدة تمسح غياب صف اليومية (0286) عند تفعيلها.
             if (shift.PaidLeaveClearsAbsence && paidLeaveDates.Contains(day.WorkDate))
-                absenceHours = 0m;
+            {
+                mergedHours = 0m;
+                lateHours = 0m;
+            }
+            // (0295) فصل التأخير عن الغياب: الجزء المتأخر في late_hours والباقي غياب
+            // صافي، ومجموعهما هو الرقم المدمج القديم بالحرف. مفتاح «خصم التأخيرات»
+            // لم يعد يصفّر ساعات الغياب؛ يتحكم في تسعير بند التأخير في PayrollInputsBuilder.
+            var absenceHours = Math.Max(0m, mergedHours - lateHours);
 
             results.Add(new ShiftDayEvaluation
             {
                 EmployeeId = employeeId, WorkDate = day.WorkDate, ShiftId = shift.Id,
                 ShiftCode = shift.Code, ScheduledMinutes = lateScheduled,
                 WorkedMinutes = workedMinutes, AbsenceHours = absenceHours,
+                LateHours = lateHours,
                 OvertimeHours = overtimeHours, WeekendOvertimeHours = weekendOvertimeHours,
                 WeekendOvertimeMultiplier = weekendMultiplier,
                 ApplyRulesInCycle = shift.ApplyRulesInCycle
@@ -247,7 +257,8 @@ public sealed partial class PayrollShiftService
             {
                 Id = day.Id, EmployeeId = employeeId, WorkDate = evaluation.WorkDate,
                 WorkedHours = day.WorkedHours, OvertimeHours = evaluation.OvertimeHours,
-                AbsenceHours = evaluation.AbsenceHours, Status = "processed",
+                AbsenceHours = evaluation.AbsenceHours, LateHours = evaluation.LateHours,
+                Status = "processed",
                 WeekendOvertimeHours = evaluation.WeekendOvertimeHours,
                 WeekendOvertimeMultiplier = evaluation.WeekendOvertimeMultiplier,
                 CheckIn = day.CheckIn, CheckOut = day.CheckOut

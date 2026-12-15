@@ -23,7 +23,7 @@ public sealed record PayrollManualBasis(
 /// بنود غير مفعّلة تُستبعد كلياً؛ وبند بلا سياسة يُعامل ثابتاً؛ وبلا إصدار مخزّن
 /// يُصنع إصدار يدوي في الذاكرة (بلا كتابة) فلا يحتاج البند اليدوي إصداراً.
 /// </summary>
-public static class PayrollManualItems
+public static partial class PayrollManualItems
 {
     /// <summary>السياسة الفعالة لبند في تاريخ: مفعّلة وسارية، وأحدث سريان يفوز.</summary>
     public static PayrollItemPolicy? EffectivePolicy(IReadOnlyList<PayrollItemPolicy> policies,
@@ -82,7 +82,7 @@ public static class PayrollManualItems
         {
             var p = PayrollItemPolicyParams.Parse(overtimePolicy.Parameters);
             if (p.OvertimeMultiplier is { } multiplier) merged.OvertimeMultiplier = multiplier;
-            if (p.HoursPerDay is { } hours) merged.HoursPerDay = hours;
+            if (p.HoursPerDay is { } hours && hours > 0) merged.HoursPerDay = hours;
             if (!string.IsNullOrWhiteSpace(p.ProrationMethod)) merged.ProrationMethod = p.ProrationMethod;
             if (!string.IsNullOrWhiteSpace(p.WeekendDays)) merged.WeekendDays = p.WeekendDays;
         }
@@ -94,7 +94,7 @@ public static class PayrollManualItems
             var p = PayrollItemPolicyParams.Parse(absencePolicy.Parameters);
             if (p.AbsenceEnabled is { } enabled) merged.AbsenceDeductionEnabled = enabled;
             if (!string.IsNullOrWhiteSpace(p.AbsenceBasis)) merged.AbsenceBasis = p.AbsenceBasis;
-            if (p.HoursPerDay is { } hours) merged.HoursPerDay = hours;
+            if (p.HoursPerDay is { } hours && hours > 0) merged.HoursPerDay = hours;
             if (!string.IsNullOrWhiteSpace(p.ProrationMethod)) merged.ProrationMethod = p.ProrationMethod;
             if (!string.IsNullOrWhiteSpace(p.WeekendDays)) merged.WeekendDays = p.WeekendDays;
         }

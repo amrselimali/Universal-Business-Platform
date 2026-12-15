@@ -102,6 +102,23 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
         return PayrollShiftPolicies.ResolveSettings(shift);
     }
 
+    /// <summary>مفتاح «خصم التأخيرات» من وردية الموظف السارية (0295) — بلا وردية يبقى مفعّلاً.</summary>
+    public async Task<bool> GetEmployeeLatenessDeductionEnabledAsync(Guid employeeId, DateOnly asOf,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT COALESCE(s.lateness_deduction_enabled, true)
+            FROM attendance_shift_assignments a
+            JOIN attendance_shifts s ON s.id = a.shift_id
+            WHERE a.employee_id = @employeeId AND a.is_active AND s.is_active
+              AND a.effective_from <= @asOf
+              AND (a.effective_to IS NULL OR a.effective_to >= @asOf)
+            ORDER BY a.effective_from DESC
+            LIMIT 1
+            """, new { employeeId, asOf }, cancellationToken: ct));
+    }
+
     /// <summary>توحيد أيام العطلة إلى الصيغة القانونية ("Friday,Saturday")، أو null إن لم تُضبط.</summary>
     private static string? NormalizeWeekendDays(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : PayrollWeekendDays.Format(PayrollWeekendDays.Parse(value));

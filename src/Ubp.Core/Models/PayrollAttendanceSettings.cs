@@ -125,7 +125,7 @@ public static class PayrollNoAttendanceAlertModes
 /// </summary>
 public sealed class PayrollAttendanceSettings
 {
-    /// <summary>تفعيل خصم الغياب (الافتراضي مفعّل) — عند التعطيل يصبح مبلغ الخصم صفراً.</summary>
+    /// <summary>تفعيل خصم الغياب (الافتراضي مفعّل) — عند التعطيل يصبح مبلغ خصم الغياب صفراً.</summary>
     public bool AbsenceDeductionEnabled { get; set; } = true;
     /// <summary>'gross' (الراتب الإجمالي) أو 'insurable' (الراتب التأميني).</summary>
     public string AbsenceBasis { get; set; } = PayrollAttendanceBases.Gross;

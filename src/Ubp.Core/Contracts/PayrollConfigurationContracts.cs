@@ -20,6 +20,13 @@ public interface IPayrollConfigurationRepository
     /// </summary>
     Task<PayrollAttendanceSettings> GetEmployeeAttendancePolicyAsync(Guid employeeId, DateOnly asOf,
         CancellationToken ct = default);
+    /// <summary>
+    /// مفتاح «خصم التأخيرات» لوردية الموظف السارية في التاريخ (0295). منفصل عن
+    /// قاعدة الأسعار لأن المفاتيح كلها على الوردية لا على قاعدة الحساب (0275)؛
+    /// وبلا إسناد وردية يبقى مفعّلاً (الافتراضي) فلا يتغير سلوك قائم.
+    /// </summary>
+    Task<bool> GetEmployeeLatenessDeductionEnabledAsync(Guid employeeId, DateOnly asOf,
+        CancellationToken ct = default);
     Task<Guid> CreateItemAsync(PayrollItem item, CancellationToken ct = default);
     /// <summary>تعديل طبيعة البند وحسابه المربوط من شجرة الحسابات — 0236،
     /// وكوده اليدوي لترتيب الأعمدة والكشوف (0293: فارغ = بلا ترقيم).</summary>

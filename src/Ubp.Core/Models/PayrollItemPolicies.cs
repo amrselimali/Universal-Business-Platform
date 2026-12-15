@@ -7,11 +7,13 @@ public static class PayrollSystemItemCodes
 {
     public const string Overtime = "OVERTIME";
     public const string AbsenceDeduction = "ABSENCE_DEDUCTION";
+    /// <summary>بند خصم التأخير المفصول عن الغياب (0295) — يغذّيه متغير LATE_DEDUCTION.</summary>
+    public const string LateDeduction = "LATE_DEDUCTION";
     public const string LoanDeduction = "LOAN_DEDUCTION";
     public const string PenaltyDeduction = "PENALTY_DEDUCTION";
 
     public static IReadOnlyList<string> All { get; } =
-        new[] { Overtime, AbsenceDeduction, LoanDeduction, PenaltyDeduction };
+        new[] { Overtime, AbsenceDeduction, LateDeduction, LoanDeduction, PenaltyDeduction };
 
     public static bool IsSystemItem(string? code) => code is not null &&
         All.Contains(code, StringComparer.OrdinalIgnoreCase);
@@ -145,7 +147,9 @@ public sealed class PayrollItemPolicyParams
     {
         var values = new Dictionary<string, object?>
         {
-            ["hours_per_day"] = settings.HoursPerDay,
+            // خانة «ساعات يوم العمل» الفاضية تُحفظ null لا 8: الصفر يعني «غير
+            // مضبوطة» فيبقى الحساب على ساعات وردية الموظف (PayrollShiftModels:159-164).
+            ["hours_per_day"] = settings.HoursPerDay > 0 ? settings.HoursPerDay : (decimal?)null,
             ["proration_method"] = settings.ProrationMethod,
             ["weekend_days"] = settings.WeekendDays,
             ["overtime_multiplier"] = settings.OvertimeMultiplier

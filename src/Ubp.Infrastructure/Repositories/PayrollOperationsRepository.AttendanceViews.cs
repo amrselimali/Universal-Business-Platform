@@ -28,7 +28,7 @@ public sealed partial class PayrollOperationsRepository
                 e.branch_id AS BranchId, b.name_ar AS BranchName,
                 d.work_date AS WorkDate, d.check_in AS CheckIn, d.check_out AS CheckOut,
                 d.worked_hours AS WorkedHours, d.overtime_hours AS OvertimeHours,
-                d.absence_hours AS AbsenceHours,
+                d.absence_hours AS AbsenceHours, d.late_hours AS LateHours,
                 d.weekend_overtime_hours AS WeekendOvertimeHours,
                 d.weekend_overtime_multiplier AS WeekendOvertimeMultiplier,
                 COALESCE(shift_hours.hours_per_day, 8) AS HoursPerDay,

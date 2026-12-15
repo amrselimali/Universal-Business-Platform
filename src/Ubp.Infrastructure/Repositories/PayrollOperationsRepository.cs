@@ -37,7 +37,7 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
         var rows = await connection.QueryAsync<PayrollAttendanceDaily>(new CommandDefinition("""
             SELECT id AS Id, employee_id AS EmployeeId, work_date AS WorkDate,
                 worked_hours AS WorkedHours, overtime_hours AS OvertimeHours,
-                absence_hours AS AbsenceHours,
+                absence_hours AS AbsenceHours, late_hours AS LateHours,
                 weekend_overtime_hours AS WeekendOvertimeHours,
                 weekend_overtime_multiplier AS WeekendOvertimeMultiplier,
                 check_in AS CheckIn, check_out AS CheckOut,
@@ -52,20 +52,21 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
     public async Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default)
     {
         if (attendance.WorkedHours < 0 || attendance.OvertimeHours < 0 || attendance.AbsenceHours < 0
-            || attendance.WeekendOvertimeHours < 0)
+            || attendance.LateHours < 0 || attendance.WeekendOvertimeHours < 0)
             throw new ArgumentOutOfRangeException(nameof(attendance), "Attendance hours cannot be negative.");
         await using var connection = await _factory.OpenAsync(ct);
         // حارس مركزي (0292): لا كتابة فوق يومية معتمدة من أي باب (استيراد،
         // حفظ يدوي، تطبيق وردية، استكمال) — التراجع عن الاعتماد أولاً.
         var written = await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO attendance_daily
-                (id, employee_id, work_date, worked_hours, overtime_hours, absence_hours,
+                (id, employee_id, work_date, worked_hours, overtime_hours, absence_hours, late_hours,
                  weekend_overtime_hours, weekend_overtime_multiplier, check_in, check_out, status)
             VALUES (@Id, @EmployeeId, @WorkDate, @WorkedHours, @OvertimeHours, @AbsenceHours,
-                    @WeekendOvertimeHours, @WeekendOvertimeMultiplier, @CheckIn, @CheckOut, @Status)
+                    @LateHours, @WeekendOvertimeHours, @WeekendOvertimeMultiplier,
+                    @CheckIn, @CheckOut, @Status)
             ON CONFLICT (employee_id, work_date) DO UPDATE SET
                 worked_hours = EXCLUDED.worked_hours, overtime_hours = EXCLUDED.overtime_hours,
-                absence_hours = EXCLUDED.absence_hours,
+                absence_hours = EXCLUDED.absence_hours, late_hours = EXCLUDED.late_hours,
                 weekend_overtime_hours = EXCLUDED.weekend_overtime_hours,
                 weekend_overtime_multiplier = EXCLUDED.weekend_overtime_multiplier,
                 check_in = EXCLUDED.check_in, check_out = EXCLUDED.check_out,

@@ -46,6 +46,8 @@ public sealed partial class PayrollRunCalculationService
             employee.Id, run.SalaryTo, ct);
         var effectiveAttendance = PayrollManualItems.ResolveAttendanceSettings(
             shiftPolicy, items, itemPolicies, run.SalaryTo);
+        var latenessEnabled = PayrollManualItems.ResolveLatenessEnabled(await _configuration
+            .GetEmployeeLatenessDeductionEnabledAsync(employee.Id, run.SalaryTo, ct), items, itemPolicies, run.SalaryTo);
         var hireDate = employee.HireDate is { } hire ? DateOnly.FromDateTime(hire) : (DateOnly?)null;
         var proration = PayrollProration.Calculate(run.SalaryFrom, run.SalaryTo, hireDate,
             profile?.ServiceEndDate, PayrollProration.ResolveMethod(effectiveAttendance.ProrationMethod),
@@ -185,7 +187,8 @@ public sealed partial class PayrollRunCalculationService
         var periodDays = run.SalaryTo.DayNumber - run.SalaryFrom.DayNumber + 1;
         var built = PayrollInputsBuilder.BuildInputs(proratedGross, proratedInsurable, periodDays,
             effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
-            dueAdvanceInstallments, duePenalties, missingAbsenceHours, profile?.HourlyRate);
+            dueAdvanceInstallments, duePenalties, missingAbsenceHours, profile?.HourlyRate,
+            latenessEnabled);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {

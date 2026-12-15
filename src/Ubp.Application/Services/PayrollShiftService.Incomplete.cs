@@ -66,7 +66,7 @@ public sealed partial class PayrollShiftService
         {
             Id = existing.Id, EmployeeId = employeeId, WorkDate = workDate,
             WorkedHours = worked, OvertimeHours = existing.OvertimeHours,
-            AbsenceHours = existing.AbsenceHours,
+            AbsenceHours = existing.AbsenceHours, LateHours = existing.LateHours,
             WeekendOvertimeHours = existing.WeekendOvertimeHours,
             WeekendOvertimeMultiplier = existing.WeekendOvertimeMultiplier,
             CheckIn = checkIn, CheckOut = checkOut, Status = "processed"

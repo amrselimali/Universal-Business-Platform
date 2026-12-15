@@ -19,11 +19,11 @@ public sealed partial class PayrollAmountDetailService
         PayrollAttendanceSettings Settings, decimal HourlyRate, decimal BasisSalary,
         decimal DivisorDays, decimal ProratedGross, bool ExplicitRate,
         IReadOnlyList<PayrollItem> Items, IReadOnlyList<PayrollItemPolicy> Policies,
-        DateOnly? HireDate, DateOnly? ServiceEndDate, bool TimeManaged);
+        DateOnly? HireDate, DateOnly? ServiceEndDate, bool TimeManaged, bool LatenessEnabled);
 
     private async Task<IReadOnlyList<PayrollAmountDetailLine>> AttendanceLinesAsync(
         System.Data.Common.DbConnection connection, Context context, bool overtime,
-        CancellationToken ct)
+        CancellationToken ct, bool lateness = false)
     {
         var basis = await LoadAttendanceBasisAsync(connection, context, ct);
         var settings = basis.Settings;
@@ -57,7 +57,7 @@ public sealed partial class PayrollAmountDetailService
             new CommandDefinition("""
                 SELECT id AS Id, employee_id AS EmployeeId, work_date AS WorkDate,
                     worked_hours AS WorkedHours, overtime_hours AS OvertimeHours,
-                    absence_hours AS AbsenceHours,
+                    absence_hours AS AbsenceHours, late_hours AS LateHours,
                     weekend_overtime_hours AS WeekendOvertimeHours,
                     weekend_overtime_multiplier AS WeekendOvertimeMultiplier,
                     check_in AS CheckIn, check_out AS CheckOut, status AS Status
@@ -87,6 +87,7 @@ public sealed partial class PayrollAmountDetailService
 
         var scheduled = await LoadScheduledBasisAsync(connection, context, overtime, ct);
         if (overtime) AddOvertimeLines(lines, attendance, basis, scheduled);
+        else if (lateness) AddLatenessLines(lines, attendance, basis, scheduled);
         else AddAbsenceLines(lines, attendance, leaves, approvedDates, unpaidDates,
             basis, context, scheduled);
         lines.AddRange(adjustments);
@@ -169,7 +170,7 @@ public sealed partial class PayrollAmountDetailService
             lines.Add(new PayrollAmountDetailLine
             {
                 Date = day.WorkDate, IsInfo = !enabled,
-                TitleAr = "غياب/تأخير اليوم", TitleEn = "Day absence/lateness",
+                TitleAr = "غياب اليوم", TitleEn = "Day absence",
                 InfoAr = $"دخول {Time(day.CheckIn)} · خروج {Time(day.CheckOut)} · "
                          + $"حضور {N(day.WorkedHours)} س · مدة الغياب {N(day.AbsenceHours)} س"
                          + $" × سعر الساعة {Rate(basis.HourlyRate)}"

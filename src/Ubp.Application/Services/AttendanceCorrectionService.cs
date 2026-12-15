@@ -142,7 +142,7 @@ public sealed class AttendanceCorrectionService
             {
                 Id = day?.Id ?? Guid.NewGuid(), EmployeeId = employeeId, WorkDate = date,
                 WorkedHours = worked, OvertimeHours = day?.OvertimeHours ?? 0,
-                AbsenceHours = day?.AbsenceHours ?? 0,
+                AbsenceHours = day?.AbsenceHours ?? 0, LateHours = day?.LateHours ?? 0,
                 WeekendOvertimeHours = day?.WeekendOvertimeHours ?? 0,
                 WeekendOvertimeMultiplier = day?.WeekendOvertimeMultiplier ?? 1m,
                 CheckIn = checkIn, CheckOut = checkOut, Status = "processed"

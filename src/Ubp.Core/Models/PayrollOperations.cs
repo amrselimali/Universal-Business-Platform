@@ -8,6 +8,12 @@ public sealed class PayrollAttendanceDaily
     public decimal WorkedHours { get; set; }
     public decimal OvertimeHours { get; set; }
     public decimal AbsenceHours { get; set; }
+    /// <summary>
+    /// ساعات التأخير المفصولة عن الغياب (0295): الجزء المتأخر من اليوم كما حسبته
+    /// قواعد الوردية، وساعات الغياب صافية بلا هذا الجزء — والمجموع هو نفسه الرقم
+    /// المدمج القديم فلا يتغير أي مبلغ.
+    /// </summary>
+    public decimal LateHours { get; set; }
     /// <summary>ساعات حضور يوم العطلة المحتسبة إضافياً — لقطة من قواعد الوردية (0275).</summary>
     public decimal WeekendOvertimeHours { get; set; }
     /// <summary>معامل ساعات العطلة المطبَّق وقت التطبيق (2/معامل الإضافي/1) — 0275.</summary>
@@ -54,6 +60,8 @@ public sealed class PayrollAttendanceDayRow
     public decimal WorkedHours { get; set; }
     public decimal OvertimeHours { get; set; }
     public decimal AbsenceHours { get; set; }
+    /// <summary>ساعات التأخير المفصولة (0295) — الجزء المتأخر من اليوم.</summary>
+    public decimal LateHours { get; set; }
     public decimal WeekendOvertimeHours { get; set; }
     /// <summary>معامل ساعات العطلة المسجَّل على الصف (لحفظه عند التعديل اليدوي).</summary>
     public decimal WeekendOvertimeMultiplier { get; set; } = 1m;
@@ -63,7 +71,10 @@ public sealed class PayrollAttendanceDayRow
     /// <summary>ساعات الإضافي المعروضة = إضافي اليوم + ساعات العطلة المحتسبة إضافياً.</summary>
     public decimal TotalOvertimeHours => OvertimeHours + WeekendOvertimeHours;
 
-    /// <summary>أيام الغياب = ساعات الغياب ÷ ساعات يوم عمل الموظف (سياسة ورديته).</summary>
+    /// <summary>ساعات التأخير المعروضة = العمود المفصول (0295).</summary>
+    public decimal TotalLateHours => LateHours;
+
+    /// <summary>أيام الغياب = ساعات الغياب الصافية ÷ ساعات يوم عمل الموظف (سياسة ورديته).</summary>
     public decimal AbsenceDays => HoursPerDay <= 0
         ? 0m
         : decimal.Round(AbsenceHours / HoursPerDay, 2, MidpointRounding.AwayFromZero);
