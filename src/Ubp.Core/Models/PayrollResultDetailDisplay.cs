@@ -29,6 +29,27 @@ public static class PayrollResultDetailDisplay
         "INSURABLE_BASE", "HEALTH_INSURANCE_BASE"
     };
 
+    /// <summary>
+    /// سطور أسس معلوماتية تُخفى من قسيمة الموظف (شاشة التقارير وصفحة
+    /// الطباعة/PDF وتصدير القسيمة): قيمتها هي الإجمالي/الوعاء كله فيظنها
+    /// الموظف بنداً مستحقاً. تبقى في الحساب وفي تفصيل النتيجة حيث تلزم،
+    /// ولا يتغير أي مبلغ أو صافي بإخفائها من القسيمة.
+    /// </summary>
+    private static readonly HashSet<string> PayslipHiddenCodes =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            "EMPLOYER_COST", "HEALTH_INSURANCE_BASE"
+        };
+
+    /// <summary>هل يُخفى هذا السطر من قسيمة الموظف؟</summary>
+    public static bool IsHiddenFromPayslip(string? itemCode) =>
+        itemCode is not null && PayslipHiddenCodes.Contains(itemCode);
+
+    /// <summary>سطور القسيمة المعروضة للموظف بعد إخفاء الأسس المعلوماتية.</summary>
+    public static IReadOnlyList<PayrollPayslipRow> FilterPayslipLines(
+        IEnumerable<PayrollPayslipRow> lines) =>
+        lines.Where(line => !IsHiddenFromPayslip(line.ItemCode)).ToList();
+
     /// <summary>تصنيف سطر التفصيل للعرض: استحقاق/خصم/معلوماتي.</summary>
     public static string KindOf(PayrollResultDetail detail)
     {

@@ -44,11 +44,12 @@ else
 				<MudItem xs="12" md="7">
 					<MudSelect T="string" Label="@T.T("payroll.reports.group_items_payslip")"
 							   MultiSelection="true" SelectedValues="_grouped"
+							   MultiSelectionTextFunc="GroupedSelectionText"
 							   SelectedValuesChanged="values => _grouped = values.ToList()"
 							   Variant="Variant.Outlined" Dense="true">
 						@foreach (var line in GroupableLines)
 						{
-							<MudSelectItem T="string" Value="@line.ItemCode">@line.DisplayName(T.Language != "en")</MudSelectItem>
+							<MudSelectItem T="string" Value="@line.ItemCode">@LineLabel(line)</MudSelectItem>
 						}
 					</MudSelect>
 				</MudItem>
@@ -80,12 +81,12 @@ else
 						{
 							<MudButton Size="Size.Small" Variant="Variant.Text"
 									   OnClick="() => _showGroupDetail = !_showGroupDetail">
-								@context.DisplayName(T.Language != "en")
+								@LineLabel(context)
 							</MudButton>
 						}
 						else
 						{
-							@context.DisplayName(T.Language != "en")
+							@LineLabel(context)
 						}
 					</MudTd>
 					<MudTd>@context.Amount.ToString("N2")</MudTd>
@@ -99,7 +100,7 @@ else
 						@foreach (var line in GroupedLines)
 						{
 							<tr>
-								<td>@line.DisplayName(T.Language != "en")</td>
+								<td>@LineLabel(line)</td>
 								<td style="text-align:right">@line.Amount.ToString("N2")</td>
 							</tr>
 						}
@@ -178,6 +179,28 @@ else
 			}
 			return result;
 		}
+	}
+
+	/// <summary>نص الخانة بعد الاختيار: أسماء البنود بلغة العرض لا أكوادها.</summary>
+	private string GroupedSelectionText(IReadOnlyList<string> selected) =>
+		PayrollResultColumns.SelectionText(
+			GroupableLines.Select(l => l.ItemCode), selected,
+			code => LineLabel(GroupableLines.First(l =>
+				string.Equals(l.ItemCode, code, StringComparison.OrdinalIgnoreCase))),
+			T.Language == "en" ? ", " : "، ");
+
+	/// <summary>
+	/// اسم سطر القسيمة بلغة العرض: اسم البند، والسطر النظامي بلا بند
+	/// باسمه المترجم — لا يظهر كود خام في القسيمة.
+	/// </summary>
+	private string LineLabel(PayrollPayslipRow line)
+	{
+		var name = T.Language == "en" && !string.IsNullOrWhiteSpace(line.ItemNameEn)
+			? line.ItemNameEn
+			: line.ItemNameAr;
+		if (!string.IsNullOrWhiteSpace(name)) return name;
+		var key = PayrollResultDetailDisplay.NameKey(line.ItemCode);
+		return key is not null ? T.T(key) : line.DisplayName(T.Language != "en");
 	}
 
 	protected override async Task OnParametersSetAsync()

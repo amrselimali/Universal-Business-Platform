@@ -130,11 +130,13 @@ else
 			}
 			_result = _results.FirstOrDefault(x => x.EmployeeId == employeeId);
 			_allocations = await Allocations.ListAsync(runId, employeeId);
-			var rows = await Reporting.PayslipAsync(runId, employeeId);
-			_details = rows.Select(r => new PayrollResultDetail
-			{
-				ItemCode = r.ItemCode, Amount = r.Amount, FormulaReference = r.FormulaReference
-			}).ToArray();
+			// شاشة تفصيل لا قسيمة موظف: كل سطور النتيجة كما هي ومنها
+			// الأسس المعلوماتية المخفية من القسيمة (تكلفة صاحب العمل
+			// ووعاء التأمين الصحي) — تبقى هنا حيث تلزم للمراجعة.
+			_details = _result is null
+				? Array.Empty<PayrollResultDetail>()
+				: (await PayrollRuns.ListRunResultDetailsAsync(runId))
+					.Where(d => d.PayrollResultId == _result.Id).ToArray();
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}

@@ -117,6 +117,21 @@ public static class PayrollResultColumns
         return total;
     }
 
+    /// <summary>
+    /// نص خانة اختيار بنود التجميع بعد الاختيار: أسماء البنود بلغة
+    /// العرض (nameOf) لا أكوادها، بترتيب ظهورها في السجل/القسيمة
+    /// (orderedCodes) لا بترتيب الضغط عليها.
+    /// </summary>
+    public static string SelectionText(
+        IEnumerable<string> orderedCodes,
+        IReadOnlyCollection<string> selectedCodes,
+        Func<string, string> nameOf,
+        string separator) =>
+        string.Join(separator, orderedCodes
+            .Where(code => selectedCodes.Contains(
+                code, StringComparer.OrdinalIgnoreCase))
+            .Select(nameOf));
+
     /// <summary>قيمة الخلية بإشارتها المعروضة: الخصم سالب دائماً.</summary>
     public static decimal SignedAmount(Column column, decimal amount) =>
         column.Kind == PayrollResultDetailDisplay.Deduction

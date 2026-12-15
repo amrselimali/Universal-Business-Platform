@@ -9,15 +9,20 @@
    ومؤشر يد عند المرور فقط. عرض فقط بلا أي تغيير حساب. *@
 <style>
 	.ubp-run-results { overflow-x: auto; font-size: .82rem; }
+	/* الجدول بعرض الحاوية تماماً لا بعرض محتواه: أعمدة البنود تتقاسم
+	   المساحة الباقية بالتساوي بعد عمود الموظف والصافي والإجراءات،
+	   فيظهر الصافي كاملاً دون قص ودون تمرير أفقي على سطح المكتب
+	   مهما كثرت البنود (الاسم الطويل يُختصر بنقاط وعنوانه الكامل
+	   في title). */
 	.ubp-run-results table {
 		white-space: nowrap; border-collapse: collapse;
-		table-layout: fixed; width: max-content; min-width: 100%;
+		table-layout: fixed; width: 100%;
 	}
 	/* ارتفاع موحد لكل الصفوف: الهيدر والموظفون والإجمالي 28px. */
 	.ubp-run-results tr { height: 28px; }
 	.ubp-run-results th, .ubp-run-results td {
-		width: 130px; height: 28px; max-height: 28px;
-		padding: 2px 8px !important; line-height: 1.15 !important;
+		height: 28px; max-height: 28px;
+		padding: 2px 4px !important; line-height: 1.15 !important;
 		border-bottom: 1px solid var(--mud-palette-lines-default);
 		overflow: hidden; text-overflow: ellipsis; vertical-align: middle;
 	}
@@ -36,8 +41,10 @@
 	.ubp-run-results th.ubp-amount, .ubp-run-results td.ubp-amount {
 		text-align: right; font-variant-numeric: tabular-nums;
 	}
+	/* الصافي بعرض ثابت مضغوط يكفي مبلغه كاملاً فلا يُقص يساراً. */
+	.ubp-run-results th.ubp-net, .ubp-run-results td.ubp-net { width: 112px; }
 	.ubp-run-results .ubp-sticky-employee {
-		width: 240px; position: sticky; inset-inline-start: 0; z-index: 1;
+		width: 190px; position: sticky; inset-inline-start: 0; z-index: 1;
 		background: var(--mud-palette-surface); font-weight: 600; text-align: start;
 	}
 	.ubp-run-results thead th.ubp-sticky-employee { z-index: 3; }
@@ -47,7 +54,7 @@
 	}
 	.ubp-run-results tbody tr:nth-child(even) td { background: var(--mud-palette-background-grey); }
 	.ubp-run-results .ubp-deduction { color: var(--mud-palette-error); }
-	.ubp-run-results .ubp-actions { width: 44px; text-align: center; }
+	.ubp-run-results .ubp-actions { width: 40px; text-align: center; }
 	/* زر قائمة ⋮ بحجمه الافتراضي كان يرفع صفوف الموظفين فوق الهيدر
 	   والإجمالي رغم تحديد ارتفاع الصف، فيُقيَّد داخل ارتفاع الصف. */
 	.ubp-run-results .ubp-actions .mud-icon-button {
@@ -83,7 +90,7 @@
 				{
 					<th class="ubp-amount" title="@DisplayLabel(column)">@DisplayLabel(column)</th>
 				}
-				<th class="ubp-amount">@T.T("payroll.runs.result_net")</th>
+				<th class="ubp-amount ubp-net">@T.T("payroll.runs.result_net")</th>
 				<th class="ubp-actions"></th>
 			</tr>
 		</thead>
@@ -105,7 +112,7 @@
 							}
 						</td>
 					}
-					<td class="ubp-amount">
+					<td class="ubp-amount ubp-net">
 						<button type="button" @onclick="() => ShowNetDetail(result)">@DisplayedNet(result).ToString("N2")</button>
 					</td>
 					<td class="ubp-actions">
@@ -138,7 +145,7 @@
 							<button type="button" @onclick="() => ShowColumnTotalDetail(column)">@ColumnTotalText(column)</button>
 						</td>
 					}
-					<td class="ubp-amount">
+					<td class="ubp-amount ubp-net">
 						<button type="button" @onclick="ShowNetTotalDetail">@Results.Sum(DisplayedNet).ToString("N2")</button>
 					</td>
 					<td class="ubp-actions"></td>

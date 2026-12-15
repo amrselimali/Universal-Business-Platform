@@ -47,12 +47,16 @@ public sealed partial class PayrollReportingService
     /// <summary>
     /// قسيمة بأسماء البنود (0288)؛ وعند تفعيل تجميع بنود الحضور من
     /// الشاشة تُجمَّع البنود المختارة في سطر واحد باسم مضبوط من الشاشة
-    /// بمجموع مبالغها — بلا أي تغيير في النتيجة المحفوظة.
+    /// بمجموع مبالغها — بلا أي تغيير في النتيجة المحفوظة. سطور الأسس
+    /// المعلوماتية (تكلفة صاحب العمل ووعاء التأمين الصحي) مخفية من
+    /// القسيمة في كل مواضع عرضها للموظف — تقارير وطباعة/PDF وتصدير —
+    /// وتبقى في الحساب وتفصيل النتيجة؛ الصافي لا يتغير.
     /// </summary>
     public async Task<IReadOnlyList<PayrollPayslipRow>> PayslipAsync(Guid runId,
         Guid employeeId, CancellationToken ct = default)
     {
-        var rows = await _reports.PayslipAsync(runId, employeeId, ct);
+        var rows = PayrollResultDetailDisplay.FilterPayslipLines(
+            await _reports.PayslipAsync(runId, employeeId, ct));
         if (_validation is null) return rows;
         var settings = await OutputSettingsAsync(ct);
         if (!settings.GroupAttendanceItems) return rows;

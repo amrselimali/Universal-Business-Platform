@@ -4,6 +4,7 @@
 @inject PayrollReportingService Reporting
 @inject PayrollRunService PayrollRuns
 @inject IJSRuntime JS
+@inject UiCulture T
 
 <PageTitle>كشف راتب</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -36,7 +37,7 @@ else
 		<MudTable Items="_lines" Dense="true" Hover="false" Elevation="0">
 			<HeaderContent><MudTh>البند</MudTh><MudTh>المبلغ</MudTh><MudTh>المرجع</MudTh></HeaderContent>
 			<RowTemplate>
-				<MudTd>@context.DisplayName()</MudTd>
+				<MudTd>@LineLabel(context)</MudTd>
 				<MudTd>@context.Amount.ToString("N2")</MudTd>
 				<MudTd>@context.FormulaReference</MudTd>
 			</RowTemplate>
@@ -75,6 +76,21 @@ else
 			_lines = await Reporting.PayslipAsync(RunId, EmployeeId);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>
+	/// اسم سطر القسيمة المطبوعة: اسم البند، والسطر النظامي بلا بند
+	/// باسمه المترجم — لا كود خام ولا أسس معلوماتية في قسيمة الموظف
+	/// (الإخفاء نفسه في PayrollReportingService.PayslipAsync).
+	/// </summary>
+	private string LineLabel(PayrollPayslipRow line)
+	{
+		var name = T.Language == "en" && !string.IsNullOrWhiteSpace(line.ItemNameEn)
+			? line.ItemNameEn
+			: line.ItemNameAr;
+		if (!string.IsNullOrWhiteSpace(name)) return name;
+		var key = PayrollResultDetailDisplay.NameKey(line.ItemCode);
+		return key is not null ? T.T(key) : line.DisplayName(T.Language != "en");
 	}
 
 	private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
