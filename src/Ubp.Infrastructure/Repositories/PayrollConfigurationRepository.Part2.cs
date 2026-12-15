@@ -17,7 +17,8 @@ public sealed partial class PayrollConfigurationRepository
         if (liveDeduction is not null)
             updated += await connection.ExecuteAsync(new CommandDefinition("""
                 UPDATE payroll_items SET account_id = @liveDeduction
-                WHERE code IN ('LOAN_DEDUCTION', 'PENALTY_DEDUCTION', 'ABSENCE_DEDUCTION')
+                WHERE code IN ('LOAN_DEDUCTION', 'PENALTY_DEDUCTION', 'ABSENCE_DEDUCTION',
+                              'EMPLOYEE_SESSION_DEDUCTION')
                   AND (account_id IS NULL OR account_id = @previousLiveDeduction)
                 """, new { liveDeduction, previousLiveDeduction }, cancellationToken: ct));
         if (salaryExpense is not null)

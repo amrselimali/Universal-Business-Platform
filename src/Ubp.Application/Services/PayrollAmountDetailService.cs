@@ -122,7 +122,7 @@ public sealed partial class PayrollAmountDetailService
             || (reference.Contains("ABSENCE_HOURS", StringComparison.OrdinalIgnoreCase)
                 && !reference.Contains("OVERTIME", StringComparison.OrdinalIgnoreCase)))
             return await AttendanceLinesAsync(connection, context, overtime: false, ct);
-        if (code is "LOAN_DEDUCTION" or "PENALTY_DEDUCTION")
+        if (code is "LOAN_DEDUCTION" or "PENALTY_DEDUCTION" or "EMPLOYEE_SESSION_DEDUCTION")
             return await SettlementLinesAsync(connection, context, ct);
         if (await IsCommissionItemAsync(connection, code, ct))
             return await CommissionLinesAsync(connection, context, ct);

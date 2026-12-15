@@ -15,6 +15,12 @@ public sealed record DueAdvanceInstallmentRow(Guid InstallmentId, Guid AdvanceId
 public sealed record DuePenaltyRow(Guid PenaltyId, Guid? SourceLineId, Guid? InstallmentId,
     Guid BranchId, Guid DebitAccountId, decimal DueAmount);
 
+/// <summary>جلسة موظف مرحّلة غير مسوّاة مستحقة الخصم من المرتب (0301):
+/// المتبقي بعد تسويات الجلسة، وحساب مديونيتها هو الحساب الدائن عند التسوية.</summary>
+public sealed record DueEmployeeSessionRow(Guid SessionId, Guid BranchId,
+    Guid DebitAccountId, DateOnly SessionDate, string? DocNo, string ItemName,
+    decimal DueAmount);
+
 /// <summary>سلفة قائمة لموظف مع متبقّيها — للتسوية النهائية.</summary>
 public sealed record OutstandingAdvanceRow(Guid AdvanceId, Guid BranchId, Guid ChargeAccountId,
     decimal RemainingAmount);

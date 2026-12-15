@@ -24,6 +24,8 @@ public sealed class PayrollFormulaService
         // (0298) وحدات العدّاد المنفذة للموظف في نافذة المتغيرات.
         "METER_UNITS_TOTAL",
         "ADJUSTMENTS", "DEDUCTIONS", "LOAN_DEDUCTION", "PENALTY_DEDUCTION",
+        // (0301) جلسات الموظفين المرحّلة غير المسوّاة حتى نهاية فترة المتغيرات.
+        "EMPLOYEE_SESSION_DEDUCTION",
         "ABSENCE_DEDUCTION", "OVERTIME_AMOUNT",
         // إعداد يُحقن لكل موظف من جدول نسب الإدارة — صفر لمن لا سجل له (0291).
         PayrollBranchAdminFee.PercentVariable

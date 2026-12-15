@@ -182,7 +182,8 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
     private static readonly HashSet<string> DeductionAccountRequiredCodes = new(
         StringComparer.OrdinalIgnoreCase)
     {
-        "LOAN_DEDUCTION", "PENALTY_DEDUCTION", "ABSENCE_DEDUCTION", "OVERTIME"
+        "LOAN_DEDUCTION", "PENALTY_DEDUCTION", "ABSENCE_DEDUCTION", "OVERTIME",
+        "EMPLOYEE_SESSION_DEDUCTION"
     };
 
     public async Task UpdateItemAccountingAsync(Guid itemId, string nature, Guid? accountId,

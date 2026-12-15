@@ -60,7 +60,8 @@ public static class PayrollInputsBuilder
         decimal missingAbsenceHours = 0m,
         decimal? explicitHourlyRate = null,
         bool latenessDeductionEnabled = true,
-        decimal meterUnitsTotal = 0m)
+        decimal meterUnitsTotal = 0m,
+        IReadOnlyList<DueEmployeeSessionRow>? dueEmployeeSessions = null)
     {
         // التسويات اليدوية المعتمدة فقط تدخل الحساب (المرحلة 1) — المسودة
         // تبقى ظاهرة في شاشتها لكنها لا تؤثر في الدورة ولا المحاكاة.
@@ -158,6 +159,9 @@ public static class PayrollInputsBuilder
             ["LOAN_DEDUCTION"] = dueAdvanceInstallments.Sum(x => x.DueAmount),
             // الجزاء المستحق = المتبقي كاملاً بلا خطة، أو أقساط الفترة بخطة — الإصلاح 1.
             ["PENALTY_DEDUCTION"] = duePenalties.Sum(x => x.DueAmount),
+            // جلسات الموظفين المرحّلة غير المسوّاة حتى نهاية الفترة (0301).
+            ["EMPLOYEE_SESSION_DEDUCTION"] =
+                dueEmployeeSessions?.Sum(x => x.DueAmount) ?? 0m,
             ["ABSENCE_DEDUCTION"] = absenceDeduction,
             ["LATE_HOURS"] = totalLateHours,
             ["LATE_DEDUCTION"] = lateDeduction,

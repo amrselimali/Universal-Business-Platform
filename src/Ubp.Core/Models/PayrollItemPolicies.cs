@@ -11,9 +11,12 @@ public static class PayrollSystemItemCodes
     public const string LateDeduction = "LATE_DEDUCTION";
     public const string LoanDeduction = "LOAN_DEDUCTION";
     public const string PenaltyDeduction = "PENALTY_DEDUCTION";
+    /// <summary>بند خصم جلسات الموظفين (0301) — جلسات مرحّلة غير مسوّاة تُخصم تلقائياً.</summary>
+    public const string EmployeeSessionDeduction = "EMPLOYEE_SESSION_DEDUCTION";
 
     public static IReadOnlyList<string> All { get; } =
-        new[] { Overtime, AbsenceDeduction, LateDeduction, LoanDeduction, PenaltyDeduction };
+        new[] { Overtime, AbsenceDeduction, LateDeduction, LoanDeduction, PenaltyDeduction,
+            EmployeeSessionDeduction };
 
     public static bool IsSystemItem(string? code) => code is not null &&
         All.Contains(code, StringComparer.OrdinalIgnoreCase);

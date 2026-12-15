@@ -49,6 +49,13 @@ public interface IPayrollOperationsRepository
     /// (صف تسوية origin='engine' عليها) بمبلغ الاستهلاك السابق.</summary>
     Task<IReadOnlyList<DuePenaltyRow>> ListDuePenaltiesAsync(Guid employeeId,
         DateOnly from, DateOnly to, Guid? payrollRunId = null, CancellationToken ct = default);
+    /// <summary>جلسات موظف مرحّلة غير مسوّاة حتى نهاية فترة المتغيرات (0301):
+    /// تُخصم في الدورة نفسها، وما تأخر ترحيله يدخل أول دورة بعد ترحيله فلا
+    /// يضيع. عند تمرير payrollRunId تُستثنى تسويات هذه الدورة نفسها من
+    /// المتبقي فيعيد حسابها نفس الخصم بدل صفر.</summary>
+    Task<IReadOnlyList<DueEmployeeSessionRow>> ListDueEmployeeSessionsAsync(
+        Guid employeeId, DateOnly to, Guid? payrollRunId = null,
+        CancellationToken ct = default);
     /// <summary>السلف القائمة (المتبقي) لموظف — للتسوية النهائية.</summary>
     Task<IReadOnlyList<OutstandingAdvanceRow>> ListOutstandingAdvancesAsync(Guid employeeId,
         CancellationToken ct = default);

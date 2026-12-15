@@ -40,7 +40,7 @@ public sealed partial class PayrollConfigurationRepository
             SELECT gen_random_uuid(), @employeeId, pi.id, false, 0, @userId, @userId
             FROM payroll_items pi
             WHERE pi.is_active
-              AND pi.code NOT IN ('OVERTIME', 'ABSENCE_DEDUCTION', 'LOAN_DEDUCTION', 'PENALTY_DEDUCTION')
+              AND pi.code NOT IN ('OVERTIME', 'ABSENCE_DEDUCTION', 'LOAN_DEDUCTION', 'PENALTY_DEDUCTION', 'EMPLOYEE_SESSION_DEDUCTION')
               AND NOT EXISTS (
                   SELECT 1 FROM payroll_employee_items ei
                   WHERE ei.employee_id = @employeeId AND ei.payroll_item_id = pi.id)
@@ -60,7 +60,7 @@ public sealed partial class PayrollConfigurationRepository
         // حارس: بنود النظام بلا خلية يدوية — تُرفض هنا لا من الشاشة فقط.
         var systemIds = (await connection.QueryAsync<Guid>(new CommandDefinition("""
             SELECT id FROM payroll_items
-            WHERE code IN ('OVERTIME', 'ABSENCE_DEDUCTION', 'LOAN_DEDUCTION', 'PENALTY_DEDUCTION')
+            WHERE code IN ('OVERTIME', 'ABSENCE_DEDUCTION', 'LOAN_DEDUCTION', 'PENALTY_DEDUCTION', 'EMPLOYEE_SESSION_DEDUCTION')
             """, tx, cancellationToken: ct))).ToHashSet();
         foreach (var row in rows)
         {

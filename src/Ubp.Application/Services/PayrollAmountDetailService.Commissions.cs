@@ -177,6 +177,9 @@ public sealed partial class PayrollAmountDetailService
     private static async Task<IReadOnlyList<PayrollAmountDetailLine>> SettlementLinesAsync(
         System.Data.Common.DbConnection connection, Context context, CancellationToken ct)
     {
+        if (string.Equals(context.ItemCode, "EMPLOYEE_SESSION_DEDUCTION",
+                StringComparison.OrdinalIgnoreCase))
+            return await EmployeeSessionLinesAsync(connection, context, ct);
         var isLoan = string.Equals(context.ItemCode, "LOAN_DEDUCTION",
             StringComparison.OrdinalIgnoreCase);
         var rows = await connection.QueryAsync<(

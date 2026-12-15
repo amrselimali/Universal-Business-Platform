@@ -174,8 +174,10 @@ public sealed partial class EmployeeAdvanceRepository
 
         var loanBudget = input.LoanDeducted;
         var penaltyBudget = input.PenaltyDeducted;
+        var sessionBudget = input.SessionDeducted;
         if ((input.AdvanceInstallments.Count == 0 || loanBudget <= 0)
-            && (input.Penalties.Count == 0 || penaltyBudget <= 0))
+            && (input.Penalties.Count == 0 || penaltyBudget <= 0)
+            && ((input.EmployeeSessions?.Count ?? 0) == 0 || sessionBudget <= 0))
         {
             await tx.CommitAsync(ct);
             return 0;
@@ -209,6 +211,9 @@ public sealed partial class EmployeeAdvanceRepository
                 ct);
         }
 
+        touched += await ConsumeEmployeeSessionsAsync(connection, tx, input, userId,
+            sessionBudget, ct);
+
         await tx.CommitAsync(ct);
         return touched;
     }
@@ -220,9 +225,17 @@ public sealed partial class EmployeeAdvanceRepository
         Npgsql.NpgsqlTransaction tx, PayrollEngineConsumptionInput input, Guid? userId,
         Guid? advanceId, Guid? sourceLineId, Guid? installmentId, decimal amount,
         Guid branchId, Guid creditAccountId, Guid? payrollItemId, Guid offsetAccountId,
-        CancellationToken ct)
+        CancellationToken ct, Guid? employeeSessionId = null)
     {
-        var existing = installmentId is { } instId
+        var existing = employeeSessionId is { } sessionId
+            ? await connection.QuerySingleOrDefaultAsync<(Guid Id, decimal Amount)>(
+                new CommandDefinition("""
+                    SELECT id AS Id, amount AS Amount FROM employee_advance_settlements
+                    WHERE payroll_run_id = @runId AND origin = 'engine'
+                      AND employee_session_id = @sessionId
+                    """, new { runId = input.PayrollRunId, sessionId }, tx,
+                    cancellationToken: ct))
+            : installmentId is { } instId
             ? await connection.QuerySingleOrDefaultAsync<(Guid Id, decimal Amount)>(
                 new CommandDefinition("""
                     SELECT id AS Id, amount AS Amount FROM employee_advance_settlements
@@ -257,16 +270,16 @@ public sealed partial class EmployeeAdvanceRepository
                 (id, doc_no, branch_id, employee_id, advance_id, source_line_id,
                  installment_id, settle_date, amount, method, treasury_id,
                  offset_account_id, credit_account_id, payroll_run_id, payroll_item_id,
-                 journal_entry_id, notes, created_by, origin)
+                 journal_entry_id, notes, created_by, origin, employee_session_id)
             VALUES (@id, @docNo, @branchId, @employeeId, @advanceId, @sourceLineId,
                     @installmentId, @date, @amount, 'payroll', NULL, @offset, @credit,
-                    @runId, @payrollItemId, NULL, @notes, @userId, 'engine')
+                    @runId, @payrollItemId, NULL, @notes, @userId, 'engine', @employeeSessionId)
             """, new
         {
             id = Guid.CreateVersion7(), docNo, branchId, employeeId = input.EmployeeId,
             advanceId, sourceLineId, installmentId, date = input.SettleDate, amount,
             offset = offsetAccountId, credit = creditAccountId, runId = input.PayrollRunId,
-            payrollItemId, notes = "خصم تلقائي من دورة المرتب", userId
+            payrollItemId, notes = "خصم تلقائي من دورة المرتب", userId, employeeSessionId
         }, tx, cancellationToken: ct));
         await ApplyInstallmentPaymentAsync(connection, tx, installmentId, amount, ct);
         return 1;

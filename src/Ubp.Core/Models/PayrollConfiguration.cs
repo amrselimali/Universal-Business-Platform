@@ -15,7 +15,7 @@ public static class PayrollLiveDeductionItemCodes
 {
     public static readonly HashSet<string> Codes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "LOAN_DEDUCTION", "PENALTY_DEDUCTION", "ABSENCE_DEDUCTION"
+        "LOAN_DEDUCTION", "PENALTY_DEDUCTION", "ABSENCE_DEDUCTION", "EMPLOYEE_SESSION_DEDUCTION"
     };
 }
 

@@ -39,6 +39,9 @@ public sealed partial class PayrollRunCalculationService
             employee.Id, run.VariablesFrom, variablesTo, run.Id, ct);
         var duePenalties = await _operations.ListDuePenaltiesAsync(
             employee.Id, run.VariablesFrom, variablesTo, run.Id, ct);
+        // جلسات الموظفين المرحّلة غير المسوّاة حتى نهاية الفترة (0301).
+        var dueEmployeeSessions = await _operations.ListDueEmployeeSessionsAsync(
+            employee.Id, variablesTo, run.Id, ct);
 
         // سياسة الحضور الفعالة لهذا الموظف من **ورديته السارية** (0276)، ثم سياسات
         // البنود (سياستا الإضافي/الغياب تغلبانها)، ثم التنسيب بها، ثم أساس البنود اليدوية.
@@ -189,7 +192,7 @@ public sealed partial class PayrollRunCalculationService
         var built = PayrollInputsBuilder.BuildInputs(proratedGross, proratedInsurable, periodDays,
             effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
             dueAdvanceInstallments, duePenalties, missingAbsenceHours, profile?.HourlyRate,
-            latenessEnabled, meterUnits);
+            latenessEnabled, meterUnits, dueEmployeeSessions);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {
@@ -284,6 +287,8 @@ public sealed partial class PayrollRunCalculationService
             string.Equals(x.Code, "LOAN_DEDUCTION", StringComparison.OrdinalIgnoreCase));
         var penaltyItem = items.FirstOrDefault(x =>
             string.Equals(x.Code, "PENALTY_DEDUCTION", StringComparison.OrdinalIgnoreCase));
+        var sessionItem = items.FirstOrDefault(x =>
+            string.Equals(x.Code, "EMPLOYEE_SESSION_DEDUCTION", StringComparison.OrdinalIgnoreCase));
         await _advances.ConsumePayrollDeductionsAsync(new PayrollEngineConsumptionInput(
             run.Id, employee.Id, run.SalaryTo,
             loanItem?.Id, loanItem?.AccountId, penaltyItem?.Id, penaltyItem?.AccountId,
@@ -293,6 +298,10 @@ public sealed partial class PayrollRunCalculationService
                 .Sum(x => x.Amount),
             breakdown.Lines
                 .Where(x => string.Equals(x.Code, "PENALTY_DEDUCTION", StringComparison.OrdinalIgnoreCase))
+                .Sum(x => x.Amount),
+            sessionItem?.Id, sessionItem?.AccountId, dueEmployeeSessions,
+            breakdown.Lines
+                .Where(x => string.Equals(x.Code, "EMPLOYEE_SESSION_DEDUCTION", StringComparison.OrdinalIgnoreCase))
                 .Sum(x => x.Amount)),
             actor?.UserId, ct);
         await PersistStatutoryAsync(run, employee, companyId, period, scopeType, taxBranchId,

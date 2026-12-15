@@ -85,7 +85,7 @@ public sealed partial class PayrollNetCalculationService
         var dueAdvanceInstallments = await _operations.ListDueAdvanceInstallmentsAsync(
             employee.Id, from, to, null, ct);
         var duePenalties = await _operations.ListDuePenaltiesAsync(employee.Id, from, to, null, ct);
-
+        var dueEmployeeSessions = await _operations.ListDueEmployeeSessionsAsync(employee.Id, to, null, ct); // 0301
         var (taxPolicy, treatment, policyId, treatmentId) =
             await ResolveEmployeeTaxAsync(employee, profile, asOf, ct, to);
         var exemptions = await _statutory.ListTaxExemptionsAsync(asOf, ct);
@@ -204,7 +204,7 @@ public sealed partial class PayrollNetCalculationService
         var built = PayrollInputsBuilder.BuildInputs(grossBase, insurableBase,
             to.DayNumber - from.DayNumber + 1, effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
             dueAdvanceInstallments, duePenalties, missingAbsenceHours, profile?.HourlyRate, PayrollManualItems.ResolveLatenessEnabled(
-                await _configuration.GetEmployeeLatenessDeductionEnabledAsync(employee.Id, asOf, ct), items, itemPolicies, asOf), await _operations.MeterUnitsTotalAsync(employee.Id, from, to, ct));
+                await _configuration.GetEmployeeLatenessDeductionEnabledAsync(employee.Id, asOf, ct), items, itemPolicies, asOf), await _operations.MeterUnitsTotalAsync(employee.Id, from, to, ct), dueEmployeeSessions);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {

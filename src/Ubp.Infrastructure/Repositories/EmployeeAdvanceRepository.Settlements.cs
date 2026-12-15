@@ -283,4 +283,8 @@ public sealed record PayrollEngineConsumptionInput(
     IReadOnlyList<DueAdvanceInstallmentRow> AdvanceInstallments,
     IReadOnlyList<DuePenaltyRow> Penalties,
     decimal LoanDeducted,
-    decimal PenaltyDeducted);
+    decimal PenaltyDeducted,
+    Guid? SessionItemId = null,
+    Guid? SessionItemAccountId = null,
+    IReadOnlyList<DueEmployeeSessionRow>? EmployeeSessions = null,
+    decimal SessionDeducted = 0m);
