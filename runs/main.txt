@@ -1,2 +1,115 @@
-branch: main  sha: 12e4f31  run: 142
-build: success  test: cancelled
+branch: main  sha: 19f2ed0  run: 143
+build: success  test: failure
+
+tests: total=1108 passed=1092 failed=16
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.TerminatedEmployeeIsRecordedAsSkippedWithTerminatedReason
+  Assert.Equal() Failure: Values differ
+  Expected: 30000
+  Actual:   0.0000
+  at at Ubp.Tests.PayrollEngineFixesDbTests.TerminatedEmployeeIsRecordedAsSkippedWithTerminatedReason() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.cs:line 167
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollDataProviderTests.CommissionFormulaUsesBookingProviderValueAndSnapshotsAreWritten
+  Assert.Equal() Failure: Values differ
+  Expected: 20500
+  Actual:   0.0000
+  at at Ubp.Tests.PayrollDataProviderTests.CommissionFormulaUsesBookingProviderValueAndSnapshotsAreWritten() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollDataProviderTests.Part2.cs:line 40
+  at at Ubp.Tests.PayrollDataProviderTests.CommissionFormulaUsesBookingProviderValueAndSnapshotsAreWritten() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollDataProviderTests.Part2.cs:line 69
+
+FAILED Ubp.Tests.PayrollDataProviderTests.SimulationResolvesProviderValuesWithoutWritingSnapshots
+  Assert.Single() Failure: The collection did not contain any matching items
+  Expected:   (predicate expression)
+  Collection: [PayrollCalculationLine { Amount = 0, Code = "ABSENCE_DEDUCTION", CostAmount = 0, Explanation = "item:ABSENCE_DEDUCTION;version:1", FormulaCode = null, ··· }, PayrollCalculationLine { Amount = 0, Code = "LOAN_DEDUCTION", CostAmount = 0, Explanation = "item:LOAN_DEDUCTION;version:1", FormulaCode = null, ··· }, PayrollCalculationLine { Amount = 0.00, Code = "OVERTIME", CostAmount = 0, Explanation = "item:OVERTIME;version:1", FormulaCode = "OVERTIME_F", ··· }, PayrollCalculationLine { Amount = 0, Code = "PENALTY_DEDUCTION", CostAmount = 0, Explanation = "item:PENALTY_DEDUCTION;version:1", FormulaCode = null, ··· }]
+  at at Ubp.Tests.PayrollDataProviderTests.SimulationResolvesProviderValuesWithoutWritingSnapshots() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollDataProviderTests.Part2.cs:line 137
+  at at Ubp.Tests.PayrollDataProviderTests.SimulationResolvesProviderValuesWithoutWritingSnapshots() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollDataProviderTests.Part2.cs:line 146
+
+FAILED Ubp.Tests.AttendanceScreensLayoutTests.Shifts_panel_edits_a_registered_shift_in_place
+  Assert.Contains() Failure: Sub-string not found
+  String:    "using Microsoft.AspNetCore.Components;\nus"···
+  Not found: "Id = _editingId ?? Guid.NewGuid()"
+  at at Ubp.Tests.AttendanceScreensLayoutTests.Shifts_panel_edits_a_registered_shift_in_place() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AttendanceScreensLayoutTests.cs:line 118
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.PayrollPhase1FixesDbTests.AttendanceRowMergesFingerprintAndShiftFields
+  Assert.Equal() Failure: Strings differ
+             ↓ (pos 0)
+  Expected: "processed"
+  Actual:   "raw"
+             ↑ (pos 0)
+  at at Ubp.Tests.PayrollPhase1FixesDbTests.AttendanceRowMergesFingerprintAndShiftFields() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollPhase1FixesDbTests.cs:line 173
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting
+  Assert.Null() Failure: Value is not null
+  Expected: null
+  Actual:   "RCV-2026-000001"
+  at at Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PosDraftTests.cs:line 57
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.GroupPolicyVariableReachesTheRunCalculationOnlyForItsMembers
+  Assert.Single() Failure: The collection did not contain any matching items
+  Expected:   (predicate expression)
+  Collection: [PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:ABSENCE_DEDUCTION;version:1", Id = b61cb108-891c-46fe-8402-7fcc1a01c0da, ItemCode = "ABSENCE_DEDUCTION", ItemNameAr = "خصم الغياب", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "gross+employer_insurance+employer_health+borne", Id = 7210afcc-5958-412e-ac8c-86e16335692f, ItemCode = "EMPLOYER_COST", ItemNameAr = null, ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:LOAN_DEDUCTION;version:1", Id = d2fda771-2ebe-4861-818f-022a75090f33, ItemCode = "LOAN_DEDUCTION", ItemNameAr = "خصم قسط السلفة", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "OVERTIME_F", Id = 95fa0309-99cc-428b-935a-c8601d79ae6f, ItemCode = "OVERTIME", ItemNameAr = "أجر ساعات الإضافي", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:PENALTY_DEDUCTION;version:1", Id = a116b644-4feb-4dbd-8805-8089b34ec0df, ItemCode = "PENALTY_DEDUCTION", ItemNameAr = "خصم الجزاء", ··· }]
+  at at Ubp.Tests.PayrollEngineFixesDbTests.<>c__DisplayClass21_0.<<GroupPolicyBodyAsync>g__BonusOfAsync|0>d.MoveNext() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.Part1.cs:line 76
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollMenuLinkTests.Payroll_settings_screens_unchanged
+  Assert.Equal() Failure: Collections differ
+             ↓ (pos 0)
+  Expected: ["PAYROLL_ITEMS", "PAYROLL_ITEM_POLICIES", "PAYROLL_GROUPS", "PAYROLL_ATTENDANCE_DEVICES", "PAYROLL_FORMULA_RULES", ···]
+  Actual:   ["PAYROLL_SETUP", "PAYROLL_ITEMS", "PAYROLL_ITEM_POLICIES", "PAYROLL_GROUPS", "PAYROLL_ATTENDANCE_DEVICES", ···]
+             ↑ (pos 0)
+  at at Ubp.Tests.PayrollMenuLinkTests.Payroll_settings_screens_unchanged() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollMenuLinkTests.cs:line 69
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources
+  Assert.Contains() Failure: Filter not matched in collection
+  Collection: [QaTestRunRow { Category = "Database", Code = "AR_NORMALIZATION", Criticality = "high", DurationMs = 17, Message = "42883: function normalize_search(unknown) does not"···, ··· }, QaTestRunRow { Category = "Database", Code = "BASE_CURRENCY_SINGLE", Criticality = "high", DurationMs = 1, Message = "42P01: relation \"currencies\" does not exist\n\nP"···, ··· }, QaTestRunRow { Category = "Database", Code = "SETTINGS_SINGLETON", Criticality = "medium", DurationMs = 1, Message = "42P01: relation \"app_settings\" does not exist\n\"···, ··· }, QaTestRunRow { Category = "Database", Code = "VERSION_CONCURRENCY", Criticality = "high", DurationMs = 2, Message = "42P01: relation \"branches\" does not exist\n\nPOS"···, ··· }, QaTestRunRow { Category = "Security", Code = "AUDIT_IMMUTABLE", Criticality = "critical", DurationMs = 2, Message = "42P01: relation \"audit_log\" does not exist\n\nPO"···, ··· }, ···]
+  at at Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 76
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap
+  Files over 300 lines: src/Ubp.Infrastructure/Repositories/PayrollStatutoryRepository.cs (543), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Report.cs (695), src/Ubp.Application/Services/PayrollReportingService.cs (306), src/Ubp.Application/Services/EmployeeAdvanceService.Settlements.cs (302), src/Ubp.Application/Services/PayrollRunCalculationService.Employee.cs (307), src/Ubp.Application/Services/PayrollCalculationEngines.cs (468), src/Ubp.Core/Models/Shifts.cs (302), src/Ubp.Core/Models/PayrollEngineModels.cs (343), src/Ubp.Web/Pages/Payroll/Loans.razor (386), src/Ubp.Web/Pages/Payroll/TaxConfiguration.razor (569), src/Ubp.Web/Pages/Pos/Terminal.razor (334), tests/Ubp.Tests/TreasuryShiftTests.cs (310)
+  at at Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 82
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.OperatingExpenseTests.Company_wide_draft_in_one_branch_is_deducted_once_from_the_total
+  Assert.Throws() Failure: No exception was thrown
+  Expected: typeof(Ubp.Core.Results.ValidationAppException)
+  at at Ubp.Tests.OperatingExpenseTests.Company_wide_draft_in_one_branch_is_deducted_once_from_the_total() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/OperatingExpenseTests.Part3.cs:line 114
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PermissionAliasTests.EveryPayrollScreenActionHasASpecAlias
+  Assert.Empty() Failure: Collection was not empty
+  Collection: ["PAYROLL_ATTENDANCE/DELETE", "PAYROLL_LOANS/ADVANCE_SOURCE_CONTROL"]
+  at at Ubp.Tests.PermissionAliasTests.EveryPayrollScreenActionHasASpecAlias() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PermissionAliasTests.cs:line 34
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes
+  Assert.DoesNotContain() Failure: Item found in set
+  Set:   ["SEC_SSL", "SEC_SENSITIVE_COLUMNS", "FK_WITHOUT_INDEX", "WORKFLOW_OPEN", "ACC_CHECK_FAILED", ···]
+  Found: "FK_WITHOUT_INDEX"
+  at at Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 56
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.SimulationAppliesProrationAndAbsenceRuleLikeTheRun
+  Assert.Equal() Failure: Values differ
+  Expected: 16000
+  Actual:   0.00
+  at at Ubp.Tests.PayrollEngineFixesDbTests.SimulationAppliesProrationAndAbsenceRuleLikeTheRun() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.cs:line 201
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollDataProviderTests.RunWithoutSourcesCalculatesAsBefore
+  Assert.Equal() Failure: Values differ
+  Expected: 30000
+  Actual:   0.0000
+  at at Ubp.Tests.PayrollDataProviderTests.RunWithoutSourcesCalculatesAsBefore() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollDataProviderTests.Part2.cs:line 116
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.FinalSettlementUsesProratedNetAndPeriodDaysDenominator
+  Assert.Equal() Failure: Values differ
+  Expected: 15000
+  Actual:   0.00
+  at at Ubp.Tests.PayrollEngineFixesDbTests.FinalSettlementUsesProratedNetAndPeriodDaysDenominator() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.Part1.cs:line 94
+  at --- End of stack trace from previous location ---
