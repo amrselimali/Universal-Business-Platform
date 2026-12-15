@@ -62,6 +62,61 @@ public static class PayrollResultColumns
             .Where(c => c.Kind != PayrollResultDetailDisplay.Info)
             .ToList();
 
+    /// <summary>
+    /// عمود معروض في سجل المرتبات: بند واحد، أو بنود مختارة من الشاشة
+    /// مجمعة في عمود واحد بمجموع قيمها بإشاراتها (تقرير المرتبات).
+    /// </summary>
+    public sealed class DisplayColumn
+    {
+        public required IReadOnlyList<Column> Items { get; init; }
+        public bool IsGroup { get; init; }
+        public Column Representative => Items[0];
+    }
+
+    /// <summary>
+    /// تجميع البنود المختارة في عمود واحد عند موضع أول بند مختار،
+    /// وبقية الأعمدة كما هي وبنفس ترتيبها. بلا اختيار: كل بند عموده.
+    /// </summary>
+    public static IReadOnlyList<DisplayColumn> BuildDisplay(
+        IReadOnlyList<Column> columns,
+        IReadOnlyCollection<string>? groupedItemCodes)
+    {
+        var grouped = groupedItemCodes is { Count: > 0 }
+            ? columns.Where(c => groupedItemCodes.Contains(
+                c.ItemCode, StringComparer.OrdinalIgnoreCase)).ToList()
+            : new List<Column>();
+        var result = new List<DisplayColumn>();
+        var groupPlaced = false;
+        foreach (var column in columns)
+        {
+            if (grouped.Contains(column))
+            {
+                if (!groupPlaced)
+                {
+                    result.Add(new DisplayColumn { Items = grouped, IsGroup = true });
+                    groupPlaced = true;
+                }
+                continue;
+            }
+            result.Add(new DisplayColumn { Items = new[] { column } });
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// مجموع عمود معروض لموظف بإشارات بنوده؛ null إن لم يظهر أي بند
+    /// منه عند الموظف (تُعرض شرطة لا صفراً مخترعاً).
+    /// </summary>
+    public static decimal? DisplaySignedTotal(DisplayColumn display,
+        Func<Column, decimal?> amountOf)
+    {
+        decimal? total = null;
+        foreach (var item in display.Items)
+            if (amountOf(item) is { } amount)
+                total = (total ?? 0m) + SignedAmount(item, amount);
+        return total;
+    }
+
     /// <summary>قيمة الخلية بإشارتها المعروضة: الخصم سالب دائماً.</summary>
     public static decimal SignedAmount(Column column, decimal amount) =>
         column.Kind == PayrollResultDetailDisplay.Deduction

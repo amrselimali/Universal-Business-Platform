@@ -22,6 +22,24 @@ public partial class RunResultsPanel
 	[Parameter] public IReadOnlyList<PayrollResult> Results { get; set; } =
 		Array.Empty<PayrollResult>();
 
+	/// <summary>أكواد بنود يختارها المستخدم من الشاشة لتجميعها في عمود واحد (تقرير المرتبات).</summary>
+	[Parameter] public IReadOnlyCollection<string>? GroupItemCodes { get; set; }
+
+	/// <summary>اسم عمود التجميع كما يكتبه المستخدم؛ فارغ = الاسم الافتراضي.</summary>
+	[Parameter] public string? GroupLabel { get; set; }
+
+	/// <summary>إظهار قسيمة المرتب في قائمة ⋮ (شاشة تقارير المرتبات).</summary>
+	[Parameter] public bool ShowPayslip { get; set; }
+
+	private IReadOnlyList<PayrollResultColumns.DisplayColumn> DisplayColumns =>
+		PayrollResultColumns.BuildDisplay(_columns, GroupItemCodes);
+
+	private string DisplayLabel(PayrollResultColumns.DisplayColumn column) =>
+		column.IsGroup
+			? string.IsNullOrWhiteSpace(GroupLabel)
+				? T.T("payroll.reports.grouped_items") : GroupLabel.Trim()
+			: ItemLabel(column.Representative.Representative);
+
 	private IReadOnlyList<PayrollResultColumns.Column> _columns =
 		Array.Empty<PayrollResultColumns.Column>();
 	private readonly Dictionary<(Guid ResultId, string ItemCode), decimal> _amounts = new();
@@ -66,26 +84,49 @@ public partial class RunResultsPanel
 		finally { if (sequence == _loadSequence) _loading = false; }
 	}
 
-	private bool HasAmount(PayrollResult result, PayrollResultColumns.Column column) =>
-		_amounts.ContainsKey((result.Id, column.ItemCode));
+	private bool HasAmount(PayrollResult result,
+		PayrollResultColumns.DisplayColumn column) =>
+		DisplayAmount(result, column) is not null;
+
+	private decimal? DisplayAmount(PayrollResult result,
+		PayrollResultColumns.DisplayColumn column) =>
+		PayrollResultColumns.DisplaySignedTotal(column, item =>
+			_amounts.TryGetValue((result.Id, item.ItemCode), out var amount)
+				? amount : null);
 
 	/// <summary>
 	/// تفاصيل خلية بند بأسطر مصدرها الفعلية من خدمة التفصيل (فترة
 	/// متغيرات الدورة وفرعها)؛ عند فشل القراءة يظهر مرجع الحساب المخزّن.
 	/// </summary>
 	private async Task ShowCellDetailAsync(
-		PayrollResult result, PayrollResultColumns.Column column)
+		PayrollResult result, PayrollResultColumns.DisplayColumn column)
 	{
-		_detailTitle = $"{EmployeeLabel(result)} — {ItemLabel(column.Representative)}";
-		var amount = _amounts.GetValueOrDefault((result.Id, column.ItemCode));
-		_detailSign = column.Kind == PayrollResultDetailDisplay.Deduction ? -1m : 1m;
-		_detailClickedAmount = PayrollResultColumns.SignedAmount(column, amount);
+		if (column.IsGroup)
+		{
+			// تفصيل العمود المجمع: سطر لكل بند مختار بقيمته بإشارتها،
+			// ومجموعها هو الرقم المضغوط بالحرف.
+			_detailTitle = $"{EmployeeLabel(result)} — {DisplayLabel(column)}";
+			_detailSign = 1m;
+			_detailLines = column.Items
+				.Where(item => _amounts.ContainsKey((result.Id, item.ItemCode)))
+				.Select(item => Line(ItemLabel(item.Representative),
+					PayrollResultColumns.SignedAmount(item,
+						_amounts[(result.Id, item.ItemCode)])))
+				.ToList();
+			_detailClickedAmount = _detailLines.Sum(l => l.Amount);
+			return;
+		}
+		var single = column.Representative;
+		_detailTitle = $"{EmployeeLabel(result)} — {ItemLabel(single.Representative)}";
+		var amount = _amounts.GetValueOrDefault((result.Id, single.ItemCode));
+		_detailSign = single.Kind == PayrollResultDetailDisplay.Deduction ? -1m : 1m;
+		_detailClickedAmount = PayrollResultColumns.SignedAmount(single, amount);
 		_detailLines = Array.Empty<PayrollAmountDetailLine>();
 		_detailLoading = true;
 		try
 		{
 			_detailLines = await AmountDetails.ListSourceLinesAsync(
-				result.PayrollRunId, result.EmployeeId, column.ItemCode,
+				result.PayrollRunId, result.EmployeeId, single.ItemCode,
 				amount);
 		}
 		catch (Exception ex)
@@ -93,7 +134,7 @@ public partial class RunResultsPanel
 			Snackbar.Add(ex.Message, Severity.Error);
 			_detailLines = _details
 				.Where(d => d.PayrollResultId == result.Id &&
-					string.Equals(d.ItemCode, column.ItemCode,
+					string.Equals(d.ItemCode, single.ItemCode,
 						StringComparison.OrdinalIgnoreCase))
 				.Select(d => new PayrollAmountDetailLine
 				{
@@ -126,15 +167,14 @@ public partial class RunResultsPanel
 			.ToList();
 	}
 
-	/// <summary>تفاصيل إجمالي عمود: قيمة كل موظف فيه.</summary>
-	private void ShowColumnTotalDetail(PayrollResultColumns.Column column)
+	/// <summary>تفاصيل إجمالي عمود: قيمة كل موظف فيه (المجمع بمجموع بنوده).</summary>
+	private void ShowColumnTotalDetail(PayrollResultColumns.DisplayColumn column)
 	{
-		_detailTitle = $"{T.T("payroll.runs.result_total")} — {ItemLabel(column.Representative)}";
+		_detailTitle = $"{T.T("payroll.runs.result_total")} — {DisplayLabel(column)}";
 		_detailSign = 1m;
 		_detailLines = Results
-			.Where(r => _amounts.ContainsKey((r.Id, column.ItemCode)))
-			.Select(r => Line(EmployeeLabel(r),
-				PayrollResultColumns.SignedAmount(column, _amounts[(r.Id, column.ItemCode)])))
+			.Where(r => DisplayAmount(r, column) is not null)
+			.Select(r => Line(EmployeeLabel(r), DisplayAmount(r, column)!.Value))
 			.ToList();
 		_detailClickedAmount = _detailLines.Sum(l => l.Amount);
 	}
@@ -188,26 +228,22 @@ public partial class RunResultsPanel
 			? ItemLabel(detail)
 			: detail.FormulaReference;
 
-	private static string? CellClass(PayrollResultColumns.Column column) =>
-		column.Kind == PayrollResultDetailDisplay.Deduction
+	private string? CellClass(PayrollResult? result,
+		PayrollResultColumns.DisplayColumn column) =>
+		(result is not null
+			? DisplayAmount(result, column) < 0
+			: Results.Sum(r => DisplayAmount(r, column) ?? 0m) < 0)
 			? "ubp-deduction"
 			: null;
 
 	/// <summary>قيمة البند للموظف: الخصم بسالب، وغياب البند شرطة.</summary>
-	private string CellText(PayrollResult result, PayrollResultColumns.Column column)
-	{
-		if (!_amounts.TryGetValue((result.Id, column.ItemCode), out var amount))
-			return "—";
-		return PayrollResultColumns.SignedAmount(column, amount).ToString("N2");
-	}
+	private string CellText(PayrollResult result,
+		PayrollResultColumns.DisplayColumn column) =>
+		DisplayAmount(result, column)?.ToString("N2") ?? "—";
 
 	/// <summary>إجمالي عمود البند أسفل الجدول بإشارته المعروضة.</summary>
-	private string ColumnTotalText(PayrollResultColumns.Column column) =>
-		PayrollResultColumns.ColumnTotal(column,
-			Results
-				.Where(r => _amounts.ContainsKey((r.Id, column.ItemCode)))
-				.Select(r => _amounts[(r.Id, column.ItemCode)]))
-			.ToString("N2");
+	private string ColumnTotalText(PayrollResultColumns.DisplayColumn column) =>
+		Results.Sum(r => DisplayAmount(r, column) ?? 0m).ToString("N2");
 
 	/// <summary>الصافي كما حُسب وصُرف — تقريبه فعلي عند الحساب (0294).</summary>
 	private static decimal DisplayedNet(PayrollResult result) => result.NetAmount;

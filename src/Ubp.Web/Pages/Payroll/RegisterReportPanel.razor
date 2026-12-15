@@ -1,0 +1,95 @@
+@inject PayrollRunService PayrollRuns
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+@* سجل المرتبات في شاشة تقارير المرتبات: نفس عنوان وتنسيق وشكل كشف
+   مرتبات الدورة (RunResultsPanel نفسه)، مع تجميع بنود يختارها
+   المستخدم من الشاشة في عمود واحد باسمه، وقسيمة مرتب في قائمة ⋮.
+   عرض فقط بلا أي حساب. *@
+@if (Run is null)
+{
+	<MudAlert Severity="Severity.Info" Dense="true">@T.T("payroll.reports.pick_run")</MudAlert>
+}
+else
+{
+	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<MudStack Spacing="0" Class="mb-3">
+			<MudText Typo="Typo.h6">@T.T("payroll.runs.register"): @Run.SalaryFrom - @Run.SalaryTo</MudText>
+			<MudText Typo="Typo.caption">@T.T("payroll.runs.branch"): @(Run.BranchName ?? "—")</MudText>
+		</MudStack>
+		<MudGrid Class="mb-3">
+			<MudItem xs="12" md="7">
+				<MudSelect T="string" Label="@T.T("payroll.reports.group_items")"
+						   MultiSelection="true" SelectedValues="_grouped"
+						   SelectedValuesChanged="values => _grouped = values.ToList()"
+						   Variant="Variant.Outlined" Dense="true">
+					@foreach (var item in _items)
+					{
+						<MudSelectItem T="string" Value="@item.ItemCode">@ItemLabel(item.Representative)</MudSelectItem>
+					}
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="5">
+				<MudTextField T="string" Label="@T.T("payroll.reports.group_name")"
+							  @bind-Value="_groupName" Variant="Variant.Outlined" Dense="true" />
+			</MudItem>
+		</MudGrid>
+		@if (_loading)
+		{
+			<MudProgressCircular Indeterminate="true" Size="Size.Small" />
+		}
+		else if (_results.Count == 0)
+		{
+			<MudText Typo="Typo.body2">@T.T("payroll.reports.register_empty")</MudText>
+		}
+		else
+		{
+			<RunResultsPanel Results="_results" GroupItemCodes="_grouped"
+							 GroupLabel="@_groupName" ShowPayslip="true" />
+		}
+	</MudPaper>
+}
+
+@code {
+	[Parameter] public PayrollRun? Run { get; set; }
+
+	private IReadOnlyList<PayrollResult> _results = Array.Empty<PayrollResult>();
+	private IReadOnlyList<PayrollResultColumns.Column> _items =
+		Array.Empty<PayrollResultColumns.Column>();
+	private List<string> _grouped = new();
+	private string _groupName = "";
+	private Guid? _loadedRunId;
+	private bool _loading;
+
+	protected override async Task OnParametersSetAsync()
+	{
+		if (Run is null || _loadedRunId == Run.Id) return;
+		_loadedRunId = Run.Id;
+		_grouped = new List<string>();
+		_groupName = "";
+		_loading = true;
+		try
+		{
+			_results = await PayrollRuns.ListResultsAsync(Run.Id);
+			var details = await PayrollRuns.ListRunResultDetailsAsync(Run.Id);
+			_items = PayrollResultColumns.BuildVisible(details, ItemLabel);
+		}
+		catch (Exception ex)
+		{
+			Snackbar.Add(ex.Message, Severity.Error);
+			_results = Array.Empty<PayrollResult>();
+			_items = Array.Empty<PayrollResultColumns.Column>();
+		}
+		finally { _loading = false; }
+	}
+
+	private string ItemLabel(PayrollResultDetail detail)
+	{
+		var name = T.Language == "en" && !string.IsNullOrWhiteSpace(detail.ItemNameEn)
+			? detail.ItemNameEn
+			: detail.ItemNameAr;
+		if (!string.IsNullOrWhiteSpace(name)) return name;
+		var key = PayrollResultDetailDisplay.NameKey(detail.ItemCode);
+		return key is not null ? T.T(key) : detail.ItemCode;
+	}
+}

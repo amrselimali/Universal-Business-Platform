@@ -14,15 +14,23 @@ else
 	<PageHeader Title="تقارير المرتبات" Subtitle="سجل المرتبات، فروق الفترات، تكلفة صاحب العمل، والاستثناءات" />
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudGrid>
-			<MudItem xs="12" md="4">
+			<MudItem xs="12" md="3">
+				<MudSelect T="Guid?" Label="@T.T("payroll.runs.branch")" Value="_branchId"
+						   ValueChanged="SelectBranch" Variant="Variant.Outlined" Clearable="true">
+					@foreach (var branch in _branches)
+					{ <MudSelectItem T="Guid?" Value="@branch.Id">@branch.Name</MudSelectItem> }
+				</MudSelect>
+			</MudItem>
+			<MudItem xs="12" md="3">
 				<MudSelect T="Guid?" Label="الدورة" @bind-Value="_runId" Variant="Variant.Outlined">
-					@foreach (var run in _runs)
+					@foreach (var run in FilteredRuns)
 					{ <MudSelectItem T="Guid?" Value="@run.Id">@run.SalaryFrom — @run.SalaryTo (@run.Status)</MudSelectItem> }
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="12" md="4">
+			<MudItem xs="12" md="3">
 				<MudSelect T="string" Label="التقرير" @bind-Value="_kind" Variant="Variant.Outlined">
 					<MudSelectItem T="string" Value="@("register")">سجل المرتبات</MudSelectItem>
+					<MudSelectItem T="string" Value="@("payslip")">@T.T("payroll.reports.payslip")</MudSelectItem>
 					<MudSelectItem T="string" Value="@("variance")">فروق الفترات</MudSelectItem>
 					<MudSelectItem T="string" Value="@("employer")">تكلفة صاحب العمل</MudSelectItem>
 					<MudSelectItem T="string" Value="@("exceptions")">الاستثناءات</MudSelectItem>
@@ -47,36 +55,13 @@ else
 	{
 		<RevenueReportPanel Actor="Actor" Run="@(_runs.FirstOrDefault(r => r.Id == _runId))" />
 	}
-	@if (_register.Count > 0)
+	@if (_kind == "register")
 	{
-		<MudPaper Elevation="0" Class="ubp-card mb-4">
-			<MudTable Items="_register" Dense="true" Hover="true">
-				<HeaderContent><MudTh>الكود</MudTh><MudTh>الموظف</MudTh><MudTh>الفرع</MudTh><MudTh>إجمالي</MudTh><MudTh>خصومات</MudTh><MudTh>صافي</MudTh><MudTh>كشف الراتب</MudTh></HeaderContent>
-				<RowTemplate>
-					<MudTd><span class="ubp-code">@context.Code</span></MudTd><MudTd>@context.NameAr</MudTd>
-					<MudTd>@context.BranchName</MudTd><MudTd>@context.GrossAmount.ToString("N2")</MudTd>
-					<MudTd>@context.DeductionsAmount.ToString("N2")</MudTd><MudTd>@context.NetAmount.ToString("N2")</MudTd>
-					<MudTd>
-						<a class="mud-button-root mud-button mud-button-text" target="_blank"
-						   href="@($"/payroll/payslip/{_runId}/{context.EmployeeId}")">طباعة/PDF</a>
-						<a class="mud-button-root mud-button mud-button-text" target="_blank"
-						   href="@($"/payroll/employee-detail?runId={_runId}&employeeId={context.EmployeeId}")">@T.T("payroll.runs.employee_detail")</a>
-					</MudTd>
-				</RowTemplate>
-				<FooterContent>
-					@if (_showTotals)
-					{
-						<MudTd></MudTd>
-						<MudTd><strong>@T.T("payroll.reports.totals") (@_register.Count)</strong></MudTd>
-						<MudTd></MudTd>
-						<MudTd><strong>@_register.Sum(r => r.GrossAmount).ToString("N2")</strong></MudTd>
-						<MudTd><strong>@_register.Sum(r => r.DeductionsAmount).ToString("N2")</strong></MudTd>
-						<MudTd><strong>@_register.Sum(r => r.NetAmount).ToString("N2")</strong></MudTd>
-						<MudTd></MudTd>
-					}
-				</FooterContent>
-			</MudTable>
-		</MudPaper>
+		<RegisterReportPanel Run="@(_runs.FirstOrDefault(r => r.Id == _runId))" />
+	}
+	@if (_kind == "payslip")
+	{
+		<PayslipReportPanel Run="@(_runs.FirstOrDefault(r => r.Id == _runId))" />
 	}
 	@if (_variance.Count > 0)
 	{
@@ -174,7 +159,6 @@ else
 
 @code {
 	private IReadOnlyList<PayrollRun> _runs = Array.Empty<PayrollRun>();
-	private IReadOnlyList<PayrollRegisterRow> _register = Array.Empty<PayrollRegisterRow>();
 	private IReadOnlyList<PayrollVarianceRow> _variance = Array.Empty<PayrollVarianceRow>();
 	private IReadOnlyList<PayrollEmployerCostRow> _employer = Array.Empty<PayrollEmployerCostRow>();
 	private IReadOnlyList<PayrollTaxAccumulationRow> _tax = Array.Empty<PayrollTaxAccumulationRow>();
@@ -182,21 +166,36 @@ else
 	private IReadOnlyList<PayrollInsuranceReportRow> _insurance = Array.Empty<PayrollInsuranceReportRow>();
 	private IReadOnlyList<PayrollTaxExemption> _exemptions = Array.Empty<PayrollTaxExemption>();
 	private Guid? _runId;
+	private Guid? _branchId;
+	private IReadOnlyList<(Guid Id, string Name)> _branches =
+		Array.Empty<(Guid, string)>();
+	private IEnumerable<PayrollRun> FilteredRuns => _branchId is { } branchId
+		? _runs.Where(r => r.BranchId == branchId)
+		: _runs;
+
+	private void SelectBranch(Guid? branchId)
+	{
+		_branchId = branchId;
+		if (branchId is not null &&
+			_runs.FirstOrDefault(r => r.Id == _runId)?.BranchId != branchId)
+			_runId = null;
+	}
 	private string _kind = "register";
 	private string _csv = "";
-	private bool _showTotals = true;
 	protected override string ScreenCode => ScreenCodes.PayrollReports;
 
 	protected override async Task OnLoadAsync()
 	{
 		_runs = Actor is null ? Array.Empty<PayrollRun>() : await PayrollRuns.ListAsync(Actor);
-		_showTotals = (await Validation.GetOutputSettingsAsync()).ShowRegisterTotals;
+		_branches = _runs.Where(r => r.BranchId is not null)
+			.GroupBy(r => r.BranchId!.Value)
+			.Select(g => (g.Key, g.First().BranchName ?? "—"))
+			.OrderBy(b => b.Item2).ToList();
 	}
 
 	private async Task LoadAsync()
 	{
 		if (_runId is not { } runId) { Snackbar.Add("اختر الدورة أولاً.", Severity.Warning); return; }
-		_register = Array.Empty<PayrollRegisterRow>();
 		_variance = Array.Empty<PayrollVarianceRow>();
 		_employer = Array.Empty<PayrollEmployerCostRow>();
 		_issues = Array.Empty<PayrollRunIssue>();
@@ -218,7 +217,7 @@ else
 					_tax = await Reporting.TaxAccumulationAsync(DateOnly.FromDateTime(DateTime.Today.AddYears(-1)),
 						DateOnly.FromDateTime(DateTime.Today));
 					break;
-				default: _register = await Reporting.RegisterAsync(runId); break;
+				default: break; // سجل المرتبات والقسيمة لوحتان تعرضان نفسيهما بالدورة المختارة
 			}
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

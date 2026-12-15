@@ -79,9 +79,9 @@
 		<thead>
 			<tr>
 				<th class="ubp-sticky-employee">@T.T("payroll.runs.result_employee")</th>
-				@foreach (var column in _columns)
+				@foreach (var column in DisplayColumns)
 				{
-					<th class="ubp-amount" title="@ItemLabel(column.Representative)">@ItemLabel(column.Representative)</th>
+					<th class="ubp-amount" title="@DisplayLabel(column)">@DisplayLabel(column)</th>
 				}
 				<th class="ubp-amount">@T.T("payroll.runs.result_net")</th>
 				<th class="ubp-actions"></th>
@@ -92,9 +92,9 @@
 			{
 				<tr>
 					<td class="ubp-sticky-employee" title="@EmployeeLabel(result)">@EmployeeLabel(result)</td>
-					@foreach (var column in _columns)
+					@foreach (var column in DisplayColumns)
 					{
-						<td class="ubp-amount @CellClass(column)">
+						<td class="ubp-amount @CellClass(result, column)">
 							@if (HasAmount(result, column))
 							{
 								<button type="button" @onclick="() => ShowCellDetailAsync(result, column)">@CellText(result, column)</button>
@@ -111,6 +111,13 @@
 					<td class="ubp-actions">
 						<MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true"
 								 AnchorOrigin="Origin.BottomRight">
+							@if (ShowPayslip)
+							{
+								<MudMenuItem Href="@($"/payroll/payslip/{result.PayrollRunId}/{result.EmployeeId}")"
+											 Target="_blank">
+									@T.T("payroll.reports.payslip")
+								</MudMenuItem>
+							}
 							<MudMenuItem Href="@($"/payroll/employee-detail?runId={result.PayrollRunId}&employeeId={result.EmployeeId}")"
 										 Target="_blank">
 								@T.T("payroll.runs.employee_detail")
@@ -125,9 +132,9 @@
 			<tfoot>
 				<tr>
 					<td class="ubp-sticky-employee">@T.T("payroll.runs.result_total")</td>
-					@foreach (var column in _columns)
+					@foreach (var column in DisplayColumns)
 					{
-						<td class="ubp-amount @CellClass(column)">
+						<td class="ubp-amount @CellClass(null, column)">
 							<button type="button" @onclick="() => ShowColumnTotalDetail(column)">@ColumnTotalText(column)</button>
 						</td>
 					}
