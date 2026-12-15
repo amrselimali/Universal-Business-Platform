@@ -7,9 +7,10 @@ using Xunit;
 namespace Ubp.Tests;
 
 /// <summary>
-/// تقرير الإيرادات ضمن تقارير المرتبات: محور موظف × تصنيف من خلايا
-/// إيراد التنفيذ، إجماليات صفوف وأعمدة، ترتيب بالكود اليدوي، وسطر
-/// إيراد نقدي من مزوّد تحصيل الفرع نفسه.
+/// تقرير الإيرادات ضمن تقارير المرتبات: محور موظف × تصنيف من كل
+/// إيراد الشفتات (تنفيذ وأصناف بيعية وجلسات موظفين)، وما لا موظف
+/// له في صف «سيلفى»، إجماليات وترتيب بالكود اليدوي، وسطر إيراد
+/// نقدي من مزوّد تحصيل الفرع نفسه.
 /// </summary>
 public sealed class PayrollRevenueReportTests : IClassFixture<TestDb>
 {
@@ -136,6 +137,62 @@ public sealed class PayrollRevenueReportTests : IClassFixture<TestDb>
             employee = employeeId
         });
 
+        // صنف بيعي منفذ بلا موظف مسؤول: يدخل صف «سيلفى» لا يُستبعد.
+        var saleExecutionId = await SqlGuidAsync("""
+            INSERT INTO booking_executions (id, branch_id, execution_date,
+                booking_id, status, is_reversed)
+            VALUES (@id, @branch, @date, @booking, 'posted', false) RETURNING id
+            """, new { id = Guid.CreateVersion7(), branch, date, booking = bookingId });
+        await SqlAsync("""
+            INSERT INTO booking_execution_lines (id, execution_id, booking_line_id,
+                item_id, unit_id, warehouse_id, quantity, meter_units,
+                employee_id, unit_price, net_amount, tax_amount, total_amount)
+            VALUES (@id, @execution, @line, @item, @unit, @warehouse, 1, 0,
+                    NULL, 300, 300, 0, 300)
+            """, new
+        {
+            id = Guid.CreateVersion7(), execution = saleExecutionId, line = lineId,
+            item = item.Id, unit = item.BaseUnitId, warehouse
+        });
+        // جلسة موظف بإيراد 200 لنفس الموظف والتصنيف.
+        var accountId = await SqlGuidAsync("""
+            INSERT INTO accounts (id, code, name_ar, path, level, is_group, account_type)
+            VALUES (@id, 'REV-ACC', 'حساب REV', '/REV-ACC/', 1, false, 'asset_cash')
+            RETURNING id
+            """, new { id = Guid.CreateVersion7() });
+        await SqlAsync("""
+            INSERT INTO employee_sessions (id, branch_id, session_date, employee_id,
+                employee_name, item_id, item_name, unit_id, quantity, unit_price,
+                net_amount, total_amount, account_id, status)
+            VALUES (@id, @branch, @date, @employee, 'موظف REV', @item,
+                    'صنف REV', @unit, 1, 200, 200, 200, @account, 'posted')
+            """, new
+        {
+            id = Guid.CreateVersion7(), branch, date, employee = employeeId,
+            item = item.Id, unit = item.BaseUnitId, account = accountId
+        });
+        // فاتورة بيع مربوطة بسطر الحجز نفسه: فوترة لتنفيذ مسجل أصلاً،
+        // فلا تدخل مرة ثانية وإلا ازدوج الإيراد.
+        var invoiceId = await SqlGuidAsync("""
+            INSERT INTO commercial_documents (id, branch_id, doc_date, doc_type,
+                customer_id, status, total)
+            VALUES (@id, @branch, @date, 'sales_invoice', @customer, 'draft', 1000)
+            RETURNING id
+            """, new
+        {
+            id = Guid.CreateVersion7(), branch, date, customer = customer.Id
+        });
+        await SqlAsync("""
+            INSERT INTO commercial_document_lines (id, document_id, line_no, item_id,
+                unit_id, quantity, unit_price, net_amount, total_amount,
+                booking_line_id)
+            VALUES (@id, @doc, 1, @item, @unit, 1, 1000, 1000, 1000, @line)
+            """, new
+        {
+            id = Guid.CreateVersion7(), doc = invoiceId, item = item.Id,
+            unit = item.BaseUnitId, line = lineId
+        });
+
         var service = new PayrollReportingService(
             new PayrollReportingRepository(_db.Factory),
             new PayrollRunRepository(_db.Factory),
@@ -148,10 +205,17 @@ public sealed class PayrollRevenueReportTests : IClassFixture<TestDb>
         var report = await service.RevenueAsync(branch, "فرع REV",
             new DateOnly(2026, 10, 24), new DateOnly(2026, 11, 23));
 
-        var row = Assert.Single(report.Rows);
-        Assert.Equal(1000m, row.Total);
+        Assert.Equal(2, report.Rows.Count);
+        var row = report.Rows[0];
+        Assert.False(row.IsSelfie);
+        Assert.Equal(1200m, row.Total);
+        var selfie = report.Rows[1];
+        Assert.True(selfie.IsSelfie);
+        Assert.Equal("سيلفى", selfie.NameAr);
+        Assert.Equal(300m, selfie.Total);
         Assert.Equal("تصنيف REV", Assert.Single(report.Columns).NameAr);
-        Assert.Equal(1000m, report.GrandTotal);
+        Assert.Equal(1500m, report.GrandTotal);
+        Assert.Contains("سيلفى", report.ToCsv());
         // بلا شفت مقفول في الفترة: الإيراد النقدي صفر بمنطق نسبة الإدارة.
         Assert.Equal(0m, report.CashRevenue);
     }

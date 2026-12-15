@@ -46,7 +46,7 @@
 				<MudTh>@T.T("payroll.reports.totals")</MudTh>
 			</HeaderContent>
 			<RowTemplate>
-				<MudTd>@context.Code — @context.NameAr</MudTd>
+				<MudTd>@(context.IsSelfie ? T.T("payroll.reports.selfie") : $"{context.Code} — {context.NameAr}")</MudTd>
 				@foreach (var column in report.Columns)
 				{ <MudTd>@context.ValueOf(column).ToString("N2")</MudTd> }
 				<MudTd><strong>@context.Total.ToString("N2")</strong></MudTd>

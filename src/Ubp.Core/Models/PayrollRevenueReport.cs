@@ -3,15 +3,16 @@ using System.Text;
 namespace Ubp.Core.Models;
 
 /// <summary>
-/// خلية إيراد تنفيذ واحدة لتقرير «الإيرادات» في تقارير المرتبات:
-/// موظف تنفيذ × تصنيف صنف، بمجموع إيراد سطور تنفيذه المرحَّلة في الفترة.
-/// التصنيف فارغ يعني صنفاً بلا تصنيف، ويظهر في عمود «بدون تصنيف».
+/// خلية إيراد واحدة لتقرير «الإيرادات» في تقارير المرتبات: موظف ×
+/// تصنيف صنف، بمجموع إيراد الشفتات المنسوب له في الفترة من كل
+/// المصادر. الموظف فارغ يعني إيراداً بلا موظف مسؤول، ويظهر في صف
+/// «سيلفى». التصنيف فارغ يعني صنفاً بلا تصنيف، في عمود «بدون تصنيف».
 /// </summary>
 public sealed class PayrollRevenueCell
 {
-    public Guid EmployeeId { get; set; }
-    public string EmployeeCode { get; set; } = "";
-    public string EmployeeNameAr { get; set; } = "";
+    public Guid? EmployeeId { get; set; }
+    public string? EmployeeCode { get; set; }
+    public string? EmployeeNameAr { get; set; }
     public int? ManualSortCode { get; set; }
     public Guid? CategoryId { get; set; }
     public string? CategoryCode { get; set; }
@@ -24,10 +25,14 @@ public sealed class PayrollRevenueCell
 public sealed record PayrollRevenueColumn(
     Guid? CategoryId, string Code, string NameAr, string NameEn);
 
-/// <summary>صف موظف في تقرير الإيرادات: قيمه لكل عمود وإجمالي الصف.</summary>
+/// <summary>
+/// صف موظف في تقرير الإيرادات: قيمه لكل عمود وإجمالي الصف.
+/// الموظف فارغ هو صف «سيلفى»: إيراد الشفتات بلا موظف مسؤول.
+/// </summary>
 public sealed class PayrollRevenueRow
 {
-    public Guid EmployeeId { get; init; }
+    public Guid? EmployeeId { get; init; }
+    public bool IsSelfie => EmployeeId is null;
     public string Code { get; init; } = "";
     public string NameAr { get; init; } = "";
     public int? ManualSortCode { get; init; }
@@ -85,8 +90,8 @@ public sealed class PayrollRevenueReport
             .Select(g => new PayrollRevenueRow
             {
                 EmployeeId = g.Key,
-                Code = g.First().EmployeeCode,
-                NameAr = g.First().EmployeeNameAr,
+                Code = g.First().EmployeeCode ?? "",
+                NameAr = g.First().EmployeeNameAr ?? "سيلفى",
                 ManualSortCode = g.First().ManualSortCode,
                 Values = g.Where(c => c.CategoryId is not null)
                     .GroupBy(c => c.CategoryId!.Value)
@@ -95,7 +100,8 @@ public sealed class PayrollRevenueReport
                     .Sum(c => c.Revenue),
                 Total = g.Sum(c => c.Revenue)
             })
-            .OrderBy(r => r.ManualSortCode is null)
+            .OrderBy(r => r.IsSelfie)
+            .ThenBy(r => r.ManualSortCode is null)
             .ThenBy(r => r.ManualSortCode)
             .ThenBy(r => r.Code, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -119,7 +125,7 @@ public sealed class PayrollRevenueReport
                 .Concat(new[] { Esc("الإجمالي") })));
         foreach (var row in Rows)
             sb.AppendLine(string.Join(",",
-                new[] { Esc($"{row.Code} — {row.NameAr}") }
+                new[] { Esc(row.IsSelfie ? "سيلفى" : $"{row.Code} — {row.NameAr}") }
                     .Concat(Columns.Select(c => row.ValueOf(c).ToString("0.00")))
                     .Concat(new[] { row.Total.ToString("0.00") })));
         sb.AppendLine(string.Join(",",
