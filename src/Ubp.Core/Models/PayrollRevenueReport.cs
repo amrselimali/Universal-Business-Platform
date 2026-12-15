@@ -21,6 +21,31 @@ public sealed class PayrollRevenueCell
     public decimal Revenue { get; set; }
 }
 
+/// <summary>أنواع مصادر سطر تفصيل خلية تقرير الإيرادات.</summary>
+public static class PayrollRevenueSources
+{
+    public const string Execution = "execution";
+    public const string EmployeeSession = "employee_session";
+    public const string SalesInvoice = "sales_invoice";
+    public const string SettlementDifference = "settlement_difference";
+    public const string TransferOut = "transfer_out";
+    public const string TransferIn = "transfer_in";
+}
+
+/// <summary>
+/// سطر مصدر واحد مكوّن لخلية موظف × تصنيف في تقرير الإيرادات،
+/// بقيمته بإشارتها؛ مجموع سطور الخلية يطابق قيمتها في الجدول.
+/// </summary>
+public sealed class PayrollRevenueDetailLine
+{
+    public string SourceType { get; set; } = "";
+    public DateOnly DocDate { get; set; }
+    public string? ItemCode { get; set; }
+    public string? ItemNameAr { get; set; }
+    public string? Reference { get; set; }
+    public decimal Revenue { get; set; }
+}
+
 /// <summary>عمود تصنيف في تقرير الإيرادات — من تصنيفات البيانات الفعلية.</summary>
 public sealed record PayrollRevenueColumn(
     Guid? CategoryId, string Code, string NameAr, string NameEn);

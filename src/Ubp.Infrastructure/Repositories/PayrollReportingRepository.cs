@@ -1,4 +1,5 @@
 using Dapper;
+using Ubp.Core.Models;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -30,6 +31,10 @@ public interface IPayrollReportingRepository
     Task<IReadOnlyList<PayrollRevenueCell>> RevenueCellsAsync(Guid? branchId,
         DateOnly from, DateOnly to, string revenueBasis,
         CancellationToken ct = default);
+    /// <summary>سطور مصدر خلية موظف × تصنيف واحدة في تقرير الإيرادات.</summary>
+    Task<IReadOnlyList<PayrollRevenueDetailLine>> RevenueDetailAsync(Guid? branchId,
+        DateOnly from, DateOnly to, string revenueBasis,
+        Guid? employeeId, Guid? categoryId, CancellationToken ct = default);
 }
 
 

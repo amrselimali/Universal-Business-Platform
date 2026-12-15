@@ -193,6 +193,40 @@ public sealed class PayrollRevenueReportTests : IClassFixture<TestDb>
             unit = item.BaseUnitId, line = lineId
         });
 
+        // فرق تسوية عميل سالب على سطر حجز بلا موظف: يخصم من خلية
+        // «سيلفى» فيظهر تفصيلها تنفيذاً موجباً وتسوية سالبة.
+        var freeLineId = await SqlGuidAsync("""
+            INSERT INTO booking_lines (id, booking_id, line_no, item_id, unit_id,
+                warehouse_id, quantity, unit_price, net_amount, tax_amount,
+                total_amount, operation_type, employee_id)
+            VALUES (@id, @booking, 2, @item, @unit, @warehouse, 1,
+                    300, 300, 0, 300, 'normal', NULL) RETURNING id
+            """, new
+        {
+            id = Guid.CreateVersion7(), booking = bookingId, item = item.Id,
+            unit = item.BaseUnitId, warehouse
+        });
+        var settlementId = await SqlGuidAsync("""
+            INSERT INTO customer_account_settlements (id, branch_id, customer_id,
+                doc_date, status)
+            VALUES (@id, @branch, @customer, @date, 'posted') RETURNING id
+            """, new
+        {
+            id = Guid.CreateVersion7(), branch, customer = customer.Id, date
+        });
+        await SqlAsync("""
+            INSERT INTO customer_account_settlement_lines (id, settlement_id,
+                line_no, booking_id, booking_line_id, item_id, booking_date,
+                booked_qty, consumed_qty, settled_qty, booked_unit_price,
+                external_unit_price, refund_amount, revenue_adjustment)
+            VALUES (@id, @settlement, 1, @booking, @line, @item, @date,
+                    1, 1, 0, 300, 180, 0, -120)
+            """, new
+        {
+            id = Guid.CreateVersion7(), settlement = settlementId,
+            booking = bookingId, line = freeLineId, item = item.Id, date
+        });
+
         var service = new PayrollReportingService(
             new PayrollReportingRepository(_db.Factory),
             new PayrollRunRepository(_db.Factory),
@@ -212,11 +246,29 @@ public sealed class PayrollRevenueReportTests : IClassFixture<TestDb>
         var selfie = report.Rows[1];
         Assert.True(selfie.IsSelfie);
         Assert.Equal("سيلفى", selfie.NameAr);
-        Assert.Equal(300m, selfie.Total);
+        Assert.Equal(180m, selfie.Total);
         Assert.Equal("تصنيف REV", Assert.Single(report.Columns).NameAr);
-        Assert.Equal(1500m, report.GrandTotal);
+        Assert.Equal(1380m, report.GrandTotal);
         Assert.Contains("سيلفى", report.ToCsv());
         // بلا شفت مقفول في الفترة: الإيراد النقدي صفر بمنطق نسبة الإدارة.
         Assert.Equal(0m, report.CashRevenue);
+
+        // تفصيل خلية «سيلفى» × التصنيف: تنفيذ موجب وتسوية سالبة،
+        // ومجموع السطور يطابق الخلية.
+        var detail = await service.RevenueDetailAsync(branch,
+            new DateOnly(2026, 10, 24), new DateOnly(2026, 11, 23),
+            employeeId: null, categoryId);
+        Assert.Equal(2, detail.Count);
+        Assert.Equal(selfie.Total, detail.Sum(d => d.Revenue));
+        Assert.Contains(detail, d =>
+            d.SourceType == PayrollRevenueSources.Execution && d.Revenue == 300m);
+        Assert.Contains(detail, d =>
+            d.SourceType == PayrollRevenueSources.SettlementDifference
+            && d.Revenue == -120m);
+        // تفصيل خلية الموظف: تنفيذ وجلسة بمجموع يطابق إجمالي صفه.
+        var employeeDetail = await service.RevenueDetailAsync(branch,
+            new DateOnly(2026, 10, 24), new DateOnly(2026, 11, 23),
+            employeeId, categoryId);
+        Assert.Equal(row.Total, employeeDetail.Sum(d => d.Revenue));
     }
 }

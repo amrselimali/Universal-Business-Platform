@@ -48,7 +48,14 @@
 			<RowTemplate>
 				<MudTd>@(context.IsSelfie ? T.T("payroll.reports.selfie") : $"{context.Code} — {context.NameAr}")</MudTd>
 				@foreach (var column in report.Columns)
-				{ <MudTd>@context.ValueOf(column).ToString("N2")</MudTd> }
+				{
+					<MudTd>
+						<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+								   OnClick="@(() => ShowDetailAsync(context, column))">
+							@context.ValueOf(column).ToString("N2")
+						</MudButton>
+					</MudTd>
+				}
 				<MudTd><strong>@context.Total.ToString("N2")</strong></MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">@T.T("common.no_data")</MudText></NoRecordsContent>
@@ -67,5 +74,32 @@
 				<MudTd><strong>@report.CashRevenue.ToString("N2")</strong></MudTd>
 			</RowTemplate>
 		</MudTable>
+		@if (_detail is not null)
+		{
+			<MudText Typo="Typo.subtitle1" Class="mt-4 mb-1">
+				@T.T("payroll.reports.revenue_detail"): @_detailTitle
+			</MudText>
+			<MudTable Items="_detail" Dense="true" Hover="true" Striped="true">
+				<HeaderContent>
+					<MudTh>@T.T("payroll.reports.revenue_source")</MudTh>
+					<MudTh>@T.T("common.date")</MudTh>
+					<MudTh>@T.T("common.item")</MudTh>
+					<MudTh>@T.T("payroll.reports.revenue_reference")</MudTh>
+					<MudTh>@T.T("common.amount")</MudTh>
+				</HeaderContent>
+				<RowTemplate>
+					<MudTd>@T.T($"payroll.reports.revenue_src_{context.SourceType}")</MudTd>
+					<MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+					<MudTd>@context.ItemCode — @context.ItemNameAr</MudTd>
+					<MudTd>@(context.Reference ?? "—")</MudTd>
+					<MudTd>@context.Revenue.ToString("N2")</MudTd>
+				</RowTemplate>
+				<NoRecordsContent><MudText Class="pa-4">@T.T("common.no_data")</MudText></NoRecordsContent>
+				<FooterContent>
+					<MudTd colspan="4"><strong>@T.T("payroll.reports.totals")</strong></MudTd>
+					<MudTd><strong>@_detail.Sum(d => d.Revenue).ToString("N2")</strong></MudTd>
+				</FooterContent>
+			</MudTable>
+		}
 	}
 </MudPaper>

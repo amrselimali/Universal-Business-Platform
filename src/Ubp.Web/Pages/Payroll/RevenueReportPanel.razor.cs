@@ -25,6 +25,8 @@ public partial class RevenueReportPanel
 	private DateTime? _from;
 	private DateTime? _to;
 	private bool _busy;
+	private IReadOnlyList<PayrollRevenueDetailLine>? _detail;
+	private string _detailTitle = "";
 	private Guid? _seededRunId;
 
 	protected override async Task OnInitializedAsync()
@@ -53,6 +55,7 @@ public partial class RevenueReportPanel
 		if (_from is null || _to is null || _from > _to)
 		{ Snackbar.Add(T.T("payroll.reports.revenue_pick_period"), Severity.Warning); return; }
 		_busy = true;
+		_detail = null;
 		try
 		{
 			var branch = _branches.FirstOrDefault(b => b.Id == branchId);
@@ -62,6 +65,21 @@ public partial class RevenueReportPanel
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _busy = false; }
+	}
+
+	/// <summary>الضغط على خلية موظف × تصنيف يعرض سطور مصدر رقمها.</summary>
+	private async Task ShowDetailAsync(PayrollRevenueRow row, PayrollRevenueColumn column)
+	{
+		if (_report is not { } report) return;
+		try
+		{
+			_detail = await Reporting.RevenueDetailAsync(report.BranchId,
+				report.From, report.To, row.EmployeeId, column.CategoryId);
+			var employee = row.IsSelfie
+				? T.T("payroll.reports.selfie") : $"{row.Code} — {row.NameAr}";
+			_detailTitle = $"{employee} · {column.NameAr}";
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
 	private async Task ExportAsync()

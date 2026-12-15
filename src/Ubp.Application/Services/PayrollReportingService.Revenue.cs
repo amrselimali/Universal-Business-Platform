@@ -38,4 +38,21 @@ public sealed partial class PayrollReportingService
         return PayrollRevenueReport.Build(branchId, branchName, from, to,
             basis, cells, cash);
     }
+
+    /// <summary>
+    /// تفصيل خلية موظف × تصنيف في تقرير الإيرادات: سطور المصدر
+    /// المكونة للرقم من نفس تعريف مصادر التقرير وبنفس أساس الإيراد،
+    /// فمجموعها يطابق الخلية. الموظف الفارغ «سيلفى» والتصنيف الفارغ
+    /// «بدون تصنيف».
+    /// </summary>
+    public async Task<IReadOnlyList<PayrollRevenueDetailLine>> RevenueDetailAsync(
+        Guid? branchId, DateOnly from, DateOnly to,
+        Guid? employeeId, Guid? categoryId, CancellationToken ct = default)
+    {
+        var basis = _commissions is null
+            ? PayrollCommissionRevenueBases.Net
+            : (await _commissions.GetSettingsAsync(ct)).RevenueBasis;
+        return await _reports.RevenueDetailAsync(branchId, from, to, basis,
+            employeeId, categoryId, ct);
+    }
 }
