@@ -49,6 +49,8 @@ public interface IPayrollOperationsRepository
     /// <summary>تعليم التسويات التي دخلت الحساب: calculated + رقم الدورة (0303).</summary>
     Task<int> MarkAdjustmentsCalculatedAsync(IReadOnlyCollection<Guid> ids, Guid runId, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollAdjustmentAuditRow>> ListAdjustmentAuditAsync(Guid adjustmentId, CancellationToken ct = default);
+    /// <summary>إلغاء دورة: تسوياتها المحسوبة ترجع مسودة (0303).</summary>
+    Task<int> ReleaseAdjustmentsFromRunAsync(Guid runId, Guid? actorUserId = null, string? actorName = null, CancellationToken ct = default);
     Task<IReadOnlyList<EmployeeLoan>> ListLoansAsync(Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateLoanAsync(EmployeeLoan loan, CancellationToken ct = default);
     /// <summary>أقساط سلف مستحقة في فترة (posted، غير مسواة بالكامل، superseded_at فارغ) — الإصلاح 1.

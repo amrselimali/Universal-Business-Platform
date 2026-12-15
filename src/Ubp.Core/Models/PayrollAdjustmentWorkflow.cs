@@ -21,6 +21,8 @@ public static class PayrollAdjustmentAuditActions
     public const string Cancelled = "cancelled";
     public const string Calculated = "calculated";
     public const string Deleted = "deleted";
+    /// <summary>رجعت مسودة بعد إلغاء الدورة التي حسبتها (0303).</summary>
+    public const string ReturnedToDraft = "returned_to_draft";
 }
 
 /// <summary>سطر في سجل تدقيق التسويات: مين عمل إيه وامتى (0303).</summary>

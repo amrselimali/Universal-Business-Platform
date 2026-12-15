@@ -228,6 +228,33 @@ public sealed partial class PayrollOperationsRepository
             """, new { ids = ids.ToArray(), runId }, cancellationToken: ct));
     }
 
+    /// <summary>
+    /// إلغاء دورة بعد حسابها: تسوياتها التي حسبتها (calculated_in_run_id = الدورة)
+    /// ترجع مسودة وتُفرَّغ حقول الحساب، وتُسجَّل حركة returned_to_draft برقم الدورة.
+    /// تسويات أي دورة أخرى لا تُلمس (الشرط على رقم الدورة).
+    /// </summary>
+    public async Task<int> ReleaseAdjustmentsFromRunAsync(Guid runId, Guid? actorUserId = null,
+        string? actorName = null, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
+            WITH upd AS (
+                UPDATE payroll_adjustments
+                SET status = 'draft', calculated_in_run_id = NULL, calculated_at = NULL
+                WHERE calculated_in_run_id = @runId AND lower(status) = 'calculated'
+                RETURNING id, employee_id, amount
+            ), aud AS (
+                INSERT INTO payroll_adjustment_audit
+                    (adjustment_id, action, actor_user_id, actor_name, payroll_run_id, old_data, new_data)
+                SELECT id, 'returned_to_draft', @ActorUserId, @ActorName, @runId,
+                    jsonb_build_object('status', 'calculated', 'payroll_run_id', @runId),
+                    jsonb_build_object('status', 'draft', 'employee_id', employee_id, 'amount', amount)
+                FROM upd RETURNING adjustment_id
+            )
+            SELECT count(*)::int FROM aud;
+            """, new { runId, ActorUserId = actorUserId, ActorName = actorName }, cancellationToken: ct));
+    }
+
     /// <summary>سجل تدقيق تسوية واحدة، الأحدث أولاً (0303).</summary>
     public async Task<IReadOnlyList<PayrollAdjustmentAuditRow>> ListAdjustmentAuditAsync(
         Guid adjustmentId, CancellationToken ct = default)

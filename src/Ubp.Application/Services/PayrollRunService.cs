@@ -212,6 +212,7 @@ public sealed partial class PayrollRunService
             overrideBlockingIssues, overrideReason);
         if (!await _repository.UpdateStatusAsync(id, expectedVersion, status, ct))
             throw new ConflictException("payroll.run.version_conflict");
+        await ReleaseRunAdjustmentsAsync(status, id, actor, ct);
 
         if (actor is not null)
             await _audit.WriteAsync(actor, "payroll_runs", id.ToString(), status.ToUpperInvariant(),
