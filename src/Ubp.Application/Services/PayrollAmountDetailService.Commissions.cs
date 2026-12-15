@@ -18,6 +18,7 @@ public sealed partial class PayrollAmountDetailService
         public decimal? ProfitPercent { get; set; }
         public decimal? EmployeePercent { get; set; }
         public decimal? UnitValue { get; set; }
+        public decimal? MaxPercentOfRevenue { get; set; }
         public decimal? MaxAmount { get; set; }
         public decimal? UncappedAmount { get; set; }
         public decimal Amount { get; set; }
@@ -44,6 +45,7 @@ public sealed partial class PayrollAmountDetailService
                     e.quantity AS Quantity, e.revenue AS Revenue, e.method AS Method,
                     e.profit_percent AS ProfitPercent,
                     e.employee_percent AS EmployeePercent, e.unit_value AS UnitValue,
+                    e.max_percent_of_revenue AS MaxPercentOfRevenue,
                     e.max_amount AS MaxAmount, e.uncapped_amount AS UncappedAmount,
                     e.amount AS Amount, e.status AS Status, e.rule_scope AS RuleScope,
                     GREATEST(b.total_amount - b.deposit_amount
@@ -103,16 +105,20 @@ public sealed partial class PayrollAmountDetailService
                 _ => $"Revenue {N(row.Revenue)} × profit {N(row.ProfitPercent ?? 0)}%"
                      + $" × employee {N(row.EmployeePercent ?? 0)}%"
             };
-            // الحد الأقصى (0297): يظهر صراحة متى أوقف العمولة وقيمته وقبلها.
+            // الحد الأقصى (0298): نسبة من إيراد العملية، ويبين التفصيل
+            // النسبة والإيراد والحد المحسوب والقيمة قبل الحد صراحة.
             var capped = row.MaxAmount is { } cap
                 && row.UncappedAmount is { } uncapped
                 && Math.Abs(uncapped) > cap;
-            var capAr = capped
-                ? $" · طُبق الحد الأقصى {N(row.MaxAmount!.Value)}"
-                  + $" (قبل الحد {N(row.UncappedAmount!.Value)})" : "";
-            var capEn = capped
-                ? $" · Maximum cap {N(row.MaxAmount!.Value)} applied"
-                  + $" (before cap {N(row.UncappedAmount!.Value)})" : "";
+            var capAr = row.MaxPercentOfRevenue is { } capPercent
+                ? $" · {(capped ? "طُبق" : "الحد الأقصى")} {N(capPercent)}% من قيمة الإيراد"
+                  + $" {N(row.Revenue)} = {N(row.MaxAmount ?? 0)}"
+                  + $" (قبل الحد {N(row.UncappedAmount ?? row.Amount)})" : "";
+            var capEn = row.MaxPercentOfRevenue is { } capPercentEn
+                ? $" · {(capped ? "Maximum" : "Cap")} {N(capPercentEn)}% of revenue"
+                  + $" {N(row.Revenue)} = {N(row.MaxAmount ?? 0)}"
+                  + $" (before cap {N(row.UncappedAmount ?? row.Amount)})"
+                  + (capped ? " applied" : "") : "";
             var statusAr = row.Status switch
             {
                 PayrollCommissionEntryStatuses.Included => "محتسبة في الدورة",

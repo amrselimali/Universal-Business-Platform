@@ -158,10 +158,12 @@ public sealed class PayrollCommissionEngine
         entry.ProfitPercent = resolved.ProfitPercent;
         entry.EmployeePercent = resolved.EmployeePercent;
         entry.UnitValue = resolved.UnitValue;
-        entry.MaxAmount = resolved.MaxAmount;
-        // القيمة قبل الحد تُلتقط في الدفتر ليبين التفصيل تطبيق الحد (0297).
+        entry.MaxPercentOfRevenue = resolved.MaxPercentOfRevenue;
+        entry.MaxAmount = PayrollCommissionMath.CapAmount(
+            candidate.Revenue, resolved.MaxPercentOfRevenue);
+        // القيمة قبل الحد تُلتقط في الدفتر ليبين التفصيل تطبيق الحد (0298).
         var uncappedRule = resolved.ToEffectiveRule();
-        uncappedRule.MaxAmount = null;
+        uncappedRule.MaxPercentOfRevenue = null;
         entry.UncappedAmount =
             PayrollCommissionMath.Compute(uncappedRule, null, candidate);
         entry.Amount = PayrollCommissionMath.Compute(rule, null, candidate);

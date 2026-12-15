@@ -10,7 +10,7 @@
 			<MudTh>@T.T("payroll.commissions.profit_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.employee_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.unit_value")</MudTh>
-			<MudTh>@T.T("payroll.commissions.max_amount")</MudTh>
+			<MudTh>@T.T("payroll.commissions.max_percent_of_revenue")</MudTh>
 			<MudTh>@T.T("payroll.commissions.excluded")</MudTh>
 			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
 		</HeaderContent>
@@ -20,7 +20,7 @@
 			<MudTd>@context.ProfitPercent.ToString("0.##")</MudTd>
 			<MudTd>@context.EmployeePercent.ToString("0.##")</MudTd>
 			<MudTd>@context.UnitValue.ToString("N2")</MudTd>
-			<MudTd>@(context.MaxAmount?.ToString("N2") ?? "—")</MudTd>
+			<MudTd>@(context.MaxPercentOfRevenue is { } capPercent ? capPercent.ToString("N2") + "%" : "—")</MudTd>
 			<MudTd>@(context.IsExcluded ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>
@@ -43,7 +43,7 @@
 			<MudTh>@T.T("payroll.commissions.profit_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.employee_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.unit_value")</MudTh>
-			<MudTh>@T.T("payroll.commissions.max_amount")</MudTh>
+			<MudTh>@T.T("payroll.commissions.max_percent_of_revenue")</MudTh>
 			<MudTh>@T.T("payroll.commissions.effective_from")</MudTh>
 			<MudTh>@T.T("payroll.commissions.excluded")</MudTh>
 			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
@@ -54,7 +54,7 @@
 			<MudTd>@context.ProfitPercent.ToString("0.##")</MudTd>
 			<MudTd>@context.EmployeePercent.ToString("0.##")</MudTd>
 			<MudTd>@context.UnitValue.ToString("N2")</MudTd>
-			<MudTd>@(context.MaxAmount?.ToString("N2") ?? "—")</MudTd>
+			<MudTd>@(context.MaxPercentOfRevenue is { } capPercent ? capPercent.ToString("N2") + "%" : "—")</MudTd>
 			<MudTd>@context.EffectiveFrom.ToString("yyyy-MM-dd")</MudTd>
 			<MudTd>@(context.IsExcluded ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
@@ -150,8 +150,8 @@
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
 			<MudItem xs="6" md="2">
-				<MudNumericField T="decimal?" @bind-Value="_edit.MaxAmount" Min="0m" Format="N2" Immediate="true"
-				                 Label="@T.T("payroll.commissions.max_amount")"
+				<MudNumericField T="decimal?" @bind-Value="_edit.MaxPercentOfRevenue" Min="0m" Format="N2" Immediate="true"
+				                 Label="@T.T("payroll.commissions.max_percent_of_revenue")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
 			<MudItem xs="6" md="3">

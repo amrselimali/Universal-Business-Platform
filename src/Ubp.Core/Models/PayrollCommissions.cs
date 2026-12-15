@@ -92,8 +92,8 @@ public sealed class PayrollCommissionItemRule
     public decimal ProfitPercent { get; set; } = 100m;
     public decimal EmployeePercent { get; set; }
     public decimal UnitValue { get; set; }
-    /// <summary>حد أقصى اختياري لعمولة العملية الواحدة؛ فارغ = بلا حد (0297).</summary>
-    public decimal? MaxAmount { get; set; }
+    /// <summary>حد أقصى اختياري كنسبة من إيراد العملية؛ فارغ = بلا حد (0298).</summary>
+    public decimal? MaxPercentOfRevenue { get; set; }
     public bool IsExcluded { get; set; }
     public bool IsActive { get; set; } = true;
 }
@@ -113,8 +113,8 @@ public sealed class PayrollCommissionEmployeeException
     public string ItemNameAr { get; set; } = "";
     public decimal? EmployeePercent { get; set; }
     public decimal? UnitValue { get; set; }
-    /// <summary>حد أقصى خاص بالموظف يتقدم على حد القاعدة؛ فارغ = حد القاعدة (0297).</summary>
-    public decimal? MaxAmount { get; set; }
+    /// <summary>حد أقصى خاص كنسبة من الإيراد يتقدم على حد القاعدة؛ فارغ = حد القاعدة (0298).</summary>
+    public decimal? MaxPercentOfRevenue { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -164,7 +164,8 @@ public sealed class PayrollCommissionEntry
     public decimal? ProfitPercent { get; set; }
     public decimal? EmployeePercent { get; set; }
     public decimal? UnitValue { get; set; }
-    /// <summary>لقطة الحد الأقصى المطبق وقيمة العمولة قبل تطبيقه (0297).</summary>
+    /// <summary>لقطة نسبة الحد الأقصى من الإيراد والحد المحسوب وقبل الحد (0298).</summary>
+    public decimal? MaxPercentOfRevenue { get; set; }
     public decimal? MaxAmount { get; set; }
     public decimal? UncappedAmount { get; set; }
     public decimal Amount { get; set; }
@@ -263,20 +264,29 @@ public static class PayrollCommissionMath
         if (rule.Method is PayrollCommissionMethods.Revenue or PayrollCommissionMethods.Both)
             amount += candidate.Revenue * rule.ProfitPercent / 100m
                       * rates.EmployeePercent / 100m;
-        return ApplyCap(decimal.Round(amount, 2), ResolveMaxAmount(rule, exception));
+        return ApplyCap(decimal.Round(amount, 2), candidate.Revenue,
+            ResolveMaxPercentOfRevenue(rule, exception));
     }
 
     /// <summary>
-    /// الحد الأقصى الفعال (0297): حد استثناء الموظف إن وُجد، وإلا حد القاعدة
-    /// العامة، وغيابهما يعني بلا حد أقصى افتراضياً.
+    /// نسبة الحد الأقصى الفعالة من الإيراد (0298): استثناء الموظف إن وُجد،
+    /// وإلا القاعدة العامة، وغيابهما يعني بلا حد أقصى افتراضياً.
     /// </summary>
-    public static decimal? ResolveMaxAmount(PayrollCommissionItemRule rule,
+    public static decimal? ResolveMaxPercentOfRevenue(PayrollCommissionItemRule rule,
         PayrollCommissionEmployeeException? exception) =>
-        exception is { IsActive: true, MaxAmount: { } max } ? max : rule.MaxAmount;
+        exception is { IsActive: true, MaxPercentOfRevenue: { } max } ? max
+        : rule.MaxPercentOfRevenue;
 
-    /// <summary>إيقاف مبلغ العمولة عند الحد الأقصى مع حفظ إشارة سطر العكس.</summary>
-    public static decimal ApplyCap(decimal amount, decimal? maxAmount) =>
-        maxAmount is { } cap && Math.Abs(amount) > cap
+    /// <summary>الحد المحسوب: النسبة المئوية من قيمة إيراد العملية نفسها.</summary>
+    public static decimal? CapAmount(decimal revenue, decimal? maxPercentOfRevenue) =>
+        maxPercentOfRevenue is { } percent
+            ? decimal.Round(Math.Abs(revenue) * percent / 100m, 2) : null;
+
+    /// <summary>إيقاف العمولة عند نسبتها من الإيراد مع حفظ إشارة سطر العكس.</summary>
+    public static decimal ApplyCap(decimal amount, decimal revenue,
+        decimal? maxPercentOfRevenue) =>
+        CapAmount(revenue, maxPercentOfRevenue) is { } cap
+        && Math.Abs(amount) > cap
             ? Math.Sign(amount) * cap : amount;
 
     /// <summary>اكتمال تحصيل الحجز: المتبقي (إجمالي − مقدمة − دفعات − مسوّى) ضمن السماح.</summary>

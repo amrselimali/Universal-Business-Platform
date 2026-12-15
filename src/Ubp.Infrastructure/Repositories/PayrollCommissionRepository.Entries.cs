@@ -73,12 +73,14 @@ public sealed partial class PayrollCommissionRepository
             INSERT INTO payroll_commission_entries
                 (id, execution_line_id, employee_id, item_id, category_id, booking_id,
                  branch_id, execution_date, quantity, revenue, method, profit_percent,
-                 employee_percent, unit_value, max_amount, uncapped_amount,
+                 employee_percent, unit_value, max_percent_of_revenue, max_amount,
+                 uncapped_amount,
                  amount, status, payroll_run_id,
                  rule_scope, rule_id, included_at, notes, updated_at)
             VALUES (@id, @ExecutionLineId, @EmployeeId, @ItemId, @CategoryId, @BookingId,
                     @BranchId, @ExecutionDate, @Quantity, @Revenue, @Method, @ProfitPercent,
-                    @EmployeePercent, @UnitValue, @MaxAmount, @UncappedAmount,
+                    @EmployeePercent, @UnitValue, @MaxPercentOfRevenue, @MaxAmount,
+                    @UncappedAmount,
                     @Amount, @Status, @PayrollRunId,
                     @RuleScope, @RuleId,
                     CASE WHEN @Status = 'included' THEN now() END, @Notes, now())
@@ -86,7 +88,9 @@ public sealed partial class PayrollCommissionRepository
                 quantity = EXCLUDED.quantity, revenue = EXCLUDED.revenue,
                 method = EXCLUDED.method, profit_percent = EXCLUDED.profit_percent,
                 employee_percent = EXCLUDED.employee_percent,
-                unit_value = EXCLUDED.unit_value, max_amount = EXCLUDED.max_amount,
+                unit_value = EXCLUDED.unit_value,
+                max_percent_of_revenue = EXCLUDED.max_percent_of_revenue,
+                max_amount = EXCLUDED.max_amount,
                 uncapped_amount = EXCLUDED.uncapped_amount, amount = EXCLUDED.amount,
                 status = EXCLUDED.status, payroll_run_id = EXCLUDED.payroll_run_id,
                 rule_scope = EXCLUDED.rule_scope, rule_id = EXCLUDED.rule_id,
@@ -100,7 +104,7 @@ public sealed partial class PayrollCommissionRepository
             entry.ExecutionLineId, entry.EmployeeId, entry.ItemId, entry.BookingId,
             entry.BranchId, entry.ExecutionDate, entry.Quantity, entry.Revenue,
             entry.Method, entry.ProfitPercent, entry.EmployeePercent, entry.UnitValue,
-            entry.MaxAmount, entry.UncappedAmount,
+            entry.MaxPercentOfRevenue, entry.MaxAmount, entry.UncappedAmount,
             entry.Amount, entry.Status, entry.PayrollRunId, entry.RuleScope, entry.RuleId,
             entry.CategoryId, Notes = entry.Notes
         }, cancellationToken: ct));
@@ -122,7 +126,9 @@ public sealed partial class PayrollCommissionRepository
                        e.quantity AS Quantity, e.revenue AS Revenue,
                        e.method AS Method, e.profit_percent AS ProfitPercent,
                        e.employee_percent AS EmployeePercent,
-                       e.unit_value AS UnitValue, e.max_amount AS MaxAmount,
+                       e.unit_value AS UnitValue,
+                       e.max_percent_of_revenue AS MaxPercentOfRevenue,
+                       e.max_amount AS MaxAmount,
                        e.uncapped_amount AS UncappedAmount, e.amount AS Amount,
                        e.status AS Status, e.payroll_run_id AS PayrollRunId,
                        e.notes AS Notes, e.rule_scope AS RuleScope, e.rule_id AS RuleId

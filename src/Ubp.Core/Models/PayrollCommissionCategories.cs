@@ -25,8 +25,8 @@ public sealed class PayrollCommissionCategoryRule
     public decimal ProfitPercent { get; set; } = 100m;
     public decimal EmployeePercent { get; set; }
     public decimal UnitValue { get; set; }
-    /// <summary>حد أقصى اختياري لعمولة العملية الواحدة؛ فارغ = بلا حد (0297).</summary>
-    public decimal? MaxAmount { get; set; }
+    /// <summary>حد أقصى اختياري كنسبة من إيراد العملية؛ فارغ = بلا حد (0298).</summary>
+    public decimal? MaxPercentOfRevenue { get; set; }
     public bool IsExcluded { get; set; }
     public bool IsActive { get; set; } = true;
     public DateOnly EffectiveFrom { get; set; }
@@ -46,7 +46,7 @@ public static class PayrollCommissionRuleForm
     {
         Method = rule.Method, QuantityBasis = rule.QuantityBasis,
         ProfitPercent = rule.ProfitPercent, EmployeePercent = rule.EmployeePercent,
-        UnitValue = rule.UnitValue, MaxAmount = rule.MaxAmount,
+        UnitValue = rule.UnitValue, MaxPercentOfRevenue = rule.MaxPercentOfRevenue,
         IsExcluded = rule.IsExcluded,
         IsActive = rule.IsActive
     };
@@ -60,7 +60,7 @@ public static class PayrollCommissionRuleForm
         rule.ProfitPercent = form.ProfitPercent;
         rule.EmployeePercent = form.EmployeePercent;
         rule.UnitValue = form.UnitValue;
-        rule.MaxAmount = form.MaxAmount;
+        rule.MaxPercentOfRevenue = form.MaxPercentOfRevenue;
         rule.IsExcluded = form.IsExcluded;
         rule.IsActive = form.IsActive;
     }
@@ -81,8 +81,8 @@ public sealed class PayrollCommissionEmployeeCategoryException
     public string CategoryNameAr { get; set; } = "";
     public decimal? EmployeePercent { get; set; }
     public decimal? UnitValue { get; set; }
-    /// <summary>حد أقصى خاص بالموظف يتقدم على حد القاعدة؛ فارغ = حد القاعدة (0297).</summary>
-    public decimal? MaxAmount { get; set; }
+    /// <summary>حد أقصى خاص كنسبة من الإيراد يتقدم على حد القاعدة؛ فارغ = حد القاعدة (0298).</summary>
+    public decimal? MaxPercentOfRevenue { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -90,7 +90,7 @@ public sealed class PayrollCommissionEmployeeCategoryException
 public sealed record PayrollCommissionResolvedRule(
     string Scope, Guid RuleId, Guid? CategoryId, string Method, string QuantityBasis,
     decimal ProfitPercent, decimal EmployeePercent, decimal UnitValue,
-    decimal? MaxAmount, bool IsExcluded);
+    decimal? MaxPercentOfRevenue, bool IsExcluded);
 
 /// <summary>
 /// حسم قاعدة سطر التنفيذ عند تعارض القواعد (0290): قاعدة الصنف الأخص تتغلب
@@ -113,7 +113,7 @@ public static class PayrollCommissionResolution
                 itemRule.Method, itemRule.QuantityBasis, itemRule.ProfitPercent,
                 Percent(itemRule.EmployeePercent, itemException, categoryException),
                 UnitValue(itemRule.UnitValue, itemException, categoryException),
-                MaxAmount(itemRule.MaxAmount, itemException, categoryException),
+                MaxPercentOfRevenue(itemRule.MaxPercentOfRevenue, itemException, categoryException),
                 itemRule.IsExcluded);
 
         if (categoryRule is { IsActive: true } category
@@ -122,7 +122,7 @@ public static class PayrollCommissionResolution
                 category.Method, category.QuantityBasis, category.ProfitPercent,
                 Percent(category.EmployeePercent, itemException, categoryException),
                 UnitValue(category.UnitValue, itemException, categoryException),
-                MaxAmount(category.MaxAmount, itemException, categoryException),
+                MaxPercentOfRevenue(category.MaxPercentOfRevenue, itemException, categoryException),
                 category.IsExcluded);
 
         return null;
@@ -146,12 +146,12 @@ public static class PayrollCommissionResolution
             ? categoryPercent
             : general;
 
-    /// <summary>حد الاستثناء الأخص أولاً، ثم حد القاعدة، والغياب بلا حد (0297).</summary>
-    private static decimal? MaxAmount(decimal? general,
+    /// <summary>نسبة حد الاستثناء الأخص أولاً، ثم القاعدة، والغياب بلا حد (0298).</summary>
+    private static decimal? MaxPercentOfRevenue(decimal? general,
         PayrollCommissionEmployeeException? itemException,
         PayrollCommissionEmployeeCategoryException? categoryException) =>
-        itemException is { IsActive: true, MaxAmount: { } itemMax } ? itemMax
-        : categoryException is { IsActive: true, MaxAmount: { } categoryMax }
+        itemException is { IsActive: true, MaxPercentOfRevenue: { } itemMax } ? itemMax
+        : categoryException is { IsActive: true, MaxPercentOfRevenue: { } categoryMax }
             ? categoryMax
             : general;
 
@@ -175,7 +175,7 @@ public static class PayrollCommissionResolvedRuleExtensions
         ProfitPercent = resolved.ProfitPercent,
         EmployeePercent = resolved.EmployeePercent,
         UnitValue = resolved.UnitValue,
-        MaxAmount = resolved.MaxAmount,
+        MaxPercentOfRevenue = resolved.MaxPercentOfRevenue,
         IsExcluded = resolved.IsExcluded,
         IsActive = true
     };

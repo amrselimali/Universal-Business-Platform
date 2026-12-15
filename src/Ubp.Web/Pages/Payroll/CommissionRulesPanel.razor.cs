@@ -72,7 +72,7 @@ public partial class CommissionRulesPanel
 			Id = rule.Id, ItemId = rule.ItemId, Method = rule.Method,
 			QuantityBasis = rule.QuantityBasis, ProfitPercent = rule.ProfitPercent,
 			EmployeePercent = rule.EmployeePercent, UnitValue = rule.UnitValue,
-			MaxAmount = rule.MaxAmount,
+			MaxPercentOfRevenue = rule.MaxPercentOfRevenue,
 			IsExcluded = rule.IsExcluded, IsActive = rule.IsActive
 		};
 	}
@@ -88,7 +88,7 @@ public partial class CommissionRulesPanel
 			Id = rule.Id, CategoryId = rule.CategoryId, Method = rule.Method,
 			QuantityBasis = rule.QuantityBasis, ProfitPercent = rule.ProfitPercent,
 			EmployeePercent = rule.EmployeePercent, UnitValue = rule.UnitValue,
-			MaxAmount = rule.MaxAmount,
+			MaxPercentOfRevenue = rule.MaxPercentOfRevenue,
 			IsExcluded = rule.IsExcluded, IsActive = rule.IsActive,
 			EffectiveFrom = rule.EffectiveFrom
 		};

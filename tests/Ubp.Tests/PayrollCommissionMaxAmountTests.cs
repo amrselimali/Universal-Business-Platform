@@ -4,11 +4,11 @@ using Xunit;
 namespace Ubp.Tests;
 
 /// <summary>
-/// 0297 — حد أقصى اختياري لعمولة العملية الواحدة في القاعدة العامة
+/// 0298 — حد أقصى اختياري كنسبة من إيراد العملية الواحدة في القاعدة العامة
 /// (صنف وتبويب) وفي استثناءات الموظفين، وحد الاستثناء يتقدم على حد
 /// القاعدة، وغيابهما يعني بلا حد أقصى افتراضياً.
 /// </summary>
-public sealed class PayrollCommissionMaxAmountTests
+public sealed class PayrollCommissionMaxPercentOfRevenueTests
 {
     private static readonly DateOnly ExecutionDate = new(2026, 12, 1);
     private static readonly Guid CategoryId =
@@ -17,11 +17,11 @@ public sealed class PayrollCommissionMaxAmountTests
     private static PayrollCommissionCandidate Candidate(decimal revenue = 1000m) =>
         new() { Revenue = revenue, Quantity = 10m, ExecutionDate = ExecutionDate };
 
-    private static PayrollCommissionItemRule ItemRule(decimal? maxAmount) => new()
+    private static PayrollCommissionItemRule ItemRule(decimal? maxPercentOfRevenue) => new()
     {
         Method = PayrollCommissionMethods.Revenue,
         ProfitPercent = 50m, EmployeePercent = 20m,
-        MaxAmount = maxAmount, IsActive = true
+        MaxPercentOfRevenue = maxPercentOfRevenue, IsActive = true
     };
 
     [Fact]
@@ -38,32 +38,33 @@ public sealed class PayrollCommissionMaxAmountTests
     [Fact]
     public void General_rule_cap_stops_the_commission()
     {
+        // حد 6٪ من إيراد 1000 = 60، والعمولة قبل الحد 100.
         Assert.Equal(60m, PayrollCommissionMath.Compute(
-            ItemRule(60m), null, Candidate()));
+            ItemRule(6m), null, Candidate()));
         // حد أعلى من العمولة لا يغيرها.
         Assert.Equal(100m, PayrollCommissionMath.Compute(
-            ItemRule(150m), null, Candidate()));
+            ItemRule(15m), null, Candidate()));
     }
 
     [Fact]
     public void Exception_cap_beats_the_general_rule_cap()
     {
         var exception = new PayrollCommissionEmployeeException
-        { MaxAmount = 40m, IsActive = true };
+        { MaxPercentOfRevenue = 4m, IsActive = true };
         Assert.Equal(40m, PayrollCommissionMath.Compute(
-            ItemRule(60m), exception, Candidate()));
+            ItemRule(6m), exception, Candidate()));
 
         // استثناء بلا حد يقع على حد القاعدة العامة.
         var noCap = new PayrollCommissionEmployeeException
         { EmployeePercent = 20m, IsActive = true };
         Assert.Equal(60m, PayrollCommissionMath.Compute(
-            ItemRule(60m), noCap, Candidate()));
+            ItemRule(6m), noCap, Candidate()));
 
         // استثناء معطّل لا يفرض حده.
         var inactive = new PayrollCommissionEmployeeException
-        { MaxAmount = 10m, IsActive = false };
+        { MaxPercentOfRevenue = 1m, IsActive = false };
         Assert.Equal(60m, PayrollCommissionMath.Compute(
-            ItemRule(60m), inactive, Candidate()));
+            ItemRule(6m), inactive, Candidate()));
     }
 
     [Fact]
@@ -72,21 +73,21 @@ public sealed class PayrollCommissionMaxAmountTests
         var categoryRule = new PayrollCommissionCategoryRule
         {
             CategoryId = CategoryId, Method = PayrollCommissionMethods.Revenue,
-            ProfitPercent = 100m, EmployeePercent = 10m, MaxAmount = 70m,
+            ProfitPercent = 100m, EmployeePercent = 10m, MaxPercentOfRevenue = 7m,
             IsActive = true, EffectiveFrom = ExecutionDate
         };
         var resolved = PayrollCommissionResolution.Resolve(
             null, categoryRule, null, null, ExecutionDate);
-        Assert.Equal(70m, resolved!.MaxAmount);
+        Assert.Equal(7m, resolved!.MaxPercentOfRevenue);
         Assert.Equal(70m, PayrollCommissionMath.Compute(
             resolved.ToEffectiveRule(), null, Candidate()));
 
         // حد استثناء الموظف على التبويب يتقدم على حد قاعدة التبويب.
         var categoryException = new PayrollCommissionEmployeeCategoryException
-        { CategoryId = CategoryId, MaxAmount = 30m, IsActive = true };
+        { CategoryId = CategoryId, MaxPercentOfRevenue = 3m, IsActive = true };
         var withException = PayrollCommissionResolution.Resolve(
             null, categoryRule, null, categoryException, ExecutionDate);
-        Assert.Equal(30m, withException!.MaxAmount);
+        Assert.Equal(3m, withException!.MaxPercentOfRevenue);
         Assert.Equal(30m, PayrollCommissionMath.Compute(
             withException.ToEffectiveRule(), null, Candidate()));
     }
@@ -97,34 +98,34 @@ public sealed class PayrollCommissionMaxAmountTests
         var categoryRule = new PayrollCommissionCategoryRule
         {
             CategoryId = CategoryId, Method = PayrollCommissionMethods.Revenue,
-            ProfitPercent = 100m, EmployeePercent = 10m, MaxAmount = 70m,
+            ProfitPercent = 100m, EmployeePercent = 10m, MaxPercentOfRevenue = 7m,
             IsActive = true, EffectiveFrom = ExecutionDate
         };
         var itemException = new PayrollCommissionEmployeeException
-        { MaxAmount = 25m, IsActive = true };
+        { MaxPercentOfRevenue = 2.5m, IsActive = true };
         var categoryException = new PayrollCommissionEmployeeCategoryException
-        { CategoryId = CategoryId, MaxAmount = 30m, IsActive = true };
+        { CategoryId = CategoryId, MaxPercentOfRevenue = 3m, IsActive = true };
         var resolved = PayrollCommissionResolution.Resolve(
             null, categoryRule, itemException, categoryException, ExecutionDate);
-        Assert.Equal(25m, resolved!.MaxAmount);
+        Assert.Equal(2.5m, resolved!.MaxPercentOfRevenue);
     }
 
     [Fact]
     public void Reversal_line_cap_keeps_the_sign()
     {
         Assert.Equal(-60m, PayrollCommissionMath.Compute(
-            ItemRule(60m), null, Candidate(revenue: -1000m)));
+            ItemRule(6m), null, Candidate(revenue: -1000m)));
     }
 
     [Fact]
     public void Category_rule_form_carries_the_cap_both_ways()
     {
-        var stored = new PayrollCommissionCategoryRule { MaxAmount = 55m };
+        var stored = new PayrollCommissionCategoryRule { MaxPercentOfRevenue = 5.5m };
         var form = PayrollCommissionRuleForm.FromCategoryRule(stored);
-        Assert.Equal(55m, form.MaxAmount);
-        form.MaxAmount = 45m;
+        Assert.Equal(5.5m, form.MaxPercentOfRevenue);
+        form.MaxPercentOfRevenue = 4.5m;
         var saved = new PayrollCommissionCategoryRule();
         PayrollCommissionRuleForm.ApplyToCategoryRule(form, saved);
-        Assert.Equal(45m, saved.MaxAmount);
+        Assert.Equal(4.5m, saved.MaxPercentOfRevenue);
     }
 }
