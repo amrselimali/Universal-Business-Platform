@@ -21,7 +21,8 @@ public sealed partial class PayrollCommissionService
         if (rule.CategoryId == Guid.Empty
             || !PayrollCommissionMethods.IsValid(rule.Method)
             || !PayrollCommissionQuantityBases.IsValid(rule.QuantityBasis)
-            || rule.ProfitPercent < 0 || rule.EmployeePercent < 0 || rule.UnitValue < 0)
+            || rule.ProfitPercent < 0 || rule.EmployeePercent < 0 || rule.UnitValue < 0
+            || rule.MaxAmount < 0)
             throw new ValidationAppException("validation.payroll_commission_category_rule");
         if (rule.EffectiveFrom == default)
             throw new ValidationAppException(
@@ -33,6 +34,7 @@ public sealed partial class PayrollCommissionService
                 category_id = rule.CategoryId, method = rule.Method,
                 profit_percent = rule.ProfitPercent,
                 employee_percent = rule.EmployeePercent, unit_value = rule.UnitValue,
+                max_amount = rule.MaxAmount,
                 excluded = rule.IsExcluded, active = rule.IsActive,
                 effective_from = rule.EffectiveFrom
             }, ct);
@@ -49,8 +51,10 @@ public sealed partial class PayrollCommissionService
     {
         await RequireEditAsync(actor, ct);
         if (exception.EmployeeId == Guid.Empty || exception.CategoryId == Guid.Empty
-            || (exception.EmployeePercent is null && exception.UnitValue is null)
-            || exception.EmployeePercent < 0 || exception.UnitValue < 0)
+            || (exception.EmployeePercent is null && exception.UnitValue is null
+                && exception.MaxAmount is null)
+            || exception.EmployeePercent < 0 || exception.UnitValue < 0
+            || exception.MaxAmount < 0)
             throw new ValidationAppException(
                 "validation.payroll_commission_category_exception");
         var id = await _repo.SaveCategoryExceptionAsync(exception, actor.UserId, ct);
@@ -59,7 +63,8 @@ public sealed partial class PayrollCommissionService
             {
                 employee_id = exception.EmployeeId, category_id = exception.CategoryId,
                 employee_percent = exception.EmployeePercent,
-                unit_value = exception.UnitValue, active = exception.IsActive
+                unit_value = exception.UnitValue, max_amount = exception.MaxAmount,
+                active = exception.IsActive
             }, ct);
         return id;
     }

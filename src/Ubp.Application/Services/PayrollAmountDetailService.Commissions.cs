@@ -18,6 +18,8 @@ public sealed partial class PayrollAmountDetailService
         public decimal? ProfitPercent { get; set; }
         public decimal? EmployeePercent { get; set; }
         public decimal? UnitValue { get; set; }
+        public decimal? MaxAmount { get; set; }
+        public decimal? UncappedAmount { get; set; }
         public decimal Amount { get; set; }
         public string Status { get; set; } = "";
         public string? RuleScope { get; set; }
@@ -42,6 +44,7 @@ public sealed partial class PayrollAmountDetailService
                     e.quantity AS Quantity, e.revenue AS Revenue, e.method AS Method,
                     e.profit_percent AS ProfitPercent,
                     e.employee_percent AS EmployeePercent, e.unit_value AS UnitValue,
+                    e.max_amount AS MaxAmount, e.uncapped_amount AS UncappedAmount,
                     e.amount AS Amount, e.status AS Status, e.rule_scope AS RuleScope,
                     GREATEST(b.total_amount - b.deposit_amount
                         - COALESCE(p.paid_amount, 0) - b.settled_amount, 0)
@@ -100,6 +103,16 @@ public sealed partial class PayrollAmountDetailService
                 _ => $"Revenue {N(row.Revenue)} × profit {N(row.ProfitPercent ?? 0)}%"
                      + $" × employee {N(row.EmployeePercent ?? 0)}%"
             };
+            // الحد الأقصى (0297): يظهر صراحة متى أوقف العمولة وقيمته وقبلها.
+            var capped = row.MaxAmount is { } cap
+                && row.UncappedAmount is { } uncapped
+                && Math.Abs(uncapped) > cap;
+            var capAr = capped
+                ? $" · طُبق الحد الأقصى {N(row.MaxAmount!.Value)}"
+                  + $" (قبل الحد {N(row.UncappedAmount!.Value)})" : "";
+            var capEn = capped
+                ? $" · Maximum cap {N(row.MaxAmount!.Value)} applied"
+                  + $" (before cap {N(row.UncappedAmount!.Value)})" : "";
             var statusAr = row.Status switch
             {
                 PayrollCommissionEntryStatuses.Included => "محتسبة في الدورة",
@@ -127,10 +140,12 @@ public sealed partial class PayrollAmountDetailService
                           + (row.BookingNo is null ? "" : $" · Booking {row.BookingNo}"),
                 InfoAr = $"{calcAr} · قاعدة {(row.RuleScope == "category" ? "تصنيف" : "صنف")}"
                          + (row.HasException ? " · باستثناء خاص بالموظف" : "")
+                         + capAr
                          + $" · التحصيل {(collected ? "مكتمل" : $"متبقٍ {N(row.BookingRemaining)}")}"
                          + $" · {statusAr}",
                 InfoEn = $"{calcEn} · {(row.RuleScope == "category" ? "Category" : "Item")} rule"
                          + (row.HasException ? " · employee exception applied" : "")
+                         + capEn
                          + $" · Collection {(collected ? "complete" : $"remaining {N(row.BookingRemaining)}")}"
                          + $" · {statusEn}",
                 Amount = row.Amount

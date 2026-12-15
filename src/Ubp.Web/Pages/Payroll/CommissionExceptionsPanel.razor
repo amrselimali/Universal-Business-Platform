@@ -9,6 +9,7 @@
 			<MudTh>@T.T("common.employee")</MudTh><MudTh>@T.T("common.item")</MudTh>
 			<MudTh>@T.T("payroll.commissions.exception_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.exception_unit")</MudTh>
+			<MudTh>@T.T("payroll.commissions.exception_max_amount")</MudTh>
 			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
 		</HeaderContent>
 		<RowTemplate>
@@ -16,6 +17,7 @@
 			<MudTd>@context.ItemCode — @context.ItemNameAr</MudTd>
 			<MudTd>@(context.EmployeePercent?.ToString("0.##") ?? "—")</MudTd>
 			<MudTd>@(context.UnitValue?.ToString("N2") ?? "—")</MudTd>
+			<MudTd>@(context.MaxAmount?.ToString("N2") ?? "—")</MudTd>
 			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>
 				@if (CanEdit)
@@ -35,6 +37,7 @@
 			<MudTh>@T.T("common.employee")</MudTh><MudTh>@T.T("payroll.commissions.category")</MudTh>
 			<MudTh>@T.T("payroll.commissions.exception_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.exception_unit")</MudTh>
+			<MudTh>@T.T("payroll.commissions.exception_max_amount")</MudTh>
 			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
 		</HeaderContent>
 		<RowTemplate>
@@ -42,6 +45,7 @@
 			<MudTd>@context.CategoryCode — @context.CategoryNameAr</MudTd>
 			<MudTd>@(context.EmployeePercent?.ToString("0.##") ?? "—")</MudTd>
 			<MudTd>@(context.UnitValue?.ToString("N2") ?? "—")</MudTd>
+			<MudTd>@(context.MaxAmount?.ToString("N2") ?? "—")</MudTd>
 			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>
 				@if (CanEdit)
@@ -108,6 +112,11 @@
 			<MudItem xs="6" md="2">
 				<MudNumericField T="decimal?" @bind-Value="_unit" Min="0m" Immediate="true"
 				                 Format="N2" Label="@T.T("payroll.commissions.exception_unit")"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="2">
+				<MudNumericField T="decimal?" @bind-Value="_max" Min="0m" Immediate="true"
+				                 Format="N2" Label="@T.T("payroll.commissions.exception_max_amount")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
 			<MudItem xs="6" md="2">

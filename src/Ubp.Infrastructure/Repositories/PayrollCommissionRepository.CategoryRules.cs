@@ -20,7 +20,8 @@ public sealed partial class PayrollCommissionRepository
                        r.quantity_basis AS QuantityBasis,
                        r.profit_percent AS ProfitPercent,
                        r.employee_percent AS EmployeePercent,
-                       r.unit_value AS UnitValue, r.is_excluded AS IsExcluded,
+                       r.unit_value AS UnitValue, r.max_amount AS MaxAmount,
+                       r.is_excluded AS IsExcluded,
                        r.is_active AS IsActive, r.effective_from AS EffectiveFrom
                 FROM payroll_commission_category_rules r
                 JOIN item_categories c ON c.id = r.category_id
@@ -36,16 +37,16 @@ public sealed partial class PayrollCommissionRepository
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_commission_category_rules
                 (id, category_id, method, quantity_basis, profit_percent,
-                 employee_percent, unit_value, is_excluded, is_active,
+                 employee_percent, unit_value, max_amount, is_excluded, is_active,
                  effective_from, created_by, updated_by, updated_at)
             VALUES (@id, @CategoryId, @Method, @QuantityBasis, @ProfitPercent,
-                    @EmployeePercent, @UnitValue, @IsExcluded, @IsActive,
+                    @EmployeePercent, @UnitValue, @MaxAmount, @IsExcluded, @IsActive,
                     @EffectiveFrom, @userId, @userId, now())
             ON CONFLICT (category_id) DO UPDATE SET
                 method = EXCLUDED.method, quantity_basis = EXCLUDED.quantity_basis,
                 profit_percent = EXCLUDED.profit_percent,
                 employee_percent = EXCLUDED.employee_percent,
-                unit_value = EXCLUDED.unit_value,
+                unit_value = EXCLUDED.unit_value, max_amount = EXCLUDED.max_amount,
                 is_excluded = EXCLUDED.is_excluded, is_active = EXCLUDED.is_active,
                 effective_from = EXCLUDED.effective_from,
                 updated_by = EXCLUDED.updated_by, updated_at = now()
@@ -54,7 +55,8 @@ public sealed partial class PayrollCommissionRepository
         {
             id = rule.Id == Guid.Empty ? Guid.CreateVersion7() : rule.Id,
             rule.CategoryId, rule.Method, rule.QuantityBasis, rule.ProfitPercent,
-            rule.EmployeePercent, rule.UnitValue, rule.IsExcluded, rule.IsActive,
+            rule.EmployeePercent, rule.UnitValue, rule.MaxAmount,
+            rule.IsExcluded, rule.IsActive,
             rule.EffectiveFrom, userId
         }, cancellationToken: ct));
     }
@@ -69,7 +71,8 @@ public sealed partial class PayrollCommissionRepository
                        e.name_ar AS EmployeeNameAr, x.category_id AS CategoryId,
                        c.code AS CategoryCode, c.name_ar AS CategoryNameAr,
                        x.employee_percent AS EmployeePercent,
-                       x.unit_value AS UnitValue, x.is_active AS IsActive
+                       x.unit_value AS UnitValue, x.max_amount AS MaxAmount,
+                       x.is_active AS IsActive
                 FROM payroll_commission_employee_category_exceptions x
                 JOIN employees e ON e.id = x.employee_id
                 JOIN item_categories c ON c.id = x.category_id
@@ -85,19 +88,20 @@ public sealed partial class PayrollCommissionRepository
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_commission_employee_category_exceptions
                 (id, employee_id, category_id, employee_percent, unit_value,
-                 is_active, created_by, updated_by, updated_at)
+                 max_amount, is_active, created_by, updated_by, updated_at)
             VALUES (@id, @EmployeeId, @CategoryId, @EmployeePercent, @UnitValue,
-                    @IsActive, @userId, @userId, now())
+                    @MaxAmount, @IsActive, @userId, @userId, now())
             ON CONFLICT (employee_id, category_id) DO UPDATE SET
                 employee_percent = EXCLUDED.employee_percent,
-                unit_value = EXCLUDED.unit_value, is_active = EXCLUDED.is_active,
+                unit_value = EXCLUDED.unit_value, max_amount = EXCLUDED.max_amount,
+                is_active = EXCLUDED.is_active,
                 updated_by = EXCLUDED.updated_by, updated_at = now()
             RETURNING id
             """, new
         {
             id = exception.Id == Guid.Empty ? Guid.CreateVersion7() : exception.Id,
             exception.EmployeeId, exception.CategoryId, exception.EmployeePercent,
-            exception.UnitValue, exception.IsActive, userId
+            exception.UnitValue, exception.MaxAmount, exception.IsActive, userId
         }, cancellationToken: ct));
     }
 

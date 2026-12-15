@@ -3087,6 +3087,8 @@
   "payroll.commissions.profit_percent": "Item profit %",
   "payroll.commissions.employee_percent": "General employee %",
   "payroll.commissions.unit_value": "General unit value",
+  "payroll.commissions.max_amount": "Maximum commission (empty = no cap)",
+  "payroll.commissions.exception_max_amount": "Special maximum (empty = rule cap)",
   "payroll.commissions.excluded": "Explicitly excluded (no commission)",
   "payroll.commissions.exceptions": "Employee-on-item rate exceptions",
   "payroll.commissions.exceptions_hint": "A special percent and/or unit value for an employee on a specific item overrides the general rule; an empty field falls back to the general value.",

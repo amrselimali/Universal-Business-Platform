@@ -35,6 +35,7 @@ public partial class CommissionExceptionsPanel
 	private string _scope = PayrollCommissionScopes.Item;
 	private decimal? _percent;
 	private decimal? _unit;
+	private decimal? _max;
 	private bool _isActive = true;
 	private bool _busy;
 
@@ -55,6 +56,7 @@ public partial class CommissionExceptionsPanel
 		_categoryId = null;
 		_percent = null;
 		_unit = null;
+		_max = null;
 		_isActive = true;
 	}
 
@@ -65,12 +67,14 @@ public partial class CommissionExceptionsPanel
 		_itemId = exception.ItemId;
 		_percent = exception.EmployeePercent;
 		_unit = exception.UnitValue;
+		_max = exception.MaxAmount;
 		_isActive = exception.IsActive;
 		_edit = new PayrollCommissionEmployeeException
 		{
 			Id = exception.Id, EmployeeId = exception.EmployeeId,
 			ItemId = exception.ItemId, EmployeePercent = exception.EmployeePercent,
-			UnitValue = exception.UnitValue, IsActive = exception.IsActive
+			UnitValue = exception.UnitValue, MaxAmount = exception.MaxAmount,
+			IsActive = exception.IsActive
 		};
 	}
 
@@ -81,12 +85,14 @@ public partial class CommissionExceptionsPanel
 		_categoryId = exception.CategoryId;
 		_percent = exception.EmployeePercent;
 		_unit = exception.UnitValue;
+		_max = exception.MaxAmount;
 		_isActive = exception.IsActive;
 		_categoryEdit = new PayrollCommissionEmployeeCategoryException
 		{
 			Id = exception.Id, EmployeeId = exception.EmployeeId,
 			CategoryId = exception.CategoryId, EmployeePercent = exception.EmployeePercent,
-			UnitValue = exception.UnitValue, IsActive = exception.IsActive
+			UnitValue = exception.UnitValue, MaxAmount = exception.MaxAmount,
+			IsActive = exception.IsActive
 		};
 	}
 
@@ -102,6 +108,7 @@ public partial class CommissionExceptionsPanel
 				_categoryEdit.CategoryId = _categoryId ?? Guid.Empty;
 				_categoryEdit.EmployeePercent = _percent;
 				_categoryEdit.UnitValue = _unit;
+				_categoryEdit.MaxAmount = _max;
 				_categoryEdit.IsActive = _isActive;
 				await Commissions.SaveCategoryExceptionAsync(_categoryEdit, Actor);
 			}
@@ -111,6 +118,7 @@ public partial class CommissionExceptionsPanel
 				_edit.ItemId = _itemId ?? Guid.Empty;
 				_edit.EmployeePercent = _percent;
 				_edit.UnitValue = _unit;
+				_edit.MaxAmount = _max;
 				_edit.IsActive = _isActive;
 				await Commissions.SaveExceptionAsync(_edit, Actor);
 			}

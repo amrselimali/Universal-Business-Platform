@@ -3087,6 +3087,8 @@
   "payroll.commissions.profit_percent": "نسبة ربح الصنف ٪",
   "payroll.commissions.employee_percent": "نسبة الموظف العامة ٪",
   "payroll.commissions.unit_value": "قيمة الوحدة العامة",
+  "payroll.commissions.max_amount": "الحد الأقصى للعمولة (فارغ = بلا حد)",
+  "payroll.commissions.exception_max_amount": "الحد الأقصى الخاص (فارغ = حد القاعدة)",
   "payroll.commissions.excluded": "مستبعد صراحة (لا عمولة له)",
   "payroll.commissions.exceptions": "استثناءات نسب الموظفين على الأصناف",
   "payroll.commissions.exceptions_hint": "نسبة و/أو قيمة وحدة خاصة لموظف على صنف بعينه تتغلب على القاعدة العامة؛ الحقل الفارغ يقع على القيمة العامة.",
