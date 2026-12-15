@@ -129,9 +129,28 @@ public static class PayrollAdjustmentStatuses
 {
     public const string Draft = "draft";
     public const string Approved = "approved";
+    /// <summary>حُسبت في دورة (0303): تحمل رقم الدورة فلا تدخل دورة أخرى.</summary>
+    public const string Calculated = "calculated";
+    /// <summary>أُلغيت بعد الاعتماد وقبل الحساب (0303).</summary>
+    public const string Cancelled = "cancelled";
+
+    public static bool IsDraft(string? status) =>
+        string.Equals(status, Draft, StringComparison.OrdinalIgnoreCase);
 
     public static bool IsApproved(string? status) =>
         string.Equals(status, Approved, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsCalculated(string? status) =>
+        string.Equals(status, Calculated, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsCancelled(string? status) =>
+        string.Equals(status, Cancelled, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>كل الحالات (لفلاتر السجل) — 0303.</summary>
+    public static readonly string[] All = { Draft, Approved, Calculated, Cancelled };
+
+    /// <summary>صالحة للحساب: المعتمدة، وكذلك المحسوبة في الدورة نفسها (إعادة حساب دورة).</summary>
+    public static bool IsUsable(string? status) => IsApproved(status) || IsCalculated(status);
 }
 
 public sealed class PayrollAdjustment
@@ -144,6 +163,20 @@ public sealed class PayrollAdjustment
     public bool IsTaxable { get; set; }
     public bool IsInsurable { get; set; }
     public string Status { get; set; } = "draft";
+    /// <summary>سبب التسوية — إلزامي عند الحفظ (0303).</summary>
+    public string Reason { get; set; } = "";
+    public Guid? CreatedBy { get; set; }
+    public DateTime? CreatedAt { get; set; }
+    /// <summary>الدورة التي حسبت التسوية — تُملأ عند الحساب فلا تتكرر (0303).</summary>
+    public Guid? CalculatedInRunId { get; set; }
+    public DateTime? CalculatedAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
+    public Guid? CancelledBy { get; set; }
+    // حقول عرض من الجداول المرتبطة (قراءة فقط)
+    public string? EmployeeCode { get; set; }
+    public string? EmployeeNameAr { get; set; }
+    public string? ItemCode { get; set; }
+    public string? ItemNameAr { get; set; }
 }
 
 public sealed class EmployeeLoan

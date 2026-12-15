@@ -1,45 +1,143 @@
 @page "/payroll/adjustments"
 @attribute [Authorize]
 @inherits SecurePageBase
-@inject IPayrollAttendanceQueries Operations
+@inject PayrollAdjustmentService AdjustmentService
+@inject IEmployeeOptionsQuery EmployeeOptions
+@inject IPayrollConfigurationRepository PayrollConfiguration
+@inject IDialogService Dialogs
 
 <PageTitle>تسويات المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }
 else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
 else
 {
-	<PageHeader Title="تسويات المرتبات" Subtitle="إضافة بدلات وخصومات ومتغيرات الموظفين" />
-	<MudPaper Elevation="0" Class="ubp-card mb-4"><MudGrid>
-		<MudItem xs="12" md="3"><MudTextField @bind-Value="_employeeText" Label="معرف الموظف" Variant="Variant.Outlined" /></MudItem>
-		<MudItem xs="12" md="2"><MudNumericField @bind-Value="_amount" Label="المبلغ" Variant="Variant.Outlined" /></MudItem>
-		<MudItem xs="12" md="2"><MudTextField @bind-Value="_dateText" Label="تاريخ السريان" Variant="Variant.Outlined" /></MudItem>
-		<MudItem xs="12" md="2"><MudCheckBox @bind-Value="_taxable" Label="خاضع للضريبة" /></MudItem>
-		<MudItem xs="12" md="2"><MudCheckBox @bind-Value="_insurable" Label="خاضع للتأمينات" /></MudItem>
-		<MudItem xs="12" md="1"><MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled">حفظ</MudButton></MudItem>
-	</MudGrid></MudPaper>
-	<MudPaper Elevation="0" Class="ubp-card"><MudTable Items="_rows" Dense="true" Hover="true" Striped="true">
-		<HeaderContent><MudTh>الموظف</MudTh><MudTh>التاريخ</MudTh><MudTh>المبلغ</MudTh><MudTh>ضريبي</MudTh><MudTh>تأمينات</MudTh><MudTh>الحالة</MudTh><MudTh></MudTh></HeaderContent>
-		<RowTemplate><MudTd>@context.EmployeeId</MudTd><MudTd>@context.EffectiveDate</MudTd><MudTd>@context.Amount.ToString("N2")</MudTd><MudTd>@(context.IsTaxable ? "نعم" : "لا")</MudTd><MudTd>@(context.IsInsurable ? "نعم" : "لا")</MudTd><MudTd>@context.Status</MudTd><MudTd>@if (Can(ActionCodes.Approve) && string.Equals(context.Status, "draft", StringComparison.OrdinalIgnoreCase)) { <MudButton Size="Size.Small" Color="Color.Success" OnClick="() => ApproveAsync(context)">اعتماد</MudButton> }</MudTd></RowTemplate>
-	</MudTable></MudPaper>
-}
-@code {
-	private IReadOnlyList<PayrollAdjustment> _rows = Array.Empty<PayrollAdjustment>();
-	private string _employeeText = ""; private string _dateText = DateTime.Today.ToString("yyyy-MM-dd");
-	private decimal _amount; private bool _taxable; private bool _insurable;
-	protected override string ScreenCode => ScreenCodes.PayrollAdjustments;
-	protected override async Task OnLoadAsync() => await LoadAsync();
-	private async Task LoadAsync() { var d = DateOnly.FromDateTime(DateTime.Today); _rows = await Operations.ListAdjustmentsAsync(d.AddMonths(-1), d.AddMonths(1)); }
-	private async Task ApproveAsync(PayrollAdjustment row)
-	{
-		if (!Can(ActionCodes.Approve)) { Snackbar.Add(T.T("error.forbidden"), Severity.Error); return; }
-		try { if (await Operations.ApproveAdjustmentAsync(row.Id)) { await LoadAsync(); Snackbar.Add("تم اعتماد التسوية.", Severity.Success); } }
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
-	private async Task SaveAsync()
-	{
-		if (!EnsureCanWrite()) return;
-		if (!Guid.TryParse(_employeeText, out var employeeId) || !DateOnly.TryParse(_dateText, out var date) || _amount == 0) { Snackbar.Add("أدخل البيانات المطلوبة ومبلغاً غير صفري.", Severity.Error); return; }
-		try { await Operations.CreateAdjustmentAsync(new PayrollAdjustment { Id = Guid.NewGuid(), EmployeeId = employeeId, Amount = _amount, EffectiveDate = date, IsTaxable = _taxable, IsInsurable = _insurable }); await LoadAsync(); Snackbar.Add("تم حفظ التسوية.", Severity.Success); }
-		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
-	}
+	<PageHeader Title="تسويات المرتبات" Subtitle="بدلات وخصومات على بنود المرتبات: مسودة ← اعتماد ← حساب في الدورة مرة واحدة" />
+
+	<MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" PanelClass="pa-4" Class="ubp-card mb-4">
+		<MudTabPanel Text="تسوية">
+			<MudGrid>
+				<MudItem xs="12" md="4">
+					<MudAutocomplete T="Employee" Label="الموظف (بحث بالاسم أو الكود)" @bind-Value="_employee"
+									 SearchFunc="SearchEmployees" ToStringFunc="@EmployeeLabel"
+									 Variant="Variant.Outlined" ResetValueOnEmptyText="true"
+									 CoerceText="true" CoerceValue="true" Dense="true" />
+				</MudItem>
+				<MudItem xs="12" md="4">
+					<MudSelect T="Guid?" Label="بند المرتبات (إلزامي)" @bind-Value="_itemId" Variant="Variant.Outlined"
+							   Dense="true" AnchorOrigin="Origin.BottomCenter">
+						@foreach (var item in _items)
+						{
+							<MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">@ItemLabel(item)</MudSelectItem>
+						}
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="2">
+					<MudNumericField T="decimal?" @bind-Value="_amount" Label="المبلغ (+ بدل / − خصم)"
+									 Variant="Variant.Outlined" Dense="true" Immediate="true" />
+				</MudItem>
+				<MudItem xs="12" md="2">
+					<MudDatePicker T="DateTime?" @bind-Date="_date" Label="تاريخ السريان" DateFormat="yyyy-MM-dd"
+								   Variant="Variant.Outlined" Dense="true" />
+				</MudItem>
+				<MudItem xs="12" md="8">
+					<MudTextField T="string" @bind-Value="_reason" Label="سبب التسوية (إلزامي)"
+								  Variant="Variant.Outlined" Dense="true" Lines="1" MaxLines="2" />
+				</MudItem>
+				<MudItem xs="6" md="2">
+					<MudCheckBox T="bool" @bind-Value="_taxable" Label="خاضع للضريبة" Dense="true" />
+				</MudItem>
+				<MudItem xs="6" md="2">
+					<MudCheckBox T="bool" @bind-Value="_insurable" Label="خاضع للتأمينات" Dense="true" />
+				</MudItem>
+				<MudItem xs="12">
+					<div class="d-flex gap-2">
+						@if (CanWrite)
+						{
+							<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled"
+									   Disabled="_saving">@(_editingId is null ? "حفظ التسوية" : "حفظ التعديل")</MudButton>
+						}
+						@if (_editingId is not null)
+						{
+							<MudButton OnClick="ResetForm" Variant="Variant.Text" Disabled="_saving">إلغاء التعديل</MudButton>
+						}
+					</div>
+				</MudItem>
+			</MudGrid>
+		</MudTabPanel>
+
+		<MudTabPanel Text="سجل التسويات">
+			<MudGrid Class="mb-2">
+				<MudItem xs="12" md="3">
+					<MudAutocomplete T="Employee" Label="فلترة بالموظف" @bind-Value="_filterEmployee"
+									 SearchFunc="SearchEmployees" ToStringFunc="@EmployeeLabel"
+									 Variant="Variant.Outlined" ResetValueOnEmptyText="true"
+									 CoerceText="true" CoerceValue="true" Dense="true" Clearable="true" />
+				</MudItem>
+				<MudItem xs="12" md="3">
+					<MudSelect T="Guid?" Label="فلترة بالبند" @bind-Value="_filterItemId" Variant="Variant.Outlined"
+							   Dense="true" Clearable="true">
+						@foreach (var item in _items)
+						{
+							<MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">@ItemLabel(item)</MudSelectItem>
+						}
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="12" md="2">
+					<MudSelect T="string" Label="الحالة" @bind-Value="_filterStatus" Variant="Variant.Outlined" Dense="true">
+						<MudSelectItem T="string" Value="@("")">الكل</MudSelectItem>
+						@foreach (var status in PayrollAdjustmentStatuses.All)
+						{
+							<MudSelectItem T="string" Value="@status">@StatusLabel(status)</MudSelectItem>
+						}
+					</MudSelect>
+				</MudItem>
+				<MudItem xs="6" md="2">
+					<MudDatePicker T="DateTime?" @bind-Date="_filterFrom" Label="من تاريخ" DateFormat="yyyy-MM-dd"
+								   Variant="Variant.Outlined" Dense="true" />
+				</MudItem>
+				<MudItem xs="6" md="2">
+					<MudDatePicker T="DateTime?" @bind-Date="_filterTo" Label="إلى تاريخ" DateFormat="yyyy-MM-dd"
+								   Variant="Variant.Outlined" Dense="true" />
+				</MudItem>
+			</MudGrid>
+
+			<MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0">
+				<HeaderContent>
+					<MudTh>التاريخ</MudTh><MudTh>الموظف</MudTh><MudTh>البند</MudTh><MudTh>المبلغ</MudTh>
+					<MudTh>ضريبي</MudTh><MudTh>تأمينات</MudTh><MudTh>السبب</MudTh><MudTh>الحالة</MudTh>
+					<MudTh>الدورة</MudTh><MudTh></MudTh>
+				</HeaderContent>
+				<RowTemplate>
+					<MudTd>@context.EffectiveDate.ToString("yyyy-MM-dd")</MudTd>
+					<MudTd>@EmployeeText(context)</MudTd>
+					<MudTd>@ItemText(context)</MudTd>
+					<MudTd>@context.Amount.ToString("N2")</MudTd>
+					<MudTd>@(context.IsTaxable ? "نعم" : "لا")</MudTd>
+					<MudTd>@(context.IsInsurable ? "نعم" : "لا")</MudTd>
+					<MudTd>@context.Reason</MudTd>
+					<MudTd><MudChip T="string" Size="Size.Small" Color="@StatusColor(context.Status)">@StatusLabel(context.Status)</MudChip></MudTd>
+					<MudTd>@(context.CalculatedInRunId is { } run ? run.ToString()[..8] : "—")</MudTd>
+					<MudTd>
+						@if (PayrollAdjustmentStatuses.IsDraft(context.Status))
+						{
+							@if (Can(ActionCodes.Edit))
+							{
+								<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="() => Edit(context)">تعديل</MudButton>
+								<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="() => DeleteAsync(context)">حذف</MudButton>
+							}
+							@if (Can(ActionCodes.Approve))
+							{
+								<MudButton Size="Size.Small" Color="Color.Success" OnClick="() => ApproveAsync(context)">اعتماد</MudButton>
+							}
+						}
+						else if (PayrollAdjustmentStatuses.IsApproved(context.Status) && Can(ActionCodes.Approve))
+						{
+							<MudButton Size="Size.Small" Color="Color.Warning" Variant="Variant.Text" OnClick="() => CancelAsync(context)">إلغاء</MudButton>
+						}
+					</MudTd>
+				</RowTemplate>
+				<NoRecordsContent><MudText Typo="Typo.body2">لا توجد تسويات مطابقة للفلاتر.</MudText></NoRecordsContent>
+			</MudTable>
+		</MudTabPanel>
+	</MudTabs>
 }

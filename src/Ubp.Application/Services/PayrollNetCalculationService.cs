@@ -79,7 +79,7 @@ public sealed partial class PayrollNetCalculationService
         var from = new DateOnly(asOf.Year, asOf.Month, 1);
         var to = from.AddMonths(1).AddDays(-1);
         var attendance = await _operations.ListAttendanceAsync(from, to, employee.Id, ct);
-        var adjustments = await _operations.ListAdjustmentsAsync(from, to, employee.Id, ct);
+        var adjustments = await _operations.ListAdjustmentsAsync(from, to, employee.Id, null, ct);
         // المحاكاة تعرض القسط والجزاء دون استهلاك — الإصلاح 1 (بلا payrollRunId
         // فلا تُضاف استهلاكات دورة سابقة إلى قائمة المستحق).
         var dueAdvanceInstallments = await _operations.ListDueAdvanceInstallmentsAsync(

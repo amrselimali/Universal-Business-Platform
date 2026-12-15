@@ -222,7 +222,7 @@ public sealed partial class PayrollAmountDetailService
                 FROM payroll_adjustments a
                 JOIN payroll_items pi ON pi.id = a.payroll_item_id
                 WHERE a.employee_id = @EmployeeId AND upper(pi.code) = upper(@ItemCode)
-                  AND lower(a.status) = 'approved'
+                  AND lower(a.status) IN ('approved', 'calculated')
                   AND a.effective_date BETWEEN @VariablesFrom AND @VariablesTo
                 ORDER BY a.effective_date, a.id
                 """, context, cancellationToken: ct));

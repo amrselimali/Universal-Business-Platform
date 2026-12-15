@@ -33,9 +33,22 @@ public interface IPayrollOperationsRepository
     /// <summary>تراجع اعتماد يوميات في نطاق إلى processed/raw (0292).</summary>
     Task<int> UnapproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId,
         Guid? branchId = null, CancellationToken ct = default);
-    Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
-    Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, CancellationToken ct = default);
-    Task<bool> ApproveAdjustmentAsync(Guid id, CancellationToken ct = default);
+    /// <summary>تسويات فترة الحساب: المعتمدة، ومعها المحسوبة في الدورة الممرَّرة (0303).</summary>
+    Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to, Guid? employeeId = null, Guid? includeCalculatedRunId = null, CancellationToken ct = default);
+    Task<PayrollAdjustment?> GetAdjustmentAsync(Guid id, CancellationToken ct = default);
+    /// <summary>سجل التسويات بفلاتر الموظف/البند/الحالة/الفترة (0303).</summary>
+    Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(PayrollAdjustmentFilter filter, CancellationToken ct = default);
+    Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, Guid? actorUserId = null, string? actorName = null, CancellationToken ct = default);
+    /// <summary>تعديل مسودة فقط؛ غير المسودة يعيد false (0303).</summary>
+    Task<bool> UpdateAdjustmentAsync(PayrollAdjustment adjustment, Guid? actorUserId = null, string? actorName = null, CancellationToken ct = default);
+    /// <summary>حذف مسودة فقط؛ سطر التدقيق يبقى بعد الحذف (0303).</summary>
+    Task<bool> DeleteAdjustmentAsync(Guid id, Guid? actorUserId = null, string? actorName = null, CancellationToken ct = default);
+    Task<bool> ApproveAdjustmentAsync(Guid id, Guid? actorUserId = null, string? actorName = null, CancellationToken ct = default);
+    /// <summary>إلغاء معتمد قبل الحساب فقط (0303).</summary>
+    Task<bool> CancelAdjustmentAsync(Guid id, Guid? actorUserId = null, string? actorName = null, CancellationToken ct = default);
+    /// <summary>تعليم التسويات التي دخلت الحساب: calculated + رقم الدورة (0303).</summary>
+    Task<int> MarkAdjustmentsCalculatedAsync(IReadOnlyCollection<Guid> ids, Guid runId, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollAdjustmentAuditRow>> ListAdjustmentAuditAsync(Guid adjustmentId, CancellationToken ct = default);
     Task<IReadOnlyList<EmployeeLoan>> ListLoansAsync(Guid? employeeId = null, CancellationToken ct = default);
     Task<Guid> CreateLoanAsync(EmployeeLoan loan, CancellationToken ct = default);
     /// <summary>أقساط سلف مستحقة في فترة (posted، غير مسواة بالكامل، superseded_at فارغ) — الإصلاح 1.

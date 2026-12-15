@@ -54,7 +54,7 @@ public static class PayrollAdjustmentEngine
     {
         // المعتمدة فقط (المرحلة 1) — مسودة التسوية لا تُحسب في دورة التسوية.
         var lines = adjustments
-            .Where(x => x.Amount != 0 && PayrollAdjustmentStatuses.IsApproved(x.Status))
+            .Where(x => x.Amount != 0 && PayrollAdjustmentStatuses.IsUsable(x.Status))
             .Select(x => new PayrollAdjustmentLine
             {
                 AdjustmentId = x.Id, EmployeeId = x.EmployeeId, PayrollItemId = x.PayrollItemId,

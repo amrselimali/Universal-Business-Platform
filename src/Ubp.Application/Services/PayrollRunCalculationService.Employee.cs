@@ -34,7 +34,8 @@ public sealed partial class PayrollRunCalculationService
         var profile = await _foundation.GetProfileAsync(employee.Id, ct);
         var variablesTo = PayrollWindow.ClampTo(run.VariablesFrom, run.VariablesTo, run.CutoffAt);
         var attendance = await _operations.ListAttendanceAsync(run.VariablesFrom, variablesTo, employee.Id, ct);
-        var adjustments = await _operations.ListAdjustmentsAsync(run.VariablesFrom, variablesTo, employee.Id, ct);
+        var adjustments = await _operations.ListAdjustmentsAsync(run.VariablesFrom, variablesTo,
+            employee.Id, run.Id, ct);
         var dueAdvanceInstallments = await _operations.ListDueAdvanceInstallmentsAsync(
             employee.Id, run.VariablesFrom, variablesTo, run.Id, ct);
         var duePenalties = await _operations.ListDuePenaltiesAsync(
@@ -282,6 +283,8 @@ public sealed partial class PayrollRunCalculationService
         });
 
         await PersistResultAsync(run, employee, breakdown, calculationVersion, ct);
+        // (0303) تعليم التسويات التي دخلت سطره بـ calculated + رقم الدورة (منع التكرار).
+        await MarkAppliedAdjustmentsAsync(run, adjustments, basis, ct);
         // استهلاك الأقساط والجزاءات المخصومة فعلاً في هذه الدورة (upsert بلا حذف) — الإصلاح 1.
         var loanItem = items.FirstOrDefault(x =>
             string.Equals(x.Code, "LOAN_DEDUCTION", StringComparison.OrdinalIgnoreCase));

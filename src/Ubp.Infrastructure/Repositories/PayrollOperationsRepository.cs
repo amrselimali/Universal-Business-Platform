@@ -139,44 +139,6 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
             """, leave, cancellationToken: ct));
     }
 
-    public async Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to,
-        Guid? employeeId = null, CancellationToken ct = default)
-    {
-        ValidateRange(from, to);
-        await using var connection = await _factory.OpenAsync(ct);
-        var rows = await connection.QueryAsync<PayrollAdjustment>(new CommandDefinition("""
-            SELECT id AS Id, employee_id AS EmployeeId, payroll_item_id AS PayrollItemId,
-                amount AS Amount, effective_date AS EffectiveDate, is_taxable AS IsTaxable,
-                is_insurable AS IsInsurable, status AS Status
-            FROM payroll_adjustments
-            WHERE effective_date BETWEEN @from AND @to
-              AND (@employeeId IS NULL OR employee_id = @employeeId)
-            ORDER BY effective_date, employee_id
-            """, new { from, to, employeeId }, cancellationToken: ct));
-        return rows.ToList();
-    }
-
-    public async Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, CancellationToken ct = default)
-    {
-        if (adjustment.Amount == 0) throw new ArgumentOutOfRangeException(nameof(adjustment.Amount));
-        await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
-            INSERT INTO payroll_adjustments
-                (id, employee_id, payroll_item_id, amount, effective_date, is_taxable, is_insurable, status)
-            VALUES (@Id, @EmployeeId, @PayrollItemId, @Amount, @EffectiveDate,
-                @IsTaxable, @IsInsurable, @Status)
-            RETURNING id
-            """, adjustment, cancellationToken: ct));
-    }
-
-    public async Task<bool> ApproveAdjustmentAsync(Guid id, CancellationToken ct = default)
-    {
-        await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE payroll_adjustments SET status = 'approved' WHERE id = @id AND lower(status) = 'draft'",
-            new { id }, cancellationToken: ct)) > 0;
-    }
-
     public async Task<IReadOnlyList<EmployeeLoan>> ListLoansAsync(Guid? employeeId = null, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);

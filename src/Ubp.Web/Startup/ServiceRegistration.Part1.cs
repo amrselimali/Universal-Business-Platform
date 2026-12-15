@@ -44,6 +44,7 @@ public static partial class ServiceRegistration
         services.AddScoped<PayrollEmployeeProfileService>();
         services.AddScoped<PayrollAllocationService>();
         services.AddScoped<PayrollLeaveService>();
+        services.AddScoped<PayrollAdjustmentService>();
         services.AddScoped<PayrollTaxSettingsService>();
         services.AddScoped<PayrollShiftService>();
         services.AddScoped<PayrollOpeningBalanceService>();

@@ -38,10 +38,12 @@ public interface IPayrollAttendanceQueries
     Task<IReadOnlyList<PayrollLeaveType>> ListLeaveTypesAsync(CancellationToken ct = default);
     Task UpsertLeaveTypeAsync(PayrollLeaveType type, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to,
-        Guid? employeeId = null, CancellationToken ct = default);
-    Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, CancellationToken ct = default);
+        Guid? employeeId = null, Guid? includeCalculatedRunId = null, CancellationToken ct = default);
+    Task<Guid> CreateAdjustmentAsync(PayrollAdjustment adjustment, Guid? actorUserId = null,
+        string? actorName = null, CancellationToken ct = default);
     /// <summary>اعتماد تسوية مسودة فتدخل حساب الدورة (المسودة لا تُحسب).</summary>
-    Task<bool> ApproveAdjustmentAsync(Guid id, CancellationToken ct = default);
+    Task<bool> ApproveAdjustmentAsync(Guid id, Guid? actorUserId = null, string? actorName = null,
+        CancellationToken ct = default);
 }
 
 /// <summary>قوائم اختيار الموظفين لشاشات المرتبات (قراءة فقط).</summary>

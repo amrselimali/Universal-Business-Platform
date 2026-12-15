@@ -49,7 +49,7 @@ public sealed partial class PayrollRunCalculationService
         }
 
         var adjustments = await _operations.ListAdjustmentsAsync(run.VariablesFrom, cutoffDate,
-            employee.Id, ct);
+            employee.Id, run.Id, ct);
         var result = PayrollAdjustmentEngine.Calculate(adjustments);
         if (!result.HasAmounts)
         {
@@ -63,6 +63,9 @@ public sealed partial class PayrollRunCalculationService
         try
         {
             await PersistAdjustmentResultAsync(run, employee, result, calculationVersion, ct);
+            // (0303) كل تسوية دخلت هذه الدورة تُعلَّم calculated برقمها فلا تتكرر.
+            await _operations.MarkAdjustmentsCalculatedAsync(
+                result.Lines.Select(x => x.AdjustmentId).Distinct().ToList(), run.Id, ct);
             await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1, PayrollRunEmployeeStatuses.Calculated,
                 employee.BranchId, null, calculationVersion, null, ct);
             if (actor is not null)

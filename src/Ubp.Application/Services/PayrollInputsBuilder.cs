@@ -65,8 +65,9 @@ public static class PayrollInputsBuilder
     {
         // التسويات اليدوية المعتمدة فقط تدخل الحساب (المرحلة 1) — المسودة
         // تبقى ظاهرة في شاشتها لكنها لا تؤثر في الدورة ولا المحاكاة.
+        // (0303) المعتمدة، ومعها المحسوبة في الدورة نفسها عند إعادة حسابها.
         adjustments = adjustments
-            .Where(x => PayrollAdjustmentStatuses.IsApproved(x.Status)).ToList();
+            .Where(x => PayrollAdjustmentStatuses.IsUsable(x.Status)).ToList();
         var days = Math.Max(1, periodDays);
         var basis = PayrollAttendanceBases.Normalize(settings.AbsenceBasis);
         var basisSalary = string.Equals(basis, PayrollAttendanceBases.Insurable, StringComparison.OrdinalIgnoreCase)
