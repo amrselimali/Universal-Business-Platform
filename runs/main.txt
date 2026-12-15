@@ -1,2 +1,9 @@
-branch: main  sha: 2c8d1b5  run: 154
-build: success  test: cancelled
+branch: main  sha: 6b0b94c  run: 155
+build: failure  test: skipped
+
+build errors (10):
+ce.AttendanceBasis' does not contain a definition for 'LatenessEnabled' and no accessible extension method 'LatenessEnabled' accepting a first argument of type 'PayrollAmountDetailService.AttendanceBasis' could be found (are you missing a using directive or an assembly reference?) [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Ubp.Application.csproj]
+/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/PayrollAmountDetailService.Attendance.Lateness.cs(27,28): error CS0103: The name 'ScheduledText' does not exist in the current context [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Ubp.Application.csproj]
+/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/PayrollAmountDetailService.Attendance.Lateness.cs(31,28): error CS0103: The name 'ScheduledText' does not exist in the current context [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Ubp.Application.csproj]
+/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/PayrollAmountDetailService.AttendanceBasis.cs(112,20): error CS1729: 'PayrollAmountDetailService.AttendanceBasis' does not contain a constructor that takes 12 arguments [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Ubp.Application.csproj]
+/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/PayrollAmountDetailService.cs(115,89): error CS1739: The best overload for 'AttendanceLinesAsync' does not have a parameter named 'lateness' [/home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Ubp.Application.csproj]
