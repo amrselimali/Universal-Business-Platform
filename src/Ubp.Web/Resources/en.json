@@ -3073,7 +3073,7 @@
   "payroll.commissions.preview_impact": "Preview impact",
   "payroll.commissions.preview_result": "Execution lines the rule will cover / employees / revenue / held today:",
   "payroll.commissions.admin_rates": "Branch management fee on collection",
-  "payroll.commissions.admin_rates_hint": "One row per employee on their branch with an independent percent of the full branch collection, never split between managers. Any number of managers per branch is allowed, and a total above 100 is a warning only. The calculation needs the management-fee item activated in the employee file.",
+  "payroll.commissions.admin_rates_hint": "One row per employee on their branch with an independent percent of the full branch collection, never split between managers. Branch collection = closed-shift receipt vouchers + net customer settlements − external-doctor settlements + employee sessions + charges to an employee/account, the same components as the shift report collected total. Any number of managers per branch is allowed, and a total above 100 is a warning only. The calculation needs the management-fee item activated in the employee file.",
   "payroll.commissions.admin_percent": "Percent %",
   "payroll.commissions.method": "Calculation method",
   "payroll.commissions.method_quantity": "By quantity",

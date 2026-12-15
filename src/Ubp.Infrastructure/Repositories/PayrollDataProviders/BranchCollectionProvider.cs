@@ -20,10 +20,15 @@ public interface IPayrollDataProviderNotes
 /// مجموع إيصالات القبض (غير الملغاة، وغير الناتجة عن تسوية حساب عميل)
 /// + صافي تسويات العملاء (تحصيل موجب/استرداد سالب)
 /// − تسويات الدكتور الخارجي (إيصال صرف is_shift_settlement)
-/// بنفس شروط تقرير الشفت حرفياً، مقصوصاً على فرع الموظف.
-/// الفترة = تاريخ إقفال الشفت (closed_at) داخل نافذة المتغيرات، فالشفت المفتوح
-/// خارج الحساب ويُنبَّه عنه بكود PAYROLL_BRANCH_COLLECTION_OPEN_SHIFT (تنبيه
-/// فقط، لا يمنع الدورة). الإيصالات مربوطة بالشفت عبر vouchers.shift_id (0110)،
+/// + تحصيل جلسات الموظفين (total_amount، غير الملغاة — 0280)
+/// + التحميلات على موظف/حساب (amount، غير الملغاة — 0283)
+/// بنفس مكونات إجمالي محصّل تقرير الشفت وشروطه، مقصوصاً على فرع الموظف.
+/// الجلسات والتحميلات لا تنشئ إيصال قبض (قيد يومية وسطر سداد بلا إيصال)،
+/// فإضافتها لا تزدوج مع الإيصالات. الفترة = تاريخ إقفال الشفت (closed_at)
+/// داخل نافذة المتغيرات، فالشفت المفتوح خارج الحساب ويُنبَّه عنه بكود
+/// PAYROLL_BRANCH_COLLECTION_OPEN_SHIFT (تنبيه فقط، لا يمنع الدورة).
+/// الإيصالات والجلسات والتحميلات مربوطة بالشفت (shift_id)؛ جلسة قديمة بلا
+/// شفت تُنسب لأي شفت مقفول يغطي نافذته وقت إنشائها مرة واحدة (EXISTS)،
 /// والتسويات بلا شفت فتُقصر على تاريخ إنشائها داخل النافذة.
 /// لا يُقسم المبلغ بين أحد: كل مدير يقرأ كامل تحصيل فرعه بنسبته.
 /// </summary>
@@ -45,7 +50,7 @@ public sealed class BranchCollectionPayrollDataProvider
         await using var connection = await Factory.OpenAsync(ct);
         var total = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             WITH closed_shifts AS (
-                SELECT s.id FROM cashier_shifts s
+                SELECT s.id, s.opened_at, s.closed_at FROM cashier_shifts s
                 WHERE s.branch_id = @branchId
                   AND s.closed_at IS NOT NULL
                   AND s.closed_at::date BETWEEN @from AND @to
@@ -73,11 +78,30 @@ public sealed class BranchCollectionPayrollDataProvider
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'payment'
                   AND v.is_shift_settlement AND v.status <> 'cancelled'
                   AND v.created_at::date BETWEEN @from AND @to
+            ), employee_sessions AS (
+                -- سطر تحصيل جلسة الموظف في تقرير الشفت: total_amount، بلا إيصال.
+                SELECT es.total_amount AS amount
+                FROM employee_sessions es
+                WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
+                  AND (EXISTS (SELECT 1 FROM closed_shifts cs
+                               WHERE cs.id = es.shift_id)
+                       OR (es.shift_id IS NULL
+                           AND EXISTS (SELECT 1 FROM closed_shifts cs
+                                       WHERE es.created_at >= cs.opened_at
+                                         AND es.created_at <= cs.closed_at)))
+            ), booking_charges AS (
+                -- سطر تحميل على موظف/حساب في تقرير الشفت: amount، بلا إيصال.
+                SELECT bc.amount AS amount
+                FROM booking_charges bc
+                JOIN closed_shifts cs ON cs.id = bc.shift_id
+                WHERE bc.branch_id = @branchId AND bc.status <> 'cancelled'
             )
             SELECT COALESCE(SUM(amount), 0)
             FROM (SELECT amount FROM receipts
                   UNION ALL SELECT amount FROM settlements
-                  UNION ALL SELECT amount FROM doctor_refunds) t
+                  UNION ALL SELECT amount FROM doctor_refunds
+                  UNION ALL SELECT amount FROM employee_sessions
+                  UNION ALL SELECT amount FROM booking_charges) t
             """, new { branchId, from = query.From, to = query.To }, cancellationToken: ct));
 
         var open = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""

@@ -7,11 +7,12 @@ namespace Ubp.Tests;
 
 /// <summary>
 /// 0291 على قاعدة حقيقية: تعريف تحصيل الفرع (إيصالات القبض + صافي تسويات
-/// العملاء − تسويات الدكتور الخارجي)، والفترة بتاريخ إقفال الشفت، والشفت
+/// العملاء − تسويات الدكتور الخارجي + جلسات الموظفين + التحميلات على
+/// موظف/حساب)، والفترة بتاريخ إقفال الشفت، والشفت
 /// المفتوح خارج الحساب مع تنبيه، ونسبة الإدارة صفر بلا سجل ومقصوصة على فرع
 /// الموظف.
 /// </summary>
-public sealed class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
+public sealed partial class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
 {
     private readonly TestDb _db;
     public PayrollBranchAdminFeeDbTests(TestDb db) => _db = db;
@@ -38,7 +39,8 @@ public sealed class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
             employeeId, branchId, From, To, new PayrollDataSource()));
     }
 
-    private sealed record Seed(Guid BranchId, Guid EmployeeId, Guid CustomerId, Guid TreasuryId);
+    private sealed record Seed(Guid BranchId, Guid EmployeeId, Guid CustomerId, Guid TreasuryId,
+        Guid AccountId);
 
     private async Task<Seed> SeedAsync(string code)
     {
@@ -67,7 +69,7 @@ public sealed class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
             id = Guid.CreateVersion7(), branch, code = code + "-T",
             name = $"خزينة {code}", account = accountId
         });
-        return new Seed(branch, employeeId, customer.Id, treasuryId);
+        return new Seed(branch, employeeId, customer.Id, treasuryId, accountId);
     }
 
     private async Task<Guid> ShiftAsync(Seed seed, string code, DateTime openedAt,
