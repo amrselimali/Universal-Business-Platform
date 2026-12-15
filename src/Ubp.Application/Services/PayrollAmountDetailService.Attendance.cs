@@ -19,11 +19,11 @@ public sealed partial class PayrollAmountDetailService
         PayrollAttendanceSettings Settings, decimal HourlyRate, decimal BasisSalary,
         decimal DivisorDays, decimal ProratedGross, bool ExplicitRate,
         IReadOnlyList<PayrollItem> Items, IReadOnlyList<PayrollItemPolicy> Policies,
-        DateOnly? HireDate, DateOnly? ServiceEndDate, bool TimeManaged, bool LatenessEnabled);
+        DateOnly? HireDate, DateOnly? ServiceEndDate, bool TimeManaged);
 
     private async Task<IReadOnlyList<PayrollAmountDetailLine>> AttendanceLinesAsync(
         System.Data.Common.DbConnection connection, Context context, bool overtime,
-        CancellationToken ct, bool lateness = false)
+        CancellationToken ct)
     {
         var basis = await LoadAttendanceBasisAsync(connection, context, ct);
         var settings = basis.Settings;
@@ -57,7 +57,7 @@ public sealed partial class PayrollAmountDetailService
             new CommandDefinition("""
                 SELECT id AS Id, employee_id AS EmployeeId, work_date AS WorkDate,
                     worked_hours AS WorkedHours, overtime_hours AS OvertimeHours,
-                    absence_hours AS AbsenceHours, late_hours AS LateHours,
+                    absence_hours AS AbsenceHours,
                     weekend_overtime_hours AS WeekendOvertimeHours,
                     weekend_overtime_multiplier AS WeekendOvertimeMultiplier,
                     check_in AS CheckIn, check_out AS CheckOut, status AS Status
@@ -85,18 +85,15 @@ public sealed partial class PayrollAmountDetailService
         attendance = PayrollAttendancePhase1Rules.ClearPaidLeaveAbsence(
             attendance, paidDates, settings.PaidLeaveClearsAbsence).ToList();
 
-        var scheduled = await LoadScheduledBasisAsync(connection, context, overtime, ct);
-        if (overtime) AddOvertimeLines(lines, attendance, basis, scheduled);
-        else if (lateness) AddLatenessLines(lines, attendance, basis, scheduled);
+        if (overtime) AddOvertimeLines(lines, attendance, basis);
         else AddAbsenceLines(lines, attendance, leaves, approvedDates, unpaidDates,
-            basis, context, scheduled);
+            basis, context);
         lines.AddRange(adjustments);
         return lines;
     }
 
     private void AddOvertimeLines(List<PayrollAmountDetailLine> lines,
-        IReadOnlyList<PayrollAttendanceDaily> attendance, AttendanceBasis basis,
-        IReadOnlyDictionary<DateOnly, (string Ar, string En)> scheduled)
+        IReadOnlyList<PayrollAttendanceDaily> attendance, AttendanceBasis basis)
     {
         var settings = basis.Settings;
         var consumed = 0m;
@@ -134,15 +131,13 @@ public sealed partial class PayrollAmountDetailService
                          + (day.WeekendOvertimeHours > 0
                              ? $" + عطلة {N(day.WeekendOvertimeHours)} س × {N(day.WeekendOvertimeMultiplier)}"
                              : "")
-                         + $" · ساعات موزونة {N(weight)} × سعر الساعة {Rate(basis.HourlyRate)}"
-                         + ScheduledText(scheduled, day.WorkDate).Ar,
+                         + $" · ساعات موزونة {N(weight)} × سعر الساعة {Rate(basis.HourlyRate)}",
                 InfoEn = $"In {Time(day.CheckIn)} · Out {Time(day.CheckOut)} · "
                          + $"Overtime {N(day.OvertimeHours + day.WeekendOvertimeHours)} h{noteEn}"
                          + (day.WeekendOvertimeHours > 0
                              ? $" + weekend {N(day.WeekendOvertimeHours)} h × {N(day.WeekendOvertimeMultiplier)}"
                              : "")
-                         + $" · Weighted hours {N(weight)} × hourly rate {Rate(basis.HourlyRate)}"
-                         + ScheduledText(scheduled, day.WorkDate).En,
+                         + $" · Weighted hours {N(weight)} × hourly rate {Rate(basis.HourlyRate)}",
                 Amount = Round2(weight * basis.HourlyRate)
             });
         }
@@ -155,8 +150,7 @@ public sealed partial class PayrollAmountDetailService
         IReadOnlyList<PayrollAttendanceDaily> attendance,
         IReadOnlyList<PayrollLeaveRequest> leaves,
         HashSet<DateOnly> approvedDates, HashSet<DateOnly> unpaidDates,
-        AttendanceBasis basis, Context context,
-        IReadOnlyDictionary<DateOnly, (string Ar, string En)> scheduled)
+        AttendanceBasis basis, Context context)
     {
         var settings = basis.Settings;
         var enabled = settings.AbsenceDeductionEnabled;
@@ -170,15 +164,13 @@ public sealed partial class PayrollAmountDetailService
             lines.Add(new PayrollAmountDetailLine
             {
                 Date = day.WorkDate, IsInfo = !enabled,
-                TitleAr = "غياب اليوم", TitleEn = "Day absence",
+                TitleAr = "غياب/تأخير اليوم", TitleEn = "Day absence/lateness",
                 InfoAr = $"دخول {Time(day.CheckIn)} · خروج {Time(day.CheckOut)} · "
                          + $"حضور {N(day.WorkedHours)} س · مدة الغياب {N(day.AbsenceHours)} س"
-                         + $" × سعر الساعة {Rate(basis.HourlyRate)}"
-                         + ScheduledText(scheduled, day.WorkDate).Ar,
+                         + $" × سعر الساعة {Rate(basis.HourlyRate)}",
                 InfoEn = $"In {Time(day.CheckIn)} · Out {Time(day.CheckOut)} · "
                          + $"Worked {N(day.WorkedHours)} h · Absence {N(day.AbsenceHours)} h"
-                         + $" × hourly rate {Rate(basis.HourlyRate)}"
-                         + ScheduledText(scheduled, day.WorkDate).En,
+                         + $" × hourly rate {Rate(basis.HourlyRate)}",
                 Amount = Value(day.AbsenceHours)
             });
 
@@ -244,10 +236,6 @@ public sealed partial class PayrollAmountDetailService
                 Amount = cap - raw
             });
     }
-
-    private static (string Ar, string En) ScheduledText(
-        IReadOnlyDictionary<DateOnly, (string Ar, string En)> scheduled, DateOnly day) =>
-        scheduled.TryGetValue(day, out var text) ? text : ("", "");
 
     private static decimal Round2(decimal value) =>
         decimal.Round(value, 2, MidpointRounding.AwayFromZero);

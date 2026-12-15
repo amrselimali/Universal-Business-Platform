@@ -61,6 +61,7 @@
 		width: auto; height: auto; max-height: none; overflow: visible;
 	}
 	.ubp-amount-detail .ubp-detail-date { width: 110px; white-space: nowrap; }
+	.ubp-amount-detail .ubp-detail-weekday { display: block; font-size: .7rem; line-height: 1.15; color: var(--mud-palette-text-secondary); }
 	.ubp-amount-detail .ubp-detail-amount {
 		width: 130px; text-align: right; font-variant-numeric: tabular-nums;
 	}
@@ -158,7 +159,15 @@
 						@foreach (var line in _detailLines)
 						{
 							<tr class="@(line.IsInfo ? "ubp-detail-info" : null)">
-								<td class="ubp-detail-date">@(line.Date?.ToString("yyyy-MM-dd") ?? "—")</td>
+								<td class="ubp-detail-date">@if (line.Date is { } detailDate)
+								{
+									@detailDate.ToString("dd/MM/yyyy")
+									<span class="ubp-detail-weekday">@DetailWeekday(detailDate)</span>
+								}
+								else
+								{
+									@:—
+								}</td>
 								<td>@DetailLineTitle(line)</td>
 								<td>@DetailLineInfo(line)</td>
 								<td class="ubp-detail-amount">@DetailLineAmount(line).ToString("N2")</td>

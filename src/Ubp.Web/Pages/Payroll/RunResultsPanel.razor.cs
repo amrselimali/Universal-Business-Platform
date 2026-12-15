@@ -160,6 +160,20 @@ public partial class RunResultsPanel
 	private decimal DetailLineAmount(PayrollAmountDetailLine line) =>
 		line.IsInfo ? line.Amount : _detailSign * line.Amount;
 
+	/// <summary>اسم يوم التاريخ تحت التاريخ في تفاصيل الحساب.</summary>
+	private string DetailWeekday(DateOnly date) => T.Language == "en"
+		? date.DayOfWeek.ToString()
+		: date.DayOfWeek switch
+		{
+			DayOfWeek.Sunday => "الأحد",
+			DayOfWeek.Monday => "الاثنين",
+			DayOfWeek.Tuesday => "الثلاثاء",
+			DayOfWeek.Wednesday => "الأربعاء",
+			DayOfWeek.Thursday => "الخميس",
+			DayOfWeek.Friday => "الجمعة",
+			_ => "السبت"
+		};
+
 	private string DetailLineTitle(PayrollAmountDetailLine line) =>
 		T.Language == "en" && !string.IsNullOrWhiteSpace(line.TitleEn)
 			? line.TitleEn : line.TitleAr;
