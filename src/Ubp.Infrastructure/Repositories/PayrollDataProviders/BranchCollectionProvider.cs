@@ -103,36 +103,3 @@ public sealed class BranchCollectionPayrollDataProvider
         return notes;
     }
 }
-
-/// <summary>
-/// مزود نسبة الإدارة (0291) — متغير ADMIN_FEE_PERCENT:
-/// نسبة الموظف على فرعه من جدول payroll_branch_admin_rates، وصفر لمن لا سجل
-/// له أو سجله معطّل أو لم يسر بعد. الفرع من استعلام الموظف نفسه، فلا يقرأ
-/// أحد نسبة فرع غيره، والبوابة الأولى تبقى تفعيل بند نسبة الإدارة في ملفه.
-/// </summary>
-public sealed class BranchAdminRatePayrollDataProvider : PayrollDataProviderBase
-{
-    public BranchAdminRatePayrollDataProvider(IDbConnectionFactory factory) : base(factory) { }
-
-    public override string Code => PayrollProviderCatalog.BranchAdminRate.Code;
-    public override string VariableName =>
-        PayrollProviderCatalog.BranchAdminRate.VariableName;
-
-    public override async Task<decimal> ReadAsync(PayrollProviderQuery query,
-        CancellationToken ct = default)
-    {
-        if (query.BranchId is not { } branchId) return 0m;
-        await using var connection = await Factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT COALESCE((
-                SELECT r.percent FROM payroll_branch_admin_rates r
-                WHERE r.employee_id = @employeeId
-                  AND r.branch_id = @branchId
-                  AND r.is_active
-                  AND (r.effective_from IS NULL OR r.effective_from <= @to)
-                ORDER BY r.effective_from DESC NULLS LAST
-                LIMIT 1), 0)
-            """, new { employeeId = query.EmployeeId, branchId, to = query.To },
-            cancellationToken: ct));
-    }
-}

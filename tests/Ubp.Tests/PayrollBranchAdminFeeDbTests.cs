@@ -188,19 +188,18 @@ public sealed class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
     public async Task Rate_is_zero_without_a_row_and_the_row_percent_otherwise()
     {
         var seed = await SeedAsync("BA4");
-        var provider = new BranchAdminRatePayrollDataProvider(_db.Factory);
-        var query = new PayrollProviderQuery(seed.EmployeeId, seed.BranchId, From, To,
-            new PayrollDataSource());
+        var repo = new PayrollCommissionRepository(_db.Factory);
 
-        Assert.Equal(0m, await provider.ReadAsync(query));
+        Assert.Equal(0m, await repo.BranchAdminPercentAsync(seed.EmployeeId,
+            seed.BranchId, To));
 
-        await new PayrollCommissionRepository(_db.Factory).SaveBranchAdminRateAsync(
-            new PayrollBranchAdminRate
-            {
-                EmployeeId = seed.EmployeeId, BranchId = seed.BranchId, Percent = 5m,
-                IsActive = true
-            }, null);
-        Assert.Equal(5m, await provider.ReadAsync(query));
+        await repo.SaveBranchAdminRateAsync(new PayrollBranchAdminRate
+        {
+            EmployeeId = seed.EmployeeId, BranchId = seed.BranchId, Percent = 5m,
+            IsActive = true
+        }, null);
+        Assert.Equal(5m, await repo.BranchAdminPercentAsync(seed.EmployeeId,
+            seed.BranchId, To));
     }
 
     [Fact]
@@ -213,38 +212,35 @@ public sealed class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
         {
             EmployeeId = seed.EmployeeId, BranchId = otherBranch, Percent = 9m, IsActive = true
         }, null);
-        var provider = new BranchAdminRatePayrollDataProvider(_db.Factory);
 
         // النسبة على فرع آخر لا تُقرأ لفرع الموظف.
-        Assert.Equal(0m, await provider.ReadAsync(new PayrollProviderQuery(
-            seed.EmployeeId, seed.BranchId, From, To, new PayrollDataSource())));
+        Assert.Equal(0m, await repo.BranchAdminPercentAsync(seed.EmployeeId,
+            seed.BranchId, To));
 
         await repo.SaveBranchAdminRateAsync(new PayrollBranchAdminRate
         {
             EmployeeId = seed.EmployeeId, BranchId = seed.BranchId, Percent = 7m,
             IsActive = false
         }, null);
-        Assert.Equal(0m, await provider.ReadAsync(new PayrollProviderQuery(
-            seed.EmployeeId, seed.BranchId, From, To, new PayrollDataSource())));
+        Assert.Equal(0m, await repo.BranchAdminPercentAsync(seed.EmployeeId,
+            seed.BranchId, To));
     }
 
     [Fact]
     public async Task Rate_waits_for_its_effective_date()
     {
         var seed = await SeedAsync("BA6");
-        await new PayrollCommissionRepository(_db.Factory).SaveBranchAdminRateAsync(
-            new PayrollBranchAdminRate
-            {
-                EmployeeId = seed.EmployeeId, BranchId = seed.BranchId, Percent = 3m,
-                IsActive = true, EffectiveFrom = new DateOnly(2027, 1, 1)
-            }, null);
-        var provider = new BranchAdminRatePayrollDataProvider(_db.Factory);
+        var repo = new PayrollCommissionRepository(_db.Factory);
+        await repo.SaveBranchAdminRateAsync(new PayrollBranchAdminRate
+        {
+            EmployeeId = seed.EmployeeId, BranchId = seed.BranchId, Percent = 3m,
+            IsActive = true, EffectiveFrom = new DateOnly(2027, 1, 1)
+        }, null);
 
-        Assert.Equal(0m, await provider.ReadAsync(new PayrollProviderQuery(
-            seed.EmployeeId, seed.BranchId, From, To, new PayrollDataSource())));
-        Assert.Equal(3m, await provider.ReadAsync(new PayrollProviderQuery(
-            seed.EmployeeId, seed.BranchId, new DateOnly(2027, 1, 1),
-            new DateOnly(2027, 1, 31), new PayrollDataSource())));
+        Assert.Equal(0m, await repo.BranchAdminPercentAsync(seed.EmployeeId,
+            seed.BranchId, To));
+        Assert.Equal(3m, await repo.BranchAdminPercentAsync(seed.EmployeeId,
+            seed.BranchId, new DateOnly(2027, 1, 31)));
     }
 
     [Fact]

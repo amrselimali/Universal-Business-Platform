@@ -32,7 +32,6 @@ public static partial class ServiceRegistration
         services.AddScoped<IPayrollDataProvider, ExecutionPayrollDataProvider>();
         services.AddScoped<IPayrollDataProvider, MeterAdjustmentPayrollDataProvider>();
         services.AddScoped<IPayrollDataProvider, BranchCollectionPayrollDataProvider>();
-        services.AddScoped<IPayrollDataProvider, BranchAdminRatePayrollDataProvider>();
         services.AddScoped<PayrollExpressionEvaluator>();
         services.AddScoped<PayrollCalculationOrchestrator>();
         services.AddScoped<PayrollCalculationEngines>();

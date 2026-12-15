@@ -37,6 +37,9 @@ public interface IPayrollCommissionRepository
     Task<Guid> SaveBranchAdminRateAsync(PayrollBranchAdminRate rate, Guid? userId,
         CancellationToken ct = default);
     Task<bool> DeleteBranchAdminRateAsync(Guid id, CancellationToken ct = default);
+    /// <summary>نسبة الإدارة الفعالة لموظف على فرعه في تاريخ — صفر بلا سجل (0291).</summary>
+    Task<decimal> BranchAdminPercentAsync(Guid employeeId, Guid branchId, DateOnly asOf,
+        CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCommissionCandidate>> ListCandidatesAsync(
         Guid employeeId, Guid? branchId, DateOnly from, DateOnly to, Guid runId,
         string revenueBasis, CancellationToken ct = default);

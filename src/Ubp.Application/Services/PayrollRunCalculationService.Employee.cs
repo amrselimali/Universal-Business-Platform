@@ -209,6 +209,15 @@ public sealed partial class PayrollRunCalculationService
             foreach (var pair in providerValues) mergedInputs[pair.Key] = pair.Value;
         }
 
+        // نسبة الإدارة على تحصيل الفرع (0291): إعداد يُقرأ لكل موظف من جدول
+        // النسب لفرعه، وصفر لمن لا سجل له أو سجله معطّل أو لم يسر بعد. حقن
+        // متغير صفر لا يغيّر أي حساب قائم: الصيغ التي لا تذكره لا تتأثر.
+        mergedInputs[PayrollBranchAdminFee.PercentVariable] =
+            _commissionRepository is null || employee.BranchId is not { } adminBranchId
+                ? 0m
+                : await _commissionRepository.BranchAdminPercentAsync(employee.Id,
+                    adminBranchId, variablesTo, ct);
+
         // عمولة المحرك وحارس أجر الجلسة (0287) — التفاصيل في الجزء Commissions.
         await ApplyCommissionsAsync(run, employee, commissionSettings, commissionItem,
             commissionActivated, built, mergedInputs, variablesTo, proratedGross, ct);

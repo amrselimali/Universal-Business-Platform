@@ -60,4 +60,24 @@ public sealed partial class PayrollCommissionRepository
             new { id }, cancellationToken: ct));
         return rows > 0;
     }
+
+    /// <summary>
+    /// نسبة الإدارة الفعالة: صفر لمن لا سجل له أو سجله معطّل أو لم يسر بعد،
+    /// وإلا نسبة سطره على فرعه — إعداد يُحقن في المدخلات لا مصدر بيانات (0291).
+    /// </summary>
+    public async Task<decimal> BranchAdminPercentAsync(Guid employeeId, Guid branchId,
+        DateOnly asOf, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
+            SELECT COALESCE((
+                SELECT r.percent FROM payroll_branch_admin_rates r
+                WHERE r.employee_id = @employeeId
+                  AND r.branch_id = @branchId
+                  AND r.is_active
+                  AND (r.effective_from IS NULL OR r.effective_from <= @asOf)
+                ORDER BY r.effective_from DESC NULLS LAST
+                LIMIT 1), 0)
+            """, new { employeeId, branchId, asOf }, cancellationToken: ct));
+    }
 }

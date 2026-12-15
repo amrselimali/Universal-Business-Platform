@@ -19,7 +19,9 @@ public sealed class PayrollFormulaService
     {
         "BASE", "GROSS", "CONTRACT_GROSS", "WORKED_HOURS", "OVERTIME_HOURS", "ABSENCE_HOURS",
         "ADJUSTMENTS", "DEDUCTIONS", "LOAN_DEDUCTION", "PENALTY_DEDUCTION",
-        "ABSENCE_DEDUCTION", "OVERTIME_AMOUNT"
+        "ABSENCE_DEDUCTION", "OVERTIME_AMOUNT",
+        // إعداد يُحقن لكل موظف من جدول نسب الإدارة — صفر لمن لا سجل له (0291).
+        PayrollBranchAdminFee.PercentVariable
     };
 
     /// <summary>معرّفات الصيغة (متغيرات/دوال مستثناة) — تُستخدم في التحقق وفي ترتيب تقييم البنود.</summary>

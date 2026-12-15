@@ -39,6 +39,7 @@ public sealed partial class PayrollRunCalculationService
     private readonly PayrollShiftService? _shiftRules;
     // محرك عمولات التنفيذ وأجر الجلسة (0287) — اختياري كذلك، ومعطّل افتراضياً.
     private readonly PayrollCommissionEngine? _commissions;
+    private readonly IPayrollCommissionRepository? _commissionRepository;
     // فحوصات وبوابات المرحلة 3 (0288) — اختيارية، ومعطّلة افتراضياً.
     private readonly PayrollValidationService? _validation;
 
@@ -58,7 +59,8 @@ public sealed partial class PayrollRunCalculationService
         ISettingsService settings, PermissionService? permissions = null,
         PayrollShiftService? shiftRules = null,
         PayrollCommissionEngine? commissions = null,
-        PayrollValidationService? validation = null)
+        PayrollValidationService? validation = null,
+        IPayrollCommissionRepository? commissionRepository = null)
     {
         _runs = runs;
         _foundation = foundation;
@@ -77,6 +79,7 @@ public sealed partial class PayrollRunCalculationService
         _permissions = permissions;
         _shiftRules = shiftRules;
         _commissions = commissions;
+        _commissionRepository = commissionRepository;
         _validation = validation;
     }
 
