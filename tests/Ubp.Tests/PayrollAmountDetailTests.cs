@@ -19,16 +19,6 @@ public sealed class PayrollAmountDetailTests : IClassFixture<TestDb>
     private PayrollAmountDetailService Service() => new(
         _db.Factory, new PayrollConfigurationRepository(_db.Factory));
 
-    [Fact]
-    public void Allocation_sums_exactly_to_clicked_amount_with_rounding()
-    {
-        var shares = PayrollAmountDetailAllocation.Allocate(
-            100m, new[] { 1m, 1m, 1m });
-        Assert.Equal(100m, shares.Sum(s => s.Amount));
-        Assert.All(shares, s => Assert.Equal(100m / 3m, s.HourlyRate));
-        Assert.Empty(PayrollAmountDetailAllocation.Allocate(50m, new[] { 0m }));
-    }
-
     private async Task SqlAsync(string sql, object parameters)
     {
         await using var connection = await _db.Factory.OpenAsync();
@@ -39,6 +29,19 @@ public sealed class PayrollAmountDetailTests : IClassFixture<TestDb>
     {
         await using var connection = await _db.Factory.OpenAsync();
         return await connection.ExecuteScalarAsync<Guid>(sql, parameters);
+    }
+
+    private async Task SeedBasisAsync(Guid employeeId, string code)
+    {
+        var itemId = await SqlGuidAsync("""
+            INSERT INTO payroll_items (id, code, name_ar, category_code)
+            VALUES (@id, @code, 'راتب أساسي', 'earning') RETURNING id
+            """, new { id = Guid.CreateVersion7(), code });
+        await SqlAsync("""
+            INSERT INTO payroll_employee_items (id, employee_id, payroll_item_id,
+                is_active, amount)
+            VALUES (@id, @employee, @item, true, 6200)
+            """, new { id = Guid.CreateVersion7(), employee = employeeId, item = itemId });
     }
 
     [Fact]
@@ -52,6 +55,7 @@ public sealed class PayrollAmountDetailTests : IClassFixture<TestDb>
             Code = "AD-OT-1", NameAr = "موظف الإضافي", BranchId = branch,
             HireDate = new DateTime(2025, 1, 1), IsActive = true
         }, actor.UserId);
+        await SeedBasisAsync(employeeId, "AD_OT_BASIC");
         var runId = await SqlGuidAsync("""
             INSERT INTO payroll_runs (id, status, branch_id, salary_from, salary_to,
                 variables_from, variables_to)
@@ -70,16 +74,75 @@ public sealed class PayrollAmountDetailTests : IClassFixture<TestDb>
         });
 
         var lines = await Service().ListSourceLinesAsync(
-            runId, employeeId, "OVERTIME", 150m);
+            runId, employeeId, "OVERTIME", 75m);
 
-        Assert.Equal(2, lines.Count);
-        Assert.Equal(150m, lines.Where(l => !l.IsInfo).Sum(l => l.Amount));
-        Assert.Equal(new DateOnly(2026, 12, 2), lines[0].Date);
-        Assert.Contains("08:00", lines[0].InfoAr);
-        Assert.Contains("18:00", lines[0].InfoAr);
-        Assert.Contains("سعر الساعة", lines[0].InfoAr);
-        Assert.Equal(100m, lines[0].Amount);
+        Assert.Equal(3, lines.Count); // سعر الساعة + يومان
+        Assert.Equal(75m, lines.Where(l => !l.IsInfo).Sum(l => l.Amount));
+        Assert.Equal(new DateOnly(2026, 12, 2), lines[1].Date);
+        Assert.Contains("25.0000", lines[0].TitleAr);
+        Assert.Contains("08:00", lines[1].InfoAr);
+        Assert.Contains("18:00", lines[1].InfoAr);
+        Assert.Contains("سعر الساعة", lines[1].InfoAr);
         Assert.Equal(50m, lines[1].Amount);
+        Assert.Equal(25m, lines[2].Amount);
+    }
+
+    [Fact]
+    public async Task Absence_detail_lists_missing_days_at_real_rate()
+    {
+        var actor = await _db.AdminActorAsync();
+        var branch = await _db.CreateBranchAsync("AD-AB", "فرع تفصيل الغياب");
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        {
+            Code = "AD-AB-1", NameAr = "موظف الغياب", BranchId = branch,
+            HireDate = new DateTime(2025, 1, 1), IsActive = true
+        }, actor.UserId);
+        await SeedBasisAsync(employeeId, "AD_AB_BASIC");
+        var runId = await SqlGuidAsync("""
+            INSERT INTO payroll_runs (id, status, branch_id, salary_from, salary_to,
+                variables_from, variables_to)
+            VALUES (@id, 'calculated', @branch, '2026-12-01', '2026-12-31',
+                '2026-12-01', '2026-12-03') RETURNING id
+            """, new { id = Guid.CreateVersion7(), branch });
+        await SqlAsync("""
+            INSERT INTO attendance_daily (id, employee_id, work_date, worked_hours,
+                overtime_hours, absence_hours, check_in, check_out, status)
+            VALUES (@id, @employee, '2026-12-01', 6, 0, 2, '10:06', '18:10', 'approved')
+            """, new { id = Guid.CreateVersion7(), employee = employeeId });
+        await SqlAsync("""
+            INSERT INTO payroll_items (id, code, name_ar, category_code)
+            VALUES (@id, 'ABSENCE_DEDUCTION', 'خصم الغياب', 'deduction')
+            ON CONFLICT DO NOTHING
+            """, new { id = Guid.CreateVersion7() });
+        await SqlAsync("""
+            INSERT INTO payroll_item_policies (id, payroll_item_id, method, parameters,
+                effective_from, missing_day_as_absence, exclude_weekends,
+                exclude_approved_leaves)
+            SELECT @id, id, 'absence', '{}'::jsonb, '2000-01-01', true, true, true
+            FROM payroll_items WHERE code = 'ABSENCE_DEDUCTION'
+            ON CONFLICT (payroll_item_id, effective_from) DO UPDATE SET
+                missing_day_as_absence = true, exclude_weekends = true,
+                exclude_approved_leaves = true
+            """, new { id = Guid.CreateVersion7() });
+        try
+        {
+            var lines = await Service().ListSourceLinesAsync(
+                runId, employeeId, "ABSENCE_DEDUCTION", 450m);
+            Assert.Equal(450m, lines.Where(l => !l.IsInfo).Sum(l => l.Amount));
+            Assert.Contains(lines, l => l.TitleAr.Contains("سعر الساعة 25"));
+            Assert.Equal(2, lines.Count(l => l.TitleAr == "يوم بلا صف حضور"));
+            Assert.Contains(lines, l => l.Date == new DateOnly(2026, 12, 1)
+                && l.Amount == 50m);
+        }
+        finally
+        {
+            await SqlAsync("""
+                UPDATE payroll_item_policies SET missing_day_as_absence = false
+                WHERE payroll_item_id IN
+                    (SELECT id FROM payroll_items WHERE code = 'ABSENCE_DEDUCTION')
+                """, new { });
+        }
     }
 
     [Fact]

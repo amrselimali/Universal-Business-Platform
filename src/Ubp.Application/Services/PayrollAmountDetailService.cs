@@ -33,7 +33,11 @@ public sealed partial class PayrollAmountDetailService
         public Guid RunId { get; set; }
         public Guid EmployeeId { get; set; }
         public Guid? BranchId { get; set; }
+        public DateOnly SalaryFrom { get; set; }
         public DateOnly SalaryTo { get; set; }
+        public decimal GrossAmount { get; set; }
+        public decimal DeductionsAmount { get; set; }
+        public decimal NetAmount { get; set; }
         public DateOnly VariablesFrom { get; set; }
         public DateOnly VariablesTo { get; set; }
         public string ItemCode { get; set; } = "";
@@ -53,7 +57,11 @@ public sealed partial class PayrollAmountDetailService
             new CommandDefinition("""
                 SELECT r.id AS RunId, @employeeId AS EmployeeId,
                     COALESCE(e.branch_id, r.branch_id) AS BranchId,
-                    r.salary_to AS SalaryTo, r.variables_from AS VariablesFrom,
+                    r.salary_from AS SalaryFrom, r.salary_to AS SalaryTo,
+                    COALESCE(pr0.gross_amount, 0) AS GrossAmount,
+                    COALESCE(pr0.deductions_amount, 0) AS DeductionsAmount,
+                    COALESCE(pr0.net_amount, 0) AS NetAmount,
+                    r.variables_from AS VariablesFrom,
                     r.variables_to AS VariablesTo, @itemCode AS ItemCode,
                     @amount AS Amount,
                     (SELECT string_agg(d.formula_reference, ' | ')
@@ -63,6 +71,8 @@ public sealed partial class PayrollAmountDetailService
                        AND upper(d.item_code) = upper(@itemCode)) AS FormulaReference,
                     pi.name_ar AS ItemNameAr, pi.name_en AS ItemNameEn
                 FROM payroll_runs r
+                LEFT JOIN payroll_results pr0 ON pr0.payroll_run_id = r.id
+                    AND pr0.employee_id = @employeeId
                 LEFT JOIN employees e ON e.id = @employeeId
                 LEFT JOIN payroll_items pi ON upper(pi.code) = upper(@itemCode)
                 WHERE r.id = @runId
@@ -82,6 +92,18 @@ public sealed partial class PayrollAmountDetailService
 
         var code = context.ItemCode.ToUpperInvariant();
         var reference = context.FormulaReference ?? "";
+        var lines = await DispatchAsync(connection, context, code, reference, ct);
+        return WithDifference(lines, context);
+    }
+
+    private async Task<IReadOnlyList<PayrollAmountDetailLine>> DispatchAsync(
+        System.Data.Common.DbConnection connection, Context context, string code,
+        string reference, CancellationToken ct)
+    {
+        if (code == "NET_ROUNDING") return RoundingLines(context);
+        if (code == "BASIC") return BasicLines(context);
+        if (code.EndsWith("_EMPLOYEE_SHARE", StringComparison.Ordinal))
+            return EmployerShareLines(context);
         if (code is "INCOME_TAX" or "INCOME_TAX_CREDIT" or "TAX_CREDIT_CARRIED"
             or "SOCIAL_INSURANCE_EMPLOYEE" or "SOCIAL_INSURANCE_EMPLOYER"
             or "HEALTH_INSURANCE_EMPLOYEE" or "HEALTH_INSURANCE_EMPLOYER"
@@ -90,8 +112,9 @@ public sealed partial class PayrollAmountDetailService
         if (code == PayrollInputsBuilder.OvertimeItemCode)
             return await AttendanceLinesAsync(connection, context, overtime: true, ct);
         if (code == PayrollInputsBuilder.AbsenceDeductionItemCode
-            || (code == "LATE_DEDUCTION" && reference.Contains("ABSENCE",
-                StringComparison.OrdinalIgnoreCase)))
+            || code.Contains("LATE", StringComparison.Ordinal)
+            || (reference.Contains("ABSENCE_HOURS", StringComparison.OrdinalIgnoreCase)
+                && !reference.Contains("OVERTIME", StringComparison.OrdinalIgnoreCase)))
             return await AttendanceLinesAsync(connection, context, overtime: false, ct);
         if (code is "LOAN_DEDUCTION" or "PENALTY_DEDUCTION")
             return await SettlementLinesAsync(connection, context, ct);
@@ -115,26 +138,52 @@ public sealed partial class PayrollAmountDetailService
                            WHERE upper(i.code) = @itemCode)
             """, new { itemCode }, cancellationToken: ct));
 
-    /// <summary>
-    /// بند ثابت/عام: تسوياته اليدوية المعتمدة في فترة المتغيرات بسطورها
-    /// وتواريخها، والباقي سطر بقيمته الثابتة/مدخل معادلته كما خُزن مرجعه
-    /// عند الحساب. بند جلسات يعرض أيضاً أجور الجلسات المصروفة في الفترة
-    /// سطوراً معلوماتية (تُصرف خارج المرتب فلا تدخل مجموعه).
-    /// </summary>
+    /// <summary>بند ثابت/نسبة/معادلة: مدخلاته المخزنة وخلية ملفه وتسوياته سطراً سطراً.</summary>
     private async Task<IReadOnlyList<PayrollAmountDetailLine>> GenericLinesAsync(
         System.Data.Common.DbConnection connection, Context context, CancellationToken ct)
     {
-        var lines = await AdjustmentLinesAsync(connection, context, ct);
-        var remainder = context.Amount - lines.Sum(l => l.Amount);
-        if (remainder != 0m || lines.Count == 0)
+        var lines = new List<PayrollAmountDetailLine>();
+        // مدخلات الحساب كما خُزنت عند الحساب سطراً سطراً: نسبة وأساسها،
+        // معادلة ومتغيراتها بقيمها، حدود ومدخل ثابت — لا مرجع خام مجمّع.
+        foreach (var segment in (context.FormulaReference ?? "")
+                     .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (segment.StartsWith("item:", StringComparison.OrdinalIgnoreCase)
+                || segment.StartsWith("version:", StringComparison.OrdinalIgnoreCase))
+                continue;
+            lines.Add(new PayrollAmountDetailLine
+            {
+                IsInfo = true, TitleAr = segment, TitleEn = segment,
+                InfoAr = "مدخل حساب كما خُزن عند الحساب",
+                InfoEn = "Calculation input as stored at calculation"
+            });
+        }
+        var cell = await connection.QuerySingleOrDefaultAsync<(decimal Amount, bool IsActive)?>(
+            new CommandDefinition("""
+                SELECT ei.amount AS Amount, ei.is_active AS IsActive
+                FROM payroll_employee_items ei
+                JOIN payroll_items pi ON pi.id = ei.payroll_item_id
+                WHERE ei.employee_id = @EmployeeId AND upper(pi.code) = upper(@ItemCode)
+                """, context, cancellationToken: ct));
+        if (cell is { IsActive: true } fixedCell)
+            lines.Add(new PayrollAmountDetailLine
+            {
+                IsInfo = true,
+                TitleAr = $"قيمة خلية البند في ملف الموظف {N(fixedCell.Amount)}",
+                TitleEn = $"Employee item cell value {N(fixedCell.Amount)}",
+                InfoAr = "تُنسَّب بعامل فترة الراتب عند الحساب إن كانت الفترة جزئية",
+                InfoEn = "Prorated by the salary-period factor at calculation if partial",
+                Amount = fixedCell.Amount
+            });
+        lines.AddRange(await AdjustmentLinesAsync(connection, context, ct));
+        var remainder = context.Amount - lines.Where(l => !l.IsInfo).Sum(l => l.Amount);
+        if (remainder != 0m || lines.All(l => l.IsInfo))
             lines.Add(new PayrollAmountDetailLine
             {
                 TitleAr = context.ItemNameAr ?? context.ItemCode,
                 TitleEn = context.ItemNameEn ?? context.ItemCode,
-                InfoAr = "قيمة ثابتة/مدخل حساب كما خُزن عند الحساب: "
-                         + (context.FormulaReference ?? "—"),
-                InfoEn = "Fixed value / calculation input as stored at calculation: "
-                         + (context.FormulaReference ?? "—"),
+                InfoAr = "قيمة البند المحسوبة من مدخلاته أعلاه كما خُزنت عند الحساب",
+                InfoEn = "Item amount computed from its inputs above as stored at calculation",
                 Amount = remainder
             });
         var label = $"{context.ItemCode} {context.ItemNameAr} {context.ItemNameEn}";

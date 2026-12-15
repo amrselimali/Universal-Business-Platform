@@ -86,7 +86,7 @@ public partial class RunResultsPanel
 		{
 			_detailLines = await AmountDetails.ListSourceLinesAsync(
 				result.PayrollRunId, result.EmployeeId, column.ItemCode,
-				Math.Abs(amount));
+				amount);
 		}
 		catch (Exception ex)
 		{
@@ -98,24 +98,32 @@ public partial class RunResultsPanel
 				.Select(d => new PayrollAmountDetailLine
 				{
 					TitleAr = DetailLabel(d), TitleEn = DetailLabel(d),
-					Amount = Math.Abs(d.Amount)
+					Amount = d.Amount
 				})
 				.ToList();
 		}
 		finally { _detailLoading = false; }
 	}
 
-	/// <summary>تفاصيل صافي موظف: الاستحقاقات ناقص الخصومات.</summary>
+	/// <summary>تفاصيل صافي موظف: كل سطور كشفه بإشاراتها، مجموعها الصافي.</summary>
 	private void ShowNetDetail(PayrollResult result)
 	{
 		_detailTitle = $"{EmployeeLabel(result)} — {T.T("payroll.runs.result_net")}";
 		_detailSign = 1m;
 		_detailClickedAmount = DisplayedNet(result);
-		_detailLines = new[]
-		{
-			Line(T.T("payroll.runs.result_gross"), result.GrossAmount),
-			Line(T.T("payroll.runs.result_deductions"), -result.DeductionsAmount)
-		};
+		_detailLines = _details
+			.Where(d => d.PayrollResultId == result.Id)
+			.Select(d => new PayrollAmountDetailLine
+			{
+				TitleAr = ItemLabel(d), TitleEn = ItemLabel(d),
+				InfoAr = DetailLabel(d), InfoEn = DetailLabel(d),
+				IsInfo = PayrollResultDetailDisplay.KindOf(d)
+					== PayrollResultDetailDisplay.Info,
+				Amount = PayrollResultDetailDisplay.KindOf(d)
+					== PayrollResultDetailDisplay.Deduction
+					? -Math.Abs(d.Amount) : d.Amount
+			})
+			.ToList();
 	}
 
 	/// <summary>تفاصيل إجمالي عمود: قيمة كل موظف فيه.</summary>
