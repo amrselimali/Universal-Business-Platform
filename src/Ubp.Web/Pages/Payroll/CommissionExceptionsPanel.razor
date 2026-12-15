@@ -38,6 +38,7 @@
 			<MudTh>@T.T("payroll.commissions.exception_percent")</MudTh>
 			<MudTh>@T.T("payroll.commissions.exception_unit")</MudTh>
 			<MudTh>@T.T("payroll.commissions.exception_max_percent_of_revenue")</MudTh>
+			<MudTh>@T.T("payroll.commissions.target_item")</MudTh>
 			<MudTh>@T.T("common.active")</MudTh><MudTh></MudTh>
 		</HeaderContent>
 		<RowTemplate>
@@ -46,6 +47,7 @@
 			<MudTd>@(context.EmployeePercent?.ToString("0.##") ?? "—")</MudTd>
 			<MudTd>@(context.UnitValue?.ToString("N2") ?? "—")</MudTd>
 			<MudTd>@(context.MaxPercentOfRevenue is { } capPercent ? capPercent.ToString("N2") + "%" : "—")</MudTd>
+			<MudTd>@(context.PayrollItemCode ?? T.T("payroll.commissions.target_default"))</MudTd>
 			<MudTd>@(context.IsActive ? T.T("common.yes") : T.T("common.no"))</MudTd>
 			<MudTd>
 				@if (CanEdit)
@@ -119,6 +121,22 @@
 				                 Format="N2" Label="@T.T("payroll.commissions.exception_max_percent_of_revenue")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
+			@if (_scope == PayrollCommissionScopes.Category)
+			{
+				<MudItem xs="12" md="3">
+					<MudSelect T="Guid?" @bind-Value="_payrollItemId"
+					           Label="@T.T("payroll.commissions.target_item")"
+					           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+						<MudSelectItem T="Guid?" Value="@((Guid?)null)">
+							@T.T("payroll.commissions.target_default")</MudSelectItem>
+						@foreach (var payrollItem in PayrollItems)
+						{
+							<MudSelectItem T="Guid?" Value="@((Guid?)payrollItem.Id)">
+								@payrollItem.Code — @payrollItem.NameAr</MudSelectItem>
+						}
+					</MudSelect>
+				</MudItem>
+			}
 			<MudItem xs="6" md="2">
 				<MudCheckBox @bind-Value="_isActive" Label="@T.T("common.active")" />
 			</MudItem>

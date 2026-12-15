@@ -36,6 +36,9 @@ public interface IPayrollConfigurationRepository
     /// حفظ الكود اليدوي وحده (0293): لا يمسّ الطبيعة ولا الحساب المربوط إطلاقاً،
     /// فلا يمسحه إعادة رسم الواجهة عند تغيير الكود.
     /// </summary>
+    /// <summary>علم «تجاهل نسبة ربح الصنف» على بند المرتبات (0302).</summary>
+    Task UpdateItemCommissionIgnoreProfitAsync(Guid itemId, bool ignore,
+        CancellationToken ct = default);
     Task UpdateItemManualSortCodeAsync(Guid itemId, int? manualSortCode,
         CancellationToken ct = default);
     /// <summary>

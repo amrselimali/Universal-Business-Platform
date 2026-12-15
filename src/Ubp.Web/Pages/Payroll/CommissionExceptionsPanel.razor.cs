@@ -22,6 +22,9 @@ public partial class CommissionExceptionsPanel
 		Array.Empty<ItemCategory>();
 	[Parameter] public IReadOnlyList<Employee> Employees { get; set; } =
 		Array.Empty<Employee>();
+	/// <summary>بنود المرتبات التي يمكن توجيه استثناء التصنيف إليها (0302).</summary>
+	[Parameter] public IReadOnlyList<PayrollItem> PayrollItems { get; set; } =
+		Array.Empty<PayrollItem>();
 
 	private IReadOnlyList<PayrollCommissionEmployeeException> _exceptions =
 		Array.Empty<PayrollCommissionEmployeeException>();
@@ -36,6 +39,7 @@ public partial class CommissionExceptionsPanel
 	private decimal? _percent;
 	private decimal? _unit;
 	private decimal? _max;
+	private Guid? _payrollItemId;
 	private bool _isActive = true;
 	private bool _busy;
 
@@ -57,6 +61,7 @@ public partial class CommissionExceptionsPanel
 		_percent = null;
 		_unit = null;
 		_max = null;
+		_payrollItemId = null;
 		_isActive = true;
 	}
 
@@ -86,12 +91,14 @@ public partial class CommissionExceptionsPanel
 		_percent = exception.EmployeePercent;
 		_unit = exception.UnitValue;
 		_max = exception.MaxPercentOfRevenue;
+		_payrollItemId = exception.PayrollItemId;
 		_isActive = exception.IsActive;
 		_categoryEdit = new PayrollCommissionEmployeeCategoryException
 		{
 			Id = exception.Id, EmployeeId = exception.EmployeeId,
 			CategoryId = exception.CategoryId, EmployeePercent = exception.EmployeePercent,
 			UnitValue = exception.UnitValue, MaxPercentOfRevenue = exception.MaxPercentOfRevenue,
+			PayrollItemId = exception.PayrollItemId,
 			IsActive = exception.IsActive
 		};
 	}
@@ -109,6 +116,7 @@ public partial class CommissionExceptionsPanel
 				_categoryEdit.EmployeePercent = _percent;
 				_categoryEdit.UnitValue = _unit;
 				_categoryEdit.MaxPercentOfRevenue = _max;
+				_categoryEdit.PayrollItemId = _payrollItemId;
 				_categoryEdit.IsActive = _isActive;
 				await Commissions.SaveCategoryExceptionAsync(_categoryEdit, Actor);
 			}

@@ -27,6 +27,8 @@ public interface IPayrollCommissionRepository
         CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCommissionEmployeeCategoryException>>
         ListCategoryExceptionsAsync(CancellationToken ct = default);
+    /// <summary>بنود المرتبات التي تتجاهل نسبة ربح الصنف (تُعامَل 100) — 0302.</summary>
+    Task<IReadOnlySet<Guid>> IgnoreProfitItemIdsAsync(CancellationToken ct = default);
     Task<Guid> SaveCategoryExceptionAsync(
         PayrollCommissionEmployeeCategoryException exception, Guid? userId,
         CancellationToken ct = default);

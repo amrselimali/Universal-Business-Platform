@@ -122,6 +122,8 @@ else
 							<MudNumericField T="int?" @bind-Value="_editManualSortCode" Dense="true"
 							                 Variant="Variant.Outlined" Style="max-width:9rem"
 							                 Label="@T.T("payroll.items.manual_sort_code")" />
+							<MudCheckBox T="bool" @bind-Value="_editIgnoreProfitPercent" Dense="true"
+							             Label="يتجاهل نسبة ربح الصنف (عمولة إيراد)" />
 							<MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success"
 							               OnClick="SaveEditAsync" />
 							<MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="CancelEdit" />
@@ -152,6 +154,9 @@ else
 	private Guid? _editAccountId;
 	private int? _newManualSortCode;
 	private int? _editManualSortCode;
+	// علم «تجاهل نسبة ربح الصنف» لبند عمولة الإيراد المباشر (0302).
+	private bool _editIgnoreProfitPercent;
+	private bool _editIgnoreProfitOriginal;
 	// حارس مسح الحساب (0293): إعادة رسم الحقل الرقمي كانت تفرّغ اختيار الحساب
 	// قبل الحفظ فيُمسح الربط. القيمة الأصلية محفوظة، واللمس الصريح وحده يغيّرها.
 	private Guid? _editAccountIdOriginal;
@@ -194,6 +199,8 @@ else
 			: PayrollItemNatures.Addition;
 		_editAccountId = item.AccountId;
 		_editManualSortCode = item.ManualSortCode;
+		_editIgnoreProfitPercent = item.CommissionIgnoreProfitPercent;
+		_editIgnoreProfitOriginal = item.CommissionIgnoreProfitPercent;
 		_editAccountIdOriginal = item.AccountId;
 		_editNatureOriginal = _editNature;
 		_accountTouched = false;
@@ -207,6 +214,8 @@ else
 		_editingId = null;
 		_editAccountId = null;
 		_editManualSortCode = null;
+		_editIgnoreProfitPercent = false;
+		_editIgnoreProfitOriginal = false;
 		_editAccountIdOriginal = null;
 		_accountTouched = false;
 	}
@@ -244,6 +253,10 @@ else
 				await PayrollConfiguration.UpdateItemAccountingAsync(itemId, _editNature,
 					accountId, _editManualSortCode);
 			}
+			// علم العمولة على عمود واحد مستقل — لا يمسّ الطبيعة ولا الحساب (0302).
+			if (_editIgnoreProfitPercent != _editIgnoreProfitOriginal)
+				await PayrollConfiguration.UpdateItemCommissionIgnoreProfitAsync(itemId,
+					_editIgnoreProfitPercent);
 			await ReloadItemsAsync();
 			_editingId = null;
 			Snackbar.Add("تم تحديث طبيعة البند وحسابه المربوط.", Severity.Success);

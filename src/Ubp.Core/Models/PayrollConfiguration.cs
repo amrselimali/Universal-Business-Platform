@@ -40,6 +40,8 @@ public sealed class PayrollItem
     /// <summary>كود يدوي اختياري لترتيب البند في الأعمدة والكشوف (0293):
     /// تصاعدي، والفارغ بعد المرقّمين، والتكرار مسموح بترتيب ثانوي بالاسم.</summary>
     public int? ManualSortCode { get; set; }
+    /// <summary>بند عمولة يتجاهل نسبة ربح الصنف (تُعامَل 100) — عمولة الإيراد المباشر (0302).</summary>
+    public bool CommissionIgnoreProfitPercent { get; set; }
     public int Version { get; set; }
 }
 

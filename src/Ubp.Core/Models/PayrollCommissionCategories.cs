@@ -89,6 +89,10 @@ public sealed class PayrollCommissionEmployeeCategoryException
     public decimal? UnitValue { get; set; }
     /// <summary>حد أقصى خاص كنسبة من الإيراد يتقدم على حد القاعدة؛ فارغ = حد القاعدة (0298).</summary>
     public decimal? MaxPercentOfRevenue { get; set; }
+    /// <summary>بند المرتبات المستهدف لهذا الموظف؛ فارغ = بند القاعدة (0302).</summary>
+    public Guid? PayrollItemId { get; set; }
+    /// <summary>كود بند المرتبات المستهدف للعرض — يُملأ بضم payroll_items (0302).</summary>
+    public string? PayrollItemCode { get; set; }
     public bool IsActive { get; set; } = true;
 }
 
@@ -114,27 +118,48 @@ public static class PayrollCommissionResolution
         PayrollCommissionCategoryRule? categoryRule,
         PayrollCommissionEmployeeException? itemException,
         PayrollCommissionEmployeeCategoryException? categoryException,
-        DateOnly executionDate)
+        DateOnly executionDate,
+        IReadOnlySet<Guid>? ignoreProfitPercentItems = null)
     {
         if (itemRule is { IsActive: true })
+        {
+            var target = Target(categoryException, itemRule.PayrollItemId);
             return Build(PayrollCommissionScopes.Item, itemRule.Id, null,
-                itemRule.Method, itemRule.QuantityBasis, itemRule.ProfitPercent,
+                itemRule.Method, itemRule.QuantityBasis,
+                Profit(itemRule.ProfitPercent, target, ignoreProfitPercentItems),
                 Percent(itemRule.EmployeePercent, itemException, categoryException),
                 UnitValue(itemRule.UnitValue, itemException, categoryException),
                 MaxPercentOfRevenue(itemRule.MaxPercentOfRevenue, itemException, categoryException),
-                itemRule.IsExcluded, itemRule.PayrollItemId);
+                itemRule.IsExcluded, target);
+        }
 
         if (categoryRule is { IsActive: true } category
             && category.EffectiveFrom <= executionDate)
+        {
+            var target = Target(categoryException, category.PayrollItemId);
             return Build(PayrollCommissionScopes.Category, category.Id, category.CategoryId,
-                category.Method, category.QuantityBasis, category.ProfitPercent,
+                category.Method, category.QuantityBasis,
+                Profit(category.ProfitPercent, target, ignoreProfitPercentItems),
                 Percent(category.EmployeePercent, itemException, categoryException),
                 UnitValue(category.UnitValue, itemException, categoryException),
                 MaxPercentOfRevenue(category.MaxPercentOfRevenue, itemException, categoryException),
-                category.IsExcluded, category.PayrollItemId);
+                category.IsExcluded, target);
+        }
 
         return null;
     }
+
+    /// <summary>بند الاستثناء الأخص أولاً، ثم بند القاعدة، والغياب يعني البند العام (0302).</summary>
+    private static Guid? Target(PayrollCommissionEmployeeCategoryException? categoryException,
+        Guid? rulePayrollItemId) =>
+        categoryException is { IsActive: true, PayrollItemId: { } target }
+            ? target : rulePayrollItemId;
+
+    /// <summary>نسبة ربح الصنف: 100 لبند يتجاهلها، وإلا نسبة القاعدة كما هي (0302).</summary>
+    private static decimal Profit(decimal ruleProfitPercent, Guid? payrollItemId,
+        IReadOnlySet<Guid>? ignoreProfitPercentItems) =>
+        payrollItemId is { } target && ignoreProfitPercentItems?.Contains(target) == true
+            ? 100m : ruleProfitPercent;
 
     /// <summary>هل تُطبَّق قاعدة التصنيف على تاريخ تنفيذ معيّن؟ (السريان إلزامي)</summary>
     public static bool AppliesOn(PayrollCommissionCategoryRule? rule, DateOnly executionDate) =>

@@ -24,6 +24,7 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
                 pi.affects_net_salary AS AffectsNetSalary, pi.is_taxable AS IsTaxable,
                 pi.is_insurable AS IsInsurable, pi.employer_borne AS EmployerBorne,
                 pi.allow_negative AS AllowNegative, pi.manual_sort_code AS ManualSortCode,
+                pi.commission_ignore_profit_percent AS CommissionIgnoreProfitPercent,
                 pi.version AS Version
             FROM payroll_items pi
             LEFT JOIN accounts acc ON acc.id = pi.account_id
@@ -226,6 +227,22 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
     /// حفظ الكود اليدوي وحده (0293): UPDATE على عمود واحد فقط، فيبقى ربط
     /// الحساب والطبيعة كما هما مهما كانت حالة الواجهة.
     /// </summary>
+    /// <summary>
+    /// علم «تجاهل نسبة ربح الصنف» على بند المرتبات (0302): UPDATE على عمود
+    /// واحد فقط، فلا يمسّ ربط الحساب ولا الطبيعة ولا أي حساب قائم.
+    /// </summary>
+    public async Task UpdateItemCommissionIgnoreProfitAsync(Guid itemId, bool ignore,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_items SET commission_ignore_profit_percent = @ignore
+            WHERE id = @itemId
+            """, new { itemId, ignore }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
+    }
+
     public async Task UpdateItemManualSortCodeAsync(Guid itemId, int? manualSortCode,
         CancellationToken ct = default)
     {

@@ -41,6 +41,7 @@ public sealed class PayrollCommissionEngine
     private IReadOnlyList<PayrollCommissionEmployeeException>? _exceptions;
     private IReadOnlyList<PayrollCommissionCategoryRule>? _categoryRules;
     private IReadOnlyList<PayrollCommissionEmployeeCategoryException>? _categoryExceptions;
+    private IReadOnlySet<Guid>? _ignoreProfitItems;
 
     public PayrollCommissionEngine(IPayrollCommissionRepository repo) => _repo = repo;
 

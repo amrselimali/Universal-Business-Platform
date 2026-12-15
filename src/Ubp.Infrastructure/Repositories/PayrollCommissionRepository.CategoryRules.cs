@@ -77,10 +77,12 @@ public sealed partial class PayrollCommissionRepository
                        c.code AS CategoryCode, c.name_ar AS CategoryNameAr,
                        x.employee_percent AS EmployeePercent,
                        x.unit_value AS UnitValue, x.max_percent_of_revenue AS MaxPercentOfRevenue,
+                       x.payroll_item_id AS PayrollItemId, p.code AS PayrollItemCode,
                        x.is_active AS IsActive
                 FROM payroll_commission_employee_category_exceptions x
                 JOIN employees e ON e.id = x.employee_id
                 JOIN item_categories c ON c.id = x.category_id
+                LEFT JOIN payroll_items p ON p.id = x.payroll_item_id
                 ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, c.code
                 """, cancellationToken: ct))).ToList();
     }
@@ -93,12 +95,14 @@ public sealed partial class PayrollCommissionRepository
         return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO payroll_commission_employee_category_exceptions
                 (id, employee_id, category_id, employee_percent, unit_value,
-                 max_percent_of_revenue, is_active, created_by, updated_by, updated_at)
+                 max_percent_of_revenue, payroll_item_id, is_active, created_by, updated_by,
+                 updated_at)
             VALUES (@id, @EmployeeId, @CategoryId, @EmployeePercent, @UnitValue,
-                    @MaxPercentOfRevenue, @IsActive, @userId, @userId, now())
+                    @MaxPercentOfRevenue, @PayrollItemId, @IsActive, @userId, @userId, now())
             ON CONFLICT (employee_id, category_id) DO UPDATE SET
                 employee_percent = EXCLUDED.employee_percent,
                 unit_value = EXCLUDED.unit_value, max_percent_of_revenue = EXCLUDED.max_percent_of_revenue,
+                payroll_item_id = EXCLUDED.payroll_item_id,
                 is_active = EXCLUDED.is_active,
                 updated_by = EXCLUDED.updated_by, updated_at = now()
             RETURNING id
@@ -106,7 +110,8 @@ public sealed partial class PayrollCommissionRepository
         {
             id = exception.Id == Guid.Empty ? Guid.CreateVersion7() : exception.Id,
             exception.EmployeeId, exception.CategoryId, exception.EmployeePercent,
-            exception.UnitValue, exception.MaxPercentOfRevenue, exception.IsActive, userId
+            exception.UnitValue, exception.MaxPercentOfRevenue, exception.PayrollItemId,
+            exception.IsActive, userId
         }, cancellationToken: ct));
     }
 
