@@ -10,8 +10,7 @@ namespace Ubp.Application.Services;
 public sealed partial class PayrollAmountDetailService
 {
     private void AddLatenessLines(List<PayrollAmountDetailLine> lines,
-        IReadOnlyList<PayrollAttendanceDaily> attendance, AttendanceBasis basis,
-        IReadOnlyDictionary<DateOnly, (string Ar, string En)> scheduled)
+        IReadOnlyList<PayrollAttendanceDaily> attendance, AttendanceBasis basis)
     {
         var enabled = basis.LatenessEnabled;
         decimal Value(decimal hours) => enabled ? Round2(hours * basis.HourlyRate) : 0m;
@@ -23,12 +22,10 @@ public sealed partial class PayrollAmountDetailService
                 TitleAr = "تأخير اليوم", TitleEn = "Day lateness",
                 InfoAr = $"دخول {Time(day.CheckIn)} · خروج {Time(day.CheckOut)} · "
                          + $"حضور {N(day.WorkedHours)} س · مدة التأخير {N(day.LateHours)} س"
-                         + $" × سعر الساعة {Rate(basis.HourlyRate)}"
-                         + ScheduledText(scheduled, day.WorkDate).Ar,
+                         + $" × سعر الساعة {Rate(basis.HourlyRate)}",
                 InfoEn = $"In {Time(day.CheckIn)} · Out {Time(day.CheckOut)} · "
                          + $"Worked {N(day.WorkedHours)} h · Lateness {N(day.LateHours)} h"
-                         + $" × hourly rate {Rate(basis.HourlyRate)}"
-                         + ScheduledText(scheduled, day.WorkDate).En,
+                         + $" × hourly rate {Rate(basis.HourlyRate)}",
                 Amount = Value(day.LateHours)
             });
     }
