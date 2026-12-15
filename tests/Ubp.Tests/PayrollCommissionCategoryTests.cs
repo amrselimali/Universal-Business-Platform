@@ -193,4 +193,40 @@ public sealed class PayrollCommissionCategoryTests
 
         Assert.Equal(100m, Amount(resolved!, Candidate()));
     }
+
+    /// <summary>
+    /// ربط نموذج الشاشة: تعديل قاعدة تصنيف يملأ الحقول الظاهرة بقيمها،
+    /// وحفظها ينقل القيم المدخلة إليها فلا تُحفظ بالافتراضيات 100/0/0.
+    /// </summary>
+    [Fact]
+    public void Category_rule_form_round_trips_entered_values()
+    {
+        var stored = new PayrollCommissionCategoryRule
+        {
+            Method = PayrollCommissionMethods.Both,
+            QuantityBasis = PayrollCommissionQuantityBases.MeterUnits,
+            ProfitPercent = 50m, EmployeePercent = 30m, UnitValue = 2.5m,
+            IsExcluded = true, IsActive = false
+        };
+        var form = PayrollCommissionRuleForm.FromCategoryRule(stored);
+        Assert.Equal(PayrollCommissionMethods.Both, form.Method);
+        Assert.Equal(50m, form.ProfitPercent);
+        Assert.Equal(30m, form.EmployeePercent);
+        Assert.Equal(2.5m, form.UnitValue);
+        Assert.True(form.IsExcluded);
+        Assert.False(form.IsActive);
+
+        form.ProfitPercent = 40m;
+        form.EmployeePercent = 25m;
+        form.UnitValue = 3m;
+        form.IsExcluded = false;
+        form.IsActive = true;
+        var saved = new PayrollCommissionCategoryRule();
+        PayrollCommissionRuleForm.ApplyToCategoryRule(form, saved);
+        Assert.Equal(40m, saved.ProfitPercent);
+        Assert.Equal(25m, saved.EmployeePercent);
+        Assert.Equal(3m, saved.UnitValue);
+        Assert.False(saved.IsExcluded);
+        Assert.True(saved.IsActive);
+    }
 }

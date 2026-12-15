@@ -31,6 +31,38 @@ public sealed class PayrollCommissionCategoryRule
 }
 
 /// <summary>
+/// ربط نموذج قواعد العمولة في الشاشة: الحقول المشتركة (الطريقة، أساس الكمية،
+/// النسب، قيمة الوحدة، الاستبعاد، النشاط) واحدة لنطاقي الصنف والتصنيف،
+/// فيُملأ النموذج منها عند تعديل قاعدة تصنيف وتُنقل إليها عند الحفظ —
+/// بلا ذلك تُحفظ قاعدة التصنيف بالافتراضيات مهما أُدخل في الشاشة.
+/// </summary>
+public static class PayrollCommissionRuleForm
+{
+    /// <summary>نموذج الشاشة مملوءاً من قاعدة تصنيف قائمة عند التعديل.</summary>
+    public static PayrollCommissionItemRule FromCategoryRule(
+        PayrollCommissionCategoryRule rule) => new()
+    {
+        Method = rule.Method, QuantityBasis = rule.QuantityBasis,
+        ProfitPercent = rule.ProfitPercent, EmployeePercent = rule.EmployeePercent,
+        UnitValue = rule.UnitValue, IsExcluded = rule.IsExcluded,
+        IsActive = rule.IsActive
+    };
+
+    /// <summary>نقل قيم النموذج المدخلة إلى قاعدة التصنيف قبل حفظها.</summary>
+    public static void ApplyToCategoryRule(PayrollCommissionItemRule form,
+        PayrollCommissionCategoryRule rule)
+    {
+        rule.Method = form.Method;
+        rule.QuantityBasis = form.QuantityBasis;
+        rule.ProfitPercent = form.ProfitPercent;
+        rule.EmployeePercent = form.EmployeePercent;
+        rule.UnitValue = form.UnitValue;
+        rule.IsExcluded = form.IsExcluded;
+        rule.IsActive = form.IsActive;
+    }
+}
+
+/// <summary>
 /// استثناء موظف على تصنيف كامل (0290): نسبة و/أو قيمة وحدة خاصة تتغلب على
 /// القيم العامة للقاعدة الفائزة؛ الحقل الفارغ يقع على القيمة التي تحته.
 /// </summary>

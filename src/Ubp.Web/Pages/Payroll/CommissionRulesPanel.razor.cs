@@ -90,6 +90,8 @@ public partial class CommissionRulesPanel
 			IsExcluded = rule.IsExcluded, IsActive = rule.IsActive,
 			EffectiveFrom = rule.EffectiveFrom
 		};
+		// حقول النموذج الظاهرة مربوطة بـ_edit: تُملأ من القاعدة عند التعديل.
+		_edit = PayrollCommissionRuleForm.FromCategoryRule(rule);
 	}
 
 	private async Task PreviewAsync()
@@ -114,6 +116,8 @@ public partial class CommissionRulesPanel
 		{
 			if (_scope == PayrollCommissionScopes.Category)
 			{
+				// القيم المدخلة في حقول النموذج (_edit) تُنقل لقاعدة التصنيف.
+				PayrollCommissionRuleForm.ApplyToCategoryRule(_edit, _categoryEdit);
 				_categoryEdit.CategoryId = _categoryId ?? Guid.Empty;
 				_categoryEdit.EffectiveFrom = _effectiveFrom is null
 					? default : DateOnly.FromDateTime(_effectiveFrom.Value);
