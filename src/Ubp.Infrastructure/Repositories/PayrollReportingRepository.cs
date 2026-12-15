@@ -26,10 +26,14 @@ public interface IPayrollReportingRepository
     /// <summary>تقرير التأمين لدورة: وعاء وحصص التأمينات الاجتماعية والصحية لكل موظف (بند 13.2).</summary>
     Task<IReadOnlyList<PayrollInsuranceReportRow>> InsuranceAsync(Guid payrollRunId,
         CancellationToken ct = default);
+    /// <summary>خلايا إيراد التنفيذ لتقرير الإيرادات: موظف × تصنيف في فترة وفرع.</summary>
+    Task<IReadOnlyList<PayrollRevenueCell>> RevenueCellsAsync(Guid? branchId,
+        DateOnly from, DateOnly to, string revenueBasis,
+        CancellationToken ct = default);
 }
 
 
-public sealed class PayrollReportingRepository : IPayrollReportingRepository
+public sealed partial class PayrollReportingRepository : IPayrollReportingRepository
 {
     private readonly IDbConnectionFactory _factory;
     public PayrollReportingRepository(IDbConnectionFactory factory) => _factory = factory;

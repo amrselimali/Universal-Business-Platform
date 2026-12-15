@@ -1,0 +1,41 @@
+using Ubp.Core.Models;
+using Ubp.Infrastructure.Repositories;
+
+namespace Ubp.Application.Services;
+
+/// <summary>جزء تقرير الإيرادات من PayrollReportingService.</summary>
+public sealed partial class PayrollReportingService
+{
+    /// <summary>
+    /// تقرير الإيرادات: إيراد تنفيذ كل موظف في الفترة موزعاً على
+    /// تصنيفات الأصناف، بنفس أساس إيراد محرك العمولات المضبوط من
+    /// الشاشة، وسطر الإيراد النقدي أسفل الإجمالي هو إجمالي تحصيلات
+    /// الفترة من مزوّد تحصيل الفرع نفسه المستخدم في نسبة الإدارة
+    /// (إيصالات شفتات مقفولة + صافي تسويات عملاء − تسويات دكتور خارجي
+    /// + جلسات موظفين + تحميلات) — بلا نسخ منطق.
+    /// </summary>
+    public async Task<PayrollRevenueReport> RevenueAsync(Guid? branchId,
+        string? branchName, DateOnly from, DateOnly to,
+        CancellationToken ct = default)
+    {
+        var basis = _commissions is null
+            ? PayrollCommissionRevenueBases.Net
+            : (await _commissions.GetSettingsAsync(ct)).RevenueBasis;
+        var cells = await _reports.RevenueCellsAsync(branchId, from, to, basis, ct);
+        var cash = 0m;
+        var provider = _providers?.FirstOrDefault(p =>
+            string.Equals(p.Code, PayrollProviderCatalog.BranchCollection.Code,
+                StringComparison.OrdinalIgnoreCase));
+        if (provider is not null && branchId is not null)
+        {
+            cash = await provider.ReadAsync(new PayrollProviderQuery(
+                Guid.Empty, branchId, from, to,
+                new PayrollDataSource
+                {
+                    ProviderCode = PayrollProviderCatalog.BranchCollection.Code
+                }), ct);
+        }
+        return PayrollRevenueReport.Build(branchId, branchName, from, to,
+            basis, cells, cash);
+    }
+}

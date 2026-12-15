@@ -10,22 +10,30 @@ namespace Ubp.Application.Services;
 /// تقارير المرتبات: السجل، الكشف التفصيلي، فروق الفترات، تراكم الضريبة، تكلفة صاحب العمل،
 /// والاستثناءات — كلها قراءة فقط من نتائج التشغيل القائمة، مع تصدير CSV.
 /// </summary>
-public sealed class PayrollReportingService
+public sealed partial class PayrollReportingService
 {
     private readonly IPayrollReportingRepository _reports;
     private readonly IPayrollRunRepository _runs;
     private readonly IPayrollStatutoryRepository _statutory;
     // إعدادات مخرجات المرحلة 3 (0288) — اختيارية حتى لا تنكسر المنشئات.
     private readonly IPayrollValidationRepository? _validation;
+    // تقرير الإيرادات: مزودو البيانات (تحصيل الفرع) وإعدادات العمولات
+    // (أساس الإيراد) — اختياريان حتى لا تنكسر المنشئات القائمة.
+    private readonly IEnumerable<IPayrollDataProvider>? _providers;
+    private readonly IPayrollCommissionRepository? _commissions;
 
     public PayrollReportingService(IPayrollReportingRepository reports, IPayrollRunRepository runs,
         IPayrollStatutoryRepository statutory,
-        IPayrollValidationRepository? validation = null)
+        IPayrollValidationRepository? validation = null,
+        IEnumerable<IPayrollDataProvider>? providers = null,
+        IPayrollCommissionRepository? commissions = null)
     {
         _reports = reports;
         _runs = runs;
         _statutory = statutory;
         _validation = validation;
+        _providers = providers;
+        _commissions = commissions;
     }
 
     private async Task<PayrollOutputSettings> OutputSettingsAsync(CancellationToken ct) =>

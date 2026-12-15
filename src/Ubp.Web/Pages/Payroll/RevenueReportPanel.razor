@@ -1,0 +1,71 @@
+@inject PayrollReportingService Reporting
+@inject BranchService BranchService
+@inject IJSRuntime JS
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-1">@T.T("payroll.reports.revenue_title")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.reports.revenue_hint")</MudText>
+	<MudGrid Class="mb-3">
+		<MudItem xs="12" md="3">
+			<MudSelect T="Guid?" Label="@T.T("common.branch")" @bind-Value="_branchId" Variant="Variant.Outlined">
+				@foreach (var branch in _branches)
+				{ <MudSelectItem T="Guid?" Value="@branch.Id">@branch.Code — @branch.NameAr</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudDatePicker T="DateTime?" Label="@T.T("common.from")" @bind-Date="_from"
+						   DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" />
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudDatePicker T="DateTime?" Label="@T.T("common.to")" @bind-Date="_to"
+						   DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" />
+		</MudItem>
+		<MudItem xs="12" md="3" Class="d-flex" Style="gap:8px">
+			<MudButton OnClick="LoadAsync" Color="Color.Primary" Variant="Variant.Filled"
+					   Disabled="_busy">@T.T("payroll.reports.view")</MudButton>
+			<MudButton OnClick="ExportAsync" Color="Color.Secondary" Variant="Variant.Outlined"
+					   Disabled="@(_busy || _report is null)">@T.T("payroll.reports.export_csv")</MudButton>
+		</MudItem>
+	</MudGrid>
+
+	@if (_report is { } report)
+	{
+		<MudText Typo="Typo.subtitle1" Class="mb-1">
+			@T.T("payroll.reports.revenue_title")@(report.BranchName is null ? "" : $" - {report.BranchName}")
+		</MudText>
+		<MudText Typo="Typo.caption" Class="mb-2">
+			@T.T("common.from"): @report.From.ToString("yyyy-MM-dd") ·
+			@T.T("common.to"): @report.To.ToString("yyyy-MM-dd")
+		</MudText>
+		<MudTable Items="report.Rows" Dense="true" Hover="true" Striped="true">
+			<HeaderContent>
+				<MudTh>@T.T("common.employee")</MudTh>
+				@foreach (var column in report.Columns)
+				{ <MudTh>@column.NameAr</MudTh> }
+				<MudTh>@T.T("payroll.reports.totals")</MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@context.Code — @context.NameAr</MudTd>
+				@foreach (var column in report.Columns)
+				{ <MudTd>@context.ValueOf(column).ToString("N2")</MudTd> }
+				<MudTd><strong>@context.Total.ToString("N2")</strong></MudTd>
+			</RowTemplate>
+			<NoRecordsContent><MudText Class="pa-4">@T.T("common.no_data")</MudText></NoRecordsContent>
+			<FooterContent>
+				<MudTd><strong>@T.T("payroll.reports.totals")</strong></MudTd>
+				@foreach (var column in report.Columns)
+				{ <MudTd><strong>@report.ColumnTotal(column).ToString("N2")</strong></MudTd> }
+				<MudTd><strong>@report.GrandTotal.ToString("N2")</strong></MudTd>
+			</FooterContent>
+		</MudTable>
+		<MudTable Items="@(new[] { report })" Dense="true" Class="mt-2">
+			<RowTemplate>
+				<MudTd><strong>@T.T("payroll.reports.cash_revenue")</strong></MudTd>
+				@foreach (var column in report.Columns)
+				{ <MudTd></MudTd> }
+				<MudTd><strong>@report.CashRevenue.ToString("N2")</strong></MudTd>
+			</RowTemplate>
+		</MudTable>
+	}
+</MudPaper>

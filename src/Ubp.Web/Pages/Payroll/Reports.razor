@@ -29,6 +29,7 @@ else
 					<MudSelectItem T="string" Value="@("tax")">تراكم الضريبة</MudSelectItem>
 					<MudSelectItem T="string" Value="@("insurance")">التأمينات الاجتماعية والصحية</MudSelectItem>
 					<MudSelectItem T="string" Value="@("exemptions")">الإعفاءات الضريبية</MudSelectItem>
+					<MudSelectItem T="string" Value="@("revenue")">@T.T("payroll.reports.revenue_title")</MudSelectItem>
 				</MudSelect>
 			</MudItem>
 			<MudItem xs="12" md="2"><MudButton OnClick="LoadAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">عرض</MudButton></MudItem>
@@ -42,6 +43,10 @@ else
 		</MudGrid>
 	</MudPaper>
 
+	@if (_kind == "revenue")
+	{
+		<RevenueReportPanel Actor="Actor" Run="@(_runs.FirstOrDefault(r => r.Id == _runId))" />
+	}
 	@if (_register.Count > 0)
 	{
 		<MudPaper Elevation="0" Class="ubp-card mb-4">
