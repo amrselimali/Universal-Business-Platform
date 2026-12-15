@@ -58,11 +58,13 @@
 			</MudItem>
 			<MudItem xs="6" md="2">
 				<MudNumericField T="decimal" @bind-Value="_percent" Min="0m" Format="0.####"
+				                 Immediate="true"
 				                 Label="@T.T("payroll.commissions.admin_percent")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
 			<MudItem xs="6" md="2">
 				<MudDatePicker @bind-Date="_effectiveFrom"
+				               Immediate="true"
 				               Label="@T.T("payroll.commissions.effective_from")"
 				               DateFormat="yyyy-MM-dd" Variant="Variant.Outlined"
 				               Margin="Margin.Dense" />
