@@ -24,6 +24,7 @@ public sealed partial class PayrollCommissionService
             || rule.ProfitPercent < 0 || rule.EmployeePercent < 0 || rule.UnitValue < 0
             || rule.MaxPercentOfRevenue < 0)
             throw new ValidationAppException("validation.payroll_commission_category_rule");
+        await RequireFixedTargetAsync(rule.PayrollItemId, ct);
         if (rule.EffectiveFrom == default)
             throw new ValidationAppException(
                 "validation.payroll_commission_effective_from_required");

@@ -9,7 +9,8 @@ public sealed record PayrollCommissionResult(
     int HeldUnlistedCount, decimal HeldUnlistedRevenue,
     int HeldUncollectedCount, decimal HeldUncollectedAmount,
     /// <summary>(0299) المبالغ موزعة على بنود المرتبات المستهدفة؛ المجموع فيها = Amount.</summary>
-    IReadOnlyDictionary<Guid, decimal>? AmountsByItem = null);
+    IReadOnlyDictionary<Guid, decimal>? AmountsByItem = null,
+    int OldHeldCount = 0, decimal OldHeldAmount = 0m);
 
 /// <summary>
 /// محرك عمولات التنفيذ (0287 + 0290) — يعمل داخل حساب الدورة فقط عند تفعيله
@@ -47,6 +48,24 @@ public sealed class PayrollCommissionEngine
     public async Task<PayrollCommissionSettings> SettingsAsync(
         CancellationToken ct = default) =>
         _settings ??= await _repo.GetSettingsAsync(ct);
+
+    /// <summary>
+    /// كل بنود مرتبات العمولة: البند العام وبنود القواعد المستهدفة
+    /// المفعّلة — تفعيل أي منها في ملف الموظف يكفي لدخول عمولته (0300).
+    /// </summary>
+    public async Task<IReadOnlySet<Guid>> ItemIdsAsync(CancellationToken ct = default)
+    {
+        var settings = await SettingsAsync(ct);
+        if (!settings.IsEnabled || settings.PayrollItemId is null)
+            return new HashSet<Guid>();
+        await LoadRulesAsync(ct);
+        var ids = new HashSet<Guid> { settings.PayrollItemId.Value };
+        foreach (var rule in _rules!.Where(r => r.IsActive && r.PayrollItemId is not null))
+            ids.Add(rule.PayrollItemId!.Value);
+        foreach (var rule in _categoryRules!.Where(r => r.IsActive && r.PayrollItemId is not null))
+            ids.Add(rule.PayrollItemId!.Value);
+        return ids;
+    }
 
     private async Task LoadRulesAsync(CancellationToken ct)
     {
@@ -100,9 +119,12 @@ public sealed class PayrollCommissionEngine
                     break;
             }
         }
+        var oldHeld = await _repo.OldHeldSummaryAsync(employeeId, branchId,
+            variablesFrom, ct);
         return new PayrollCommissionResult(decimal.Round(amount, 2), included,
             heldUnlisted, heldUnlistedRevenue, heldUncollected, heldUncollectedAmount,
-            PayrollCommissionTargets.Group(includedEntries, settings.PayrollItemId));
+            PayrollCommissionTargets.Group(includedEntries, settings.PayrollItemId),
+            oldHeld.Count, oldHeld.Amount);
     }
 
     /// <summary>
@@ -110,18 +132,27 @@ public sealed class PayrollCommissionEngine
     /// فقط بلا دفتر — المعلّقات السابقة لا تدخل المعاينة.
     /// </summary>
     public async Task<decimal> PreviewAsync(Guid employeeId, Guid? branchId,
-        DateOnly variablesFrom, DateOnly variablesTo, CancellationToken ct = default)
+        DateOnly variablesFrom, DateOnly variablesTo, CancellationToken ct = default) =>
+        (await PreviewByItemAsync(employeeId, branchId, variablesFrom, variablesTo, ct))
+        .Values.Sum();
+
+    /// <summary>معاينة موزعة على البنود المستهدفة كما في حساب الدورة تماماً.</summary>
+    public async Task<IReadOnlyDictionary<Guid, decimal>> PreviewByItemAsync(
+        Guid employeeId, Guid? branchId, DateOnly variablesFrom, DateOnly variablesTo,
+        CancellationToken ct = default)
     {
         var settings = await SettingsAsync(ct);
-        if (!settings.IsEnabled || settings.PayrollItemId is null) return 0m;
+        if (!settings.IsEnabled || settings.PayrollItemId is null)
+            return new Dictionary<Guid, decimal>();
         await LoadRulesAsync(ct);
         var candidates = await _repo.ListCandidatesAsync(employeeId, branchId,
             variablesFrom, variablesTo, Guid.Empty, settings.RevenueBasis, ct);
-        return decimal.Round(candidates
+        var included = candidates
             .Where(c => c.ExecutionDate >= variablesFrom)
             .Select(c => Evaluate(settings, c, null))
             .Where(e => e.Status == PayrollCommissionEntryStatuses.Included)
-            .Sum(e => e.Amount), 2);
+            .ToList();
+        return PayrollCommissionTargets.Group(included, settings.PayrollItemId);
     }
 
     private PayrollCommissionEntry Evaluate(PayrollCommissionSettings settings,

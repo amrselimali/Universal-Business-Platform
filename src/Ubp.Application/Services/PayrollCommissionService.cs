@@ -30,6 +30,22 @@ public sealed partial class PayrollCommissionService
             throw new ForbiddenException();
     }
 
+    /// <summary>
+    /// بند عمولة مستهدف بسياسة نسبة/معادلة/إضافي/غياب يعيد حسابه بسياسته
+    /// ويبتلع مبلغ المحرك، فيُمنع صراحة عند الحفظ (0300) — الثابت فقط.
+    /// </summary>
+    private async Task RequireFixedTargetAsync(Guid? payrollItemId,
+        CancellationToken ct)
+    {
+        if (payrollItemId is not { } itemId) return;
+        var method = await _repo.PayrollItemPolicyMethodAsync(itemId, ct);
+        if (method is not null
+            && !string.Equals(method, PayrollItemPolicyMethods.Fixed,
+                StringComparison.OrdinalIgnoreCase))
+            throw new ValidationAppException(
+                "validation.payroll_commission_target_fixed_only");
+    }
+
     public Task<PayrollCommissionSettings> GetSettingsAsync(
         CancellationToken ct = default) => _repo.GetSettingsAsync(ct);
 
@@ -44,6 +60,7 @@ public sealed partial class PayrollCommissionService
             throw new ValidationAppException("validation.payroll_commission_settings");
         if (settings.IsEnabled && settings.PayrollItemId is null)
             throw new ValidationAppException("validation.payroll_commission_item_required");
+        await RequireFixedTargetAsync(settings.PayrollItemId, ct);
         await _repo.SaveSettingsAsync(settings, actor.UserId, ct);
         await _audit.WriteAsync(actor, "payroll_commission_settings", "1", "SAVE", null,
             new
@@ -69,6 +86,7 @@ public sealed partial class PayrollCommissionService
             || rule.ProfitPercent < 0 || rule.EmployeePercent < 0 || rule.UnitValue < 0
             || rule.MaxPercentOfRevenue < 0)
             throw new ValidationAppException("validation.payroll_commission_rule");
+        await RequireFixedTargetAsync(rule.PayrollItemId, ct);
         var id = await _repo.SaveRuleAsync(rule, actor.UserId, ct);
         await _audit.WriteAsync(actor, "payroll_commission_item_rules", id.ToString(),
             "SAVE", null, new

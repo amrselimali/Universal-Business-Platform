@@ -56,11 +56,11 @@ public sealed partial class PayrollRunCalculationService
         var employeeItems = await _configuration.ListEmployeeItemsAsync(employee.Id, ct);
         // عمولات التنفيذ (0287): عند تفعيل المحرك واختيار بند وتفعيله
         // للموظف تخرج خلية البند من أساس العقد ويدخل مبلغ المحرك بدلاً منها.
-        var (commissionSettings, commissionItem, commissionActivated) =
+        var (commissionSettings, commissionItem, commissionActivated, commissionItemIds) =
             await ResolveCommissionAsync(items, employeeItems, ct);
         var basis = PayrollManualItems.ComputeBasis(items, employeeItems, itemPolicies,
             run.SalaryTo, proration.Factor,
-            commissionActivated ? commissionItem!.Id : null);
+            commissionActivated ? commissionItemIds : null);
         var proratedGross = basis.ContractGross;
         var proratedInsurable = basis.InsurableFixed;
 
@@ -234,7 +234,7 @@ public sealed partial class PayrollRunCalculationService
         // والمخزّن يغلب اليدوي الافتراضي (بلا كتابة) — 0270.
         var effectiveVersions = basis.ActivatedItems
             // بند العمولة (0287) يدوي دائماً عند تفعيل المحرك: قيمته مبلغه.
-            .Select(item => commissionActivated && item.Id == commissionItem!.Id
+            .Select(item => commissionActivated && commissionItemIds.Contains(item.Id)
                 ? new PayrollItemVersion { Id = Guid.NewGuid(), PayrollItemId = item.Id,
                     EffectiveFrom = run.SalaryFrom, CalculationType = "manual",
                     RoundingMode = "none", IsApproved = true }

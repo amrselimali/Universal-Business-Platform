@@ -43,6 +43,8 @@ public sealed partial class PayrollAmountDetailService
         public string ItemCode { get; set; } = "";
         public decimal Amount { get; set; }
         public string? FormulaReference { get; set; }
+        public Guid? ItemId { get; set; }
+        public Guid? GeneralCommissionItemId { get; set; }
         public string? ItemNameAr { get; set; }
         public string? ItemNameEn { get; set; }
     }
@@ -69,6 +71,9 @@ public sealed partial class PayrollAmountDetailService
                      JOIN payroll_results pr ON pr.id = d.payroll_result_id
                      WHERE pr.payroll_run_id = r.id AND pr.employee_id = @employeeId
                        AND upper(d.item_code) = upper(@itemCode)) AS FormulaReference,
+                    pi.id AS ItemId,
+                    (SELECT payroll_item_id FROM payroll_commission_settings
+                     WHERE id = 1) AS GeneralCommissionItemId,
                     pi.name_ar AS ItemNameAr, pi.name_en AS ItemNameEn
                 FROM payroll_runs r
                 LEFT JOIN payroll_results pr0 ON pr0.payroll_run_id = r.id
@@ -137,9 +142,16 @@ public sealed partial class PayrollAmountDetailService
     private static async Task<bool> IsCommissionItemAsync(
         System.Data.Common.DbConnection connection, string itemCode, CancellationToken ct) =>
         await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
-            SELECT EXISTS (SELECT 1 FROM payroll_commission_settings s
-                           JOIN payroll_items i ON i.id = s.payroll_item_id
-                           WHERE upper(i.code) = @itemCode)
+            SELECT EXISTS (SELECT 1 FROM payroll_items i
+                           WHERE upper(i.code) = @itemCode
+                             AND (i.id = (SELECT payroll_item_id
+                                          FROM payroll_commission_settings WHERE id = 1)
+                                  OR EXISTS (SELECT 1 FROM payroll_commission_item_rules r
+                                             WHERE r.payroll_item_id = i.id)
+                                  OR EXISTS (SELECT 1 FROM payroll_commission_category_rules r
+                                             WHERE r.payroll_item_id = i.id)
+                                  OR EXISTS (SELECT 1 FROM payroll_commission_entries e
+                                             WHERE e.payroll_item_id = i.id)))
             """, new { itemCode }, cancellationToken: ct));
 
     /// <summary>بند ثابت/نسبة/معادلة: مدخلاته المخزنة وخلية ملفه وتسوياته سطراً سطراً.</summary>

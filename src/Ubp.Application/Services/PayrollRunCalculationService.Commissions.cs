@@ -10,15 +10,21 @@ public sealed partial class PayrollRunCalculationService
     /// أو بلا بند مختار/مفعَّل للموظف لا يدخل المحرك الحساب إطلاقاً.
     /// </summary>
     private async Task<(PayrollCommissionSettings? Settings, PayrollItem? Item,
-        bool Activated)> ResolveCommissionAsync(IReadOnlyList<PayrollItem> items,
+        bool Activated, IReadOnlySet<Guid> ItemIds)> ResolveCommissionAsync(
+        IReadOnlyList<PayrollItem> items,
         IReadOnlyList<PayrollEmployeeItem> employeeItems, CancellationToken ct)
     {
         var settings = _commissions is null ? null : await _commissions.SettingsAsync(ct);
         var item = settings is { IsEnabled: true, PayrollItemId: { } itemId }
             ? items.FirstOrDefault(x => x.Id == itemId) : null;
-        var activated = item is not null && employeeItems.Any(x =>
-            x.PayrollItemId == item.Id && x.IsActive);
-        return (settings, item, activated);
+        // (0300) تفعيل أي بند عمولة — العام أو مستهدف قاعدة — يكفي لدخول
+        // عمولته؛ غير المفعل يبقى بتنبيهه عند الحقن كما كان.
+        var itemIds = _commissions is null || item is null
+            ? (IReadOnlySet<Guid>)new HashSet<Guid>()
+            : await _commissions.ItemIdsAsync(ct);
+        var activated = itemIds.Count > 0 && employeeItems.Any(x =>
+            x.IsActive && itemIds.Contains(x.PayrollItemId));
+        return (settings, item, activated, itemIds);
     }
 
     /// <summary>
@@ -57,12 +63,13 @@ public sealed partial class PayrollRunCalculationService
                         $"Employee {employee.Code}: commission {targetAmount:N2} targets " +
                         $"payroll item '{target.Code}' not activated in the employee " +
                         "file, so it does not appear in the run.", ct);
-                else if (cell.Amount != 0 && targetId != commissionItem.Id)
+                else if (cell.Amount != 0)
                     await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                         "PAYROLL_COMMISSION_TARGET_HAS_VALUE",
                         $"Employee {employee.Code}: payroll item '{target.Code}' carries " +
-                        $"cell value {cell.Amount:N2} plus commission {targetAmount:N2}; " +
-                        "the cell value stays in contract gross as before.", ct);
+                        $"cell value {cell.Amount:N2}; commission items take the engine " +
+                        $"amount {targetAmount:N2} only, so the cell value is ignored " +
+                        "in the run and in contract gross — set it to zero.", ct);
             }
             mergedInputs["COMMISSION_TOTAL"] = commission.Amount;
             if (string.Equals(settings.ExecutionProviderMode,
@@ -76,6 +83,14 @@ public sealed partial class PayrollRunCalculationService
                     $"line(s) held, item not in commission rules " +
                     $"(revenue {commission.HeldUnlistedRevenue:N2}); list the item or " +
                     "exclude it in the commissions screen.", ct);
+            if (commission.OldHeldCount > 0)
+                await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
+                    "PAYROLL_COMMISSION_OLD_HELD",
+                    $"Employee {employee.Code}: {commission.OldHeldCount} held " +
+                    $"commission(s) before the variables period " +
+                    $"({commission.OldHeldAmount:N2}) are not in this run; " +
+                    "see the held-before-period follow-up list in the " +
+                    "commissions screen.", ct);
             if (commission.HeldUncollectedCount > 0)
                 await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                     "PAYROLL_COMMISSION_HELD_UNCOLLECTED",

@@ -261,7 +261,15 @@ public static partial class PayrollManualItems
     public static PayrollManualBasis ComputeBasis(IReadOnlyList<PayrollItem> items,
         IReadOnlyList<PayrollEmployeeItem> employeeItems,
         IReadOnlyList<PayrollItemPolicy> policies, DateOnly asOf, decimal prorationFactor,
-        Guid? excludeCellItemId = null)
+        Guid? excludeCellItemId = null) =>
+        ComputeBasis(items, employeeItems, policies, asOf, prorationFactor,
+            excludeCellItemId is { } only ? new HashSet<Guid> { only } : null);
+
+    /// <summary>نفس الأساس مع استبعاد خلايا مجموعة بنود عمولة (عام + مستهدفة).</summary>
+    public static PayrollManualBasis ComputeBasis(IReadOnlyList<PayrollItem> items,
+        IReadOnlyList<PayrollEmployeeItem> employeeItems,
+        IReadOnlyList<PayrollItemPolicy> policies, DateOnly asOf, decimal prorationFactor,
+        IReadOnlySet<Guid>? excludeCellItemIds)
     {
         var activeRows = employeeItems
             .Where(r => r.IsActive)
@@ -278,7 +286,7 @@ public static partial class PayrollManualItems
             if (isSystem) continue;
             // بند عمولة المحرك (0287) عند تفعيله: قيمته من المحرك لا من
             // الخلية، فلا تدخل خليته أساس العقد ولا تُضاف فوق مبلغ المحرك.
-            if (excludeCellItemId is { } excluded && item.Id == excluded) continue;
+            if (excludeCellItemIds is not null && excludeCellItemIds.Contains(item.Id)) continue;
             var policy = EffectivePolicy(policies, item.Id, asOf);
             var method = policy?.Method ?? PayrollItemPolicyMethods.Fixed;
             if (!string.Equals(method, PayrollItemPolicyMethods.Fixed,

@@ -67,6 +67,7 @@ public sealed partial class PayrollAmountDetailService
                            FROM booking_payments GROUP BY booking_id) p
                        ON p.booking_id = b.id
                 WHERE e.employee_id = @EmployeeId
+                  AND COALESCE(e.payroll_item_id, @GeneralCommissionItemId) = @ItemId
                   AND (@BranchId::uuid IS NULL OR e.branch_id = @BranchId)
                   AND ((e.status = 'included' AND e.payroll_run_id = @RunId)
                        OR (e.status <> 'included'

@@ -44,6 +44,12 @@ public interface IPayrollCommissionRepository
         Guid employeeId, Guid? branchId, DateOnly from, DateOnly to, Guid runId,
         string revenueBasis, CancellationToken ct = default);
     Task UpsertEntryAsync(PayrollCommissionEntry entry, CancellationToken ct = default);
+    /// <summary>طريقة سياسة بند مرتبات السارية اليوم — null بلا سياسة (ثابت ضمناً).</summary>
+    Task<string?> PayrollItemPolicyMethodAsync(Guid payrollItemId,
+        CancellationToken ct = default);
+    /// <summary>عدد ومبلغ المعلّقات قبل تاريخ لموظف — لتنبيه الدورة بلا حساب.</summary>
+    Task<(int Count, decimal Amount)> OldHeldSummaryAsync(Guid employeeId,
+        Guid? branchId, DateOnly before, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCommissionEntry>> ListEntriesAsync(string status,
         Guid? branchId, int limit = 500, CancellationToken ct = default);
     Task<bool> SetEntryExcludedAsync(Guid entryId, bool excluded,

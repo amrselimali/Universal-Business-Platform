@@ -74,13 +74,13 @@ public sealed partial class PayrollCommissionRepository
                  employee_percent, unit_value, max_percent_of_revenue, max_amount,
                  uncapped_amount,
                  amount, status, payroll_run_id,
-                 rule_scope, rule_id, included_at, notes, updated_at)
+                 rule_scope, rule_id, payroll_item_id, included_at, notes, updated_at)
             VALUES (@id, @ExecutionLineId, @EmployeeId, @ItemId, @CategoryId, @BookingId,
                     @BranchId, @ExecutionDate, @Quantity, @Revenue, @Method, @ProfitPercent,
                     @EmployeePercent, @UnitValue, @MaxPercentOfRevenue, @MaxAmount,
                     @UncappedAmount,
                     @Amount, @Status, @PayrollRunId,
-                    @RuleScope, @RuleId,
+                    @RuleScope, @RuleId, @PayrollItemId,
                     CASE WHEN @Status = 'included' THEN now() END, @Notes, now())
             ON CONFLICT (execution_line_id) DO UPDATE SET
                 quantity = EXCLUDED.quantity, revenue = EXCLUDED.revenue,
@@ -92,6 +92,7 @@ public sealed partial class PayrollCommissionRepository
                 uncapped_amount = EXCLUDED.uncapped_amount, amount = EXCLUDED.amount,
                 status = EXCLUDED.status, payroll_run_id = EXCLUDED.payroll_run_id,
                 rule_scope = EXCLUDED.rule_scope, rule_id = EXCLUDED.rule_id,
+                payroll_item_id = EXCLUDED.payroll_item_id,
                 category_id = EXCLUDED.category_id,
                 included_at = CASE WHEN EXCLUDED.status = 'included'
                                    THEN now() ELSE NULL END,
@@ -104,8 +105,41 @@ public sealed partial class PayrollCommissionRepository
             entry.Method, entry.ProfitPercent, entry.EmployeePercent, entry.UnitValue,
             entry.MaxPercentOfRevenue, entry.MaxAmount, entry.UncappedAmount,
             entry.Amount, entry.Status, entry.PayrollRunId, entry.RuleScope, entry.RuleId,
+            entry.PayrollItemId,
             entry.CategoryId, Notes = entry.Notes
         }, cancellationToken: ct));
+    }
+
+    public async Task<string?> PayrollItemPolicyMethodAsync(Guid payrollItemId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<string?>(
+            new CommandDefinition("""
+                SELECT method FROM payroll_item_policies
+                WHERE payroll_item_id = @payrollItemId AND is_active
+                  AND effective_from <= CURRENT_DATE
+                  AND (effective_to IS NULL OR effective_to >= CURRENT_DATE)
+                ORDER BY effective_from DESC LIMIT 1
+                """, new { payrollItemId }, cancellationToken: ct));
+    }
+
+    public async Task<(int Count, decimal Amount)> OldHeldSummaryAsync(
+        Guid employeeId, Guid? branchId, DateOnly before,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var row = await connection.QuerySingleAsync<(int Count, decimal Amount)>(
+            new CommandDefinition("""
+                SELECT COUNT(*)::int AS Count,
+                       COALESCE(SUM(amount), 0) AS Amount
+                FROM payroll_commission_entries
+                WHERE employee_id = @employeeId
+                  AND (@branchId::uuid IS NULL OR branch_id = @branchId)
+                  AND status IN ('held_unlisted', 'held_uncollected')
+                  AND execution_date < @before
+                """, new { employeeId, branchId, before }, cancellationToken: ct));
+        return row;
     }
 
     public async Task<IReadOnlyList<PayrollCommissionEntry>> ListEntriesAsync(
@@ -129,13 +163,16 @@ public sealed partial class PayrollCommissionRepository
                        e.max_amount AS MaxAmount,
                        e.uncapped_amount AS UncappedAmount, e.amount AS Amount,
                        e.status AS Status, e.payroll_run_id AS PayrollRunId,
-                       e.notes AS Notes, e.rule_scope AS RuleScope, e.rule_id AS RuleId
+                       e.notes AS Notes, e.rule_scope AS RuleScope, e.rule_id AS RuleId,
+                       e.payroll_item_id AS PayrollItemId
                 FROM payroll_commission_entries e
                 JOIN employees emp ON emp.id = e.employee_id
                 JOIN items i ON i.id = e.item_id
                 LEFT JOIN item_categories c ON c.id = e.category_id
                 JOIN bookings b ON b.id = e.booking_id
-                WHERE e.status = @status
+                WHERE (@status = 'held_old'
+                       AND e.status IN ('held_unlisted', 'held_uncollected')
+                       OR e.status = @status)
                   AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
                 ORDER BY e.execution_date, emp.code
                 LIMIT @limit

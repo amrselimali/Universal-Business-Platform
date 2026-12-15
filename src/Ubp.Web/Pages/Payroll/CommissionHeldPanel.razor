@@ -14,7 +14,8 @@
 			<MudTh>@T.T("payroll.commissions.execution_date")</MudTh>
 			<MudTh>@T.T("common.quantity")</MudTh>
 			<MudTh>@T.T("payroll.commissions.revenue")</MudTh>
-			<MudTh>@T.T("common.amount")</MudTh><MudTh></MudTh>
+			<MudTh>@T.T("common.amount")</MudTh>
+			<MudTh>@T.T("payroll.commissions.held_reason")</MudTh><MudTh></MudTh>
 		</HeaderContent>
 		<RowTemplate>
 			<MudTd>@context.EmployeeCode — @context.EmployeeNameAr</MudTd>
@@ -25,6 +26,9 @@
 			<MudTd>@context.Quantity.ToString("0.##")</MudTd>
 			<MudTd>@context.Revenue.ToString("N2")</MudTd>
 			<MudTd>@context.Amount.ToString("N2")</MudTd>
+			<MudTd>@T.T(context.Status == PayrollCommissionEntryStatuses.HeldUncollected
+				? "payroll.commissions.held_reason_uncollected"
+				: "payroll.commissions.held_reason_unlisted")</MudTd>
 			<MudTd>
 				@if (CanApprove && Status == PayrollCommissionEntryStatuses.Excluded)
 				{

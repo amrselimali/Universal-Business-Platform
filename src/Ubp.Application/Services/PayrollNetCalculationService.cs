@@ -165,10 +165,10 @@ public sealed partial class PayrollNetCalculationService
         var daysWorkedYtd = PayrollCalculationEngines.TaxYearDaysWorked(
             new DateOnly(asOf.Year, 1, 1), hireDate, to, effectiveServiceEnd);
         var employeeItems = await _configuration.ListEmployeeItemsAsync(employee.Id, ct);
-        var (commissionSettings, commissionItem, commissionActivated) =
+        var (commissionSettings, commissionItem, commissionActivated, commissionItemIds) =
             await ResolveCommissionAsync(items, employeeItems, ct);
         var basis = PayrollManualItems.ComputeBasis(items, employeeItems, itemPolicies,
-            asOf, proration.Factor, commissionActivated ? commissionItem!.Id : null);
+            asOf, proration.Factor, commissionActivated ? commissionItemIds : null);
         // تجاوز الإجمالي في المحاكاة يغلب مجموع الخلايا الثابتة (كما كان يغلب راتب
         // العقد)؛ وبلا تجاوز يكون الأساس مجموع الخلايا المنسَّبة.
         var grossBase = request.ContractGrossOverride is { } grossOverride
@@ -230,7 +230,7 @@ public sealed partial class PayrollNetCalculationService
         inputs[PayrollInputsBuilder.OvertimeItemCode] =
             built.Values.GetValueOrDefault("OVERTIME_AMOUNT");
         await ApplyCommissionPreviewAsync(employee, commissionSettings, commissionItem,
-            commissionActivated, built, inputs, from, to, ct);
+            commissionActivated, built, inputs, from, to, items, ct);
         if (request.DeductionOverride is { } extraDeduction && extraDeduction > 0)
             inputs["DEDUCTIONS"] = inputs.GetValueOrDefault("DEDUCTIONS") + extraDeduction;
         if (request.ItemOverrides is not null)
@@ -240,7 +240,7 @@ public sealed partial class PayrollNetCalculationService
         var (healthRule, healthApplicable) =
             await _statutory.ResolveEmployeeHealthAsync(profile, defaultHealthRule, asOf, ct);
         var effectiveVersions = basis.ActivatedItems
-            .Select(item => commissionActivated && item.Id == commissionItem!.Id
+            .Select(item => commissionActivated && commissionItemIds.Contains(item.Id)
                 ? new PayrollItemVersion
                 {
                     Id = Guid.NewGuid(), PayrollItemId = item.Id, EffectiveFrom = from,

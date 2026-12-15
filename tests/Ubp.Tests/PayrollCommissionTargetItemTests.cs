@@ -1,3 +1,4 @@
+using Ubp.Application.Services;
 using Ubp.Core.Models;
 using Xunit;
 
@@ -124,5 +125,61 @@ public sealed class PayrollCommissionTargetItemTests
         Assert.Contains("payroll_commission_category_rules", text, StringComparison.Ordinal);
         Assert.Contains("ADD COLUMN IF NOT EXISTS payroll_item_id", text,
             StringComparison.Ordinal);
+    }
+}
+
+/// <summary>0300 — إصلاح ثغرات البند المستهدف الثلاثة.</summary>
+public sealed class PayrollCommissionTargetFixTests
+{
+    private static string ReadRepoFile(params string[] parts)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null
+               && !File.Exists(Path.Combine(root.FullName, "UniversalBusinessPlatform.slnx")))
+            root = root.Parent;
+        Assert.NotNull(root);
+        return File.ReadAllText(Path.Combine(
+            new[] { root!.FullName }.Concat(parts).ToArray()));
+    }
+
+    [Fact]
+    public void Migration_stores_target_item_on_the_ledger_entry()
+    {
+        var text = ReadRepoFile("src", "Ubp.Infrastructure", "Migrations", "Scripts",
+            "0300_payroll_commission_entry_target_item.sql");
+        Assert.Contains("payroll_commission_entries", text, StringComparison.Ordinal);
+        Assert.Contains("ADD COLUMN IF NOT EXISTS payroll_item_id", text,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Amount_detail_filters_entries_by_the_clicked_item()
+    {
+        var text = ReadRepoFile("src", "Ubp.Application", "Services",
+            "PayrollAmountDetailService.Commissions.cs");
+        Assert.Contains("COALESCE(e.payroll_item_id, @GeneralCommissionItemId) = @ItemId",
+            text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Basis_excludes_cells_of_all_commission_items()
+    {
+        var general = Guid.NewGuid();
+        var target = Guid.NewGuid();
+        PayrollItem Item(Guid id, string code) => new()
+        {
+            Id = id, Code = code, CategoryCode = "earning",
+            AffectsNetSalary = true
+        };
+        var items = new[] { Item(general, "COMM"), Item(target, "LASER_COMM") };
+        var employeeItems = items.Select(i => new PayrollEmployeeItem
+        {
+            PayrollItemId = i.Id, Amount = 500m, IsActive = true
+        }).ToList();
+        var basis = PayrollManualItems.ComputeBasis(items, employeeItems,
+            Array.Empty<PayrollItemPolicy>(), new DateOnly(2026, 12, 1), 1m,
+            new HashSet<Guid> { general, target });
+        Assert.Equal(0m, basis.ContractGross);
+        Assert.Empty(basis.CellInputs);
     }
 }

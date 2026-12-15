@@ -29,6 +29,10 @@ else
 	                     TitleKey="payroll.commissions.held_uncollected"
 	                     HintKey="payroll.commissions.held_uncollected_hint" />
 	<CommissionHeldPanel Actor="Actor" CanApprove="Can(ActionCodes.Approve)"
+	                     Status="held_old"
+	                     TitleKey="payroll.commissions.held_old"
+	                     HintKey="payroll.commissions.held_old_hint" />
+	<CommissionHeldPanel Actor="Actor" CanApprove="Can(ActionCodes.Approve)"
 	                     Status="@PayrollCommissionEntryStatuses.Excluded"
 	                     TitleKey="payroll.commissions.held_excluded"
 	                     HintKey="payroll.commissions.held_excluded_hint" />
