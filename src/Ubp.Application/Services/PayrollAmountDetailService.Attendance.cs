@@ -85,15 +85,17 @@ public sealed partial class PayrollAmountDetailService
         attendance = PayrollAttendancePhase1Rules.ClearPaidLeaveAbsence(
             attendance, paidDates, settings.PaidLeaveClearsAbsence).ToList();
 
-        if (overtime) AddOvertimeLines(lines, attendance, basis);
+        var scheduled = await LoadScheduledBasisAsync(connection, context, overtime, ct);
+        if (overtime) AddOvertimeLines(lines, attendance, basis, scheduled);
         else AddAbsenceLines(lines, attendance, leaves, approvedDates, unpaidDates,
-            basis, context);
+            basis, context, scheduled);
         lines.AddRange(adjustments);
         return lines;
     }
 
     private void AddOvertimeLines(List<PayrollAmountDetailLine> lines,
-        IReadOnlyList<PayrollAttendanceDaily> attendance, AttendanceBasis basis)
+        IReadOnlyList<PayrollAttendanceDaily> attendance, AttendanceBasis basis,
+        IReadOnlyDictionary<DateOnly, (string Ar, string En)> scheduled)
     {
         var settings = basis.Settings;
         var consumed = 0m;
@@ -131,13 +133,15 @@ public sealed partial class PayrollAmountDetailService
                          + (day.WeekendOvertimeHours > 0
                              ? $" + عطلة {N(day.WeekendOvertimeHours)} س × {N(day.WeekendOvertimeMultiplier)}"
                              : "")
-                         + $" · ساعات موزونة {N(weight)} × سعر الساعة {Rate(basis.HourlyRate)}",
+                         + $" · ساعات موزونة {N(weight)} × سعر الساعة {Rate(basis.HourlyRate)}"
+                         + ScheduledText(scheduled, day.WorkDate).Ar,
                 InfoEn = $"In {Time(day.CheckIn)} · Out {Time(day.CheckOut)} · "
                          + $"Overtime {N(day.OvertimeHours + day.WeekendOvertimeHours)} h{noteEn}"
                          + (day.WeekendOvertimeHours > 0
                              ? $" + weekend {N(day.WeekendOvertimeHours)} h × {N(day.WeekendOvertimeMultiplier)}"
                              : "")
-                         + $" · Weighted hours {N(weight)} × hourly rate {Rate(basis.HourlyRate)}",
+                         + $" · Weighted hours {N(weight)} × hourly rate {Rate(basis.HourlyRate)}"
+                         + ScheduledText(scheduled, day.WorkDate).En,
                 Amount = Round2(weight * basis.HourlyRate)
             });
         }
@@ -150,7 +154,8 @@ public sealed partial class PayrollAmountDetailService
         IReadOnlyList<PayrollAttendanceDaily> attendance,
         IReadOnlyList<PayrollLeaveRequest> leaves,
         HashSet<DateOnly> approvedDates, HashSet<DateOnly> unpaidDates,
-        AttendanceBasis basis, Context context)
+        AttendanceBasis basis, Context context,
+        IReadOnlyDictionary<DateOnly, (string Ar, string En)> scheduled)
     {
         var settings = basis.Settings;
         var enabled = settings.AbsenceDeductionEnabled;
@@ -167,10 +172,12 @@ public sealed partial class PayrollAmountDetailService
                 TitleAr = "غياب/تأخير اليوم", TitleEn = "Day absence/lateness",
                 InfoAr = $"دخول {Time(day.CheckIn)} · خروج {Time(day.CheckOut)} · "
                          + $"حضور {N(day.WorkedHours)} س · مدة الغياب {N(day.AbsenceHours)} س"
-                         + $" × سعر الساعة {Rate(basis.HourlyRate)}",
+                         + $" × سعر الساعة {Rate(basis.HourlyRate)}"
+                         + ScheduledText(scheduled, day.WorkDate).Ar,
                 InfoEn = $"In {Time(day.CheckIn)} · Out {Time(day.CheckOut)} · "
                          + $"Worked {N(day.WorkedHours)} h · Absence {N(day.AbsenceHours)} h"
-                         + $" × hourly rate {Rate(basis.HourlyRate)}",
+                         + $" × hourly rate {Rate(basis.HourlyRate)}"
+                         + ScheduledText(scheduled, day.WorkDate).En,
                 Amount = Value(day.AbsenceHours)
             });
 
@@ -236,6 +243,10 @@ public sealed partial class PayrollAmountDetailService
                 Amount = cap - raw
             });
     }
+
+    private static (string Ar, string En) ScheduledText(
+        IReadOnlyDictionary<DateOnly, (string Ar, string En)> scheduled, DateOnly day) =>
+        scheduled.TryGetValue(day, out var text) ? text : ("", "");
 
     private static decimal Round2(decimal value) =>
         decimal.Round(value, 2, MidpointRounding.AwayFromZero);

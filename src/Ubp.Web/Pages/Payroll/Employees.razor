@@ -194,7 +194,7 @@ else
 			}
 
 			@* الوردية وربط ماكينة البصمة: يخصان الموظف — انتقلا من شاشة إعدادات الحضور. *@
-			<EmployeeAttendanceLinkPanel EmployeeId="_selected.EmployeeId" EmployeeName="_selected.NameAr" Actor="Actor"
+			<EmployeeAttendanceLinkPanel EmployeeId="_selected.EmployeeId" EmployeeName="@_selected.NameAr" Actor="Actor"
 										 CanAssignShifts="Can(ScreenCodes.PayrollAttendance, ActionCodes.Edit)"
 										 CanEditDeviceCodes="Can(ScreenCodes.PayrollAttendanceDevices, ActionCodes.Edit)" />
 
