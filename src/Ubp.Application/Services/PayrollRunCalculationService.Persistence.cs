@@ -20,9 +20,7 @@ public sealed partial class PayrollRunCalculationService
         var details = breakdown.Lines.Select(line => new PayrollResultDetail
         {
             Id = Guid.NewGuid(), ItemCode = line.Code, Amount = line.Amount,
-            FormulaReference = string.Join(";", new[] { line.FormulaCode, line.Explanation }
-                .Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } reference
-                ? reference : null
+            FormulaReference = ResultReference(line)
         }).ToList();
         details.Add(new PayrollResultDetail
         {
@@ -49,6 +47,27 @@ public sealed partial class PayrollRunCalculationService
                 FormulaReference = "health-insurance-basis"
             });
         await _runs.SaveResultDetailsAsync(run.Id, employee.Id, details, ct);
+    }
+
+    /// <summary>أقصى طول لعمود payroll_result_details.formula_reference.</summary>
+    private const int ResultReferenceMaxLength = 100;
+
+    /// <summary>
+    /// أثر الحساب المكتوب مع السطر: كود المعادلة ثم شرح السطر. الحد 100 حرف
+    /// (عمود formula_reference) — وإن تجاوزه النص الكامل يُكتب تعريف السطر فقط
+    /// (كود المعادلة + كود البند) فلا يفشل حساب الموظف بـ 22001 ولا يُقصّ نص
+    /// في منتصفه. الأسطر القديمة تبقى كما هي لأن نصوصها أقصر من الحد.
+    /// </summary>
+    private static string? ResultReference(PayrollCalculationLine line)
+    {
+        var full = string.Join(";", new[] { line.FormulaCode, line.Explanation }
+            .Where(x => !string.IsNullOrWhiteSpace(x)));
+        if (full.Length == 0) return null;
+        if (full.Length <= ResultReferenceMaxLength) return full;
+        var minimal = string.Join(";", new[] { line.FormulaCode, $"item:{line.Code}" }
+            .Where(x => !string.IsNullOrWhiteSpace(x)));
+        return minimal.Length <= ResultReferenceMaxLength
+            ? minimal : minimal[..ResultReferenceMaxLength];
     }
 
     /// <summary>

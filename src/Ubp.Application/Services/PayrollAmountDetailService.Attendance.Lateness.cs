@@ -14,10 +14,6 @@ public sealed partial class PayrollAmountDetailService
         IReadOnlyDictionary<DateOnly, (string Ar, string En)> scheduled)
     {
         var enabled = basis.LatenessEnabled;
-        if (!enabled)
-            lines.Add(Info(
-                "خصم التأخير معطّل في سياسة الوردية، فمكونات التأخير التالية معلوماتية بقيمة صفر في الحساب.",
-                "Lateness deduction is off in the shift policy; the components below are informational at zero in the calculation."));
         decimal Value(decimal hours) => enabled ? Round2(hours * basis.HourlyRate) : 0m;
 
         foreach (var day in attendance.Where(d => d.LateHours > 0))
@@ -35,8 +31,5 @@ public sealed partial class PayrollAmountDetailService
                          + ScheduledText(scheduled, day.WorkDate).En,
                 Amount = Value(day.LateHours)
             });
-        if (lines.Count == 1)
-            lines.Add(Info("لا ساعات تأخير مسجّلة في يومية الحضور لفترة متغيرات الدورة.",
-                "No lateness hours in the attendance daily for the variables period."));
     }
 }
