@@ -9,11 +9,11 @@ public sealed partial class PayrollCommissionRepository
     /// <summary>
     /// مرشحو عمولة موظف في دورة: سطور تنفيذ مرحَّلة منسوبة له (نفس شروط
     /// مزوّد التنفيذ: posted وبلا معكوس، وفرع الموظف إن وُجد) بتاريخ تنفيذ
-    /// داخل نافذة متغيرات الدورة، مضافاً إليها معلّقات دفتره السابقة
-    /// (غير مدرج/غير محصّل/مستبعد بقاعدة) التي تنفيذها حتى نهاية النافذة
-    /// لتُفرج في أول دورة بعد حسم سبب التعليق. المحتسبة في دورة أخرى
-    /// مستبعدة دائماً (لا حساب مزدوج)، والمحتسبة في هذه الدورة نفسها
-    /// تعود مرشحة لإعادة الحساب بلا ازدواج.
+    /// داخل نافذة متغيرات الدورة **فقط** — لا سطر قبل بدايتها ولا بعد
+    /// نهايتها، فلا يُصرف رصيد معلّق من فترة سابقة داخل دورة لاحقة (0299).
+    /// المعلّق داخل الفترة (صنف بلا قاعدة أو غير محصّل) يبقى مرشحاً ويتحرر
+    /// عند تحقق شرطه، والمحتسبة في دورة أخرى مستبعدة دائماً (لا حساب مزدوج)،
+    /// والمحتسبة في هذه الدورة نفسها تعود مرشحة لإعادة الحساب بلا ازدواج.
     /// </summary>
     public async Task<IReadOnlyList<PayrollCommissionCandidate>> ListCandidatesAsync(
         Guid employeeId, Guid? branchId, DateOnly from, DateOnly to, Guid runId,
@@ -51,14 +51,12 @@ public sealed partial class PayrollCommissionRepository
                   AND (@branchId::uuid IS NULL OR be.branch_id = @branchId)
                   AND NOT be.is_reversed
                   AND be.status = 'posted'
+                  -- نطاق الدورة: لا سطر قبل بداية فترة المتغيرات ولا بعد نهايتها،
+                  -- فلا يُصرف رصيد معلّق من فترة سابقة داخل دورة لاحقة (0299).
+                  AND be.execution_date BETWEEN @from AND @to
                   AND (e.id IS NULL
                        OR e.status <> 'included'
                        OR e.payroll_run_id = @runId)
-                  AND ((be.execution_date BETWEEN @from AND @to)
-                       OR (e.id IS NOT NULL AND e.status <> 'included'
-                           AND be.execution_date <= @to)
-                       OR (e.payroll_run_id = @runId
-                           AND be.execution_date <= @to))
                 ORDER BY be.execution_date, el.id
                 """, new { employeeId, branchId, from, to, runId },
                 cancellationToken: ct))).ToList();

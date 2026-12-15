@@ -150,22 +150,31 @@ public sealed class PayrollCommissionPhase2DbTests : IClassFixture<TestDb>
         Assert.Contains(heldList, e => e.EmployeeId == seed.EmployeeId
                                        && e.Amount == 150m);
 
-        // اكتمال التحصيل (مقدمة تغطي الإجمالي) ثم دورة أبريل: تُفرج كاملة.
-        await SqlAsync("UPDATE bookings SET deposit_amount = total_amount " +
-                       "WHERE branch_id = @branch", new { branch = seed.BranchId });
+        // دورة أبريل قبل التحصيل: لا شيء — لا يُصرف رصيد فترة سابقة (0299).
         var april = (From: new DateOnly(2026, 4, 1), To: new DateOnly(2026, 4, 30));
         var run2 = await RunAsync(april.From, april.To);
-        var released = await engine.CalculateForRunAsync(run2, seed.EmployeeId,
+        var nothingYet = await engine.CalculateForRunAsync(run2, seed.EmployeeId,
             seed.BranchId, april.From, april.To);
+        Assert.Equal(0m, nothingYet.Amount);
+        Assert.Equal(0, nothingYet.IncludedCount);
+        var stillHeld = await repo.ListEntriesAsync(
+            PayrollCommissionEntryStatuses.HeldUncollected, seed.BranchId);
+        Assert.Contains(stillHeld, e => e.EmployeeId == seed.EmployeeId
+                                        && e.Amount == 150m);
+        // اكتمال التحصيل ثم إعادة حساب **دورة مارس** نفسها: تُفرج كاملة.
+        await SqlAsync("UPDATE bookings SET deposit_amount = total_amount " +
+                       "WHERE branch_id = @branch", new { branch = seed.BranchId });
+        var released = await engine.CalculateForRunAsync(run1, seed.EmployeeId,
+            seed.BranchId, march.From, march.To);
         Assert.Equal(150m, released.Amount);
         Assert.Equal(1, released.IncludedCount);
 
-        // إعادة حساب الدورة نفسها: المبلغ نفسه بلا ازدواج.
-        var recalculated = await engine.CalculateForRunAsync(run2, seed.EmployeeId,
-            seed.BranchId, april.From, april.To);
+        // إعادة الحساب: المبلغ نفسه بلا ازدواج.
+        var recalculated = await engine.CalculateForRunAsync(run1, seed.EmployeeId,
+            seed.BranchId, march.From, march.To);
         Assert.Equal(150m, recalculated.Amount);
 
-        // دورة لاحقة: لا شيء — المحتسبة لا تعود أبداً.
+        // دورة لاحقة بعد الصرف: لا شيء — المحتسبة لا تعود أبداً.
         var may = (From: new DateOnly(2026, 5, 1), To: new DateOnly(2026, 5, 31));
         var run3 = await RunAsync(may.From, may.To);
         var later = await engine.CalculateForRunAsync(run3, seed.EmployeeId,
@@ -202,10 +211,14 @@ public sealed class PayrollCommissionPhase2DbTests : IClassFixture<TestDb>
             ItemId = itemId, Method = PayrollCommissionMethods.Quantity,
             QuantityBasis = PayrollCommissionQuantityBases.MeterUnits, UnitValue = 2m
         }, null);
+        // أبريل لا تصرف رصيد مارس المعلّق؛ إعادة حساب مارس تحتسبه (0299).
         var april = (From: new DateOnly(2026, 4, 1), To: new DateOnly(2026, 4, 30));
         var run2 = await RunAsync(april.From, april.To);
-        var counted = await new PayrollCommissionEngine(repo).CalculateForRunAsync(
+        var laterRun = await new PayrollCommissionEngine(repo).CalculateForRunAsync(
             run2, seed.EmployeeId, seed.BranchId, april.From, april.To);
+        Assert.Equal(0m, laterRun.Amount);
+        var counted = await new PayrollCommissionEngine(repo).CalculateForRunAsync(
+            run1, seed.EmployeeId, seed.BranchId, march.From, march.To);
         Assert.Equal(200m, counted.Amount);
     }
 
