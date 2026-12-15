@@ -219,7 +219,7 @@ public sealed partial class PayrollNetCalculationService
         // مصدر بمزود مجهول يرفع خطأ صريحاً بدل صفر صامت.
         var providerContext = await _providers.LoadAsync(ct);
         if (providerContext.BlockingProblems.Count > 0)
-            throw new InvalidOperationException(providerContext.BlockingProblems[0]);
+            throw new InvalidOperationException(providerContext.BlockingProblems[0].MessageAr);
         var providerValues = await _providers.ResolveForEmployeeAsync(providerContext,
             employee.Id, employee.BranchId, from, to, ct);
         foreach (var pair in providerValues) inputs[pair.Key] = pair.Value;

@@ -21,9 +21,16 @@ public partial class CheckRulesPanel
 	/// <summary>إظهار أعمدة الحدود الدقيقة ونطاق التطبيق (مطوية افتراضياً — عرض فقط).</summary>
 	private bool _showAdvanced;
 
-	protected override async Task OnInitializedAsync() =>
+	protected override async Task OnInitializedAsync()
+	{
+		// ترتيب العرض ترتيب تعريف الفحوصات لا أبجدية الكود.
+		var order = Phase == PayrollCheckPhases.PreCalculation
+			? PayrollCheckCodes.Gates : PayrollCheckCodes.PreApprovalChecks;
 		_rules = (await Validation.ListRulesAsync())
-			.Where(r => r.Phase == Phase).ToList();
+			.Where(r => r.Phase == Phase)
+			.OrderBy(r => Array.IndexOf(order, r.CheckCode))
+			.ToList();
+	}
 
 	private async Task SaveAsync(PayrollCheckRule rule)
 	{

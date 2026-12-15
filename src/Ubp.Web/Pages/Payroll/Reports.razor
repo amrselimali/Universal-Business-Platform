@@ -107,10 +107,7 @@ else
 	@if (_issues.Count > 0)
 	{
 		<MudPaper Elevation="0" Class="ubp-card mb-4">
-			<MudTable Items="_issues" Dense="true" Hover="true">
-				<HeaderContent><MudTh>الخطورة</MudTh><MudTh>الكود</MudTh><MudTh>الرسالة</MudTh></HeaderContent>
-				<RowTemplate><MudTd>@context.Severity</MudTd><MudTd>@context.Code</MudTd><MudTd>@context.Message</MudTd></RowTemplate>
-			</MudTable>
+			<PayrollRunIssuesTable Issues="_issues" />
 		</MudPaper>
 	}
 	@if (_tax.Count > 0)

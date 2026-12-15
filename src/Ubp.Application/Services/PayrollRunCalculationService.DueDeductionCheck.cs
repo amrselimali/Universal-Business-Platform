@@ -70,8 +70,11 @@ public sealed partial class PayrollRunCalculationService
         return AddIssueAsync(runId, PayrollIssueSeverities.Warning,
             "PAYROLL_DUE_DEDUCTION_NOT_CALCULATED",
             $"{typeAr} مستحق لموظف غير محسوب في الدورة: {employeeName} — " +
-            $"المبلغ {amountText} — تاريخ الاستحقاق {dateText} | " +
+            $"المبلغ {amountText} — تاريخ الاستحقاق {dateText}. " +
+            "لم يدخل خصم الدورة لأن صاحبه خارج حسابها؛ راجعه حتى لا يمر بصمت.",
             $"{typeEn} due for an employee not calculated in this run: " +
-            $"{employeeName} — amount {amountText} — due date {dateText}", ct);
+            $"{employeeName} — amount {amountText} — due date {dateText}. " +
+            "It did not enter the run deduction because its owner is outside " +
+            "the calculation; review it so it does not pass silently.", ct);
     }
 }

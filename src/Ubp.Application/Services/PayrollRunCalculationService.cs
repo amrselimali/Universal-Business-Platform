@@ -15,7 +15,6 @@ public sealed record PayrollRunCalculationSummary(Guid PayrollRunId, int Employe
 public sealed partial class PayrollRunCalculationService
 {
     private const int BatchSize = 50;
-
     private readonly IPayrollRunRepository _runs;
     private readonly IPayrollFoundationRepository _foundation;
     private readonly IPayrollConfigurationRepository _configuration;
@@ -42,7 +41,6 @@ public sealed partial class PayrollRunCalculationService
     private readonly IPayrollCommissionRepository? _commissionRepository;
     // فحوصات وبوابات المرحلة 3 (0288) — اختيارية، ومعطّلة افتراضياً.
     private readonly PayrollValidationService? _validation;
-
     public PayrollRunCalculationService(IPayrollRunRepository runs,
         IPayrollFoundationRepository foundation,
         IPayrollConfigurationRepository configuration,
@@ -62,25 +60,14 @@ public sealed partial class PayrollRunCalculationService
         PayrollValidationService? validation = null,
         IPayrollCommissionRepository? commissionRepository = null)
     {
-        _runs = runs;
-        _foundation = foundation;
-        _configuration = configuration;
-        _operations = operations;
-        _statutory = statutory;
-        _openingBalances = openingBalances;
-        _employees = employees;
-        _calculator = calculator;
-        _allocations = allocations;
-        _audit = audit;
-        _advances = advances;
-        _policyResolver = policyResolver;
-        _providers = providers;
-        _settings = settings;
-        _permissions = permissions;
-        _shiftRules = shiftRules;
-        _commissions = commissions;
-        _commissionRepository = commissionRepository;
-        _validation = validation;
+        _runs = runs; _foundation = foundation; _configuration = configuration;
+        _operations = operations; _statutory = statutory;
+        _openingBalances = openingBalances; _employees = employees;
+        _calculator = calculator; _allocations = allocations; _audit = audit;
+        _advances = advances; _policyResolver = policyResolver;
+        _providers = providers; _settings = settings; _permissions = permissions;
+        _shiftRules = shiftRules; _commissions = commissions;
+        _commissionRepository = commissionRepository; _validation = validation;
     }
 
     public async Task<PayrollRunCalculationSummary> CalculateRunAsync(Guid runId,
@@ -161,7 +148,7 @@ public sealed partial class PayrollRunCalculationService
             {
                 foreach (var problem in providerContext.BlockingProblems)
                     await AddIssueAsync(runId, PayrollIssueSeverities.Blocking,
-                        problem.Split(':')[0], problem, ct);
+                        problem, ct);
                 var blocked = await TransitionAsync(calculating, PayrollRunStatuses.NeedsCorrection, ct);
                 return new PayrollRunCalculationSummary(runId, employees.Count, 0, 0, 0,
                     providerContext.BlockingProblems.Count, blocked.Status);
@@ -183,7 +170,12 @@ public sealed partial class PayrollRunCalculationService
             {
                 await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
                     "PAYROLL_ATTENDANCE_RULES_APPLY_FAILED",
-                    $"Attendance rules were not applied in-cycle: {ex.Message}", ct);
+                    "لم تُطبَّق قواعد الحضور داخل الدورة، فبقي الحضور كما هو " +
+                    $"قبل الحساب. السبب: {FriendlyDetail(ex)} راجع إعدادات " +
+                    "قواعد الحضور ثم أعد الحساب.",
+                    "Attendance rules were not applied inside the run, so " +
+                    $"attendance stayed as it was. Reason: {FriendlyDetail(ex)} " +
+                    "Review the attendance rule settings, then recalculate.", ct);
             }
         }
 
@@ -214,8 +206,11 @@ public sealed partial class PayrollRunCalculationService
                         PayrollRunEmployeeStatuses.Skipped, employee.BranchId, null,
                         calculationVersion, skipReason, ct);
                     if (skipReason != "PAYROLL_EMPLOYEE_NOT_ACTIVE")
-                        await AddIssueAsync(runId, PayrollIssueSeverities.Warning, skipReason,
-                            $"Employee {employee.Code} skipped: {skipReason}", ct);
+                    {
+                        var (skipAr, skipEn) = SkipMessage(employee, skipReason);
+                        await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
+                            skipReason, skipAr, skipEn, ct);
+                    }
                     continue;
                 }
 
@@ -242,7 +237,11 @@ public sealed partial class PayrollRunCalculationService
                         calculationVersion, ErrorCodeOf(ex), ct);
                     await AddIssueAsync(runId, PayrollIssueSeverities.Blocking,
                         "PAYROLL_EMPLOYEE_CALCULATION_FAILED",
-                        $"Employee {employee.Code}: {ex.Message}", ct);
+                        $"{NameAr(employee)}: فشل حساب مرتبه في الدورة. " +
+                        $"السبب: {FriendlyDetail(ex)} صحّح السبب ثم أعد حساب الدورة.",
+                        $"{NameEn(employee)}: payroll calculation failed in " +
+                        $"this run. Reason: {FriendlyDetail(ex)} Fix the reason, " +
+                        "then recalculate the run.", ct);
                 }
             }
         }
@@ -256,14 +255,17 @@ public sealed partial class PayrollRunCalculationService
                     run.Id, run.VariablesFrom, cutoffDate, run.CutoffAt, ct);
                 foreach (var warning in snapshotWarnings)
                     await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
-                        warning.Split(':')[0], warning, ct);
+                        warning, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 await AddIssueAsync(runId, PayrollIssueSeverities.Warning,
                     PayrollDataProviderService.SnapshotFailedCode,
-                    $"{PayrollDataProviderService.SnapshotFailedCode}: " +
-                    $"provider snapshots were not written: {ex.Message}", ct);
+                    "لم تُحفظ لقطات مصادر البيانات لهذه الدورة (سجل تدقيق " +
+                    $"فقط، ولا يؤثر على مبالغ المرتبات). السبب: {FriendlyDetail(ex)}",
+                    "Data-source snapshots for this run were not saved (audit " +
+                    $"record only; payroll amounts are unaffected). Reason: " +
+                    $"{FriendlyDetail(ex)}", ct);
             }
         }
 
@@ -294,9 +296,4 @@ public sealed partial class PayrollRunCalculationService
             totals.BlockingIssueCount, finalStatus.Status);
     }
 
-    /// <summary>كود خطأ مختصر لتسجيله في سجل تنفيذ الموظف بدون تفاصيل تقنية حساسة.</summary>
-    private static string ErrorCodeOf(Exception ex) =>
-        ex.Message.StartsWith("PAYROLL_", StringComparison.OrdinalIgnoreCase)
-            ? ex.Message.Split(' ')[0]
-            : ex.GetType().Name.ToUpperInvariant();
 }

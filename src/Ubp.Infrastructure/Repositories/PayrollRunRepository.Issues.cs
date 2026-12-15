@@ -15,7 +15,7 @@ public sealed partial class PayrollRunRepository
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollRunIssue>(new CommandDefinition("""
             SELECT id AS Id, payroll_run_id AS PayrollRunId, severity AS Severity, code AS Code,
-                   message AS Message, is_overridden AS IsOverridden, override_reason AS OverrideReason
+                   message AS Message, message_en AS MessageEn, is_overridden AS IsOverridden, override_reason AS OverrideReason
             FROM payroll_run_issues
             WHERE payroll_run_id = @payrollRunId
             ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'blocking' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END,
@@ -30,12 +30,12 @@ public sealed partial class PayrollRunRepository
         await using var connection = await _factory.OpenAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO payroll_run_issues
-                (id, payroll_run_id, severity, code, message, is_overridden, override_reason)
-            VALUES (@Id, @PayrollRunId, @Severity, @Code, @Message, @IsOverridden, @OverrideReason)
+                (id, payroll_run_id, severity, code, message, message_en, is_overridden, override_reason)
+            VALUES (@Id, @PayrollRunId, @Severity, @Code, @Message, @MessageEn, @IsOverridden, @OverrideReason)
             """, new
         {
             issue.Id, issue.PayrollRunId, issue.Severity, issue.Code,
-            issue.Message, issue.IsOverridden, issue.OverrideReason
+            issue.Message, issue.MessageEn, issue.IsOverridden, issue.OverrideReason
         }, cancellationToken: ct));
     }
 

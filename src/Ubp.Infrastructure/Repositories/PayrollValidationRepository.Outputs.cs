@@ -118,12 +118,12 @@ public sealed partial class PayrollValidationRepository
             if (overridden.Contains((code, finding.Message))) continue;
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO payroll_run_issues
-                    (id, payroll_run_id, severity, code, message, is_overridden)
-                VALUES (@id, @runId, @severity, @code, @message, false)
+                    (id, payroll_run_id, severity, code, message, message_en, is_overridden)
+                VALUES (@id, @runId, @severity, @code, @message, @messageEn, false)
                 """, new
             {
                 id = Guid.NewGuid(), runId, severity = finding.Severity,
-                code, message = finding.Message
+                code, message = finding.Message, messageEn = finding.MessageEn
             }, tx, cancellationToken: ct));
         }
         await tx.CommitAsync(ct);

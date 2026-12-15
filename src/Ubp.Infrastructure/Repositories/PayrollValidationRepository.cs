@@ -10,10 +10,18 @@ public sealed class PayrollCheckEvidenceRow
     public Guid? EmployeeId { get; set; }
     public string? EmployeeCode { get; set; }
     public string? EmployeeNameAr { get; set; }
+    public string? EmployeeNameEn { get; set; }
     public int Count { get; set; }
     public decimal Amount { get; set; }
     public decimal Amount2 { get; set; }
+    public decimal Amount3 { get; set; }
+    public decimal Amount4 { get; set; }
+    /// <summary>عيّنة الدليل بالعربية (أسماء/تواريخ/سبب) كما تُعرض في الرسالة.</summary>
     public string? Sample { get; set; }
+    /// <summary>عيّنة الدليل بالإنجليزية؛ فارغة تعني استعمال العربية كما هي.</summary>
+    public string? SampleEn { get; set; }
+    /// <summary>مفتاح سبب/نوع داخلي تترجمه الخدمة في نص الرسالة، لا يُعرض خاماً.</summary>
+    public string? Reason { get; set; }
 }
 
 /// <summary>
@@ -69,6 +77,38 @@ public interface IPayrollValidationRepository
         Guid? branchId, DateOnly to, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCheckEvidenceRow>> MissingEmployeeDataAsync(
         Guid? branchId, CancellationToken ct = default);
+
+    // تحققات 0304 — قراءة فقط على بيانات الدورة وفترتها وفرعها.
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> NetChangeVsPreviousAsync(PayrollRun run,
+        decimal percentLimit, decimal amountLimit, bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> ZeroPayWithActivityAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> AbnormalDayHoursAsync(PayrollRun run,
+        decimal maxHours, bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> ExecutedWithoutCommissionAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> TwoCommissionItemsSameCategoryAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> DuplicateEmployeeRecordsAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> ApprovedAdjustmentWithoutItemAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> AdjustmentInMultipleRunsAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> CommissionOnUncollectedAsync(PayrollRun run,
+        decimal tolerance, bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> CommissionOverCapAsync(PayrollRun run,
+        decimal minExcess, bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> DueInstallmentNotInRunAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> HourlyMissingRateOrHoursAsync(PayrollRun run,
+        bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> ResultLinesMismatchAsync(PayrollRun run,
+        decimal tolerance, bool executorsOnly, CancellationToken ct = default);
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> UnapprovedDraftsAsync(PayrollRun run,
+        CancellationToken ct = default);
+    /// <summary>سماح تحصيل العمولات من إعدادات المحرك (لتحقق 9 عند حد صفر).</summary>
+    Task<decimal> CommissionCollectionToleranceAsync(CancellationToken ct = default);
 }
 
 public sealed partial class PayrollValidationRepository : IPayrollValidationRepository

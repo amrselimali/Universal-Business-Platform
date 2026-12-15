@@ -58,23 +58,7 @@ else
 			<MudTextField @bind-Value="_overrideReason" Label="سبب التجاوز (إلزامي)" Variant="Variant.Outlined"
 						  Class="mb-3" />
 
-			<MudTable Items="_issues" Dense="true" Hover="true">
-				<HeaderContent><MudTh>الخطورة</MudTh><MudTh>الكود</MudTh><MudTh>الرسالة</MudTh><MudTh>تجاوز</MudTh><MudTh></MudTh></HeaderContent>
-				<RowTemplate>
-					<MudTd><MudChip T="string" Size="Size.Small" Color="@SeverityColor(context.Severity)">@context.Severity</MudChip></MudTd>
-					<MudTd><span class="ubp-code">@context.Code</span></MudTd>
-					<MudTd>@context.Message</MudTd>
-					<MudTd>@(context.IsOverridden ? "نعم" : "لا")</MudTd>
-					<MudTd>
-						@if (!context.IsOverridden && PayrollRunWorkflow.IsBlocker(context.Severity))
-						{
-							<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-									   OnClick="@(() => OverrideAsync(context.Id))">تجاوز بسبب</MudButton>
-						}
-					</MudTd>
-				</RowTemplate>
-				<NoRecordsContent><MudText Class="pa-4">لا توجد ملاحظات — الدورة جاهزة للمراجعة.</MudText></NoRecordsContent>
-			</MudTable>
+			<PayrollRunIssuesTable Issues="_issues" OnOverride="OverrideAsync" />
 		</MudPaper>
 	}
 }
@@ -172,7 +156,4 @@ else
 		_ => Color.Info
 	};
 
-	private static Color SeverityColor(string severity) =>
-		PayrollRunWorkflow.IsBlocker(severity) ? Color.Error
-			: severity == PayrollIssueSeverities.Warning ? Color.Warning : Color.Info;
 }

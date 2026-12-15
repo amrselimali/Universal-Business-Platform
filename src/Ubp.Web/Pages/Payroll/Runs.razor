@@ -220,12 +220,7 @@ else
 			@if (_issues.Count > 0)
 			{
 				<MudText Typo="Typo.subtitle2" Class="mt-4">ملاحظات الدورة (@_issues.Count)</MudText>
-				<MudTable Items="_issues" Dense="true">
-					<HeaderContent><MudTh>الخطورة</MudTh><MudTh>الكود</MudTh><MudTh>الرسالة</MudTh><MudTh>تجاوز</MudTh></HeaderContent>
-					<RowTemplate>
-						<MudTd>@context.Severity</MudTd><MudTd>@context.Code</MudTd><MudTd>@context.Message</MudTd><MudTd>@(context.IsOverridden ? "نعم" : "لا")</MudTd>
-					</RowTemplate>
-				</MudTable>
+				<PayrollRunIssuesTable Issues="_issues" />
 			}
 			@if (_stats is { Total: > 0 })
 			{

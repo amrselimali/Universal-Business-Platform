@@ -60,16 +60,27 @@ public sealed partial class PayrollRunCalculationService
                 if (cell is not { IsActive: true })
                     await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                         "PAYROLL_COMMISSION_TARGET_NOT_ACTIVATED",
-                        $"Employee {employee.Code}: commission {targetAmount:N2} targets " +
-                        $"payroll item '{target.Code}' not activated in the employee " +
-                        "file, so it does not appear in the run.", ct);
+                        $"{NameAr(employee)}: عمولة بمبلغ {targetAmount:N2} " +
+                        $"موجَّهة لبند «{target.NameAr}» غير المفعّل في ملفه، " +
+                        "فلن تظهر في الدورة. فعّل البند للموظف ثم أعد الحساب.",
+                        $"{NameEn(employee)}: commission of {targetAmount:N2} " +
+                        $"targets the item '{target.NameEn ?? target.NameAr}', " +
+                        "which is not active in the employee's file, so it will " +
+                        "not appear in the run. Activate the item, then recalculate.",
+                        ct);
                 else if (cell.Amount != 0)
                     await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                         "PAYROLL_COMMISSION_TARGET_HAS_VALUE",
-                        $"Employee {employee.Code}: payroll item '{target.Code}' carries " +
-                        $"cell value {cell.Amount:N2}; commission items take the engine " +
-                        $"amount {targetAmount:N2} only, so the cell value is ignored " +
-                        "in the run and in contract gross — set it to zero.", ct);
+                        $"{NameAr(employee)}: بند العمولة «{target.NameAr}» في " +
+                        $"ملفه فيه قيمة ثابتة {cell.Amount:N2}، وبنود العمولة " +
+                        $"تأخذ مبلغ المحرك فقط ({targetAmount:N2})، فتُتجاهل " +
+                        "القيمة الثابتة في الدورة وفي إجمالي العقد. صفّرها من ملفه.",
+                        $"{NameEn(employee)}: the commission item " +
+                        $"'{target.NameEn ?? target.NameAr}' carries a fixed " +
+                        $"value of {cell.Amount:N2} in the file; commission items " +
+                        $"take the engine amount only ({targetAmount:N2}), so the " +
+                        "fixed value is ignored in the run and in contract gross. " +
+                        "Set it to zero in the profile.", ct);
             }
             mergedInputs["COMMISSION_TOTAL"] = commission.Amount;
             if (string.Equals(settings.ExecutionProviderMode,
@@ -79,24 +90,38 @@ public sealed partial class PayrollRunCalculationService
             if (commission.HeldUnlistedCount > 0)
                 await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                     "PAYROLL_COMMISSION_HELD_UNLISTED",
-                    $"Employee {employee.Code}: {commission.HeldUnlistedCount} executed " +
-                    $"line(s) held, item not in commission rules " +
-                    $"(revenue {commission.HeldUnlistedRevenue:N2}); list the item or " +
-                    "exclude it in the commissions screen.", ct);
+                    $"{NameAr(employee)}: عنده {commission.HeldUnlistedCount} " +
+                    "جلسة منفذة عمولتها معلّقة لأن الصنف أو تصنيفه بلا قاعدة " +
+                    $"عمولة (إيرادها {commission.HeldUnlistedRevenue:N2}). " +
+                    "أضف قاعدة من شاشة العمولات أو استبعد الصنف صراحة.",
+                    $"{NameEn(employee)}: has {commission.HeldUnlistedCount} " +
+                    "performed session(s) with held commission because the item " +
+                    "or its category has no commission rule (revenue " +
+                    $"{commission.HeldUnlistedRevenue:N2}). Add a rule in the " +
+                    "commissions screen or explicitly exclude the item.", ct);
             if (commission.OldHeldCount > 0)
                 await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                     "PAYROLL_COMMISSION_OLD_HELD",
-                    $"Employee {employee.Code}: {commission.OldHeldCount} held " +
-                    $"commission(s) before the variables period " +
-                    $"({commission.OldHeldAmount:N2}) are not in this run; " +
-                    "see the held-before-period follow-up list in the " +
+                    $"{NameAr(employee)}: عنده {commission.OldHeldCount} عمولة " +
+                    "معلّقة من قبل فترة المتغيرات بمبلغ " +
+                    $"{commission.OldHeldAmount:N2}، وهي ليست في هذه الدورة. " +
+                    "راجعها في قائمة متابعة المعلّقات قبل الفترة في شاشة العمولات.",
+                    $"{NameEn(employee)}: has {commission.OldHeldCount} held " +
+                    "commission(s) from before the variables period worth " +
+                    $"{commission.OldHeldAmount:N2}, and they are not in this " +
+                    "run. See the held-before-period follow-up list in the " +
                     "commissions screen.", ct);
             if (commission.HeldUncollectedCount > 0)
                 await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                     "PAYROLL_COMMISSION_HELD_UNCOLLECTED",
-                    $"Employee {employee.Code}: {commission.HeldUncollectedCount} " +
-                    $"commission line(s) held until collection " +
-                    $"({commission.HeldUncollectedAmount:N2}).", ct);
+                    $"{NameAr(employee)}: عنده {commission.HeldUncollectedCount} " +
+                    "عمولة معلّقة حتى يكتمل تحصيل إيرادها، بمبلغ " +
+                    $"{commission.HeldUncollectedAmount:N2}. ستدخل أول دورة " +
+                    "بعد اكتمال التحصيل.",
+                    $"{NameEn(employee)}: has {commission.HeldUncollectedCount} " +
+                    "commission(s) held until their revenue is fully collected, " +
+                    $"worth {commission.HeldUncollectedAmount:N2}. They will " +
+                    "enter the first run after collection completes.", ct);
         }
 
         // حارس أجر الجلسة: أجر جلسة في فترة المتغيرات مع مرتب مفعَّل
@@ -110,8 +135,11 @@ public sealed partial class PayrollRunCalculationService
                 guardMode == PayrollSessionFeeGuardModes.Blocking
                     ? PayrollIssueSeverities.Blocking : PayrollIssueSeverities.Warning,
                 "PAYROLL_SESSION_FEE_WITH_SALARY",
-                $"Employee {employee.Code}: session fees {sessionFees:N2} in the " +
-                "variables period while a salary is activated; check for " +
-                "double payment.", ct);
+                $"{NameAr(employee)}: صُرف له أجر جلسات {sessionFees:N2} في " +
+                "فترة المتغيرات مع أن له مرتباً مفعّلاً في الدورة. راجع حتى " +
+                "لا يُدفع له مرتين عن نفس العمل.",
+                $"{NameEn(employee)}: was paid session fees of {sessionFees:N2} " +
+                "in the variables period while also having an active salary " +
+                "in the run. Check that the same work is not paid twice.", ct);
     }
 }

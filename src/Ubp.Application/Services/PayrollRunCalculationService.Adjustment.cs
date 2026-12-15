@@ -83,7 +83,12 @@ public sealed partial class PayrollRunCalculationService
             await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1, PayrollRunEmployeeStatuses.Failed,
                 employee.BranchId, null, calculationVersion, ErrorCodeOf(ex), ct);
             await AddIssueAsync(runId, PayrollIssueSeverities.Blocking,
-                "PAYROLL_EMPLOYEE_CALCULATION_FAILED", $"Employee {employee.Code}: {ex.Message}", ct);
+                "PAYROLL_EMPLOYEE_CALCULATION_FAILED",
+                $"{NameAr(employee)}: فشل حساب تسويته في الدورة. " +
+                $"السبب: {FriendlyDetail(ex)} صحّح السبب ثم أعد حساب الدورة.",
+                $"{NameEn(employee)}: adjustment calculation failed in this " +
+                $"run. Reason: {FriendlyDetail(ex)} Fix the reason, then " +
+                "recalculate the run.", ct);
             return PayrollAdjustmentOutcome.Failed;
         }
     }

@@ -13,6 +13,21 @@ public static class PayrollCheckCodes
     public const string ExecutionWithoutAttendance = "execution_without_attendance";
     public const string UnitPriceOutOfRange = "unit_price_out_of_range";
     public const string SuspectDeductions = "suspect_deductions";
+    // تحققات 0304 الأربعة عشر — معطّلة افتراضياً كبقية الفحوصات.
+    public const string NetChangeVsPrevious = "net_change_vs_previous";
+    public const string ZeroPayWithActivity = "zero_pay_with_activity";
+    public const string AbnormalDayHours = "abnormal_day_hours";
+    public const string ExecutedSessionWithoutCommission = "executed_session_without_commission";
+    public const string TwoCommissionItemsSameCategory = "two_commission_items_same_category";
+    public const string DuplicateEmployeeRecord = "duplicate_employee_record";
+    public const string ApprovedAdjustmentWithoutItem = "approved_adjustment_without_item";
+    public const string AdjustmentInMultipleRuns = "adjustment_in_multiple_runs";
+    public const string CommissionOnUncollectedRevenue = "commission_on_uncollected_revenue";
+    public const string CommissionOverCap = "commission_over_cap";
+    public const string DueLoanInstallmentNotInRun = "due_loan_installment_not_in_run";
+    public const string HourlyEmployeeMissingRateOrHours = "hourly_employee_missing_rate_or_hours";
+    public const string ResultLinesTotalMismatch = "result_lines_total_mismatch";
+    public const string UnapprovedDraftsAffectingPayroll = "unapproved_drafts_affecting_payroll";
     public const string GateIncompletePunches = "gate_incomplete_punches";
     public const string GateHeldCommissions = "gate_held_commissions";
     public const string GateMissingEmployeeData = "gate_missing_employee_data";
@@ -22,13 +37,24 @@ public static class PayrollCheckCodes
     public static readonly string[] DataChecks =
     {
         ExecutionWithoutRevenue, AttendanceWithoutExecution,
-        ExecutionWithoutAttendance, UnitPriceOutOfRange
+        ExecutionWithoutAttendance, UnitPriceOutOfRange,
+        AbnormalDayHours, ExecutedSessionWithoutCommission,
+        TwoCommissionItemsSameCategory, DuplicateEmployeeRecord,
+        ApprovedAdjustmentWithoutItem, HourlyEmployeeMissingRateOrHours,
+        UnapprovedDraftsAffectingPayroll
     };
 
     public static readonly string[] PreApprovalChecks =
     {
         ExecutionWithoutRevenue, AttendanceWithoutExecution,
-        ExecutionWithoutAttendance, UnitPriceOutOfRange, SuspectDeductions
+        ExecutionWithoutAttendance, UnitPriceOutOfRange, SuspectDeductions,
+        NetChangeVsPrevious, ZeroPayWithActivity, AbnormalDayHours,
+        ExecutedSessionWithoutCommission, TwoCommissionItemsSameCategory,
+        DuplicateEmployeeRecord, ApprovedAdjustmentWithoutItem,
+        AdjustmentInMultipleRuns, CommissionOnUncollectedRevenue,
+        CommissionOverCap, DueLoanInstallmentNotInRun,
+        HourlyEmployeeMissingRateOrHours, ResultLinesTotalMismatch,
+        UnapprovedDraftsAffectingPayroll
     };
 
     public static readonly string[] Gates =
@@ -72,7 +98,8 @@ public sealed class PayrollCheckRule
 
 /// <summary>نتيجة فحص واحدة بالدليل — تُسجَّل ملاحظة على الدورة بلا أي خصم تلقائي.</summary>
 public sealed record PayrollCheckFinding(
-    string CheckCode, string Severity, Guid? EmployeeId, string Message);
+    string CheckCode, string Severity, Guid? EmployeeId, string Message,
+    string? MessageEn = null);
 
 /// <summary>نطاق سعر وحدة تنفيذ لصنف واحد (يتغلب على النطاق العام).</summary>
 public sealed class PayrollItemPriceRange

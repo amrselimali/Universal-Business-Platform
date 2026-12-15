@@ -11,7 +11,7 @@ namespace Ubp.Application.Services;
 /// تُنتج ملاحظات بالدليل على الدورة فقط — لا خصم تلقائي أبداً — وشدّتها
 /// (تنبيه/مانعة) وحدودها وتفعيلها من الشاشة؛ والمعطّل لا ينتج شيئاً.
 /// </summary>
-public sealed class PayrollValidationService
+public sealed partial class PayrollValidationService
 {
     private readonly IPayrollValidationRepository _repo;
     private readonly PermissionService _permissions;
@@ -170,9 +170,12 @@ public sealed class PayrollValidationService
             };
             var allowed = (int)(gate.ThresholdValue ?? 0);
             if (rows.Sum(r => r.Count) <= allowed) continue;
-            findings.AddRange(rows.Select(row => new PayrollCheckFinding(
-                gate.CheckCode, gate.Severity, row.EmployeeId,
-                GateMessage(gate.CheckCode, row))));
+            findings.AddRange(rows.Select(row =>
+            {
+                var (ar, en) = GateMessage(gate.CheckCode, row);
+                return new PayrollCheckFinding(
+                    gate.CheckCode, gate.Severity, row.EmployeeId, ar, en);
+            }));
         }
         return findings;
     }
@@ -181,69 +184,4 @@ public sealed class PayrollValidationService
     public Task RecordFindingsAsync(Guid runId,
         IReadOnlyList<PayrollCheckFinding> findings, CancellationToken ct = default) =>
         _repo.ReplaceValidationIssuesAsync(runId, findings, ct);
-
-    private async Task<IReadOnlyList<PayrollCheckFinding>> EvaluateAsync(
-        PayrollCheckRule rule, PayrollRun run, string severity, CancellationToken ct,
-        string? findingCode = null)
-    {
-        var executorsOnly = rule.AppliesTo == PayrollCheckAppliesTo.Executors;
-        var rows = rule.CheckCode switch
-        {
-            PayrollCheckCodes.ExecutionWithoutRevenue =>
-                await _repo.ExecutionWithoutRevenueAsync(run.BranchId,
-                    run.VariablesFrom, run.VariablesTo,
-                    rule.ThresholdValue ?? 0, executorsOnly, ct),
-            PayrollCheckCodes.AttendanceWithoutExecution =>
-                await _repo.AttendanceWithoutExecutionAsync(run.BranchId,
-                    run.VariablesFrom, run.VariablesTo,
-                    Math.Max(1, (int)(rule.ThresholdValue ?? 1)), executorsOnly, ct),
-            PayrollCheckCodes.ExecutionWithoutAttendance =>
-                await _repo.ExecutionWithoutAttendanceAsync(run.BranchId,
-                    run.VariablesFrom, run.VariablesTo,
-                    Math.Max(1, (int)(rule.ThresholdValue ?? 1)),
-                    (int)(rule.ThresholdValue2 ?? 0), executorsOnly, ct),
-            PayrollCheckCodes.UnitPriceOutOfRange =>
-                await _repo.UnitPriceOutOfRangeAsync(run.BranchId,
-                    run.VariablesFrom, run.VariablesTo,
-                    rule.ThresholdValue, rule.ThresholdValue2, executorsOnly, ct),
-            PayrollCheckCodes.SuspectDeductions =>
-                await _repo.SuspectDeductionsAsync(run.Id,
-                    rule.ThresholdValue ?? 0, rule.ThresholdValue2 ?? 0, ct),
-            _ => Array.Empty<PayrollCheckEvidenceRow>()
-        };
-        return rows.Select(row => new PayrollCheckFinding(
-            findingCode ?? rule.CheckCode, severity, row.EmployeeId,
-            CheckMessage(rule.CheckCode, row))).ToList();
-    }
-
-    private static string Who(PayrollCheckEvidenceRow row) =>
-        $"{row.EmployeeCode} — {row.EmployeeNameAr}";
-
-    private static string CheckMessage(string code, PayrollCheckEvidenceRow row) => code switch
-    {
-        PayrollCheckCodes.ExecutionWithoutRevenue =>
-            $"{Who(row)}: {row.Count} سطر تنفيذ بلا إيراد مقابل (إجمالي {row.Amount:0.00})" +
-            (row.Sample is null ? "" : $" — حجوزات: {row.Sample}"),
-        PayrollCheckCodes.AttendanceWithoutExecution =>
-            $"{Who(row)}: حضور {row.Count} يوم ({row.Amount:0.##} ساعة) بلا أي تنفيذ في الفترة",
-        PayrollCheckCodes.ExecutionWithoutAttendance =>
-            $"{Who(row)}: {row.Count} سطر تنفيذ بإيراد {row.Amount2:0.00} وحضور {row.Amount:0} يوم فقط",
-        PayrollCheckCodes.UnitPriceOutOfRange =>
-            $"{Who(row)}: {row.Count} سطر تنفيذ بسعر وحدة خارج النطاق ({row.Amount:0.00}–{row.Amount2:0.00}) — {row.Sample}",
-        PayrollCheckCodes.SuspectDeductions =>
-            $"{Who(row)}: خصومات {row.Amount:0.00} من إجمالي {row.Amount2:0.00} — الدليل: {row.Sample ?? "—"} (بلا خصم تلقائي؛ للمراجعة فقط)",
-        _ => $"{Who(row)}: {row.Count}"
-    };
-
-    private static string GateMessage(string code, PayrollCheckEvidenceRow row) => code switch
-    {
-        PayrollCheckCodes.GateIncompletePunches =>
-            $"{Who(row)}: {row.Count} بصمة ناقصة قبل الحساب" +
-            (row.Sample is null ? "" : $" — أيام: {row.Sample}"),
-        PayrollCheckCodes.GateHeldCommissions =>
-            $"{Who(row)}: {row.Count} عمولة معلّقة ({row.Sample}) بمبلغ {row.Amount:0.00}",
-        PayrollCheckCodes.GateMissingEmployeeData =>
-            $"{Who(row)}: بيانات مرتبات ناقصة ({(row.Sample == "no_profile" ? "بلا ملف مرتبات" : "بلا بنود مفعّلة")})",
-        _ => $"{Who(row)}: {row.Count}"
-    };
 }

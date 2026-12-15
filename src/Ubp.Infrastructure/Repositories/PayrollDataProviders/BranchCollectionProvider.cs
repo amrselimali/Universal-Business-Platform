@@ -12,7 +12,7 @@ namespace Ubp.Infrastructure.Repositories;
 public interface IPayrollDataProviderNotes
 {
     /// <summary>يعيد التنبيهات المتراكمة ويُفرغها (مرة واحدة لكل دورة).</summary>
-    IReadOnlyList<string> DrainNotes();
+    IReadOnlyList<PayrollIssueText> DrainNotes();
 }
 
 /// <summary>
@@ -35,7 +35,7 @@ public interface IPayrollDataProviderNotes
 public sealed class BranchCollectionPayrollDataProvider
     : PayrollDataProviderBase, IPayrollDataProviderNotes
 {
-    private readonly List<string> _notes = new();
+    private readonly List<PayrollIssueText> _notes = new();
 
     public BranchCollectionPayrollDataProvider(IDbConnectionFactory factory) : base(factory) { }
 
@@ -112,15 +112,21 @@ public sealed class BranchCollectionPayrollDataProvider
             """, new { branchId, to = query.To }, cancellationToken: ct));
         if (open > 0)
         {
-            var note = $"{PayrollBranchAdminFee.OpenShiftIssueCode}: branch {branchId}: " +
-                $"{open} shift(s) still open up to {query.To:yyyy-MM-dd}; branch collection " +
-                "counts closed shifts only, so the admin fee is understated until they close.";
+            var note = new PayrollIssueText(PayrollBranchAdminFee.OpenShiftIssueCode,
+                $"يوجد {open} شفت ما زال مفتوحاً في الفرع حتى " +
+                $"{query.To:dd/MM/yyyy}، وتحصيل الفرع يُحسب من الشفتات " +
+                "المقفلة فقط، فرسم إدارة الفرع أقل من الحقيقي حتى تُقفل " +
+                "هذه الشفتات. أقفلها ثم أعد حساب الدورة.",
+                $"There are {open} shift(s) still open in the branch up to " +
+                $"{query.To:dd/MM/yyyy}, and branch collection counts closed " +
+                "shifts only, so the branch management fee is understated " +
+                "until they close. Close them, then recalculate the run.");
             if (!_notes.Contains(note)) _notes.Add(note);
         }
         return total;
     }
 
-    public IReadOnlyList<string> DrainNotes()
+    public IReadOnlyList<PayrollIssueText> DrainNotes()
     {
         var notes = _notes.ToList();
         _notes.Clear();

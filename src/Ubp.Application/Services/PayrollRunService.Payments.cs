@@ -160,9 +160,15 @@ public sealed partial class PayrollRunService
             PayrollRunId = runId,
             Severity = PayrollIssueSeverities.Warning,
             Code = "PAYROLL_NEGATIVE_NET_EXCLUDED",
-            Message = $"Excluded from payment target: {excluded.Count} employee(s) with " +
-                $"non-positive net (total {excluded.Sum(x => x.NetAmount):0.00}); " +
-                "they are not paid and do not count as paid."
+            Message = $"يوجد {excluded.Count} موظف صافيه صفر أو سالب " +
+                $"(مجموع صوافيهم {excluded.Sum(x => x.NetAmount):0.00})، " +
+                "فهم مستثنون من هدف الدفع: لا يُصرف لهم ولا يُحسبون مدفوعين. " +
+                "راجع خصوماتهم قبل إغلاق الدورة.",
+            MessageEn = $"There are {excluded.Count} employee(s) with zero " +
+                $"or negative net pay (total {excluded.Sum(x => x.NetAmount):0.00}), " +
+                "so they are excluded from the payment target: they are not " +
+                "paid and do not count as paid. Review their deductions " +
+                "before closing the run."
         }, ct);
     }
 

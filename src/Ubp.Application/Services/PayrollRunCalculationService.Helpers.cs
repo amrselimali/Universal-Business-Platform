@@ -77,9 +77,87 @@ public sealed partial class PayrollRunCalculationService
         return run;
     }
 
-    private Task AddIssueAsync(Guid runId, string severity, string code, string message, CancellationToken ct) =>
+    /// <summary>ملاحظة دورة بنصين واضحين (0304): عربي وإنجليزي، بلا أكواد في النص.</summary>
+    private Task AddIssueAsync(Guid runId, string severity, string code,
+        string messageAr, string messageEn, CancellationToken ct) =>
         _runs.AddIssueAsync(new PayrollRunIssue
         {
-            Id = Guid.NewGuid(), PayrollRunId = runId, Severity = severity, Code = code, Message = message
+            Id = Guid.NewGuid(), PayrollRunId = runId, Severity = severity,
+            Code = code, Message = messageAr, MessageEn = messageEn
         }, ct);
+
+    private Task AddIssueAsync(Guid runId, string severity, PayrollIssueText text,
+        CancellationToken ct) =>
+        AddIssueAsync(runId, severity, text.Code, text.MessageAr, text.MessageEn, ct);
+
+    /// <summary>اسم الموظف للعرض في الملاحظات بكل لغة (الاسم لا الكود).</summary>
+    private static string NameAr(Employee employee) =>
+        string.IsNullOrWhiteSpace(employee.NameAr) ? "موظف" : employee.NameAr;
+
+    private static string NameEn(Employee employee) =>
+        !string.IsNullOrWhiteSpace(employee.NameEn) ? employee.NameEn!
+        : NameAr(employee);
+
+    /// <summary>سبب تخطي موظف في الحساب بصياغة مفهومة بلغتين.</summary>
+    private static (string Ar, string En) SkipMessage(Employee employee, string reason) =>
+        reason switch
+        {
+            "PAYROLL_EMPLOYEE_TERMINATED" => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة لأن خدمته منتهية.",
+                $"{NameEn(employee)}: was not calculated in this run because " +
+                "their service has ended."),
+            "PAYROLL_EMPLOYEE_OUT_OF_RUN_BRANCH" => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة لأنه من فرع آخر " +
+                "غير فرع الدورة.",
+                $"{NameEn(employee)}: was not calculated in this run because " +
+                "they belong to a different branch than the run."),
+            "PAYROLL_EMPLOYEE_PROFILE_MISSING" => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة لأنه ليس له ملف " +
+                "مرتبات. أنشئ ملفه وفعّل بنوده ثم أعد الحساب.",
+                $"{NameEn(employee)}: was not calculated in this run because " +
+                "they have no payroll profile. Create the profile, activate " +
+                "its items, then recalculate."),
+            "PAYROLL_EMPLOYEE_SUSPENDED" => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة لأن ملف مرتباته موقوف.",
+                $"{NameEn(employee)}: was not calculated in this run because " +
+                "their payroll profile is suspended."),
+            "PAYROLL_EMPLOYEE_SERVICE_ENDED" => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة لأن تاريخ انتهاء " +
+                "خدمته قبل بداية فترة المرتب.",
+                $"{NameEn(employee)}: was not calculated in this run because " +
+                "their service end date is before the salary period starts."),
+            "PAYROLL_EMPLOYEE_NOT_APPROVED" => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة لأن ملف مرتباته " +
+                "غير معتمد بعد. اعتمد الملف ثم أعد الحساب.",
+                $"{NameEn(employee)}: was not calculated in this run because " +
+                "their payroll profile is not approved yet. Approve the " +
+                "profile, then recalculate."),
+            "PAYROLL_EMPLOYEE_OUT_OF_RUN_GROUP" => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة لأنه ليس من مجموعة " +
+                "المرتبات المحددة لهذه الدورة.",
+                $"{NameEn(employee)}: was not calculated in this run because " +
+                "they are not in the payroll group chosen for this run."),
+            _ => (
+                $"{NameAr(employee)}: لم يُحسب في الدورة. راجع ملف مرتباته " +
+                "وحالته ثم أعد الحساب.",
+                $"{NameEn(employee)}: was not calculated in this run. Review " +
+                "the payroll profile and status, then recalculate.")
+        };
+
+    /// <summary>نص خطأ مفهوم: يُنزع أي كود تقني من أول الرسالة قبل العرض.</summary>
+    private static string FriendlyDetail(Exception ex)
+    {
+        var text = ex.Message.Trim();
+        var colon = text.IndexOf(':');
+        if (colon > 0 && text[..colon].All(c =>
+                char.IsUpper(c) || char.IsDigit(c) || c == '_'))
+            text = text[(colon + 1)..].Trim();
+        return text;
+    }
+
+    /// <summary>كود خطأ مختصر لسجل تنفيذ الموظف بدون تفاصيل تقنية حساسة.</summary>
+    private static string ErrorCodeOf(Exception ex) =>
+        ex.Message.StartsWith("PAYROLL_", StringComparison.OrdinalIgnoreCase)
+            ? ex.Message.Split(' ')[0]
+            : ex.GetType().Name.ToUpperInvariant();
 }

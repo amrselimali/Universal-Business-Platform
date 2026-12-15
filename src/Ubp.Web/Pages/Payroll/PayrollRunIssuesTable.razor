@@ -1,0 +1,50 @@
+@inject UiCulture T
+
+@* ملاحظات دورة المرتبات (0304): رسالة واضحة بلغة الواجهة الحالية وشدّة
+   مترجمة، بلا عمود كود تقني. زر التجاوز اختياري لشاشة المراجعة. *@
+<MudTable Items="Issues" Dense="true" Hover="true">
+	<HeaderContent>
+		<MudTh>@T.T("payroll.issue.severity")</MudTh>
+		<MudTh>@T.T("payroll.issue.message")</MudTh>
+		<MudTh>@T.T("payroll.issue.overridden")</MudTh>
+		@if (OnOverride.HasDelegate)
+		{
+			<MudTh></MudTh>
+		}
+	</HeaderContent>
+	<RowTemplate>
+		<MudTd>
+			<MudChip T="string" Size="Size.Small" Color="@SeverityColor(context.Severity)">
+				@T.T($"payroll.issue.severity_{context.Severity}")
+			</MudChip>
+		</MudTd>
+		<MudTd>@context.DisplayMessage(T.Language == "en")</MudTd>
+		<MudTd>@(context.IsOverridden ? T.T("common.yes") : T.T("common.no"))</MudTd>
+		@if (OnOverride.HasDelegate)
+		{
+			<MudTd>
+				@if (!context.IsOverridden && PayrollRunWorkflow.IsBlocker(context.Severity))
+				{
+					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
+					           OnClick="@(() => OnOverride.InvokeAsync(context.Id))">
+						@T.T("payroll.issue.override")
+					</MudButton>
+				}
+			</MudTd>
+		}
+	</RowTemplate>
+	<NoRecordsContent>
+		<MudText Class="pa-4">@T.T("payroll.issue.none")</MudText>
+	</NoRecordsContent>
+</MudTable>
+
+@code {
+	[Parameter] public IReadOnlyList<PayrollRunIssue> Issues { get; set; } =
+		Array.Empty<PayrollRunIssue>();
+	[Parameter] public EventCallback<Guid> OnOverride { get; set; }
+
+	private static Color SeverityColor(string severity) =>
+		PayrollRunWorkflow.IsBlocker(severity) ? Color.Error
+			: severity == PayrollIssueSeverities.Warning ? Color.Warning
+			: Color.Info;
+}

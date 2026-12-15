@@ -137,7 +137,7 @@ public sealed partial class PayrollValidationPhase3DbTests : IClassFixture<TestD
     public async Task Seeds_are_disabled_and_outputs_have_editable_defaults()
     {
         var rules = await Repo().ListRulesAsync();
-        Assert.Equal(9, rules.Count);
+        Assert.Equal(23, rules.Count);
         Assert.All(rules, r => Assert.False(r.IsEnabled));
         var denominations = await Repo().ListDenominationsAsync();
         Assert.Contains(denominations, d => d.Value == 200m && d.IsEnabled);

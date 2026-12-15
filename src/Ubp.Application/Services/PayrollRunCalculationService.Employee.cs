@@ -104,9 +104,15 @@ public sealed partial class PayrollRunCalculationService
                     alertMode == PayrollNoAttendanceAlertModes.Blocking
                         ? PayrollIssueSeverities.Blocking : PayrollIssueSeverities.Warning,
                     "PAYROLL_NO_ATTENDANCE_PERIOD",
-                    $"Employee {employee.Code}: no attendance in the variables period " +
-                    $"({run.VariablesFrom:yyyy-MM-dd}..{variablesTo:yyyy-MM-dd}); " +
-                    "missing-day deduction was not applied.", ct);
+                    $"{NameAr(employee)}: لا يوجد له أي حضور في فترة " +
+                    $"المتغيرات ({run.VariablesFrom:dd/MM/yyyy} - " +
+                    $"{variablesTo:dd/MM/yyyy})، فلم يُطبَّق خصم الأيام " +
+                    "المفقودة عليه. راجع حضوره أو إجازاته قبل الاعتماد.",
+                    $"{NameEn(employee)}: has no attendance at all in the " +
+                    $"variables period ({run.VariablesFrom:dd/MM/yyyy} - " +
+                    $"{variablesTo:dd/MM/yyyy}), so the missing-day deduction " +
+                    "was not applied. Review attendance or leave before approval.",
+                    ct);
             }
             // حالات بصمة ناقصة قبل الحساب (0286): تنبيه يوجّه لقائمة الحالات في
             // شاشة الحضور للاعتماد/التعديل — لا استكمال تلقائي في الحساب.
@@ -114,9 +120,13 @@ public sealed partial class PayrollRunCalculationService
             if (effectiveAttendance.IncompletePunchEnabled && incompleteDays > 0)
                 await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
                     "PAYROLL_INCOMPLETE_PUNCH",
-                    $"Employee {employee.Code}: {incompleteDays} incomplete punch day(s) " +
-                    "in the variables period; review them in the attendance screen " +
-                    "before approving the run.", ct);
+                    $"{NameAr(employee)}: عنده {incompleteDays} يوم بصمة " +
+                    "ناقصة في فترة المتغيرات (دخول بلا خروج أو العكس). " +
+                    "راجعها واعتمدها أو عدّلها من شاشة الحضور قبل اعتماد الدورة.",
+                    $"{NameEn(employee)}: has {incompleteDays} day(s) with an " +
+                    "incomplete punch in the variables period (in without out, " +
+                    "or the reverse). Review and approve or fix them in the " +
+                    "attendance screen before approving the run.", ct);
         }
 
         var scopeType = taxSettings is not null && PayrollTaxScopes.IsValid(taxSettings.ScopeType)
@@ -135,41 +145,9 @@ public sealed partial class PayrollRunCalculationService
             : await _statutory.GetTaxBaseComponentsAsync(taxPolicy.Code, ct);
         var previousBalance = await _statutory.GetTaxBalanceAsync(employee.Id, period.TaxPeriodId,
             scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, ct);
-        // المرحلة 1 — لا حذف مبكر لحركات ضريبة الدورة: تُستبعد حركات هذه
-        // الدورة من قراءة التراكمي أدناه (excludeRunId) وتبقى في مكانها حتى
-        // ينجح حساب الموظف، فيحذفها ReplaceTaxTransactions ويكتب الجديدة
-        // ذرياً في معاملة واحدة؛ فشل الحساب يترك التراكمي متسقاً كما كان.
-        // سياسة نقل الرصيد بين الفروع (B4): في نطاق الفرع مع CARRY_FORWARD يتبع
-        // التراكمي السنوي الموظف عبر كل الفروع (حركات السنة كلها) ويُحمل الرصيد
-        // الدائن من الفرع السابق كرصيد افتتاحي تحت الفرع الجديد؛ ومع RESET (أو
-        // نطاق الشركة حيث الفرع لا يفرّق) يبدأ من رصيد الفرع الحالي فقط كما قبل.
-        // الغياب التام لإعداد السنة يقع على CARRY_FORWARD (الافتراضي الموثق).
-        var carryForward = string.Equals(
-            taxSettings?.BranchCarryPolicy ?? PayrollTaxBranchCarryPolicies.CarryForward,
-            PayrollTaxBranchCarryPolicies.CarryForward, StringComparison.OrdinalIgnoreCase);
-        var carryAcrossBranches = scopeType == PayrollTaxScopes.Branch && carryForward;
-        (decimal Taxable, decimal Withheld) ytd;
-        if (carryAcrossBranches)
-        {
-            ytd = await _statutory.GetTaxYearToDateAcrossScopesAsync(employee.Id, period.TaxPeriodId,
-                policyId, treatmentId, profile?.NationalId, run.Id, ct);
-        }
-        else
-        {
-            var scoped = await _statutory.GetTaxYearToDateAsync(employee.Id, period.TaxPeriodId,
-                scopeType, taxBranchId, policyId, treatmentId, profile?.NationalId, run.Id, ct);
-            ytd = (scoped.Taxable, scoped.Withheld);
-        }
-        var carriedCredit = 0m;
-        if (carryAcrossBranches && previousBalance is null)
-        {
-            var otherBalances = await _statutory.ListTaxBalancesForYearAsync(employee.Id,
-                period.TaxPeriodId, policyId, treatmentId, profile?.NationalId, ct);
-            carriedCredit = otherBalances
-                .Where(b => b.BranchId != taxBranchId)
-                .OrderByDescending(b => b.TaxWithheldYtd).ThenByDescending(b => b.TaxableIncomeYtd)
-                .FirstOrDefault()?.CreditBalance ?? 0m;
-        }
+        var (ytd, carriedCredit) = await ResolveTaxYearToDateAsync(run, employee,
+            period, scopeType, taxBranchId, policyId, treatmentId, profile,
+            taxSettings, previousBalance, ct);
         // الرصيد الافتتاحي (بند 7.4): يُضاف مرة واحدة على أساس السنة، ولا يُخزَّن في حركات (لا تكرار).
         var opening = await _openingBalances.GetAsync(employee.Id, period.TaxYearCode, ct);
         var openingTotals = PayrollOpeningBalanceRules.ApplyToYearToDate(ytd.Taxable, ytd.Withheld, opening);
@@ -285,28 +263,8 @@ public sealed partial class PayrollRunCalculationService
         await PersistResultAsync(run, employee, breakdown, calculationVersion, ct);
         // (0303) تعليم التسويات التي دخلت سطره بـ calculated + رقم الدورة (منع التكرار).
         await MarkAppliedAdjustmentsAsync(run, adjustments, basis, ct);
-        // استهلاك الأقساط والجزاءات المخصومة فعلاً في هذه الدورة (upsert بلا حذف) — الإصلاح 1.
-        var loanItem = items.FirstOrDefault(x =>
-            string.Equals(x.Code, "LOAN_DEDUCTION", StringComparison.OrdinalIgnoreCase));
-        var penaltyItem = items.FirstOrDefault(x =>
-            string.Equals(x.Code, "PENALTY_DEDUCTION", StringComparison.OrdinalIgnoreCase));
-        var sessionItem = items.FirstOrDefault(x =>
-            string.Equals(x.Code, "EMPLOYEE_SESSION_DEDUCTION", StringComparison.OrdinalIgnoreCase));
-        await _advances.ConsumePayrollDeductionsAsync(new PayrollEngineConsumptionInput(
-            run.Id, employee.Id, run.SalaryTo,
-            loanItem?.Id, loanItem?.AccountId, penaltyItem?.Id, penaltyItem?.AccountId,
-            dueAdvanceInstallments, duePenalties,
-            breakdown.Lines
-                .Where(x => string.Equals(x.Code, "LOAN_DEDUCTION", StringComparison.OrdinalIgnoreCase))
-                .Sum(x => x.Amount),
-            breakdown.Lines
-                .Where(x => string.Equals(x.Code, "PENALTY_DEDUCTION", StringComparison.OrdinalIgnoreCase))
-                .Sum(x => x.Amount),
-            sessionItem?.Id, sessionItem?.AccountId, dueEmployeeSessions,
-            breakdown.Lines
-                .Where(x => string.Equals(x.Code, "EMPLOYEE_SESSION_DEDUCTION", StringComparison.OrdinalIgnoreCase))
-                .Sum(x => x.Amount)),
-            actor?.UserId, ct);
+        await ConsumeDeductionsAsync(run, employee, items, breakdown,
+            dueAdvanceInstallments, duePenalties, dueEmployeeSessions, actor, ct);
         await PersistStatutoryAsync(run, employee, companyId, period, scopeType, taxBranchId,
             insurancePolicy, employeeHealthRule, healthApplicable, breakdown, previousBalance,
             policyId, treatmentId, profile?.NationalId, ct);
@@ -316,8 +274,15 @@ public sealed partial class PayrollRunCalculationService
             breakdown.GrossAmount,
             Math.Max(0, breakdown.EmployerCost - breakdown.GrossAmount), ct);
         if (proration.Factor < 1m)
-            await AddIssueAsync(run.Id, PayrollIssueSeverities.Info, "PAYROLL_PARTIAL_MONTH",
-                $"Employee {employee.Code}: prorated {proration.ApplicableDays}/{proration.PeriodDays} days ({proration.Factor:P2})", ct);
+            await AddIssueAsync(run.Id, PayrollIssueSeverities.Info,
+                "PAYROLL_PARTIAL_MONTH",
+                $"{NameAr(employee)}: حُسب مرتبه عن جزء من الفترة " +
+                $"({proration.ApplicableDays} من {proration.PeriodDays} يوم، " +
+                $"بنسبة {proration.Factor:P2}) لأنه لم يعمل الفترة كاملة.",
+                $"{NameEn(employee)}: pay was calculated for part of the " +
+                $"period ({proration.ApplicableDays} of {proration.PeriodDays} " +
+                $"days, {proration.Factor:P2}) because they did not work the " +
+                "full period.", ct);
         await AuditEmployeeAsync(actor, run, employee, breakdown, calculationVersion, ct);
     }
 }

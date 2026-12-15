@@ -64,8 +64,15 @@ public sealed class PayrollRunIssue
     public Guid PayrollRunId { get; set; }
     public string Severity { get; set; } = "warning";
     public string Code { get; set; } = "";
+    /// <summary>نص الملاحظة بالعربية الواضحة (0304) — بلا أكواد تقنية.</summary>
     public string Message { get; set; } = "";
+    /// <summary>نص الملاحظة بالإنجليزية الواضحة (0304)؛ فارغ في الصفوف القديمة.</summary>
+    public string? MessageEn { get; set; }
     public bool IsOverridden { get; set; }
+
+    /// <summary>النص المعروض حسب لغة الواجهة؛ القديم بلا إنجليزي يُعرض كما هو.</summary>
+    public string DisplayMessage(bool english) =>
+        english && !string.IsNullOrWhiteSpace(MessageEn) ? MessageEn! : Message;
     public string? OverrideReason { get; set; }
 }
 

@@ -181,7 +181,9 @@ public sealed partial class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
 
         Assert.Equal(0m, total);
         var note = Assert.Single(provider.DrainNotes());
-        Assert.StartsWith(PayrollBranchAdminFee.OpenShiftIssueCode, note);
+        Assert.Equal(PayrollBranchAdminFee.OpenShiftIssueCode, note.Code);
+        Assert.Contains("شفت", note.MessageAr);
+        Assert.Contains("shift", note.MessageEn, StringComparison.OrdinalIgnoreCase);
         // التنبيه لا يمنع الدورة: المزود رجع رقماً ولم يرمِ استثناء.
         Assert.Empty(provider.DrainNotes());
     }
