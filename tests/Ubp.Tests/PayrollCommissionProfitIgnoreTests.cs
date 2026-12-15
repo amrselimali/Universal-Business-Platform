@@ -27,10 +27,12 @@ public sealed class PayrollCommissionProfitIgnoreTests
         EmployeePercent = 0m, MaxPercentOfRevenue = 30m, IsActive = true
     };
 
-    private static PayrollCommissionCategoryRule CategoryRule() => new()
+    private static PayrollCommissionCategoryRule CategoryRule(
+        decimal profitPercent = 40m, decimal maxPercent = 30m) => new()
     {
         CategoryId = CategoryId, Method = PayrollCommissionMethods.Revenue,
-        ProfitPercent = 40m, EmployeePercent = 0m, MaxPercentOfRevenue = 30m,
+        ProfitPercent = profitPercent, EmployeePercent = 0m,
+        MaxPercentOfRevenue = maxPercent,
         IsActive = true, EffectiveFrom = new DateOnly(2026, 1, 1)
     };
 
@@ -114,5 +116,30 @@ public sealed class PayrollCommissionProfitIgnoreTests
         Assert.Equal(30m, resolved.MaxPercentOfRevenue);
         Assert.Equal(PayrollCommissionMethods.Revenue, resolved.Method);
         Assert.False(resolved.IsExcluded);
+    }
+
+    [Fact]
+    public void Reported_revenue_scenario_is_capped_at_the_product_maximum()
+    {
+        // حالة هبه: إيراد 1800، ربح 50٪، موظف 20٪، حد 15٪، والبند المستهدف
+        // عليه العلم → 1800 × 100٪ × 20٪ = 360 مقصوصة بـ 270.
+        var rule = CategoryRule(profitPercent: 50m, maxPercent: 15m);
+        var resolved = PayrollCommissionResolution.Resolve(null, rule, null,
+            Exception(RevenueItemId, 20m), ExecutionDate, IgnoreProfit)!;
+        Assert.Equal(100m, resolved.ProfitPercent);
+        Assert.Equal(270m, PayrollCommissionMath.Compute(
+            resolved.ToEffectiveRule(), null, Candidate(1800m)));
+    }
+
+    [Fact]
+    public void Reported_net_profit_scenario_keeps_the_product_percent()
+    {
+        // موظف صافي ربح 50٪: 1000 × 50٪ × 50٪ = 250، والحد 25٪ = 250 فلا يغيّر.
+        var rule = CategoryRule(profitPercent: 50m, maxPercent: 25m);
+        var resolved = PayrollCommissionResolution.Resolve(null, rule, null,
+            Exception(ProfitItemId, 50m), ExecutionDate, IgnoreProfit)!;
+        Assert.Equal(50m, resolved.ProfitPercent);
+        Assert.Equal(250m, PayrollCommissionMath.Compute(
+            resolved.ToEffectiveRule(), null, Candidate(1000m)));
     }
 }

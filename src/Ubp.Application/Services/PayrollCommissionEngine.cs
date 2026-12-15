@@ -70,6 +70,10 @@ public sealed class PayrollCommissionEngine
 
     private async Task LoadRulesAsync(CancellationToken ct)
     {
+        // علم «تجاهل نسبة ربح الصنف» يُقرأ في كل حساب (لا يُخزَّن): المحرك
+        // مسجَّل Scoped فيبقى حياً مع جلسة المستخدم، والعلم يُضبط من شاشة
+        // بنود المرتبات، فالتخزين كان يُبقي قيمة قديمة فلا يظهر أثره (0302).
+        _ignoreProfitItems = await _repo.IgnoreProfitItemIdsAsync(ct);
         _rules ??= await _repo.ListRulesAsync(ct);
         _exceptions ??= await _repo.ListExceptionsAsync(ct);
         _categoryRules ??= await _repo.ListCategoryRulesAsync(ct);
@@ -237,7 +241,8 @@ public sealed class PayrollCommissionEngine
                 && x.CategoryId == exceptionCategoryId && x.IsActive)
             : null;
         return PayrollCommissionResolution.Resolve(itemRule, categoryRule,
-            itemException, categoryException, candidate.ExecutionDate);
+            itemException, categoryException, candidate.ExecutionDate,
+            _ignoreProfitItems);
     }
 
     /// <summary>مجموع أجر جلسة موظف في فترة متغيرات الدورة — لحارس الازدواج.</summary>
