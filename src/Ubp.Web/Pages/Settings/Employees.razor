@@ -148,6 +148,11 @@ else
                                     @T.T("common.edit")
                                 </MudMenuItem>
                             }
+                            @if (Can(ActionCodes.Delete))
+                            {
+                                <MudMenuItem OnClick="@(() => DeleteAsync(context))"
+                                             Icon="@Icons.Material.Filled.Delete">@T.T("common.delete")</MudMenuItem>
+                            }
                         </MudMenu>
                     </MudTd>
                 }
@@ -279,4 +284,17 @@ else
         await ReloadAsync();
         ShowSuccess("common.saved");
     });
+    private async Task DeleteAsync(Employee employee)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(T.T("common.confirm_delete"),
+            T.T("settings.employee_delete_confirm", employee.NameAr),
+            yesText: T.T("common.delete"), cancelText: T.T("common.cancel"));
+        if (confirmed != true) return;
+        await RunAsync(async () =>
+        {
+            await MasterData.DeleteEmployeeAsync(Actor!, employee.Id);
+            await ReloadAsync();
+            ShowSuccess("common.deleted");
+        });
+    }
 }
