@@ -95,5 +95,41 @@ public partial class CashAvailabilityDialog
             _ => "السبت"
         };
 
+    /// <summary>صف في جدول الفرع: أول المدة أو حركة أو آخر المدة.</summary>
+    private sealed record CashTableRow(string LabelKey, string DetailKey, bool Bold);
+
+    /// <summary>
+    /// صفوف جدول الفرع كما هي حالياً: أول المدة، ثم كل حركة ظهرت عند
+    /// أي خزينة في الفرع بترتيب ظهورها، ثم آخر المدة. الأعمدة هي
+    /// الخزائن، فالحركة الغائبة عند خزينة تظهر شرطة لا صفراً مخترعاً.
+    /// </summary>
+    private static IReadOnlyList<CashTableRow> BranchRows(BranchCashAvailability branch)
+    {
+        var rows = new List<CashTableRow>
+        {
+            new("treasury.opening_period", CashAvailabilityKeys.OpeningTotal, true)
+        };
+        foreach (var key in branch.Treasuries
+                     .SelectMany(t => t.Lines)
+                     .Where(l => !l.IsOpening)
+                     .Select(l => l.LabelKey)
+                     .Distinct())
+            rows.Add(new CashTableRow(key, key, false));
+        rows.Add(new CashTableRow(
+            CashAvailabilityKeys.Closing, CashAvailabilityKeys.Closing, true));
+        return rows;
+    }
+
+    /// <summary>رقم الخلية من حساب الحارس نفسه، أو null لشرطة الغياب.</summary>
+    private static decimal? RowAmount(TreasuryCashAvailability treasury, CashTableRow row)
+    {
+        if (row.DetailKey == CashAvailabilityKeys.OpeningTotal) return treasury.Opening;
+        if (row.DetailKey == CashAvailabilityKeys.Closing) return treasury.Available;
+        var lines = treasury.Lines
+            .Where(l => !l.IsOpening && l.LabelKey == row.DetailKey)
+            .ToList();
+        return lines.Count == 0 ? null : lines.Sum(l => l.Amount);
+    }
+
     private void Close() => MudDialog.Close();
 }

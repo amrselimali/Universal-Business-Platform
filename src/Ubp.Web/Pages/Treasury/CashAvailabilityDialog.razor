@@ -2,10 +2,11 @@
 @inject IDisplayFormatter Fmt
 @inject TreasuryService Treasury
 
-@* فحص النقدية المتاحة: كل فرع منفصلاً، وكل خزينة بأول مدتها مرة
-   واحدة ثم حركاتها وآخر مدتها وهو الرصيد المتاح للصرف — نفس أرقام
-   حارس الخزينة بالحرف. كل رقم قابل للضغط (يد عند المرور، بلا خط
-   تحته) لعرض تفاصيله ومستنداته سطراً سطراً بمجموع يقفل عليه. *@
+@* فحص النقدية المتاحة: كل فرع له جدول بكل خزائنه — الأعمدة هي
+   الخزائن والصفوف كما هي: أول المدة مرة واحدة ثم الحركات وآخر
+   المدة وهو الرصيد المتاح للصرف — نفس أرقام حارس الخزينة بالحرف.
+   كل رقم قابل للضغط (يد عند المرور، بلا خط تحته) لعرض تفاصيله
+   ومستنداته سطراً سطراً بمجموع يقفل عليه. *@
 <style>
     .ubp-cash-amount button {
         background: none; border: none; padding: 0; font: inherit;
@@ -29,6 +30,13 @@
         font-variant-numeric: tabular-nums;
     }
     tr.ubp-cash-difference td { color: var(--mud-palette-error); }
+    .ubp-cash-branch-table { overflow-x: auto; }
+    .ubp-cash-branch-table table { min-width: 100%; }
+    .ubp-cash-treasury-head { min-width: 150px; text-align: right; }
+    .ubp-cash-treasury-status {
+        display: block; font-size: .72rem; font-weight: normal;
+        color: var(--mud-palette-text-secondary);
+    }
 </style>
 <MudDialog>
     <TitleContent>
@@ -166,69 +174,76 @@
                 {
                     <MudText>@T.T("treasury.cash_check.no_treasuries")</MudText>
                 }
-                @foreach (var treasury in branch.Treasuries)
+                @if (branch.Treasuries.Count > 0)
                 {
-                    <MudPaper Elevation="0" Class="ubp-card mb-3">
-                        <div class="ubp-toolbar">
-                            <MudText>
-                                <b>@treasury.TreasuryName</b>
-                                <span class="ubp-code">@treasury.TreasuryCode</span>
-                                @if (treasury.IsCompanyWide)
-                                {
-                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
-                                        @T.T("treasury.cash_check.shared_treasury")
-                                    </MudChip>
-                                }
-                            </MudText>
-                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                                     Color="@(treasury.HasOpenShift ? Color.Warning : Color.Default)">
-                                @(treasury.HasOpenShift
-                                    ? $"{T.T("treasury.cash_check.open_shift_since")} {Fmt.DateTime(treasury.ShiftOpenedAt)}"
-                                    : T.T("treasury.cash_check.no_open_shift"))
-                            </MudChip>
-                        </div>
+                    <div class="ubp-cash-branch-table mb-3">
                         <MudSimpleTable Dense="true" Hover="true" Striped="true"
                                         Elevation="0" Class="ubp-table">
                             <thead>
                                 <tr>
                                     <th>@T.T("treasury.cash_check.component")</th>
-                                    <th class="ubp-cash-detail-amount">@T.T("treasury.cash_check.amount")</th>
+                                    @foreach (var treasury in branch.Treasuries)
+                                    {
+                                        <th class="ubp-cash-treasury-head">
+                                            @treasury.TreasuryName
+                                            <span class="ubp-code">@treasury.TreasuryCode</span>
+                                            @if (treasury.IsCompanyWide)
+                                            {
+                                                <span class="ubp-cash-treasury-status">
+                                                    @T.T("treasury.cash_check.shared_treasury")
+                                                </span>
+                                            }
+                                            <span class="ubp-cash-treasury-status">
+                                                @(treasury.HasOpenShift
+                                                    ? $"{T.T("treasury.cash_check.open_shift_since")} {Fmt.DateTime(treasury.ShiftOpenedAt)}"
+                                                    : T.T("treasury.cash_check.no_open_shift"))
+                                            </span>
+                                        </th>
+                                    }
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr>
-                                    <td><b>@T.T("treasury.opening_period")</b></td>
-                                    <td class="ubp-cash-detail-amount ubp-cash-amount">
-                                        <button type="button"
-                                                @onclick="() => ShowDetailAsync(branch.BranchId, treasury.TreasuryId, CashAvailabilityKeys.OpeningTotal)">
-                                            <b>@treasury.Opening.ToString("N2")</b>
-                                        </button>
-                                    </td>
-                                </tr>
-                                @foreach (var line in treasury.Lines.Where(l => !l.IsOpening))
+                                @foreach (var row in BranchRows(branch))
                                 {
                                     <tr>
-                                        <td>@T.T(line.LabelKey)</td>
-                                        <td class="ubp-cash-detail-amount ubp-cash-amount">
-                                            <button type="button"
-                                                    @onclick="() => ShowDetailAsync(branch.BranchId, treasury.TreasuryId, line.LabelKey)">
-                                                @line.Amount.ToString("N2")
-                                            </button>
+                                        <td>
+                                            @if (row.Bold)
+                                            {
+                                                <b>@T.T(row.LabelKey)</b>
+                                            }
+                                            else
+                                            {
+                                                @T.T(row.LabelKey)
+                                            }
                                         </td>
+                                        @foreach (var treasury in branch.Treasuries)
+                                        {
+                                            <td class="ubp-cash-detail-amount ubp-cash-amount">
+                                                @if (RowAmount(treasury, row) is { } amount)
+                                                {
+                                                    <button type="button"
+                                                            @onclick="() => ShowDetailAsync(branch.BranchId, treasury.TreasuryId, row.DetailKey)">
+                                                        @if (row.Bold)
+                                                        {
+                                                            <b>@amount.ToString("N2")</b>
+                                                        }
+                                                        else
+                                                        {
+                                                            @amount.ToString("N2")
+                                                        }
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    @:—
+                                                }
+                                            </td>
+                                        }
                                     </tr>
                                 }
-                                <tr>
-                                    <td><b>@T.T(CashAvailabilityKeys.Closing)</b></td>
-                                    <td class="ubp-cash-detail-amount ubp-cash-amount">
-                                        <button type="button"
-                                                @onclick="() => ShowDetailAsync(branch.BranchId, treasury.TreasuryId, CashAvailabilityKeys.Closing)">
-                                            <b>@treasury.Available.ToString("N2")</b>
-                                        </button>
-                                    </td>
-                                </tr>
                             </tbody>
                         </MudSimpleTable>
-                    </MudPaper>
+                    </div>
                 }
             }
         }
