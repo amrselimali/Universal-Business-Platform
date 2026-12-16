@@ -625,6 +625,33 @@ public sealed partial class TreasuryRepository
               AND (@until::timestamptz IS NULL OR a.created_at <= @until::timestamptz)
             """, args, cancellationToken: ct)));
 
+        // دفعات المرتبات المصروفة من الخزائن داخل الشفت (0309): سطر «مرتبات مدفوعة» لكل
+        // خزينة وطريقة سداد، بالمبلغ (مع عمولة التحويل المحمَّلة على الدفعة) — يظهر في
+        // تقرير الشفت وشاشة الإغلاق قبل العدّ، ويطابق خصم TreasuryMovementAsync.
+        // ربط الدفعة بالشفت هو نفسه: القيد مربوط بالشفت (بوابة الشفت) أو الدفعة بلا شفت
+        // داخل نافذة الشفت. لا يُضاف أي سطر مرتين: كل دفعة تخرج من خزينتها مرة واحدة.
+        report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
+            SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
+                   SUM(p.amount + p.transfer_fee) AS Amount,
+                   NULL::text AS ItemName, 0::numeric AS Quantity, 0::numeric AS UnitPrice,
+                   'مرتبات مدفوعة — ' || COALESCE(m.name_ar, p.payment_method_code) AS Description,
+                   CASE WHEN bool_and(pe.status = 'posted') THEN 'POSTED'::varchar
+                        ELSE 'DRAFT'::varchar END AS Status
+            FROM payroll_payments p
+            JOIN journal_entries pe ON pe.id = p.journal_entry_id
+            JOIN treasuries t ON t.id = p.treasury_id
+            LEFT JOIN treasury_methods m ON m.code = p.payment_method_code
+                                        AND m.treasury_id = p.treasury_id
+            WHERE pe.branch_id = @branchId AND p.status = 'paid'
+              AND (pe.shift_id = @shiftId
+                   OR (pe.shift_id IS NULL AND p.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL
+                            OR p.created_at <= @until::timestamptz)))
+            GROUP BY t.id, t.treasury_type, t.code, t.name_ar,
+                     COALESCE(m.name_ar, p.payment_method_code)
+            ORDER BY t.code, 4
+            """, args, cancellationToken: ct)));
+
         // عملاء بلا متابعة أو حجز مستقبلي: يُعرض العدد فقط (بلا بيان تفصيلي) — 0094.
         // عملاء بلا متابعة أو حجز مستقبلي — مربوطة بيوم الشفت نفسه لا بتاريخ فتح التقرير.
         report.IdleCustomersCount = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
