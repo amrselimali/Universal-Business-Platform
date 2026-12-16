@@ -1,6 +1,9 @@
-@* اختيار نطاق الفروع: لا اختيار = كل فروع المستخدم (8ج). *@
+@* اختيار نطاق الفروع: لا اختيار = كل فروع المستخدم (8ج).
+   خانة الاختيار تعرض أسماء الفروع المختارة لا معرفاتها الداخلية:
+   ToStringFunc لكل فرع، وMultiSelectionTextFunc لقائمة الاختيار كاملة. *@
 <MudSelect T="Guid" MultiSelection="true" Label="@Label" Variant="Variant.Outlined"
            Margin="Margin.Dense" SelectAll="true" SelectAllText="@AllText"
+           ToStringFunc="@BranchLabel" MultiSelectionTextFunc="@SelectionText"
            SelectedValues="_selected" SelectedValuesChanged="OnChanged" Class="ubp-branch-picker">
     @foreach (var branch in Branches)
     {
@@ -18,6 +21,17 @@
     private IReadOnlyCollection<Guid> _selected = Array.Empty<Guid>();
 
     protected override void OnParametersSet() => _selected = Selected;
+
+    /// <summary>اسم الفرع المعروض بدل معرفه؛ فرع غير موجود في القائمة لا يعرض معرفه أبداً.</summary>
+    private string BranchLabel(Guid id) =>
+        Branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
+
+    /// <summary>
+    /// نص الخانة: يستلم أسماء الفروع المختارة جاهزة من BranchLabel؛
+    /// لا اختيار يعني كل فروع المستخدم فيعرض «الكل».
+    /// </summary>
+    private string SelectionText(IReadOnlyList<string> selectedNames) =>
+        selectedNames.Count == 0 ? AllText : string.Join("، ", selectedNames);
 
     private async Task OnChanged(IEnumerable<Guid> values)
     {

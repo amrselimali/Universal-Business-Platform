@@ -60,6 +60,42 @@ else
                 </MudAlert>
             }
 
+            @* فحص المطابقة الدائم: الأرصدة الشهرية المجمّعة مقابل سطور القيود المرحّلة. *@
+            @if (_report.HasGlMismatch)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">
+                    @GlMismatchMessage
+                    <div>@T.T("accounting.gl_mismatch_hint")</div>
+                </MudAlert>
+                <MudTable Items="_report.GlMismatches" Dense="true" Hover="true" Striped="true"
+                          Elevation="0" Class="ubp-table mb-3">
+                    <HeaderContent>
+                        <MudTh>@T.T("common.branch")</MudTh>
+                        <MudTh>@T.T("accounting.gl_month")</MudTh>
+                        <MudTh>@T.T("accounting.account")</MudTh>
+                        <MudTh Align="Right">@T.T("accounting.gl_aggregated") — @T.T("accounting.debit")</MudTh>
+                        <MudTh Align="Right">@T.T("accounting.gl_aggregated") — @T.T("accounting.credit")</MudTh>
+                        <MudTh Align="Right">@T.T("accounting.gl_journal") — @T.T("accounting.debit")</MudTh>
+                        <MudTh Align="Right">@T.T("accounting.gl_journal") — @T.T("accounting.credit")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.BranchName</MudTd>
+                        <MudTd>@context.PeriodMonth.ToString("yyyy-MM")</MudTd>
+                        <MudTd><span class="ubp-code">@context.AccountCode</span> @context.AccountName</MudTd>
+                        <MudTd Align="Right">@context.AggregatedDebit.ToString("N2")</MudTd>
+                        <MudTd Align="Right">@context.AggregatedCredit.ToString("N2")</MudTd>
+                        <MudTd Align="Right">@context.JournalDebit.ToString("N2")</MudTd>
+                        <MudTd Align="Right">@context.JournalCredit.ToString("N2")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Success" Dense="true" Class="mb-3">
+                    @T.T("accounting.gl_match_ok")
+                </MudAlert>
+            }
+
             <div class="ubp-print-only">@T.T("common.from"): @_from?.ToString("yyyy-MM-dd") — @T.T("common.to"): @_to?.ToString("yyyy-MM-dd")</div>
             <div class="ubp-print-only">@T.T("common.branch"): @BranchNamesForPrint</div>
 

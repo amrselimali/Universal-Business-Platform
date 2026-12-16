@@ -46,6 +46,36 @@ public sealed class TrialBalanceReport
     public decimal DraftDebit { get; set; }
     public decimal DraftCredit { get; set; }
     public bool HasDrafts => DraftEntries > 0;
+    /// <summary>
+    /// نتيجة فحص المطابقة الدائم الذي يعمل مع كل ميزان: مقارنة الأرصدة
+    /// الشهرية المجمّعة بمجموع سطور القيود المرحّلة لكل فرع وشهر وحساب
+    /// حتى شهر تاريخ «إلى». القائمة مقصوصة للعرض، والعدد هو الإجمالي.
+    /// </summary>
+    public IReadOnlyList<GlBalanceMismatch> GlMismatches { get; set; } =
+        Array.Empty<GlBalanceMismatch>();
+    public int GlMismatchCount { get; set; }
+    public bool HasGlMismatch => GlMismatchCount > 0;
+}
+
+/// <summary>اختلاف واحد بين الرصيد الشهري المجمّع وسطور القيود المرحّلة.</summary>
+public sealed class GlBalanceMismatch
+{
+    public DateTime PeriodMonth { get; set; }
+    public Guid BranchId { get; set; }
+    public string BranchName { get; set; } = "";
+    public Guid AccountId { get; set; }
+    public string AccountCode { get; set; } = "";
+    public string AccountName { get; set; } = "";
+    /// <summary>المدين والدائن في الأرصدة الشهرية المجمّعة.</summary>
+    public decimal AggregatedDebit { get; set; }
+    public decimal AggregatedCredit { get; set; }
+    /// <summary>المدين والدائن من سطور القيود المرحّلة نفسها.</summary>
+    public decimal JournalDebit { get; set; }
+    public decimal JournalCredit { get; set; }
+    public decimal DebitDifference => AggregatedDebit - JournalDebit;
+    public decimal CreditDifference => AggregatedCredit - JournalCredit;
+    /// <summary>إجمالي عدد الاختلافات قبل قصّ القائمة للعرض.</summary>
+    public int TotalCount { get; set; }
 }
 
 public sealed class LedgerCursor

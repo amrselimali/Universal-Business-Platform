@@ -21,6 +21,8 @@ public partial class TrialBalance
     private bool IsEnglish => T.Language == "en";
     private string DraftMessage => string.Format(T.T("accounting.draft_pending"),
         _report?.DraftEntries ?? 0, (_report?.DraftDebit ?? 0).ToString("N2"));
+    private string GlMismatchMessage => string.Format(T.T("accounting.gl_mismatch"),
+        _report?.GlMismatchCount ?? 0);
 
     /// <summary>أسماء الفروع المختارة للطباعة — أو «الكل» لما مفيش فلتر محدد (نفس عرض الفلتر: NameAr).</summary>
     private string BranchNamesForPrint

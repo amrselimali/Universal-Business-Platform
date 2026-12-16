@@ -258,4 +258,6 @@ public static class ActionCodes
     public const string SensitiveEdit = "SENSITIVE_EDIT";
     /// <summary>إدارة إظهار/إلزام حقول الموظف لكل شركة.</summary>
     public const string FieldsManage = "FIELDS_MANAGE";
+    /// <summary>فحص النقدية المتاحة في شاشة الشفتات — صلاحية منفصلة تمنح لمن يفحص.</summary>
+    public const string CheckCashAvailability = "CHECK_CASH_AVAILABILITY";
 }

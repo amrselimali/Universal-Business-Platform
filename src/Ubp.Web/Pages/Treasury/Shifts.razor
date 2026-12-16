@@ -21,6 +21,14 @@ else
                     @T.T("treasury.post_leftover_drafts")
                 </MudButton>
             }
+            @if (Can(ActionCodes.CheckCashAvailability))
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Info"
+                           StartIcon="@Icons.Material.Filled.FactCheck"
+                           OnClick="CheckCashAvailabilityAsync">
+                    @T.T("treasury.check_cash_availability")
+                </MudButton>
+            }
             @if (Can(ActionCodes.Open))
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
@@ -219,6 +227,19 @@ else
         await Treasury.PostShiftToAccountsAsync(Actor!, shift.Id);
         await ReloadAsync();
         ShowSuccess("treasury.posted_review");
+    });
+
+    /// <summary>
+    /// فحص النقدية المتاحة لكل فرع منفصلاً: أول المدة والحركات مفصلة
+    /// والرصيد المتاح للصرف بنفس معادلة حارس الخزينة — بصلاحية منفصلة.
+    /// </summary>
+    private async Task CheckCashAvailabilityAsync() => await RunAsync(async () =>
+    {
+        var branches = await Treasury.CheckCashAvailabilityAsync(Actor!);
+        await Dialogs.ShowAsync<CashAvailabilityDialog>(
+            T.T("treasury.check_cash_availability"),
+            new DialogParameters { ["Branches"] = branches },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
     });
 
     private async Task PostLeftoverDraftsAsync()

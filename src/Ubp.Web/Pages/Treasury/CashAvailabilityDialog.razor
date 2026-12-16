@@ -1,0 +1,92 @@
+@inherits ComponentBase
+@inject IDisplayFormatter Fmt
+
+@* فحص النقدية المتاحة: كل فرع منفصلاً، وكل خزينة بأول مدتها وحركاتها
+   مفصلة ورصيدها المتاح للصرف — نفس أرقام حارس الخزينة. *@
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("treasury.check_cash_availability")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+            @T.T("treasury.cash_check.hint")
+        </MudAlert>
+        @if (Branches.Count == 0)
+        {
+            <MudText>@T.T("treasury.cash_check.no_branches")</MudText>
+        }
+        @foreach (var branch in Branches)
+        {
+            <MudText Typo="Typo.subtitle1" Class="mt-4 mb-2">
+                <b>@T.T("common.branch"): @branch.BranchName</b>
+            </MudText>
+            @if (branch.Treasuries.Count == 0)
+            {
+                <MudText>@T.T("treasury.cash_check.no_treasuries")</MudText>
+            }
+            @foreach (var treasury in branch.Treasuries)
+            {
+                <MudPaper Elevation="0" Class="ubp-card mb-3">
+                    <div class="ubp-toolbar">
+                        <MudText>
+                            <b>@treasury.TreasuryName</b>
+                            <span class="ubp-code">@treasury.TreasuryCode</span>
+                            @if (treasury.IsCompanyWide)
+                            {
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
+                                    @T.T("treasury.cash_check.shared_treasury")
+                                </MudChip>
+                            }
+                        </MudText>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@(treasury.HasOpenShift ? Color.Warning : Color.Default)">
+                            @(treasury.HasOpenShift
+                                ? $"{T.T("treasury.cash_check.open_shift_since")} {Fmt.DateTime(treasury.ShiftOpenedAt)}"
+                                : T.T("treasury.cash_check.no_open_shift"))
+                        </MudChip>
+                    </div>
+                    <MudTable Items="treasury.Lines" Dense="true" Hover="true" Striped="true"
+                              Elevation="0" Class="ubp-table">
+                        <HeaderContent>
+                            <MudTh>@T.T("treasury.cash_check.component")</MudTh>
+                            <MudTh Align="Right">@T.T("treasury.cash_check.amount")</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>
+                                @if (context.IsOpening)
+                                {
+                                    <b>@T.T(context.LabelKey)</b>
+                                }
+                                else
+                                {
+                                    @T.T(context.LabelKey)
+                                }
+                            </MudTd>
+                            <MudTd Align="Right">@context.Amount.ToString("N2")</MudTd>
+                        </RowTemplate>
+                        <FooterContent>
+                            <MudTd><b>@T.T("treasury.opening_period")</b></MudTd>
+                            <MudTd Align="Right"><b>@treasury.Opening.ToString("N2")</b></MudTd>
+                        </FooterContent>
+                    </MudTable>
+                    <MudText Typo="Typo.subtitle1" Class="mt-2">
+                        <b>@T.T("treasury.cash_check.available"): @treasury.Available.ToString("N2")</b>
+                    </MudText>
+                </MudPaper>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@T.T("common.close")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public IReadOnlyList<BranchCashAvailability> Branches { get; set; } =
+        Array.Empty<BranchCashAvailability>();
+
+    [Inject] private UiCulture T { get; set; } = default!;
+
+    private void Close() => MudDialog.Close();
+}

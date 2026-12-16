@@ -32,53 +32,16 @@ public sealed partial class OperatingExpenseRepository
             new { treasuryId }, tx, cancellationToken: ct));
     }
 
-    /// <summary>المتاح بلا شفت مفتوح، مقيداً بالفرع؛ المسودة تحجز مهما كان عمرها.</summary>
+    /// <summary>
+    /// المتاح بلا شفت مفتوح، مقيداً بالفرع؛ المسودة تحجز مهما كان عمرها.
+    /// تفصيل مكوّناته في <see cref="NoShiftCashBreakdownAsync"/> ومجموعها
+    /// هو هذا الرقم نفسه.
+    /// </summary>
     internal static async Task<decimal> TreasuryAvailableBalanceAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid treasuryId, Guid branchId, Guid? excludeExpenseId,
-        CancellationToken ct)
-    {
-        await LockTreasuryRowAsync(connection, tx, treasuryId, ct);
-        return await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
-            SELECT ROUND(
-                COALESCE((SELECT SUM(l.debit - l.credit)
-                          FROM journal_entry_lines l
-                          JOIN journal_entries e ON e.id = l.entry_id
-                          WHERE e.status = 'posted' AND l.account_id = t.account_id
-                            AND e.branch_id = @branchId
-                            AND e.entry_date <= @today::date), 0)
-                + COALESCE((SELECT SUM(l.debit - l.credit)
-                            FROM journal_entry_lines l
-                            JOIN journal_entries e ON e.id = l.entry_id
-                            WHERE e.status = 'draft' AND l.account_id = t.account_id
-                              AND e.branch_id = @branchId
-                              AND e.entry_date <= @today::date
-                              AND (@excludeId::uuid IS NULL
-                                   OR e.source_type <> 'operating_expense'
-                                   OR e.source_id IS DISTINCT FROM @excludeId::uuid)), 0)
-                + COALESCE((SELECT SUM(CASE
-                            WHEN v.voucher_type = 'receipt'
-                                THEN v.total_amount - v.provider_fee_total
-                            WHEN v.voucher_type = 'payment' THEN -v.total_amount
-                            WHEN v.voucher_type = 'transfer' AND v.treasury_id = t.id
-                                THEN -(v.total_amount + v.fee_total)
-                            WHEN v.voucher_type = 'transfer' AND v.to_treasury_id = t.id
-                                THEN v.total_amount
-                            ELSE 0 END)
-                      FROM vouchers v
-                      WHERE v.journal_entry_id IS NULL AND v.status IN ('draft', 'posted')
-                        AND v.branch_id = @branchId
-                        AND (v.treasury_id = t.id OR v.to_treasury_id = t.id)), 0)
-                - COALESCE((SELECT SUM(o.total_amount) FROM operating_expenses o
-                            WHERE o.treasury_id = t.id AND o.branch_id = @branchId
-                              AND o.status = 'DRAFT'
-                              AND (@excludeId::uuid IS NULL
-                                   OR o.id <> @excludeId::uuid)), 0)
-            , 2)
-            FROM treasuries t WHERE t.id = @treasuryId
-            """, new { treasuryId, branchId, excludeId = excludeExpenseId,
-                today = DateTime.Today }, tx,
-            cancellationToken: ct));
-    }
+        CancellationToken ct) =>
+        (await NoShiftCashBreakdownAsync(connection, tx, treasuryId, branchId,
+            excludeExpenseId, ct)).Available;
 
     /// <summary>
     /// حركة نقدية مسجلة في نافذة زمنية لنفس الفرع لا تمثلها حركة الشفت:
@@ -146,8 +109,8 @@ public sealed partial class OperatingExpenseRepository
                 today = DateTime.Today }, tx,
             cancellationToken: ct));
 
-    /// <summary>المتاح داخل شفت الفرع المفتوح وحده؛ null إن لا شفت مفتوحاً لهذا الفرع.</summary>
-    private static async Task<decimal?> OpenShiftCashAvailableAsync(NpgsqlConnection connection,
+    /// <summary>تفصيل المتاح داخل شفت الفرع المفتوح وحده؛ null إن لا شفت مفتوحاً لهذا الفرع.</summary>
+    private static async Task<TreasuryCashAvailability?> OpenShiftCashBreakdownAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid treasuryId, Guid branchId, Guid? excludeExpenseId,
         CancellationToken ct)
     {
@@ -181,13 +144,38 @@ public sealed partial class OperatingExpenseRepository
         // أول المدة: آخر نقد معدود لنفس الخزينة والفرع + المسجل بين
         // الإغلاق والفتح؛ وبلا عدّ سابق: رصيد الأستاذ المرحّل لنفس الفرع
         // قبل الفتح + القيود المسودة/اليدوية غير الممثلة فيه.
-        decimal opening;
+        var lines = new List<CashAvailabilityLine>();
         if (shift.CountedCash is { } counted && shift.ClosedAt is { } closedAt)
-            opening = counted + await RecordedMovementAsync(connection, tx, treasuryId,
-                branchId, closedAt, shift.OpenedAt, true, ct);
+        {
+            lines.Add(new CashAvailabilityLine
+            {
+                LabelKey = "treasury.cash_check.opening_counted",
+                Amount = counted, IsOpening = true
+            });
+            lines.Add(new CashAvailabilityLine
+            {
+                LabelKey = "treasury.cash_check.opening_between",
+                Amount = await RecordedMovementAsync(connection, tx, treasuryId,
+                    branchId, closedAt, shift.OpenedAt, true, ct),
+                IsOpening = true
+            });
+        }
         else
-            opening = shift.GlOpening + await RecordedMovementAsync(connection, tx,
-                treasuryId, branchId, DateTimeOffset.MinValue, shift.OpenedAt, false, ct, true);
+        {
+            lines.Add(new CashAvailabilityLine
+            {
+                LabelKey = "treasury.cash_check.opening_ledger",
+                Amount = shift.GlOpening, IsOpening = true
+            });
+            lines.Add(new CashAvailabilityLine
+            {
+                LabelKey = "treasury.cash_check.opening_journal_drafts",
+                Amount = await RecordedMovementAsync(connection, tx, treasuryId,
+                    branchId, DateTimeOffset.MinValue, shift.OpenedAt, false, ct, true),
+                IsOpening = true
+            });
+        }
+        var opening = lines.Sum(l => l.Amount);
 
         var movement = await TreasuryRepository.TreasuryMovementAsync(connection, tx,
             treasuryId, branchId, shift.ShiftId, shift.OpenedAt, null, ct);
@@ -213,8 +201,25 @@ public sealed partial class OperatingExpenseRepository
             """, new { treasuryId, branchId, excludeId = excludeExpenseId,
                 openedAt = shift.OpenedAt }, tx, cancellationToken: ct));
 
-        return Math.Round(opening + movement + journalMovement - draftExpenses, 2,
-            MidpointRounding.AwayFromZero);
+        lines.Add(new CashAvailabilityLine
+        {
+            LabelKey = "treasury.cash_check.shift_movement", Amount = movement
+        });
+        lines.Add(new CashAvailabilityLine
+        {
+            LabelKey = "treasury.cash_check.journal_movement", Amount = journalMovement
+        });
+        lines.Add(new CashAvailabilityLine
+        {
+            LabelKey = "treasury.cash_check.draft_expenses", Amount = -draftExpenses
+        });
+        return new TreasuryCashAvailability
+        {
+            TreasuryId = treasuryId, HasOpenShift = true, ShiftOpenedAt = shift.OpenedAt,
+            Lines = lines,
+            Available = Math.Round(opening + movement + journalMovement - draftExpenses, 2,
+                MidpointRounding.AwayFromZero)
+        };
     }
 
     /// <summary>
@@ -239,10 +244,8 @@ public sealed partial class OperatingExpenseRepository
             if (clearing is not null) return;
         }
 
-        var available = await OpenShiftCashAvailableAsync(connection, tx, id, branchId,
-                            excludeExpenseId, ct)
-                        ?? await TreasuryAvailableBalanceAsync(connection, tx, id, branchId,
-                            excludeExpenseId, ct);
+        var available = (await CashAvailableBreakdownAsync(connection, tx, id, branchId,
+                            excludeExpenseId, ct)).Available;
         if (available >= total) return;
 
         var name = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
