@@ -11,19 +11,16 @@ namespace Ubp.Infrastructure.Repositories;
 /// + الوارد والصادر المسجل بين الإغلاق والفتح + حركة الشفت نفسه
 /// + القيود اليدوية والمسودة غير الممثلة بسند أو مستند آخر
 /// − مسودات مصروفات نفس الفرع غير المخصومة ضمناً في العدّ.
-/// وبلا شفت مفتوح = رصيد الأستاذ المرحّل لنفس الفرع + المسودات الحديثة
-/// لنفس الفرع فقط، فلا تحجز حركة فرع على فرع آخر ولا تخنق مسودة منسية
-/// قديمة الرصيد للأبد.
+/// وبلا شفت مفتوح = رصيد الأستاذ المرحّل لنفس الفرع + مسودات نفس الفرع
+/// فقط، فلا تحجز حركة فرع على فرع آخر. المسودة — مصروفاً أو قيداً أو
+/// سنداً بلا قيد — تحجز نقدها مهما كان عمرها حتى تترحّل أو تُلغى،
+/// بلا حد زمني، كما في الشفت المفتوح.
 /// فرع القيد وتاريخه من **رأس القيد** وحده — نفس مصدر شاشة المطابقة (0306):
 /// القيد لا يدخل المتاح قبل تاريخه المحاسبي، ونوافذ الشفت والعدّ تبقى بوقت
 /// الإنشاء والمستندات كما هي.
 /// </summary>
 public sealed partial class OperatingExpenseRepository
 {
-    // مسودة أقدم من ذلك بلا شفت مفتوح لا تحجز الرصيد: تُراجع أو تُلغى
-    // من شاشتها، لكنها لا تمنع الصرف الحالي للأبد.
-    private const int DraftReserveDays = 30;
-
     private static async Task LockTreasuryRowAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid treasuryId, CancellationToken ct)
     {
@@ -35,7 +32,7 @@ public sealed partial class OperatingExpenseRepository
             new { treasuryId }, tx, cancellationToken: ct));
     }
 
-    /// <summary>المتاح بلا شفت مفتوح، مقيداً بالفرع وبتاريخ معقول للمسودات.</summary>
+    /// <summary>المتاح بلا شفت مفتوح، مقيداً بالفرع؛ المسودة تحجز مهما كان عمرها.</summary>
     internal static async Task<decimal> TreasuryAvailableBalanceAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid treasuryId, Guid branchId, Guid? excludeExpenseId,
         CancellationToken ct)
@@ -55,7 +52,6 @@ public sealed partial class OperatingExpenseRepository
                             WHERE e.status = 'draft' AND l.account_id = t.account_id
                               AND e.branch_id = @branchId
                               AND e.entry_date <= @today::date
-                              AND e.created_at >= now() - make_interval(days => @draftDays)
                               AND (@excludeId::uuid IS NULL
                                    OR e.source_type <> 'operating_expense'
                                    OR e.source_id IS DISTINCT FROM @excludeId::uuid)), 0)
@@ -71,18 +67,16 @@ public sealed partial class OperatingExpenseRepository
                       FROM vouchers v
                       WHERE v.journal_entry_id IS NULL AND v.status IN ('draft', 'posted')
                         AND v.branch_id = @branchId
-                        AND v.created_at >= now() - make_interval(days => @draftDays)
                         AND (v.treasury_id = t.id OR v.to_treasury_id = t.id)), 0)
                 - COALESCE((SELECT SUM(o.total_amount) FROM operating_expenses o
                             WHERE o.treasury_id = t.id AND o.branch_id = @branchId
                               AND o.status = 'DRAFT'
-                              AND o.created_at >= now() - make_interval(days => @draftDays)
                               AND (@excludeId::uuid IS NULL
                                    OR o.id <> @excludeId::uuid)), 0)
             , 2)
             FROM treasuries t WHERE t.id = @treasuryId
             """, new { treasuryId, branchId, excludeId = excludeExpenseId,
-                draftDays = DraftReserveDays, today = DateTime.Today }, tx,
+                today = DateTime.Today }, tx,
             cancellationToken: ct));
     }
 
