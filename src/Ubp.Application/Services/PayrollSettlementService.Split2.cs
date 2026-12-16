@@ -212,7 +212,7 @@ public sealed partial class PayrollSettlementService
             // فحص الرصيد مانعاً للخزينة النقدية قبل تسجيل الدفعة (البند 1).
             if (method.IsCashTreasury)
                 await _paymentPosting.EnsureTreasuryCoversAsync(connection, tx,
-                    method.TreasuryId, payAmount, ct);
+                    method.TreasuryId, branchId, payAmount, ct);
 
             var paymentId = Guid.CreateVersion7();
             var storedId = await _runs.AddPaymentAsync(connection, tx, new PayrollPayment

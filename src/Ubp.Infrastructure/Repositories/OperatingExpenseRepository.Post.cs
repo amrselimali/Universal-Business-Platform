@@ -85,8 +85,8 @@ public sealed partial class OperatingExpenseRepository
         // فحص الرصيد عند الترحيل أيضًا: قد يكون الرصيد نقص بعد حفظ المسودة.
         // يُتجاوز عند الترحيل الجماعي مع اعتماد الشفت لأن الصرف وقع واحتُسب في العدّ.
         if (deferToShiftId is null)
-            await EnsureTreasuryCoversAsync(connection, tx, head.TreasuryId,
-                lines.Sum(l => l.Amount), head.Id, ct);
+            await EnsureTreasuryCoversAsync(connection, tx, head.TreasuryId, head.BranchId,
+                lines.Sum(l => l.Amount), head.Id, ct, head.TreasuryMethodId);
 
         var stockDocumentId = await PostStockLinesAsync(connection, tx, head, lines, docNo,
             userId, ct);

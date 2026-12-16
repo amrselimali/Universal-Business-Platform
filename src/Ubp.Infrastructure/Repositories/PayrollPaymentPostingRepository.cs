@@ -57,11 +57,13 @@ public interface IPayrollPaymentPostingRepository
 
     /// <summary>الرصيد المتاح للخزينة — نفس معادلة المصروفات التشغيلية (الأستاذ + مسودات الشفت).</summary>
     Task<decimal> TreasuryAvailableBalanceAsync(NpgsqlConnection connection,
-        NpgsqlTransaction? tx, Guid treasuryId, CancellationToken ct = default);
+        NpgsqlTransaction? tx, Guid treasuryId, Guid branchId,
+        CancellationToken ct = default);
 
     /// <summary>مانع: يرفض إن كان المتاح أقل من المطلوب (نفس رسالة المصروفات التشغيلية).</summary>
     Task EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction? tx,
-        Guid treasuryId, decimal total, CancellationToken ct = default);
+        Guid treasuryId, Guid branchId, decimal total,
+        CancellationToken ct = default);
 
     /// <summary>
     /// ينشئ قيد صرف المرتبات: مدين <c>payroll_payable</c> / دائن حساب الخزينة أو المقاصة،
@@ -116,17 +118,19 @@ public sealed partial class PayrollPaymentPostingRepository : IPayrollPaymentPos
     }
 
     public Task<decimal> TreasuryAvailableBalanceAsync(NpgsqlConnection connection,
-        NpgsqlTransaction? tx, Guid treasuryId, CancellationToken ct = default) =>
+        NpgsqlTransaction? tx, Guid treasuryId, Guid branchId,
+        CancellationToken ct = default) =>
         OperatingExpenseRepository.TreasuryAvailableBalanceAsync(connection, tx, treasuryId,
-            null, ct);
+            branchId, null, ct);
 
     public async Task EnsureTreasuryCoversAsync(NpgsqlConnection connection,
-        NpgsqlTransaction? tx, Guid treasuryId, decimal total, CancellationToken ct = default)
+        NpgsqlTransaction? tx, Guid treasuryId, Guid branchId, decimal total,
+        CancellationToken ct = default)
     {
         if (tx is not null)
         {
             await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
-                treasuryId, total, null, ct);
+                treasuryId, branchId, total, null, ct);
             return;
         }
 
@@ -135,7 +139,7 @@ public sealed partial class PayrollPaymentPostingRepository : IPayrollPaymentPos
         try
         {
             await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, ownTx,
-                treasuryId, total, null, ct);
+                treasuryId, branchId, total, null, ct);
             await ownTx.CommitAsync(ct);
         }
         catch

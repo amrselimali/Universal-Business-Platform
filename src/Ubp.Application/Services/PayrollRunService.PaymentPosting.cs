@@ -98,9 +98,10 @@ public sealed partial class PayrollRunService
             // فحص الرصيد مانعاً قبل تسجيل أي دفعة: إجمالي كل خزينة نقدية على حدة.
             foreach (var group in plans
                          .Where(p => p.Method.IsCashTreasury)
-                         .GroupBy(p => p.Method.TreasuryId))
+                         .GroupBy(p => (p.Method.TreasuryId, p.BranchId)))
                 await _paymentPosting.EnsureTreasuryCoversAsync(connection, tx,
-                    group.Key, group.Sum(p => p.Amount + p.TransferFee), ct);
+                    group.Key.TreasuryId, group.Key.BranchId,
+                    group.Sum(p => p.Amount + p.TransferFee), ct);
 
             var count = 0;
             var total = 0m;

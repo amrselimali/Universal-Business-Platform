@@ -60,11 +60,11 @@ public sealed partial class OperatingExpenseTests
     }
 
     /// <summary>
-    /// خزينة شركة مشتركة بشفتين مفتوحتين في فرعين: مسودة داخل شفت فرع تُخصم مرة
-    /// واحدة من مجموع المتاح، فيُرفض صرف من الفرع الآخر يتجاوز المتبقي بعدها.
+    /// خزينة شركة مشتركة بشفتين مفتوحتين في فرعين: متاح كل فرع منفصل،
+    /// فمسودة فرع لا تحجز على فرع آخر.
     /// </summary>
     [Fact]
-    public async Task Company_wide_draft_in_one_branch_is_deducted_once_from_the_total()
+    public async Task Company_wide_draft_in_one_branch_does_not_block_another_branch()
     {
         var actor = await _db.AdminActorAsync();
         var chart = await _db.SeedAccountingAsync();
@@ -90,15 +90,18 @@ public sealed partial class OperatingExpenseTests
         await shifts.OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = branchA });
         await shifts.OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = branchB });
 
-        // تحصيل نقدي 150 في فرع ب.
-        var receipt = await shifts.CreateVoucherAsync(actor, new VoucherInput
+        // تحصيل نقدي 100 في فرع أ و150 في فرع ب.
+        foreach (var (branch, amount) in new[] { (branchA, 100m), (branchB, 150m) })
         {
-            VoucherType = VoucherTypes.Receipt, BranchId = branchB, DocDate = DateTime.Today,
-            PartyType = "C", PartyId = customer.Id, PartyName = customer.NameAr,
-            TreasuryId = treasuryId,
-            Lines = { new VoucherLineInput { TreasuryMethodId = cash, Amount = 150 } }
-        });
-        await shifts.PostVoucherAsync(actor, receipt.Id);
+            var receipt = await shifts.CreateVoucherAsync(actor, new VoucherInput
+            {
+                VoucherType = VoucherTypes.Receipt, BranchId = branch,
+                DocDate = DateTime.Today, PartyType = "C", PartyId = customer.Id,
+                PartyName = customer.NameAr, TreasuryId = treasuryId,
+                Lines = { new VoucherLineInput { TreasuryMethodId = cash, Amount = amount } }
+            });
+            await shifts.PostVoucherAsync(actor, receipt.Id);
+        }
 
         OperatingExpenseInput PaidIn(Guid branch, decimal amount) => new()
         {
@@ -107,14 +110,14 @@ public sealed partial class OperatingExpenseTests
             Lines = { ExpenseLine(chart["5300"], 1, amount) }
         };
 
-        // مسودة 100 داخل شفت فرع أ تحجز من المجموع المشترك.
+        // مسودة 100 داخل شفت فرع أ تحجز متاح فرع أ وحده.
         await _db.OperatingExpenses().CreateAsync(actor, PaidIn(branchA, 100));
 
-        // المتبقي 50: صرف 100 من فرع ب يُرفض، وصرف 50 يُقبل.
+        // فرع ب متاحه 150 كاملاً: صرفه يُقبل، وأي زيادة تُرفض.
+        var ok = await _db.OperatingExpenses().CreateAsync(actor, PaidIn(branchB, 150));
+        Assert.Equal(150m, ok.TotalAmount);
         var blocked = await Assert.ThrowsAsync<ValidationAppException>(() =>
-            _db.OperatingExpenses().CreateAsync(actor, PaidIn(branchB, 100)));
+            _db.OperatingExpenses().CreateAsync(actor, PaidIn(branchB, 1)));
         Assert.Equal("validation.expense_treasury_balance", blocked.Code);
-        var ok = await _db.OperatingExpenses().CreateAsync(actor, PaidIn(branchB, 50));
-        Assert.Equal(50m, ok.TotalAmount);
     }
 }

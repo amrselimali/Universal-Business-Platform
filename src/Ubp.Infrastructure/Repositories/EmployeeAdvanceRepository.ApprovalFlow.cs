@@ -117,7 +117,7 @@ public sealed partial class EmployeeAdvanceRepository
         // مصدر الصرف من حساب الشجرة بلا خزينة فلا فحص رصيد.
         if (draft.TreasuryId is { } treasuryId)
             await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
-                treasuryId, draft.Amount, null, ct);
+                treasuryId, draft.BranchId, draft.Amount, null, ct, methodId);
 
         // إنشاء القيد وترحيله — نفس كود CreateAndPostAsync (بوابة الشفت كما هي).
         var entryId = await CreateDisbursementEntryAsync(connection, tx, draft.BranchId,
@@ -194,7 +194,7 @@ public sealed partial class EmployeeAdvanceRepository
         // الشجرة بلا خزينة فلا فحص رصيد.
         if (hasTreasury)
             await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
-                input.TreasuryId!.Value, input.Amount, null, ct);
+                input.TreasuryId!.Value, input.BranchId, input.Amount, null, ct, methodId);
 
         var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
             SELECT next_document_number('EMPLOYEE_ADVANCE'::varchar, @branchId::uuid,
