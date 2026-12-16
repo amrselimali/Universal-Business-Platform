@@ -1,78 +1,235 @@
 @inherits ComponentBase
 @inject IDisplayFormatter Fmt
+@inject TreasuryService Treasury
 
-@* فحص النقدية المتاحة: كل فرع منفصلاً، وكل خزينة بأول مدتها وحركاتها
-   مفصلة ورصيدها المتاح للصرف — نفس أرقام حارس الخزينة. *@
+@* فحص النقدية المتاحة: كل فرع منفصلاً، وكل خزينة بأول مدتها مرة
+   واحدة ثم حركاتها وآخر مدتها وهو الرصيد المتاح للصرف — نفس أرقام
+   حارس الخزينة بالحرف. كل رقم قابل للضغط (يد عند المرور، بلا خط
+   تحته) لعرض تفاصيله ومستنداته سطراً سطراً بمجموع يقفل عليه. *@
+<style>
+    .ubp-cash-amount button {
+        background: none; border: none; padding: 0; font: inherit;
+        color: inherit; font-variant-numeric: tabular-nums;
+        text-decoration: none;
+    }
+    .ubp-cash-amount button:hover {
+        cursor: pointer; color: var(--mud-palette-primary);
+    }
+    .ubp-cash-detail-date { width: 110px; white-space: nowrap; }
+    .ubp-cash-detail-weekday {
+        display: block; font-size: .7rem; line-height: 1.15;
+        color: var(--mud-palette-text-secondary);
+    }
+    .ubp-cash-detail-note {
+        display: block; font-size: .72rem; line-height: 1.2;
+        color: var(--mud-palette-text-secondary);
+    }
+    .ubp-cash-detail-amount {
+        width: 130px; text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+    tr.ubp-cash-difference td { color: var(--mud-palette-error); }
+</style>
 <MudDialog>
     <TitleContent>
         <MudText Typo="Typo.h6">@T.T("treasury.check_cash_availability")</MudText>
     </TitleContent>
     <DialogContent>
-        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
-            @T.T("treasury.cash_check.hint")
-        </MudAlert>
-        @if (Branches.Count == 0)
+        @if (_detail is not null || _detailLoading)
         {
-            <MudText>@T.T("treasury.cash_check.no_branches")</MudText>
-        }
-        @foreach (var branch in Branches)
-        {
-            <MudText Typo="Typo.subtitle1" Class="mt-4 mb-2">
-                <b>@T.T("common.branch"): @branch.BranchName</b>
-            </MudText>
-            @if (branch.Treasuries.Count == 0)
+            <MudButton Variant="Variant.Text" Size="Size.Small" Class="mb-2"
+                       StartIcon="@Icons.Material.Filled.ArrowBack"
+                       OnClick="BackAsync">@T.T("common.back")</MudButton>
+            @if (_detailLoading)
             {
-                <MudText>@T.T("treasury.cash_check.no_treasuries")</MudText>
+                <div class="ubp-loading">
+                    <MudProgressCircular Indeterminate="true" />
+                </div>
             }
-            @foreach (var treasury in branch.Treasuries)
+            else if (_detail is not null)
             {
-                <MudPaper Elevation="0" Class="ubp-card mb-3">
-                    <div class="ubp-toolbar">
-                        <MudText>
-                            <b>@treasury.TreasuryName</b>
-                            <span class="ubp-code">@treasury.TreasuryCode</span>
-                            @if (treasury.IsCompanyWide)
+                <MudText Typo="Typo.subtitle1" Class="mb-1">
+                    <b>@T.T(_detail.TitleKey): @_detail.ExpectedAmount.ToString("N2")</b>
+                </MudText>
+                <MudText Typo="Typo.body2" Class="mb-3">
+                    @T.T("common.branch"): @_detail.BranchName —
+                    @_detail.TreasuryName
+                    <span class="ubp-code">@_detail.TreasuryCode</span>
+                </MudText>
+                @if (_detail.Lines.Count == 0)
+                {
+                    <MudText>@T.T("treasury.cash_check.detail_empty")</MudText>
+                }
+                else
+                {
+                    <MudSimpleTable Dense="true" Hover="true" Striped="true"
+                                    Elevation="0" Class="ubp-table">
+                        <thead>
+                            <tr>
+                                <th class="ubp-cash-detail-date">@T.T("common.date")</th>
+                                <th>@T.T("treasury.cash_check.detail_document")</th>
+                                <th>@T.T("common.description")</th>
+                                <th class="ubp-cash-detail-amount">@T.T("treasury.cash_check.amount")</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var line in _detail.Lines)
                             {
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
-                                    @T.T("treasury.cash_check.shared_treasury")
-                                </MudChip>
+                                <tr>
+                                    <td class="ubp-cash-detail-date">
+                                        @if (line.Date is { } date)
+                                        {
+                                            @date.ToString("dd/MM/yyyy")
+                                            <span class="ubp-cash-detail-weekday">@DetailWeekday(date)</span>
+                                        }
+                                        else
+                                        {
+                                            @:—
+                                        }
+                                    </td>
+                                    <td>
+                                        @T.T(line.DocumentKey)
+                                        @if (!string.IsNullOrWhiteSpace(line.DocumentNo))
+                                        {
+                                            <span class="ubp-code">@line.DocumentNo</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @LineDescription(line)
+                                        @if (LineNote(line) is { Length: > 0 } note)
+                                        {
+                                            <span class="ubp-cash-detail-note">@note</span>
+                                        }
+                                    </td>
+                                    <td class="ubp-cash-detail-amount ubp-cash-amount">
+                                        @if (line.DrillKey is { } drill)
+                                        {
+                                            <button type="button"
+                                                    @onclick="() => ShowDetailAsync(_detail.BranchId, _detail.TreasuryId, drill)">
+                                                @line.Amount.ToString("N2")
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            @line.Amount.ToString("N2")
+                                        }
+                                    </td>
+                                </tr>
                             }
-                        </MudText>
-                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                                 Color="@(treasury.HasOpenShift ? Color.Warning : Color.Default)">
-                            @(treasury.HasOpenShift
-                                ? $"{T.T("treasury.cash_check.open_shift_since")} {Fmt.DateTime(treasury.ShiftOpenedAt)}"
-                                : T.T("treasury.cash_check.no_open_shift"))
-                        </MudChip>
-                    </div>
-                    <MudTable Items="treasury.Lines" Dense="true" Hover="true" Striped="true"
-                              Elevation="0" Class="ubp-table">
-                        <HeaderContent>
-                            <MudTh>@T.T("treasury.cash_check.component")</MudTh>
-                            <MudTh Align="Right">@T.T("treasury.cash_check.amount")</MudTh>
-                        </HeaderContent>
-                        <RowTemplate>
-                            <MudTd>
-                                @if (context.IsOpening)
+                            @if (_detail.Difference != 0)
+                            {
+                                <tr class="ubp-cash-difference">
+                                    <td class="ubp-cash-detail-date">—</td>
+                                    <td>@T.T("treasury.cash_check.detail_difference")</td>
+                                    <td>@T.T("treasury.cash_check.detail_difference_note")</td>
+                                    <td class="ubp-cash-detail-amount">
+                                        @_detail.Difference.ToString("N2")
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td class="ubp-cash-detail-date"></td>
+                                <td><b>@T.T("treasury.cash_check.detail_total")</b></td>
+                                <td></td>
+                                <td class="ubp-cash-detail-amount">
+                                    <b>@_detail.ExpectedAmount.ToString("N2")</b>
+                                </td>
+                            </tr>
+                        </tfoot>
+                    </MudSimpleTable>
+                }
+            }
+        }
+        else
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                @T.T("treasury.cash_check.hint")
+            </MudAlert>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">
+                    @_error
+                </MudAlert>
+            }
+            @if (Branches.Count == 0)
+            {
+                <MudText>@T.T("treasury.cash_check.no_branches")</MudText>
+            }
+            @foreach (var branch in Branches)
+            {
+                <MudText Typo="Typo.subtitle1" Class="mt-4 mb-2">
+                    <b>@T.T("common.branch"): @branch.BranchName</b>
+                </MudText>
+                @if (branch.Treasuries.Count == 0)
+                {
+                    <MudText>@T.T("treasury.cash_check.no_treasuries")</MudText>
+                }
+                @foreach (var treasury in branch.Treasuries)
+                {
+                    <MudPaper Elevation="0" Class="ubp-card mb-3">
+                        <div class="ubp-toolbar">
+                            <MudText>
+                                <b>@treasury.TreasuryName</b>
+                                <span class="ubp-code">@treasury.TreasuryCode</span>
+                                @if (treasury.IsCompanyWide)
                                 {
-                                    <b>@T.T(context.LabelKey)</b>
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
+                                        @T.T("treasury.cash_check.shared_treasury")
+                                    </MudChip>
                                 }
-                                else
+                            </MudText>
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                     Color="@(treasury.HasOpenShift ? Color.Warning : Color.Default)">
+                                @(treasury.HasOpenShift
+                                    ? $"{T.T("treasury.cash_check.open_shift_since")} {Fmt.DateTime(treasury.ShiftOpenedAt)}"
+                                    : T.T("treasury.cash_check.no_open_shift"))
+                            </MudChip>
+                        </div>
+                        <MudSimpleTable Dense="true" Hover="true" Striped="true"
+                                        Elevation="0" Class="ubp-table">
+                            <thead>
+                                <tr>
+                                    <th>@T.T("treasury.cash_check.component")</th>
+                                    <th class="ubp-cash-detail-amount">@T.T("treasury.cash_check.amount")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><b>@T.T("treasury.opening_period")</b></td>
+                                    <td class="ubp-cash-detail-amount ubp-cash-amount">
+                                        <button type="button"
+                                                @onclick="() => ShowDetailAsync(branch.BranchId, treasury.TreasuryId, CashAvailabilityKeys.OpeningTotal)">
+                                            <b>@treasury.Opening.ToString("N2")</b>
+                                        </button>
+                                    </td>
+                                </tr>
+                                @foreach (var line in treasury.Lines.Where(l => !l.IsOpening))
                                 {
-                                    @T.T(context.LabelKey)
+                                    <tr>
+                                        <td>@T.T(line.LabelKey)</td>
+                                        <td class="ubp-cash-detail-amount ubp-cash-amount">
+                                            <button type="button"
+                                                    @onclick="() => ShowDetailAsync(branch.BranchId, treasury.TreasuryId, line.LabelKey)">
+                                                @line.Amount.ToString("N2")
+                                            </button>
+                                        </td>
+                                    </tr>
                                 }
-                            </MudTd>
-                            <MudTd Align="Right">@context.Amount.ToString("N2")</MudTd>
-                        </RowTemplate>
-                        <FooterContent>
-                            <MudTd><b>@T.T("treasury.opening_period")</b></MudTd>
-                            <MudTd Align="Right"><b>@treasury.Opening.ToString("N2")</b></MudTd>
-                        </FooterContent>
-                    </MudTable>
-                    <MudText Typo="Typo.subtitle1" Class="mt-2">
-                        <b>@T.T("treasury.cash_check.available"): @treasury.Available.ToString("N2")</b>
-                    </MudText>
-                </MudPaper>
+                                <tr>
+                                    <td><b>@T.T(CashAvailabilityKeys.Closing)</b></td>
+                                    <td class="ubp-cash-detail-amount ubp-cash-amount">
+                                        <button type="button"
+                                                @onclick="() => ShowDetailAsync(branch.BranchId, treasury.TreasuryId, CashAvailabilityKeys.Closing)">
+                                            <b>@treasury.Available.ToString("N2")</b>
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </MudSimpleTable>
+                    </MudPaper>
+                }
             }
         }
     </DialogContent>
@@ -81,12 +238,3 @@
     </DialogActions>
 </MudDialog>
 
-@code {
-    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
-    [Parameter] public IReadOnlyList<BranchCashAvailability> Branches { get; set; } =
-        Array.Empty<BranchCashAvailability>();
-
-    [Inject] private UiCulture T { get; set; } = default!;
-
-    private void Close() => MudDialog.Close();
-}

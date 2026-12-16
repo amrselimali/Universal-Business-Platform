@@ -12,6 +12,15 @@ public partial interface ITreasuryRepository
     /// </summary>
     Task<IReadOnlyList<BranchCashAvailability>> CashAvailabilityAsync(Guid[] branchIds,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// تفصيل رقم مضغوط من فحص النقدية المتاحة لخزينة داخل فرع:
+    /// مستنداته سطراً سطراً بنفس حساب حارس الخزينة، ومجموعها يقفل
+    /// على الرقم المضغوط. null إن لم تكن الخزينة ظاهرة للفرع أو
+    /// تغيّرت حالة الشفت فلم يعد المكوّن موجوداً.
+    /// </summary>
+    Task<CashAvailabilityDetail?> CashAvailabilityDetailAsync(Guid branchId,
+        Guid treasuryId, string componentKey, CancellationToken ct = default);
 }
 
 public sealed partial class TreasuryRepository
@@ -61,5 +70,14 @@ public sealed partial class TreasuryRepository
             });
         }
         return result;
+    }
+
+    public async Task<CashAvailabilityDetail?> CashAvailabilityDetailAsync(
+        Guid branchId, Guid treasuryId, string componentKey,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await OperatingExpenseRepository.CashAvailabilityDetailAsync(
+            connection, branchId, treasuryId, componentKey, ct);
     }
 }

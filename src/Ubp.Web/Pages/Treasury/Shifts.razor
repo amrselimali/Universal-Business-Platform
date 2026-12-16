@@ -238,8 +238,8 @@ else
         var branches = await Treasury.CheckCashAvailabilityAsync(Actor!);
         await Dialogs.ShowAsync<CashAvailabilityDialog>(
             T.T("treasury.check_cash_availability"),
-            new DialogParameters { ["Branches"] = branches },
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+            new DialogParameters { ["Branches"] = branches, ["Actor"] = Actor },
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
     });
 
     private async Task PostLeftoverDraftsAsync()
