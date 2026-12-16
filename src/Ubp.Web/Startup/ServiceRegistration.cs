@@ -172,6 +172,7 @@ public static partial class ServiceRegistration
             sp.GetRequiredService<GenericHttpJsonAttendanceAdapter>());
         services.AddScoped<IPayrollStatutoryRepository, PayrollStatutoryRepository>();
         services.AddScoped<IPayrollReportingRepository, PayrollReportingRepository>();
+        services.AddScoped<IPayrollReportGroupingRepository, PayrollReportGroupingRepository>();
         services.AddScoped<IPayrollSimulationRepository, PayrollSimulationRepository>();
         services.AddScoped<IPayrollSettlementRepository, PayrollSettlementRepository>();
         services.AddScoped<IPayrollAllocationRepository, PayrollAllocationRepository>();

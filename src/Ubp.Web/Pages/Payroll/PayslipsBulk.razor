@@ -33,7 +33,9 @@ else
 
 @code {
 	[Parameter] public Guid RunId { get; set; }
-	/// <summary>أكواد بنود التجميع المختارة من الشاشة (مفصولة بفاصلة) واسم سطرها.</summary>
+	/// <summary>تجميعات البنود الحالية من الشاشة — أكثر من سطر تجميع (0310).</summary>
+	[SupplyParameterFromQuery(Name = "groups")] public string? Groups { get; set; }
+	/// <summary>تجميع واحد بالصيغة القديمة (أكواد مفصولة بفاصلة واسم سطرها).</summary>
 	[SupplyParameterFromQuery(Name = "group")] public string? Group { get; set; }
 	[SupplyParameterFromQuery(Name = "label")] public string? Label { get; set; }
 
@@ -48,9 +50,20 @@ else
 		try
 		{
 			_run = await PayrollRuns.GetAsync(RunId);
-			var codes = (Group ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries
-				| StringSplitOptions.TrimEntries);
-			_payslips = await Reporting.BulkPayslipsAsync(RunId, codes, Label);
+			var groups = PayrollReportGroupingQuery.Decode(Groups);
+			if (groups.Count == 0 && !string.IsNullOrWhiteSpace(Group))
+			{
+				var codes = Group.Split(',', StringSplitOptions.RemoveEmptyEntries
+					| StringSplitOptions.TrimEntries);
+				groups = new[]
+				{
+					new PayrollReportGrouping
+					{
+						Name = Label ?? "", ItemCodes = codes.ToList()
+					}
+				};
+			}
+			_payslips = await Reporting.BulkPayslipsAsync(RunId, groups);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}

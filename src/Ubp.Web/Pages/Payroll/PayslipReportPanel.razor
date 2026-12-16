@@ -1,10 +1,14 @@
 @inject PayrollReportingService Reporting
+@inject PayrollReportGroupingService Groupings
+@inject UserContext UserContext
 @inject UiCulture T
 @inject ISnackbar Snackbar
 
-@* قسيمة مرتب ضمن شاشة تقارير المرتبات: اختيار الموظف من نتائج
-   الدورة المختارة وعرض قسيمته داخل الشاشة، مع رابط طباعتها.
-   عرض فقط من نتيجة الدورة المحفوظة بلا إعادة حساب. *@
+@* قسيمة مرتب ضمن شاشة تقارير المرتبات: فوق سطر العنوان صف أزرار
+   القسائم/الإيصالات الجماعية أيقونات صغيرة بلا نص، ثم سطور تجميع
+   البنود (أكثر من سطر تجميع، كل سطر باسم وبنود متعددة) المحفوظة
+   لحساب المستخدم وتُحمَّل تلقائياً، ثم العنوان واختيار الموظف
+   وقسيمته. عرض فقط من نتيجة الدورة المحفوظة بلا إعادة حساب. *@
 @if (Run is null)
 {
 	<MudAlert Severity="Severity.Info" Dense="true">@T.T("payroll.reports.pick_run")</MudAlert>
@@ -12,22 +16,27 @@
 else
 {
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
+		<div class="d-flex mb-2" style="gap:4px">
+			<MudTooltip Text="@T.T("payroll.reports.bulk_payslips")">
+				<MudIconButton Href="@BulkPayslipsHref" Target="_blank"
+							   Icon="@Icons.Material.Filled.Print"
+							   Color="Color.Primary" Size="Size.Small" />
+			</MudTooltip>
+			<MudTooltip Text="@T.T("payroll.reports.bulk_receipts")">
+				<MudIconButton Href="@($"/payroll/payment-receipts/{Run.Id}")" Target="_blank"
+							   Icon="@Icons.Material.Filled.ReceiptLong"
+							   Color="Color.Secondary" Size="Size.Small" />
+			</MudTooltip>
+		</div>
+		<ReportGroupingEditor Items="ItemOptions" Groups="_groups"
+							  ItemsLabelKey="payroll.reports.group_items_payslip"
+							  NameLabelKey="payroll.reports.group_name_payslip"
+							  AddLabelKey="payroll.reports.group_add_line"
+							  OnChanged="SaveGroupsAsync" />
 		<MudStack Spacing="0" Class="mb-3">
 			<MudText Typo="Typo.h6">@T.T("payroll.reports.payslip"): @Run.SalaryFrom - @Run.SalaryTo</MudText>
 			<MudText Typo="Typo.caption">@T.T("payroll.runs.branch"): @(Run.BranchName ?? "—")</MudText>
 		</MudStack>
-		<div class="d-flex mb-3" style="gap:8px;flex-wrap:wrap">
-			<MudButton Href="@BulkPayslipsHref" Target="_blank"
-					   Color="Color.Primary" Variant="Variant.Outlined"
-					   StartIcon="@Icons.Material.Filled.Print">
-				@T.T("payroll.reports.bulk_payslips")
-			</MudButton>
-			<MudButton Href="@($"/payroll/payment-receipts/{Run.Id}")" Target="_blank"
-					   Color="Color.Secondary" Variant="Variant.Outlined"
-					   StartIcon="@Icons.Material.Filled.ReceiptLong">
-				@T.T("payroll.reports.bulk_receipts")
-			</MudButton>
-		</div>
 		<MudGrid Class="mb-3">
 			<MudItem xs="12" md="7">
 				<MudSelect T="Guid?" Label="@T.T("payroll.runs.result_employee")"
@@ -55,27 +64,6 @@ else
 				</MudItem>
 			}
 		</MudGrid>
-		@if (_row is not null && _lines.Count > 0)
-		{
-			<MudGrid Class="mb-3">
-				<MudItem xs="12" md="7">
-					<MudSelect T="string" Label="@T.T("payroll.reports.group_items_payslip")"
-							   MultiSelection="true" SelectedValues="_grouped"
-							   MultiSelectionTextFunc="GroupedSelectionText"
-							   SelectedValuesChanged="values => _grouped = values.ToList()"
-							   Variant="Variant.Outlined" Dense="true">
-						@foreach (var line in GroupableLines)
-						{
-							<MudSelectItem T="string" Value="@line.ItemCode">@LineLabel(line)</MudSelectItem>
-						}
-					</MudSelect>
-				</MudItem>
-				<MudItem xs="12" md="5">
-					<MudTextField T="string" Label="@T.T("payroll.reports.group_name")"
-								  @bind-Value="_groupName" Variant="Variant.Outlined" Dense="true" />
-				</MudItem>
-			</MudGrid>
-		}
 		@if (_loading)
 		{
 			<MudProgressCircular Indeterminate="true" Size="Size.Small" />
@@ -94,10 +82,10 @@ else
 				</HeaderContent>
 				<RowTemplate>
 					<MudTd>
-						@if (context.IsGroup && _grouped.Count > 0)
+						@if (context.IsGroup && context.GroupedLines.Count > 0)
 						{
 							<MudButton Size="Size.Small" Variant="Variant.Text"
-									   OnClick="() => _showGroupDetail = !_showGroupDetail">
+									   OnClick="() => ToggleGroupDetail(context)">
 								@LineLabel(context)
 							</MudButton>
 						}
@@ -110,11 +98,11 @@ else
 				</RowTemplate>
 				<NoRecordsContent><MudText Class="pa-4">@T.T("payroll.runs.result_no_details")</MudText></NoRecordsContent>
 			</MudTable>
-			@if (_showGroupDetail && GroupedLines.Count > 0)
+			@if (_detailGroup is not null)
 			{
 				<MudSimpleTable Dense="true" Class="mb-3">
 					<tbody>
-						@foreach (var line in GroupedLines)
+						@foreach (var line in _detailGroup.GroupedLines)
 						{
 							<tr>
 								<td>@LineLabel(line)</td>
@@ -123,7 +111,7 @@ else
 						}
 						<tr>
 							<td><strong>@T.T("payroll.runs.result_total")</strong></td>
-							<td style="text-align:right"><strong>@GroupedLines.Sum(l => l.Amount).ToString("N2")</strong></td>
+							<td style="text-align:right"><strong>@_detailGroup.GroupedLines.Sum(l => l.Amount).ToString("N2")</strong></td>
 						</tr>
 					</tbody>
 				</MudSimpleTable>
@@ -147,49 +135,42 @@ else
 	private Guid? _employeeId;
 	private Guid? _loadedRunId;
 	private bool _loading;
-	private List<string> _grouped = new();
-	private string _groupName = "";
-	private bool _showGroupDetail;
+	private List<PayrollReportGrouping> _groups = new();
+	private Guid? _userId;
+	private bool _groupsLoaded;
+	private PayrollPayslipRow? _detailGroup;
 
-	private IReadOnlyList<PayrollPayslipRow> GroupableLines => _lines
+	private IReadOnlyList<(string Code, string Label)> ItemOptions => _lines
 		.Where(l => !string.IsNullOrWhiteSpace(l.ItemCode))
 		.GroupBy(l => l.ItemCode, StringComparer.OrdinalIgnoreCase)
-		.Select(g => g.First()).ToList();
-
-	private IReadOnlyList<PayrollPayslipRow> GroupedLines => _lines
-		.Where(l => _grouped.Contains(l.ItemCode,
-			StringComparer.OrdinalIgnoreCase)).ToList();
+		.Select(g => (g.Key, LineLabel(g.First()))).ToList();
 
 	/// <summary>
-	/// سطور القسيمة مع تجميع البنود المختارة من الشاشة — نفس المنطق
-	/// المشترك مع القسائم الجماعية حتى تتطابق الأرقام بالحرف.
+	/// سطور القسيمة مع أسطر تجميع البنود المعرفة من الشاشة — نفس
+	/// المنطق المشترك مع القسائم الجماعية حتى تتطابق الأرقام.
 	/// </summary>
 	private IReadOnlyList<PayrollPayslipRow> DisplayLines =>
-		PayrollPayslipGrouping.Group(_lines, _grouped,
-			string.IsNullOrWhiteSpace(_groupName)
-				? T.T("payroll.reports.grouped_items") : _groupName.Trim());
+		PayrollPayslipGrouping.Group(_lines, _groups
+			.Select(g => new PayrollReportGrouping
+			{
+				Name = string.IsNullOrWhiteSpace(g.Name)
+					? T.T("payroll.reports.grouped_items") : g.Name,
+				ItemCodes = g.ItemCodes
+			}).ToList());
 
-	/// <summary>رابط القسائم الجماعية محترماً تجميع البنود المختار حالياً.</summary>
+	private void ToggleGroupDetail(PayrollPayslipRow group) =>
+		_detailGroup = ReferenceEquals(_detailGroup, group) ? null : group;
+
+	/// <summary>رابط القسائم الجماعية محترماً تجميعات البنود الحالية كلها.</summary>
 	private string BulkPayslipsHref
 	{
 		get
 		{
 			var href = $"/payroll/payslips/{Run!.Id}";
-			if (_grouped.Count == 0) return href;
-			var label = string.IsNullOrWhiteSpace(_groupName)
-				? T.T("payroll.reports.grouped_items") : _groupName.Trim();
-			return href + "?group=" + Uri.EscapeDataString(string.Join(",", _grouped))
-				+ "&label=" + Uri.EscapeDataString(label);
+			var encoded = PayrollReportGroupingQuery.Encode(_groups);
+			return encoded is null ? href : href + "?groups=" + encoded;
 		}
 	}
-
-	/// <summary>نص الخانة بعد الاختيار: أسماء البنود بلغة العرض لا أكوادها.</summary>
-	private string GroupedSelectionText(IReadOnlyList<string> selected) =>
-		PayrollResultColumns.SelectionText(
-			GroupableLines.Select(l => l.ItemCode), selected,
-			code => LineLabel(GroupableLines.First(l =>
-				string.Equals(l.ItemCode, code, StringComparison.OrdinalIgnoreCase))),
-			T.Language == "en" ? ", " : "، ");
 
 	/// <summary>
 	/// اسم سطر القسيمة بلغة العرض: اسم البند، والسطر النظامي بلا بند
@@ -207,11 +188,14 @@ else
 
 	protected override async Task OnParametersSetAsync()
 	{
-		if (Run is null || _loadedRunId == Run.Id) return;
+		if (Run is null) return;
+		await LoadGroupsAsync();
+		if (_loadedRunId == Run.Id) return;
 		_loadedRunId = Run.Id;
 		_employeeId = null;
 		_row = null;
 		_lines = Array.Empty<PayrollPayslipRow>();
+		_detailGroup = null;
 		_loading = true;
 		try { _rows = await Reporting.RegisterAsync(Run.Id); }
 		catch (Exception ex)
@@ -222,12 +206,45 @@ else
 		finally { _loading = false; }
 	}
 
+	/// <summary>تجميعات المستخدم المحفوظة تُحمَّل مرة عند فتح الشاشة.</summary>
+	private async Task LoadGroupsAsync()
+	{
+		if (_groupsLoaded) return;
+		_groupsLoaded = true;
+		try
+		{
+			_userId = (await UserContext.GetAsync())?.UserId;
+			if (_userId is { } userId)
+				_groups = (await Groupings.ListAsync(userId,
+					PayrollReportGroupingSurfaces.Payslip)).ToList();
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>حفظ تلقائي عند كل إضافة/تعديل/حذف سطر تجميع.</summary>
+	private async Task SaveGroupsAsync()
+	{
+		_detailGroup = null;
+		if (_userId is not { } userId) return;
+		try
+		{
+			await Groupings.SaveAsync(userId,
+				PayrollReportGroupingSurfaces.Payslip, _groups);
+		}
+		catch (AppException ex)
+		{
+			var text = T.T(ex.Code);
+			foreach (var arg in ex.Args)
+				text = text.Replace("{" + arg.Key + "}", arg.Value);
+			Snackbar.Add(text, Severity.Error);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
 	private async Task SelectEmployeeAsync(Guid? employeeId)
 	{
 		_employeeId = employeeId;
-		_grouped = new List<string>();
-		_groupName = "";
-		_showGroupDetail = false;
+		_detailGroup = null;
 		_row = _rows.FirstOrDefault(r => r.EmployeeId == employeeId);
 		_lines = Array.Empty<PayrollPayslipRow>();
 		if (Run is null || employeeId is not { } id) return;
