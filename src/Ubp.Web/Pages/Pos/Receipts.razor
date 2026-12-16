@@ -105,15 +105,13 @@ else
             </PagerContent>
         </MudTable>
 
-        <MudText Typo="Typo.body2" Class="pa-4">
-            @T.T("accounting.total"): <b>@NetTotal.ToString("N2")</b>
-            @if (DraftsCount > 0)
-            {
-                <span class="ubp-muted">
-                    — مسودات غير محسوبة: @DraftsCount بقيمة @DraftsValue.ToString("N2")
-                </span>
-            }
-        </MudText>
+        @if (DraftsCount > 0)
+        {
+            @* بلا أي إجمالي للشاشة (أُلغِي) — يبقى عدد المسودات وقيمتها للعلم فقط. *@
+            <MudText Typo="Typo.body2" Class="pa-4 ubp-muted">
+                مسودات غير محسوبة: @DraftsCount بقيمة @DraftsValue.ToString("N2")
+            </MudText>
+        }
     </MudPaper>
 }
 
@@ -121,13 +119,9 @@ else
     private IReadOnlyList<CommercialDocument> _items = Array.Empty<CommercialDocument>();
 
     /// <summary>
-    /// إجمالي الشاشة الصافي (0309): الاسترداد بالسالب (اتجاه الإيصال)، والإيصالات الملغاة
-    /// والمسودات لا تدخل الإجمالي — المسودات تبقى ظاهرة في القائمة بوسم «مسودة» وبعددها وقيمتها.
+    /// المسودات تبقى ظاهرة في القائمة بوسم «مسودة»، وتُعدّ وتُقيَّم هنا للعلم فقط —
+    /// الشاشة بلا إجمالي (أُلغِي)، والقيمة المعروضة قيمة المسودات وحدها.
     /// </summary>
-    private decimal NetTotal => _items
-        .Where(i => i.Status is not ("cancelled" or "draft"))
-        .Sum(i => i.SignedTotal);
-
     private int DraftsCount => _items.Count(i => i.Status == "draft");
 
     private decimal DraftsValue => _items.Where(i => i.Status == "draft").Sum(i => i.Total);
