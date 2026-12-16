@@ -29,6 +29,26 @@
         @foreach (var row in _rows)
         {
             <div class="d-flex align-center gap-2 mt-2">
+                <MudSelect T="string" Value="row.ChargeType" Dense="true"
+                           Variant="Variant.Outlined" Label="@T.T("assets.charge_to")"
+                           Disabled="_locked" Style="max-width:190px"
+                           ValueChanged="@(v => OnRowChargeTypeChanged(row, v))">
+                    <MudSelectItem T="string" Value="@MeterAdjustmentChargeTypes.Employee">
+                        @T.T("assets.charge_employee")
+                    </MudSelectItem>
+                    <MudSelectItem T="string" Value="@MeterAdjustmentChargeTypes.Maintenance">
+                        @T.T("assets.charge_maintenance")
+                    </MudSelectItem>
+                </MudSelect>
+                @if (row.ChargeType == MeterAdjustmentChargeTypes.Maintenance)
+                {
+                    <MudText Typo="Typo.body2" Class="flex-grow-1">
+                        @T.T("assets.charge_maintenance") —
+                        @T.T("assets.meter_revenue_label")
+                    </MudText>
+                }
+                else
+                {
                 <MudSelect T="Guid?" Value="row.EmployeeId" Dense="true" Variant="Variant.Outlined"
                            Label="@T.T("payroll.loans.employee")" Disabled="_locked"
                            ValueChanged="@(v => row.EmployeeId = v)" Class="flex-grow-1">
@@ -39,6 +59,7 @@
                         </MudSelectItem>
                     }
                 </MudSelect>
+                }
                 <MudNumericField T="decimal" Value="row.Units" Dense="true" Format="N2"
                                  Label="@T.T("assets.adjustment_units")" Disabled="_locked"
                                  ValueChanged="@(v => row.Units = v)" Style="max-width:150px" />
@@ -56,6 +77,13 @@
                        StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">
                 @T.T("treasury.meter_add_employee")
             </MudButton>
+            @if (_rows.All(r => r.ChargeType != MeterAdjustmentChargeTypes.Maintenance))
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Class="mt-3 ms-2"
+                           StartIcon="@Icons.Material.Filled.Build" OnClick="AddMaintenanceRow">
+                    @T.T("treasury.meter_add_maintenance")
+                </MudButton>
+            }
         }
     </DialogContent>
     <DialogActions>
@@ -84,6 +112,7 @@
 
     private sealed class RowVm
     {
+        public string ChargeType { get; set; } = MeterAdjustmentChargeTypes.Employee;
         public Guid? EmployeeId { get; set; }
         public decimal Units { get; set; }
     }
@@ -109,7 +138,13 @@
             var existing = await AssetsApi.ShiftMeterAdjustmentsAsync(actor, ShiftId, AssetId);
             foreach (var adjustment in existing)
             {
-                _rows.Add(new RowVm { EmployeeId = adjustment.EmployeeId, Units = adjustment.Units });
+                _rows.Add(new RowVm
+                {
+                    ChargeType = adjustment.ChargeType == MeterAdjustmentChargeTypes.Maintenance
+                        ? MeterAdjustmentChargeTypes.Maintenance
+                        : MeterAdjustmentChargeTypes.Employee,
+                    EmployeeId = adjustment.EmployeeId, Units = adjustment.Units
+                });
                 if (adjustment.EntryStatus == "posted") _locked = true;
             }
             if (_rows.Count == 0)
@@ -123,13 +158,40 @@
         Units = Math.Max(Remaining, 0)
     });
 
+    /// <summary>سطر صيانة الجهاز: بلا موظف، ويُرحَّل على حساب إيرادات تسويات العدادات — 0309.</summary>
+    private void AddMaintenanceRow() => _rows.Add(new RowVm
+    {
+        ChargeType = MeterAdjustmentChargeTypes.Maintenance,
+        Units = Math.Max(Remaining, 0)
+    });
+
+    private void OnRowChargeTypeChanged(RowVm row, string value)
+    {
+        // سطر صيانة واحد على الأكثر في التوزيع.
+        if (value == MeterAdjustmentChargeTypes.Maintenance
+            && _rows.Any(r => r != row
+                && r.ChargeType == MeterAdjustmentChargeTypes.Maintenance))
+        {
+            Snackbar.Add(T.T("validation.meter_allocation_duplicate"), Severity.Warning);
+            return;
+        }
+        row.ChargeType = value;
+        if (value == MeterAdjustmentChargeTypes.Maintenance) row.EmployeeId = null;
+    }
+
     private void Cancel() => MudDialog.Cancel();
 
     private async Task SaveAsync()
     {
         var valid = _rows.Count > 0
-                    && _rows.All(r => r.EmployeeId is not null && r.Units != 0)
-                    && _rows.Select(r => r.EmployeeId).Distinct().Count() == _rows.Count;
+                    && _rows.All(r => r.Units != 0
+                        && (r.ChargeType == MeterAdjustmentChargeTypes.Maintenance
+                            || r.EmployeeId is not null))
+                    && _rows.Where(r => r.EmployeeId is not null)
+                        .Select(r => r.EmployeeId).Distinct().Count()
+                        == _rows.Count(r => r.EmployeeId is not null)
+                    && _rows.Count(r =>
+                        r.ChargeType == MeterAdjustmentChargeTypes.Maintenance) <= 1;
         if (!valid)
         {
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
@@ -151,7 +213,10 @@
                     AdjustedAt = DefaultDate, Difference = Difference, Note = AssetLabel,
                     Allocations = _rows.Select(r => new ShiftMeterAllocation
                     {
-                        EmployeeId = r.EmployeeId!.Value, Units = r.Units
+                        ChargeType = r.ChargeType,
+                        EmployeeId = r.ChargeType == MeterAdjustmentChargeTypes.Maintenance
+                            ? null : r.EmployeeId,
+                        Units = r.Units
                     }).ToList()
                 });
             MudDialog.Close(DialogResult.Ok(results));

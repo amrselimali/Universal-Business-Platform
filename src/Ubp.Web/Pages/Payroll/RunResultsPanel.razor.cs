@@ -22,22 +22,22 @@ public partial class RunResultsPanel
 	[Parameter] public IReadOnlyList<PayrollResult> Results { get; set; } =
 		Array.Empty<PayrollResult>();
 
-	/// <summary>أكواد بنود يختارها المستخدم من الشاشة لتجميعها في عمود واحد (تقرير المرتبات).</summary>
-	[Parameter] public IReadOnlyCollection<string>? GroupItemCodes { get; set; }
-
-	/// <summary>اسم عمود التجميع كما يكتبه المستخدم؛ فارغ = الاسم الافتراضي.</summary>
-	[Parameter] public string? GroupLabel { get; set; }
+	/// <summary>
+	/// أعمدة تجميع يعرّفها المستخدم من الشاشة (تقرير المرتبات،
+	/// 0310): أكثر من عمود، كل عمود باسم وبنود متعددة.
+	/// </summary>
+	[Parameter] public IReadOnlyList<PayrollReportGrouping>? Groups { get; set; }
 
 	/// <summary>إظهار قسيمة المرتب في قائمة ⋮ (شاشة تقارير المرتبات).</summary>
 	[Parameter] public bool ShowPayslip { get; set; }
 
 	private IReadOnlyList<PayrollResultColumns.DisplayColumn> DisplayColumns =>
-		PayrollResultColumns.BuildDisplay(_columns, GroupItemCodes);
+		PayrollResultColumns.BuildDisplay(_columns, Groups);
 
 	private string DisplayLabel(PayrollResultColumns.DisplayColumn column) =>
 		column.IsGroup
-			? string.IsNullOrWhiteSpace(GroupLabel)
-				? T.T("payroll.reports.grouped_items") : GroupLabel.Trim()
+			? string.IsNullOrWhiteSpace(column.Label)
+				? T.T("payroll.reports.grouped_items") : column.Label
 			: ItemLabel(column.Representative.Representative);
 
 	private IReadOnlyList<PayrollResultColumns.Column> _columns =

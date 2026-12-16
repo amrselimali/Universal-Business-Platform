@@ -234,8 +234,18 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM employees WHERE id = @id", new { id }, cancellationToken: ct)) > 0;
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        // ملف المرتبات يُفتح تلقائياً مع كل موظف (EnsureProfileAsync) وقيدُه
+        // RESTRICT، فيُحذف معه في نفس المعاملة. أي سجل آخر مرتبط بالموظف
+        // (بنود مرتبات/حضور/حجوزات…) يرفض حذف الموظف نفسه فتتراجع المعاملة
+        // كلها ويبقى الموظف وملفه كما هما.
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM payroll_employee_profiles WHERE employee_id = @id",
+            new { id }, tx, cancellationToken: ct));
+        var rows = await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM employees WHERE id = @id", new { id }, tx, cancellationToken: ct));
+        await tx.CommitAsync(ct);
+        return rows > 0;
     }
 }
 

@@ -1,0 +1,55 @@
+/* طباعة الإيصال الحراري 80mm فقط — لا تمس طباعة التقارير (A4).
+   السبب (2026-12-16): الإخفاء بـ visibility كان يترك طول الصفحة كلها
+   في التخطيط، فالإيصال الواحد يظهر 6 صفحات في حوار الطباعة، ولم تكن
+   هناك قاعدة @page تقول للمتصفح مقاس الورقة والهوامش.
+   الحل: ubpPrint (js/pos.js) ينسخ الإيصال إلى جذر طباعة مستقل
+   .ubp-receipt-print-root آخر الـ body، وفي الطباعة يُخفى كل ما عداه
+   بـ display:none فلا يترقّم إلا طول الإيصال نفسه، مع صفحة مسماة
+   80mm بهوامش صفر. ولأن بعض المتصفحات تتجاهل الصفحات المسماة،
+   يحقن ubpPrint قاعدة @page غير مسماة وقت طباعة الإيصال فقط
+   ويزيلها بعدها، فطباعة التقارير لا تراها أبداً. */
+
+/* جذر الطباعة مخفي على الشاشة دائماً — يظهر في الطباعة فقط. */
+.ubp-receipt-print-root { display: none; }
+
+/* صفحة الإيصال الحراري: عرض الرول 80mm وطول تلقائي بهوامش صفر. */
+@page ubp-thermal-receipt {
+    size: 80mm auto;
+    margin: 0;
+}
+
+@media print {
+    /* أثناء طباعة الإيصال لا يوجد في التخطيط إلا جذر الإيصال:
+       display:none (لا visibility) حتى لا يترقّم طول الصفحة الأصلية. */
+    body.ubp-pos-print > *:not(.ubp-receipt-print-root) {
+        display: none !important;
+    }
+    body.ubp-pos-print {
+        margin: 0 !important;
+        padding: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        background: #fff !important;
+    }
+    .ubp-receipt-print-root {
+        display: block;
+        page: ubp-thermal-receipt;
+    }
+    /* العرض القابل للطباعة في طابعات 80mm هو 72mm تقريباً
+       (XP-80C تعرض الورق 80(72.1)mm) — الإيصال بعرض 72mm داخل
+       هوامشه حتى لا يُقصّ ولا يُصغّر، وبلا حد أقصى بالبكسل. */
+    .ubp-receipt-print-root .ubp-print-receipt {
+        box-sizing: border-box;
+        width: 72mm;
+        max-width: 72mm;
+        margin: 0 auto;
+        padding: 2mm 1mm;
+        font-size: 12px;
+        background: #fff;
+    }
+    /* سطر الجدول لا ينقسم بين صفحتين لو الإيصال طال عن صفحة. */
+    .ubp-receipt-print-root .ubp-print-receipt tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+}

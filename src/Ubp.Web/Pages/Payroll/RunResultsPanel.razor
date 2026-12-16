@@ -38,6 +38,15 @@
 		border-bottom: 2px solid color-mix(in srgb, var(--ubp-primary, #0F766E) 55%, var(--mud-palette-surface));
 	}
 	.ubp-run-results thead th { position: sticky; top: 0; z-index: 2; }
+	/* التفاف الهيدر فقط: عناوين الأعمدة تلتف على أكثر من سطر عند
+	   الحاجة بدل قصّها، وصف الهيدر يتمدد بارتفاعها. صفوف الموظفين
+	   والإجمالي تبقى سطراً واحداً بارتفاعها الموحد 28px كما هي. */
+	.ubp-run-results thead tr { height: auto; }
+	.ubp-run-results thead th {
+		height: auto; max-height: none; min-height: 28px;
+		white-space: normal; overflow: visible;
+		overflow-wrap: break-word; vertical-align: middle;
+	}
 	.ubp-run-results th.ubp-amount, .ubp-run-results td.ubp-amount {
 		text-align: right; font-variant-numeric: tabular-nums;
 	}

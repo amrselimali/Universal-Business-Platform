@@ -29,38 +29,61 @@ public sealed class PayrollPaymentReceipt
 /// <summary>
 /// تجميع بنود مختارة من الشاشة في سطر واحد بالقسيمة عند موضع أول
 /// بند مختار، بمجموع مبالغها كما هي معروضة — نفس منطق لوحة
-/// القسيمة، مشتركاً حتى تطابق الجماعية الفردية بالحرف.
+/// القسيمة، مشتركاً حتى تطابق الجماعية الفردية بالحرف. ومن 0310
+/// أكثر من سطر تجميع، كل سطر باسمه وبنوده، والبند لا يدخل سطرين.
 /// </summary>
 public static class PayrollPayslipGrouping
 {
     public static IReadOnlyList<PayrollPayslipRow> Group(
         IReadOnlyList<PayrollPayslipRow> lines,
-        IReadOnlyCollection<string>? itemCodes, string? label)
+        IReadOnlyCollection<string>? itemCodes, string? label) =>
+        Group(lines, itemCodes is { Count: > 0 }
+            ? new[]
+            {
+                new PayrollReportGrouping
+                {
+                    Name = label ?? "", ItemCodes = itemCodes.ToList()
+                }
+            }
+            : Array.Empty<PayrollReportGrouping>());
+
+    public static IReadOnlyList<PayrollPayslipRow> Group(
+        IReadOnlyList<PayrollPayslipRow> lines,
+        IReadOnlyList<PayrollReportGrouping>? groups)
     {
-        if (itemCodes is null || itemCodes.Count == 0) return lines;
-        var codes = itemCodes.Where(c => !string.IsNullOrWhiteSpace(c))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var grouped = lines.Where(l => codes.Contains(l.ItemCode)).ToList();
-        if (grouped.Count == 0) return lines;
-        var name = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
+        if (groups is null || groups.Count == 0) return lines;
+        var owner = new Dictionary<string, PayrollPayslipRow>(
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groups)
+        {
+            var codes = (group.ItemCodes ?? new List<string>())
+                .Where(c => !string.IsNullOrWhiteSpace(c) &&
+                    !owner.ContainsKey(c.Trim()))
+                .Select(c => c.Trim())
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var grouped = lines.Where(l => codes.Contains(l.ItemCode)).ToList();
+            if (grouped.Count == 0) continue;
+            var name = string.IsNullOrWhiteSpace(group.Name)
+                ? null : group.Name.Trim();
+            var row = new PayrollPayslipRow
+            {
+                ItemCode = "",
+                ItemNameAr = name,
+                ItemNameEn = name,
+                IsGroup = true,
+                Amount = grouped.Sum(l => l.Amount),
+                GroupedLines = grouped
+            };
+            foreach (var line in grouped) owner[line.ItemCode] = row;
+        }
+        if (owner.Count == 0) return lines;
         var result = new List<PayrollPayslipRow>();
-        var placed = false;
+        var placed = new HashSet<PayrollPayslipRow>();
         foreach (var line in lines)
         {
-            if (codes.Contains(line.ItemCode))
+            if (owner.TryGetValue(line.ItemCode, out var row))
             {
-                if (!placed)
-                {
-                    result.Add(new PayrollPayslipRow
-                    {
-                        ItemCode = "",
-                        ItemNameAr = name,
-                        ItemNameEn = name,
-                        IsGroup = true,
-                        Amount = grouped.Sum(l => l.Amount)
-                    });
-                    placed = true;
-                }
+                if (placed.Add(row)) result.Add(row);
                 continue;
             }
             result.Add(line);

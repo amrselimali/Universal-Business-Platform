@@ -19,7 +19,10 @@ public static class MeterAdjustmentSources
 /// <summary>سطر توزيع فرق عدّاد الشفت على موظف — 0233.</summary>
 public sealed class ShiftMeterAllocation
 {
-    public Guid EmployeeId { get; set; }
+    /// <summary>طريقة التسوية: EMPLOYEE على موظف أو MAINTENANCE صيانة الجهاز — 0309.</summary>
+    public string ChargeType { get; set; } = MeterAdjustmentChargeTypes.Employee;
+    /// <summary>الموظف عند التحميل على موظف؛ فارغ في صيانة الجهاز.</summary>
+    public Guid? EmployeeId { get; set; }
     public decimal Units { get; set; }
 }
 
@@ -46,8 +49,11 @@ public static class MeterAdjustmentChargeTypes
     public const string None = "NONE";
     public const string Employee = "EMPLOYEE";
     public const string Account = "ACCOUNT";
+    /// <summary>صيانة الجهاز: تُرحَّل افتراضيًا على حساب إيرادات تسويات عدادات الأجهزة — 0309.</summary>
+    public const string Maintenance = "MAINTENANCE";
 
-    public static bool IsValid(string? value) => value is None or Employee or Account;
+    public static bool IsValid(string? value) =>
+        value is None or Employee or Account or Maintenance;
 }
 
 /// <summary>تسوية عدّاد: وحدات موجبة أو سالبة مع ملاحظة وتاريخ (يُسجَّل في سجل عدادات الجهاز).</summary>

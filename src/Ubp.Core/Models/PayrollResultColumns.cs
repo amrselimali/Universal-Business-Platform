@@ -70,6 +70,8 @@ public static class PayrollResultColumns
     {
         public required IReadOnlyList<Column> Items { get; init; }
         public bool IsGroup { get; init; }
+        /// <summary>اسم عمود التجميع كما كتبه المستخدم؛ فارغ = الاسم الافتراضي.</summary>
+        public string? Label { get; init; }
         public Column Representative => Items[0];
     }
 
@@ -79,23 +81,64 @@ public static class PayrollResultColumns
     /// </summary>
     public static IReadOnlyList<DisplayColumn> BuildDisplay(
         IReadOnlyList<Column> columns,
-        IReadOnlyCollection<string>? groupedItemCodes)
+        IReadOnlyCollection<string>? groupedItemCodes,
+        string? groupLabel = null) =>
+        BuildDisplay(columns, groupedItemCodes is { Count: > 0 }
+            ? new[]
+            {
+                new PayrollReportGrouping
+                {
+                    Name = groupLabel ?? "",
+                    ItemCodes = groupedItemCodes.ToList()
+                }
+            }
+            : Array.Empty<PayrollReportGrouping>());
+
+    /// <summary>
+    /// أكثر من عمود تجميع (0310): كل عمود تجميع يظهر عند موضع أول
+    /// بند من بنوده بمجموع بنوده بإشاراتها، وبقية البنود أعمدتها
+    /// كما هي وبنفس ترتيبها. بند مكرر في عمودين (لا تسمح الشاشة
+    /// ولا الحفظ به) يبقى في أول عمود فقط حتى لا يتضاعف في العرض.
+    /// بلا أي تجميع: كل بند عموده كما هو.
+    /// </summary>
+    public static IReadOnlyList<DisplayColumn> BuildDisplay(
+        IReadOnlyList<Column> columns,
+        IReadOnlyList<PayrollReportGrouping>? groups)
     {
-        var grouped = groupedItemCodes is { Count: > 0 }
-            ? columns.Where(c => groupedItemCodes.Contains(
-                c.ItemCode, StringComparer.OrdinalIgnoreCase)).ToList()
-            : new List<Column>();
+        var byCode = columns.ToDictionary(c => c.ItemCode,
+            StringComparer.OrdinalIgnoreCase);
+        var position = columns.Select((c, i) => (c.ItemCode, i))
+            .ToDictionary(x => x.ItemCode, x => x.i,
+                StringComparer.OrdinalIgnoreCase);
+        var owner = new Dictionary<string, DisplayColumn>(
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groups ?? Array.Empty<PayrollReportGrouping>())
+        {
+            var items = (group.ItemCodes ?? new List<string>())
+                .Where(code => byCode.ContainsKey(code) &&
+                    !owner.ContainsKey(code))
+                .Select(code => byCode[code])
+                .Distinct()
+                .ToList();
+            if (items.Count == 0) continue;
+            // بنود العمود بترتيب ظهورها في السجل لا بترتيب اختيارها.
+            items.Sort((a, b) => position[a.ItemCode]
+                .CompareTo(position[b.ItemCode]));
+            var display = new DisplayColumn
+            {
+                Items = items, IsGroup = true,
+                Label = string.IsNullOrWhiteSpace(group.Name)
+                    ? null : group.Name.Trim()
+            };
+            foreach (var item in items) owner[item.ItemCode] = display;
+        }
         var result = new List<DisplayColumn>();
-        var groupPlaced = false;
+        var placed = new HashSet<DisplayColumn>();
         foreach (var column in columns)
         {
-            if (grouped.Contains(column))
+            if (owner.TryGetValue(column.ItemCode, out var display))
             {
-                if (!groupPlaced)
-                {
-                    result.Add(new DisplayColumn { Items = grouped, IsGroup = true });
-                    groupPlaced = true;
-                }
+                if (placed.Add(display)) result.Add(display);
                 continue;
             }
             result.Add(new DisplayColumn { Items = new[] { column } });

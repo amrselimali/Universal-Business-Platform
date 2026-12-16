@@ -9,8 +9,11 @@ public sealed class PayrollPayslipRow
     public string? ItemNameAr { get; set; }
     public string? ItemNameEn { get; set; }
     public Guid? PayrollItemId { get; set; }
-    /// <summary>سطر مجمّع لبنود الحضور المختارة من الشاشة (0288).</summary>
+    /// <summary>سطر مجمّع لبنود مختارة من الشاشة (0288/0310).</summary>
     public bool IsGroup { get; set; }
+    /// <summary>بنود السطر المجمع بقيمها — تفصيله عند الضغط، مجموعها مبلغه.</summary>
+    public IReadOnlyList<PayrollPayslipRow> GroupedLines { get; set; } =
+        Array.Empty<PayrollPayslipRow>();
     public decimal Amount { get; set; }
     public string? FormulaReference { get; set; }
 

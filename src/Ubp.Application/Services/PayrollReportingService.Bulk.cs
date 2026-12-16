@@ -14,7 +14,22 @@ public sealed partial class PayrollReportingService
 {
     public async Task<IReadOnlyList<PayrollBulkPayslip>> BulkPayslipsAsync(
         Guid runId, IReadOnlyCollection<string>? groupItemCodes = null,
-        string? groupLabel = null, CancellationToken ct = default)
+        string? groupLabel = null, CancellationToken ct = default) =>
+        await BulkPayslipsAsync(runId, groupItemCodes is { Count: > 0 }
+            ? new[]
+            {
+                new PayrollReportGrouping
+                {
+                    Name = groupLabel ?? "",
+                    ItemCodes = groupItemCodes.ToList()
+                }
+            }
+            : Array.Empty<PayrollReportGrouping>(), ct);
+
+    /// <summary>قسائم جماعية بأكثر من سطر تجميع (0310) كما عرّفها المستخدم.</summary>
+    public async Task<IReadOnlyList<PayrollBulkPayslip>> BulkPayslipsAsync(
+        Guid runId, IReadOnlyList<PayrollReportGrouping>? groups,
+        CancellationToken ct = default)
     {
         var register = await _reports.RegisterAsync(runId, ct);
         var result = new List<PayrollBulkPayslip>(register.Count);
@@ -24,7 +39,7 @@ public sealed partial class PayrollReportingService
             result.Add(new PayrollBulkPayslip
             {
                 Row = row,
-                Lines = PayrollPayslipGrouping.Group(lines, groupItemCodes, groupLabel)
+                Lines = PayrollPayslipGrouping.Group(lines, groups)
             });
         }
         return result;

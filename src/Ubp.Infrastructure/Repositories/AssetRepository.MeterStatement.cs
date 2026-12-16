@@ -107,17 +107,9 @@ public sealed partial class AssetRepository
                     new Dictionary<string, string>
                     { ["key"] = PostingKeys.EmployeePenalties, ["module"] = "assets" });
         }
-        else if (input.ChargeType == MeterAdjustmentChargeTypes.Account)
-        {
-            chargeAccount = input.AccountId
-                            ?? throw new ValidationAppException("validation.required_fields");
-            var postable = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
-                "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = @id AND is_active AND NOT is_group)",
-                new { id = chargeAccount }, tx, cancellationToken: ct));
-            if (!postable)
-                throw new ValidationAppException("validation.expense_account_not_postable");
-        }
-
+        else if (input.ChargeType is MeterAdjustmentChargeTypes.Account
+                 or MeterAdjustmentChargeTypes.Maintenance)
+            chargeAccount = await AccountOrMaintenanceChargeAsync(connection, tx, input, ct);
         var total = input.TotalAmount;
 
         // تسوية فرق شفت (0231): سطر واحد لكل (شفت، أصل)؛ التعديل يُحدِّث نفس التسوية ما دام

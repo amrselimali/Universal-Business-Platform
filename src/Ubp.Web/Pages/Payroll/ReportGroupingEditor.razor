@@ -1,0 +1,103 @@
+@inject UiCulture T
+
+@* محرر تجميعات بنود تقارير المرتبات (0310): سطر لكل عمود/سطر
+   تجميع — اسمه وبنوده المتعددة وزر حذفه — وزر إضافة تجميع جديد.
+   البند المختار في تجميع يظهر معطّلاً في بقية التجميعات فلا يدخل
+   تجميعين. كل تعديل يبلّغ الشاشة لتحفظه لحساب المستخدم فوراً. *@
+@foreach (var group in Groups)
+{
+	<MudGrid Class="mb-2">
+		<MudItem xs="12" md="7">
+			<MudSelect T="string" Label="@T.T(ItemsLabelKey)"
+					   MultiSelection="true" SelectedValues="group.ItemCodes"
+					   MultiSelectionTextFunc="selected => SelectionText(selected)"
+					   SelectedValuesChanged="values => ItemsChangedAsync(group, values)"
+					   Variant="Variant.Outlined" Dense="true">
+				@foreach (var item in Items)
+				{
+					<MudSelectItem T="string" Value="@item.Code"
+								   Disabled="@TakenByOther(group, item.Code)">
+						@item.Label
+					</MudSelectItem>
+				}
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="10" md="4">
+			<MudTextField T="string" Label="@T.T(NameLabelKey)"
+						  Value="group.Name"
+						  ValueChanged="value => NameChangedAsync(group, value)"
+						  Variant="Variant.Outlined" Dense="true" />
+		</MudItem>
+		<MudItem xs="2" md="1" Class="d-flex align-center">
+			<MudTooltip Text="@T.T("common.delete")">
+				<MudIconButton Icon="@Icons.Material.Filled.Delete"
+							   Color="Color.Error" Size="Size.Small"
+							   OnClick="() => RemoveAsync(group)" />
+			</MudTooltip>
+		</MudItem>
+	</MudGrid>
+}
+<div class="d-flex mb-3" style="gap:8px;align-items:center;flex-wrap:wrap">
+	<MudButton OnClick="AddAsync" Color="Color.Primary"
+			   Variant="Variant.Outlined" Size="Size.Small"
+			   StartIcon="@Icons.Material.Filled.Add">
+		@T.T(AddLabelKey)
+	</MudButton>
+	<MudText Typo="Typo.caption">@T.T("payroll.reports.group_saved_hint")</MudText>
+</div>
+
+@code {
+	/// <summary>بنود الشاشة القابلة للتجميع بأكوادها وأسمائها المعروضة.</summary>
+	[Parameter] public IReadOnlyList<(string Code, string Label)> Items { get; set; } =
+		Array.Empty<(string, string)>();
+
+	/// <summary>تجميعات المستخدم الحالية — تُعدَّل في مكانها ثم تُحفظ.</summary>
+	[Parameter] public List<PayrollReportGrouping> Groups { get; set; } = new();
+
+	[Parameter] public string ItemsLabelKey { get; set; } =
+		"payroll.reports.group_items";
+	[Parameter] public string NameLabelKey { get; set; } =
+		"payroll.reports.group_name";
+	[Parameter] public string AddLabelKey { get; set; } =
+		"payroll.reports.group_add_column";
+
+	/// <summary>يُستدعى بعد كل إضافة/تعديل/حذف ليحفظ الأب التجميعات.</summary>
+	[Parameter] public EventCallback OnChanged { get; set; }
+
+	private bool TakenByOther(PayrollReportGrouping group, string code) =>
+		Groups.Any(g => !ReferenceEquals(g, group) &&
+			g.ItemCodes.Contains(code, StringComparer.OrdinalIgnoreCase));
+
+	private async Task ItemsChangedAsync(PayrollReportGrouping group,
+		IEnumerable<string> values)
+	{
+		group.ItemCodes = values.ToList();
+		await OnChanged.InvokeAsync();
+	}
+
+	private async Task NameChangedAsync(PayrollReportGrouping group, string? value)
+	{
+		group.Name = value ?? "";
+		await OnChanged.InvokeAsync();
+	}
+
+	private async Task AddAsync()
+	{
+		Groups.Add(new PayrollReportGrouping());
+		await OnChanged.InvokeAsync();
+	}
+
+	private async Task RemoveAsync(PayrollReportGrouping group)
+	{
+		Groups.Remove(group);
+		await OnChanged.InvokeAsync();
+	}
+
+	/// <summary>نص خانة الاختيار: أسماء البنود بلغة العرض لا أكوادها.</summary>
+	private string SelectionText(IReadOnlyList<string> selected) =>
+		PayrollResultColumns.SelectionText(
+			Items.Select(i => i.Code), selected,
+			code => Items.FirstOrDefault(i => string.Equals(i.Code, code,
+				StringComparison.OrdinalIgnoreCase)).Label ?? code,
+			T.Language == "en" ? ", " : "، ");
+}
