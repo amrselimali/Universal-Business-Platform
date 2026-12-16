@@ -1,3 +1,4 @@
+using Dapper;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Xunit;
@@ -162,5 +163,78 @@ public sealed partial class CashAvailabilityDetailTests
         Assert.True(check.HasOpenShift);
         Assert.Null(check.LastCountedCash);
         Assert.Null(check.CountedDifference);
+    }
+
+    /// <summary>
+    /// أرقام صورة صاحب المشروع: آخر عد نقدي 495 وفرقا عدّ ‎+20‎
+    /// و‎-365‎ رُحّلا بين الإغلاق والفتح التالي. العجز متشال من
+    /// المعدود أصلاً، فأول المدة تساوي المعدود نفسه لا 150، والفرق
+    /// صفر، وقيد فرق عدّ أثناء الشفت المفتوح لا يخصم ثانية.
+    /// </summary>
+    [Fact]
+    public async Task Count_variance_journals_do_not_deduct_twice_from_counted()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("8");
+        var cash = f.Chart["1101"].Id;
+        await _db.PostBalancedEntryAsync(f.Branch, DateTime.Today,
+            cash, f.Chart["4100"].Id, 860);
+        var shifts = _db.TreasuryService();
+        var first = await shifts.OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = f.Branch });
+        await shifts.CloseShiftAsync(actor, first.Id,
+            new List<ShiftCashCountInput>
+            { new() { TreasuryId = f.TreasuryId, CountedCash = 495 } });
+
+        // قيدا فرق العد عند اعتماد المراجعة، بين الإغلاق والفتح.
+        await VarianceJournalAsync(f, cash, f.Chart["4100"].Id, 20);
+        await VarianceJournalAsync(f, f.Chart["5300"].Id, cash, 365);
+        await shifts.OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = f.Branch });
+
+        var check = await CheckAsync(actor, f);
+        Assert.Equal(495m, check.Opening);
+        Assert.Equal(495m, check.Available);
+        Assert.Equal(495m, check.LastCountedCash);
+        Assert.Equal(0m, check.CountedDifference);
+        var between = await DetailAsync(actor, f,
+            "treasury.cash_check.opening_between");
+        AssertCloses(between, 0m);
+        Assert.Empty(between.Lines);
+        AssertCloses(await DetailAsync(actor, f,
+            CashAvailabilityKeys.CountedDifference), 0m);
+
+        // اعتماد مراجعة شفت سابق أثناء الشفت المفتوح: لا خصم ثانٍ.
+        await VarianceJournalAsync(f, f.Chart["5300"].Id, cash, 50);
+        check = await CheckAsync(actor, f);
+        Assert.Equal(495m, check.Available);
+        AssertCloses(await DetailAsync(actor, f,
+            "treasury.cash_check.journal_movement"), 0m);
+    }
+
+    /// <summary>قيد فرق عدّ مرحّل بمصدر cash_shift كما ينشئه اعتماد المراجعة.</summary>
+    private async Task VarianceJournalAsync(Fixture f, Guid debitAccount,
+        Guid creditAccount, decimal amount)
+    {
+        var actor = await _db.AdminActorAsync();
+        var detail = await _db.JournalEntryService().CreateAsync(actor,
+            new JournalEntryInput
+            {
+                JournalId = await _db.JournalIdByCodeAsync("GEN"),
+                BranchId = f.Branch, EntryDate = DateTime.Today,
+                Description = "فرق عد شفت",
+                Lines =
+                {
+                    new JournalEntryLineInput
+                    { AccountId = debitAccount, Debit = amount },
+                    new JournalEntryLineInput
+                    { AccountId = creditAccount, Credit = amount }
+                }
+            });
+        await using var connection = await _db.Factory.OpenAsync();
+        await connection.ExecuteAsync(
+            "UPDATE journal_entries SET source_type = 'cash_shift' WHERE id = @id",
+            new { id = detail.Header.Id });
+        await _db.JournalEntryService().PostAsync(actor, detail.Header.Id);
     }
 }

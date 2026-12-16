@@ -47,7 +47,10 @@ public sealed partial class OperatingExpenseRepository
     /// حركة نقدية مسجلة في نافذة زمنية لنفس الفرع لا تمثلها حركة الشفت:
     /// سندات بلا قيد أو بقيد، وقيود يدوية/مسودة على حساب الخزينة، مع
     /// استبعاد المصادر الممثلة أصلاً في حركة الشفت أو في خصم المسودات
-    /// حتى لا تُحسب الحركة مرتين.
+    /// حتى لا تُحسب الحركة مرتين. وقيد فرق عدّ الشفت (cash_shift) مستبعد
+    /// دائماً: تسوية محاسبية لا تحرك نقداً، والعجز أو الزيادة محسوم في
+    /// النقد المعدود نفسه الذي تُبنى عليه أول المدة، فإدخاله في حركة ما
+    /// بين الشفتات أو أثناء الشفت خصم مزدوج.
     /// </summary>
     private static async Task<decimal> RecordedMovementAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid treasuryId, Guid branchId, DateTimeOffset from,
@@ -82,7 +85,8 @@ public sealed partial class OperatingExpenseRepository
                     AND e.created_at > @from
                     AND (@until::timestamptz IS NULL OR e.created_at < @until::timestamptz)
                     AND e.source_type NOT IN ('voucher', 'operating_expense',
-                        'employee_advance', 'cash_handover', 'clearing_settlement')), 0)
+                        'employee_advance', 'cash_handover', 'clearing_settlement',
+                        'cash_shift')), 0)
               - CASE WHEN @includeVouchers THEN COALESCE((SELECT SUM(h.amount + h.commission_amount)
                   FROM cash_handovers h
                   WHERE h.treasury_id = @treasuryId AND h.branch_id = @branchId

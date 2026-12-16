@@ -203,7 +203,7 @@ public sealed partial class OperatingExpenseRepository
                    OR e.created_at < @createdBefore::timestamptz)
               AND (NOT @excludeRepresented OR e.source_type NOT IN ('voucher',
                     'operating_expense', 'employee_advance', 'cash_handover',
-                    'clearing_settlement'))
+                    'clearing_settlement', 'cash_shift'))
             GROUP BY e.id, e.entry_date, e.entry_no, e.description,
                      e.source_type, e.status, e.created_at
             ORDER BY e.entry_date, e.created_at, e.entry_no
