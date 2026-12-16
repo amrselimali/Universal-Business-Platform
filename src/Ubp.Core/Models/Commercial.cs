@@ -58,6 +58,13 @@ public sealed class CommercialDocument
     public decimal AllocatedTotal { get; set; }
     public decimal Balance => Total - AllocatedTotal;
 
+    /// <summary>إيصال قبض اتجاهه استرداد للعميل (customer_account_settlement_cash_lines
+    /// direction = 'refund') — شاشة إيصالات POS تعرضه بوسم «استرداد» — 0309.</summary>
+    public bool IsRefund { get; set; }
+
+    /// <summary>قيمة الإيصال بإشارة اتجاهه: الاسترداد بالسالب — أساس إجمالي الشاشة الصافي.</summary>
+    public decimal SignedTotal => IsRefund ? -Total : Total;
+
     public Guid? JournalEntryId { get; set; }
     public string? EntryNo { get; set; }
     public Guid? StockDocumentId { get; set; }
