@@ -35,7 +35,7 @@ public static class PayrollCheckCodes
     public const string UnpostedMeterUnits = "unposted_meter_units";
     public const string ExecutionRuleWithoutCommissionEntry = "execution_rule_without_commission_entry";
     public const string RecordsWithoutCoveringRun = "records_without_covering_run";
-    // 0307 — كمية منفذة لتصنيف أصناف محدد عدّت الرقم المحدد.
+    // 0307/0308 — كمية التنفيذ الواحد لتصنيفات مختارة عدّت الرقم المحدد.
     public const string ExecutedQuantityCategoryOverLimit =
         "executed_quantity_category_over_limit";
     public const string GateIncompletePunches = "gate_incomplete_punches";
@@ -110,8 +110,23 @@ public sealed class PayrollCheckRule
     public decimal? ThresholdValue { get; set; }
     public decimal? ThresholdValue2 { get; set; }
     public string AppliesTo { get; set; } = PayrollCheckAppliesTo.Executors;
-    /// <summary>تصنيف الأصناف المضبوط للفحص (0307) — لفاحص الكمية المنفذة.</summary>
+    /// <summary>
+    /// أول تصنيف مختار (0307) — يُبقى متزامناً مع ItemCategoryIds
+    /// توافقاً مع الإعداد القديم بتصنيف واحد.
+    /// </summary>
     public Guid? ItemCategoryId { get; set; }
+    /// <summary>تصنيفات الأصناف المختارة للفحص (0308) — أكثر من تصنيف.</summary>
+    public List<Guid> ItemCategoryIds { get; set; } = new();
+
+    /// <summary>
+    /// التصنيفات الفعالة: القائمة إن فيها اختيار، وإلا التصنيف الواحد
+    /// القديم وحده — فإعداد ما قبل 0308 يبقى يعمل كما هو.
+    /// </summary>
+    public List<Guid> EffectiveItemCategoryIds() =>
+        ItemCategoryIds.Where(id => id != Guid.Empty).Distinct().ToList()
+            is { Count: > 0 } ids ? ids
+        : ItemCategoryId is { } single && single != Guid.Empty
+            ? new List<Guid> { single } : new List<Guid>();
 }
 
 /// <summary>نتيجة فحص واحدة بالدليل — تُسجَّل ملاحظة على الدورة بلا أي خصم تلقائي.</summary>

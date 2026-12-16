@@ -37,21 +37,28 @@ public sealed partial class PayrollValidationService
         CancellationToken ct = default)
     {
         await RequireEditAsync(actor, ct);
+        // توحيد اختيار التصنيفات: القائمة هي الأصل، والتصنيف الواحد
+        // القديم وحده يُعامل اختياراً واحداً (0308).
+        rule.ItemCategoryIds = rule.EffectiveItemCategoryIds();
+        rule.ItemCategoryId = rule.ItemCategoryIds.FirstOrDefault()
+            is var first && first != Guid.Empty ? first : null;
+        if (rule.IsEnabled
+            && rule.CheckCode
+                == PayrollCheckCodes.ExecutedQuantityCategoryOverLimit
+            && (rule.ItemCategoryIds.Count == 0
+                || rule.ThresholdValue is null))
+            throw new ValidationAppException(
+                "validation.payroll_executed_quantity_check");
         if (rule.Severity is not (PayrollIssueSeverities.Warning
                 or PayrollIssueSeverities.Blocking)
             || !PayrollCheckAppliesTo.IsValid(rule.AppliesTo)
-            || rule.ThresholdValue < 0 || rule.ThresholdValue2 < 0
-            || (rule.IsEnabled
-                && rule.CheckCode
-                    == PayrollCheckCodes.ExecutedQuantityCategoryOverLimit
-                && (rule.ItemCategoryId is null
-                    || rule.ItemCategoryId == Guid.Empty
-                    || rule.ThresholdValue is null)))
+            || rule.ThresholdValue < 0 || rule.ThresholdValue2 < 0)
             throw new ValidationAppException("validation.payroll_check_rule");
         await _repo.SaveRuleAsync(rule, actor.UserId, ct);
         await _audit.WriteAsync(actor, "payroll_check_rules", rule.CheckCode, "SAVE",
             null, new { rule.IsEnabled, rule.Severity, rule.ThresholdValue,
-                rule.ThresholdValue2, rule.AppliesTo, rule.ItemCategoryId }, ct);
+                rule.ThresholdValue2, rule.AppliesTo, rule.ItemCategoryId,
+                itemCategoryIds = rule.ItemCategoryIds }, ct);
     }
 
     public Task<IReadOnlyList<PayrollItemPriceRange>> ListPriceRangesAsync(

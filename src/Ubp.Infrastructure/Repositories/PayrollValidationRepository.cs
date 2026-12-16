@@ -22,6 +22,11 @@ public sealed class PayrollCheckEvidenceRow
     public string? SampleEn { get; set; }
     /// <summary>مفتاح سبب/نوع داخلي تترجمه الخدمة في نص الرسالة، لا يُعرض خاماً.</summary>
     public string? Reason { get; set; }
+    /// <summary>تفاصيل تنفيذ واحد متجاوز (0308): تاريخه ومستنده وصنفه.</summary>
+    public DateOnly? ExecutionDate { get; set; }
+    public string? DocumentNo { get; set; }
+    public string? ItemNameAr { get; set; }
+    public string? ItemNameEn { get; set; }
 }
 
 /// <summary>
@@ -120,10 +125,10 @@ public interface IPayrollValidationRepository
         bool executorsOnly, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCheckEvidenceRow>> RecordsWithoutCoveringRunAsync(PayrollRun run,
         bool executorsOnly, CancellationToken ct = default);
-    /// <summary>كمية منفذة لتصنيف أصناف محدد عدّت الرقم المحدد (0307).</summary>
+    /// <summary>تنفيذ واحد لتصنيفات مختارة كميته عدّت الرقم المحدد (0307/0308).</summary>
     Task<IReadOnlyList<PayrollCheckEvidenceRow>> ExecutedQuantityCategoryOverLimitAsync(
-        PayrollRun run, Guid categoryId, decimal limit, bool executorsOnly,
-        CancellationToken ct = default);
+        PayrollRun run, IReadOnlyCollection<Guid> categoryIds, decimal limit,
+        bool executorsOnly, CancellationToken ct = default);
     /// <summary>موظفو مجموعة الدورة — لتوحيد نطاق الفحص مع نطاق الحساب.</summary>
     Task<IReadOnlyList<Guid>> RunGroupEmployeeIdsAsync(Guid groupId,
         CancellationToken ct = default);
@@ -140,30 +145,42 @@ public sealed partial class PayrollValidationRepository : IPayrollValidationRepo
         CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return (await connection.QueryAsync<PayrollCheckRule>(new CommandDefinition("""
+        var rules = (await connection.QueryAsync<PayrollCheckRule>(
+            new CommandDefinition("""
             SELECT check_code AS CheckCode, phase AS Phase, is_enabled AS IsEnabled,
                    severity AS Severity, threshold_value AS ThresholdValue,
                    threshold_value2 AS ThresholdValue2, applies_to AS AppliesTo,
                    item_category_id AS ItemCategoryId
             FROM payroll_check_rules ORDER BY phase, check_code
             """, cancellationToken: ct))).ToList();
+        await AttachRuleCategoriesAsync(connection, rules, ct);
+        return rules;
     }
 
     public async Task SaveRuleAsync(PayrollCheckRule rule, Guid? userId,
         CancellationToken ct = default)
     {
+        var categoryIds = rule.EffectiveItemCategoryIds();
         await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE payroll_check_rules SET is_enabled = @IsEnabled, severity = @Severity,
                    threshold_value = @ThresholdValue, threshold_value2 = @ThresholdValue2,
-                   applies_to = @AppliesTo, item_category_id = @ItemCategoryId,
+                   applies_to = @AppliesTo,
+                   item_category_id = @firstCategoryId,
                    updated_by = @userId, updated_at = now()
             WHERE check_code = @CheckCode
             """, new
         {
             rule.CheckCode, rule.IsEnabled, rule.Severity, rule.ThresholdValue,
-            rule.ThresholdValue2, rule.AppliesTo, rule.ItemCategoryId, userId
-        }, cancellationToken: ct));
+            rule.ThresholdValue2, rule.AppliesTo,
+            firstCategoryId = categoryIds.FirstOrDefault() is var first
+                && first != Guid.Empty ? first : (Guid?)null,
+            userId
+        }, tx, cancellationToken: ct));
+        await SaveRuleCategoriesAsync(connection, tx, rule.CheckCode,
+            categoryIds, ct);
+        await tx.CommitAsync(ct);
     }
 
     public async Task<IReadOnlyList<PayrollItemPriceRange>> ListPriceRangesAsync(

@@ -27,13 +27,18 @@
 					== PayrollCheckCodes.ExecutedQuantityCategoryOverLimit)
 				{
 					<div class="d-flex gap-2 mt-2">
-						<MudSelect T="Guid?" @bind-Value="context.ItemCategoryId"
+						<MudSelect T="Guid" MultiSelection="true"
+						           SelectedValues="context.ItemCategoryIds"
+						           SelectedValuesChanged="@(values =>
+						               OnCategoriesChanged(context, values))"
 						           Label="@T.T("payroll.validation.item_category")"
-						           Disabled="!CanEdit" Clearable="true" ToStringFunc="@CategoryLabel"
+						           Disabled="!CanEdit" Clearable="true"
+						           ToStringFunc="@CategoryLabel"
+						           MultiSelectionTextFunc="@CategoriesSelectionText"
 						           Variant="Variant.Outlined" Margin="Margin.Dense">
 							@foreach (var category in Categories)
 							{
-								<MudSelectItem T="Guid?" Value="@category.Id">
+								<MudSelectItem T="Guid" Value="@category.Id">
 									@(T.IsRtl ? category.NameAr
 										: category.NameEn ?? category.NameAr)
 								</MudSelectItem>

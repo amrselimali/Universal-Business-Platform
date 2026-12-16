@@ -86,10 +86,10 @@ public sealed partial class PayrollValidationService
             PayrollCheckCodes.RecordsWithoutCoveringRun =>
                 await _repo.RecordsWithoutCoveringRunAsync(run, executorsOnly, ct),
             PayrollCheckCodes.ExecutedQuantityCategoryOverLimit =>
-                rule.ItemCategoryId is { } categoryId
+                rule.EffectiveItemCategoryIds() is { Count: > 0 } categoryIds
                 && rule.ThresholdValue is { } quantityLimit
                     ? await _repo.ExecutedQuantityCategoryOverLimitAsync(
-                        run, categoryId, quantityLimit, executorsOnly, ct)
+                        run, categoryIds, quantityLimit, executorsOnly, ct)
                     : new[]
                     {
                         new PayrollCheckEvidenceRow
@@ -192,27 +192,60 @@ public sealed partial class PayrollValidationService
             $"{SampleEn(row)}. Nothing was deducted automatically; " +
             "this is a review note only."),
         PayrollCheckCodes.ExecutedQuantityCategoryOverLimit =>
-            row.Sample == "unconfigured"
-                ? ("تحقق الكمية المنفذة لتصنيف الأصناف مفعّل بلا تصنيف " +
-                   "أو بلا رقم محدد، فلم يُفحص شيء. اختر تصنيف الأصناف " +
-                   "والرقم المحدد من شاشة فحوصات ومخرجات المرتبات.",
-                   "The executed-quantity item-category check is enabled " +
-                   "with no category or no set number, so nothing was " +
-                   "checked. Choose the item category and the set number " +
-                   "in the payroll checks and outputs screen.")
-                : ($"{WhoAr(row)}: الكمية المنفذة له في تصنيف الأصناف " +
-                   $"«{row.Sample}» في فترة الدورة {Num(row.Amount)}، " +
-                   $"وهي أكبر من الرقم المحدد {Num(row.Amount2)} " +
-                   $"({row.Count} سطر تنفيذ مرحّل). راجع تنفيذ هذا " +
-                   "التصنيف أو الرقم المحدد قبل الاعتماد.",
-                   $"{WhoEn(row)}: executed quantity in the item category " +
-                   $"'{row.SampleEn ?? row.Sample}' in the run period is " +
-                   $"{Num(row.Amount)}, above the set number " +
-                   $"{Num(row.Amount2)} ({row.Count} posted execution " +
-                   "line(s)). Review this category's execution or the " +
-                   "set number before approval."),
+            ExecutedQuantityMessage(row),
         _ => GapCheckMessage(rule, row) ?? NewCheckMessage(rule, row)
     };
+
+    /// <summary>
+    /// رسالة تنفيذ واحد متجاوز (0308): التصنيف وكمية هذا التنفيذ
+    /// وحده والرقم المحدد وتاريخه ومستنده وصنفه — لا مجموع الفترة.
+    /// </summary>
+    private static (string Ar, string En) ExecutedQuantityMessage(
+        PayrollCheckEvidenceRow row)
+    {
+        if (row.Sample == "unconfigured")
+            return ("تحقق كمية التنفيذ الواحد لتصنيفات الأصناف مفعّل " +
+                    "بلا أي تصنيف مختار أو بلا رقم محدد، فلم يُفحص " +
+                    "شيء. اختر تصنيفاً واحداً على الأقل والرقم " +
+                    "المحدد لكمية التنفيذ الواحد من شاشة فحوصات " +
+                    "ومخرجات المرتبات.",
+                    "The single-execution quantity check for item " +
+                    "categories is enabled with no category chosen or " +
+                    "no set number, so nothing was checked. Choose at " +
+                    "least one item category and the set number for a " +
+                    "single execution in the payroll checks and " +
+                    "outputs screen.");
+        var date = row.ExecutionDate?.ToString("yyyy-MM-dd",
+            CultureInfo.InvariantCulture);
+        var docAr = string.IsNullOrWhiteSpace(row.DocumentNo) ? ""
+            : $"، مستند {row.DocumentNo}";
+        var docEn = string.IsNullOrWhiteSpace(row.DocumentNo) ? ""
+            : $", document {row.DocumentNo}";
+        var itemAr = string.IsNullOrWhiteSpace(row.ItemNameAr) ? ""
+            : $"صنف «{row.ItemNameAr}»";
+        var itemEn = string.IsNullOrWhiteSpace(row.ItemNameEn ?? row.ItemNameAr)
+            ? "" : $"item '{row.ItemNameEn ?? row.ItemNameAr}'";
+        var detailAr = string.Join("، ",
+            new[] { itemAr, date is null ? "" : $"بتاريخ {date}" }
+                .Where(x => x.Length > 0)) + docAr;
+        var detailEn = string.Join(", ",
+            new[] { itemEn, date is null ? "" : $"on {date}" }
+                .Where(x => x.Length > 0)) + docEn;
+        return ($"{WhoAr(row)}: تنفيذ واحد في تصنيف الأصناف " +
+                $"«{row.Sample}» كميته {Num(row.Amount)}، وهي أكبر " +
+                $"من الرقم المحدد {Num(row.Amount2)} للتنفيذ الواحد" +
+                (detailAr.Length > 0 ? $" ({detailAr})" : "") +
+                ". الفحص على التنفيذ الواحد لا مجموع تنفيذات " +
+                "الفترة؛ راجع هذا التنفيذ أو الرقم المحدد قبل الاعتماد.",
+                $"{WhoEn(row)}: a single execution in the item " +
+                $"category '{row.SampleEn ?? row.Sample}' has " +
+                $"quantity {Num(row.Amount)}, above the set number " +
+                $"{Num(row.Amount2)} for a single execution" +
+                (detailEn.Length > 0 ? $" ({detailEn})" : "") +
+                ". The check is per single execution, not the " +
+                "period total; review this execution or the set " +
+                "number before approval.");
+    }
 
     private static (string Ar, string En) GateMessage(
         string code, PayrollCheckEvidenceRow row) => code switch

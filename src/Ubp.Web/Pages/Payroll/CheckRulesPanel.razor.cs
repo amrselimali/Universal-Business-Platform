@@ -15,7 +15,7 @@ public partial class CheckRulesPanel
 	[Parameter] public bool CanEdit { get; set; }
 	[Parameter] public string Phase { get; set; } = PayrollCheckPhases.PreApproval;
 	[Parameter] public string TitleKey { get; set; } = "payroll.validation.checks";
-	/// <summary>تصنيفات الأصناف لضبط فحص الكمية المنفذة (0307).</summary>
+	/// <summary>تصنيفات الأصناف لضبط فحص الكمية المنفذة (0307/0308).</summary>
 	[Parameter] public IReadOnlyList<ItemCategory> Categories { get; set; } =
 		Array.Empty<ItemCategory>();
 
@@ -36,11 +36,29 @@ public partial class CheckRulesPanel
 	}
 
 	/// <summary>اسم التصنيف المختار في الخانة نفسها — لا معرّف داخلي أبداً.</summary>
-	private string CategoryLabel(Guid? categoryId)
+	private string CategoryLabel(Guid categoryId)
 	{
 		var category = Categories.FirstOrDefault(c => c.Id == categoryId);
 		if (category is null) return "";
 		return T.IsRtl ? category.NameAr : category.NameEn ?? category.NameAr;
+	}
+
+	/// <summary>نص الخانة: أسماء كل التصنيفات المختارة مفصولة بفاصلة.</summary>
+	private static string CategoriesSelectionText(
+		IReadOnlyList<string> selectedNames) =>
+		string.Join("، ", selectedNames);
+
+	/// <summary>
+	/// اختيار أكثر من تصنيف في نفس التحقق (0308): القائمة هي الأصل،
+	/// وأول مختار يبقى في خانة التصنيف الواحد توافقاً.
+	/// </summary>
+	private static void OnCategoriesChanged(PayrollCheckRule rule,
+		IEnumerable<Guid> values)
+	{
+		rule.ItemCategoryIds = values?.Where(id => id != Guid.Empty)
+			.Distinct().ToList() ?? new List<Guid>();
+		rule.ItemCategoryId = rule.ItemCategoryIds.FirstOrDefault()
+			is var first && first != Guid.Empty ? first : null;
 	}
 
 	private async Task SaveAsync(PayrollCheckRule rule)
