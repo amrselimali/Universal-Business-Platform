@@ -31,6 +31,8 @@ public partial class Runs
 	private HashSet<Guid> _runsWithDraftPayments = new();
 	private IReadOnlyList<PayrollResult> _results = Array.Empty<PayrollResult>();
 	private PayrollRun? _selectedRun;
+	/// <summary>تاريخ قيد الاستحقاق المجمّع القابل للتعديل قبل الترحيل (0309).</summary>
+	private DateTime? _accrualDate;
 	private IReadOnlyList<PayrollPayment> _payments = Array.Empty<PayrollPayment>();
 	private IReadOnlyList<PayrollRunIssue> _issues = Array.Empty<PayrollRunIssue>();
 	private PayrollRunEmployeeStats? _stats;
@@ -212,6 +214,9 @@ public partial class Runs
 	private async Task SelectRunAsync(PayrollRun run)
 	{
 		_selectedRun = run;
+		// تاريخ استحقاق القيد: افتراضياً آخر يوم في شهر نهاية فترة المرتب (0309).
+		_accrualDate = new DateTime(run.SalaryTo.Year, run.SalaryTo.Month,
+			DateTime.DaysInMonth(run.SalaryTo.Year, run.SalaryTo.Month));
 		_results = await PayrollRuns.ListResultsAsync(run.Id);
 		_issues = await PayrollRuns.ListIssuesAsync(run.Id);
 		_stats = await PayrollRuns.GetRunEmployeeStatsAsync(run.Id);
@@ -247,7 +252,8 @@ public partial class Runs
 		if (_selectedRun is null || Actor?.UserId is not Guid userId) return;
 		try
 		{
-			var count = await PayrollPosting.PostRunAsync(_selectedRun.Id, userId, Actor);
+			var count = await PayrollPosting.PostRunAsync(_selectedRun.Id, userId, Actor,
+				_accrualDate is { } accrual ? DateOnly.FromDateTime(accrual) : null);
 			_selectedRun = await PayrollRuns.GetAsync(_selectedRun.Id);
 			_runs = await ListRunsAsync();
 			Snackbar.Add($"تم ترحيل {count} قيد مرتبات.", Severity.Success);

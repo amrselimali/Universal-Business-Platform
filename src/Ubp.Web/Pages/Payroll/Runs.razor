@@ -151,6 +151,10 @@ else
 					}
 					@if (_selectedRun.Status == PayrollRunStatuses.Approved)
 					{
+						<MudDatePicker T="DateTime?" Label="@T.T("payroll.runs.accrual_date")"
+						               @bind-Date="_accrualDate" DateFormat="yyyy-MM-dd"
+						               Variant="Variant.Outlined" Margin="Margin.Dense"
+						               Style="max-width:190px" />
 						<MudButton Size="Size.Small" Color="Color.Warning" Variant="Variant.Filled" OnClick="PostAsync">ترحيل</MudButton>
 					}
 					@if (Can(ActionCodes.Close) && _selectedRun.Status is PayrollRunStatuses.Paid or PayrollRunStatuses.PartiallyPaid)

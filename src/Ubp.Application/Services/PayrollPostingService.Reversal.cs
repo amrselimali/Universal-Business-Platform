@@ -137,6 +137,31 @@ public sealed partial class PayrollPostingService
             WHERE id = @entryId AND status = 'draft'
             """, new { entryId, userId }, tx, cancellationToken: ct));
 
+    /// <summary>نوع رابط قيد الاستحقاق المجمّع للدورة (0309) — صف واحد لكل دورة.</summary>
+    internal const string AccrualPostingType = "accrual";
+
+    /// <summary>
+    /// تاريخ الاستحقاق الافتراضي (0309): آخر يوم في شهر <paramref name="salaryTo"/> —
+    /// الشهر الذي تنتهي فيه فترة المرتب — بدل SalaryTo نفسها.
+    /// </summary>
+    internal static DateOnly DefaultAccrualDate(DateOnly salaryTo) =>
+        new(salaryTo.Year, salaryTo.Month, DateTime.DaysInMonth(salaryTo.Year, salaryTo.Month));
+
+    /// <summary>معرّف مصدر القيد المجمّع للدورة: حتمي من معرّف الدورة وحده (MD5)،
+    /// والفهرس الفريد (source_type, source_id) يمنع تكرار قيد الاستحقاق.</summary>
+    private static Guid AccrualSourceId(Guid runId) =>
+        new(MD5.HashData(runId.ToByteArray()));
+
+    /// <summary>معرّف مصدر قيد إعادة الترحيل المجمّع بعد العكس: MD5 من معرّفي الدورة
+    /// والقيد المعكوس السابق — حتمي ومميز لكل إعادة ترحيل.</summary>
+    private static Guid AccrualSourceId(Guid runId, Guid previousEntryId)
+    {
+        var bytes = new byte[32];
+        runId.ToByteArray().CopyTo(bytes, 0);
+        previousEntryId.ToByteArray().CopyTo(bytes, 16);
+        return new Guid(MD5.HashData(bytes));
+    }
+
     /// <summary>معرّف مصدر قيد الدورة: حتمي وفريد لكل (دورة، موظف) — MD5 من بايتات
     /// معرّفي الدورة والموظف. الفهرس الفريد (source_type, source_id) يمنع ترحيل
     /// دورتين لنفس الموظف بنفس source_id، فلا يصح تمرير EmployeeId وحده هنا.</summary>

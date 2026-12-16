@@ -50,6 +50,16 @@ public interface IPayrollRunRepository
     /// بالفهرس الفريد مع القيد الأصلي المعكوس (إصلاح أ).</summary>
     Task<PayrollJournalLink?> GetReversedJournalLinkAsync(Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
     Task SaveJournalLinkAsync(Guid payrollRunId, Guid employeeId, Guid journalEntryId, string postingType, CancellationToken ct = default);
+    /// <summary>رابط استحقاق الدورة المجمّع (posting_type = accrual بلا موظف) — 0309.</summary>
+    Task<PayrollJournalLink?> GetRunJournalLinkAsync(Guid payrollRunId, string postingType,
+        CancellationToken ct = default);
+    /// <summary>رابط الاستحقاق المجمّع المعكوس — لاشتقاق source_id جديد عند إعادة الترحيل.</summary>
+    Task<PayrollJournalLink?> GetReversedRunJournalLinkAsync(Guid payrollRunId, string postingType,
+        CancellationToken ct = default);
+    /// <summary>حفظ رابط الاستحقاق المجمّع للدورة (صف واحد لكل دورة).</summary>
+    Task SaveRunJournalLinkAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
+        Guid payrollRunId, Guid journalEntryId, string postingType,
+        CancellationToken ct = default);
     /// <summary>فحص مسبق أن الفترة المحاسبية مفتوحة لتاريخ وفرع قبل الترحيل — يرفض برسالة
     /// تحقق مسماة إن كانت مغلقة (البند 3: نفس نمط ترحيل السندات، الوحدة 'ACCOUNTING').</summary>
     Task AssertPeriodOpenAsync(DateOnly date, Guid branchId, CancellationToken ct = default);

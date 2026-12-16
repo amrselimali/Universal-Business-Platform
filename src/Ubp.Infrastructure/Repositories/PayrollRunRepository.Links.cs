@@ -57,6 +57,55 @@ public sealed partial class PayrollRunRepository
         }
     }
 
+    public async Task<PayrollJournalLink?> GetRunJournalLinkAsync(Guid payrollRunId,
+        string postingType, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<PayrollJournalLink>(new CommandDefinition("""
+            SELECT id AS Id, payroll_run_id AS PayrollRunId, journal_entry_id AS JournalEntryId,
+                posting_type AS PostingType, status AS Status
+            FROM payroll_journal_links
+            WHERE payroll_run_id = @payrollRunId AND posting_type = @postingType
+              AND status = 'posted'
+            """, new { payrollRunId, postingType }, cancellationToken: ct));
+    }
+
+    public async Task<PayrollJournalLink?> GetReversedRunJournalLinkAsync(Guid payrollRunId,
+        string postingType, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<PayrollJournalLink>(new CommandDefinition("""
+            SELECT id AS Id, payroll_run_id AS PayrollRunId, journal_entry_id AS JournalEntryId,
+                posting_type AS PostingType, status AS Status
+            FROM payroll_journal_links
+            WHERE payroll_run_id = @payrollRunId AND posting_type = @postingType
+              AND status = 'reversed'
+            """, new { payrollRunId, postingType }, cancellationToken: ct));
+    }
+
+    public async Task SaveRunJournalLinkAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
+        Guid payrollRunId, Guid journalEntryId, string postingType, CancellationToken ct = default)
+    {
+        var ownsConnection = connection is null;
+        connection ??= await _factory.OpenAsync(ct);
+        try
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO payroll_journal_links
+                    (id, payroll_run_id, journal_entry_id, posting_type, status)
+                VALUES (@Id, @PayrollRunId, @JournalEntryId, @PostingType, 'posted')
+                ON CONFLICT (payroll_run_id, posting_type) DO UPDATE
+                    SET journal_entry_id = EXCLUDED.journal_entry_id, status = 'posted'
+                """, new { Id = Guid.NewGuid(), PayrollRunId = payrollRunId,
+                    JournalEntryId = journalEntryId, PostingType = postingType }, tx,
+                cancellationToken: ct));
+        }
+        finally
+        {
+            if (ownsConnection) await connection.DisposeAsync();
+        }
+    }
+
     public async Task<IReadOnlyList<PayrollJournalLinkEntry>> ListJournalLinksAsync(
         Guid payrollRunId, CancellationToken ct = default)
     {
@@ -75,7 +124,9 @@ public sealed partial class PayrollRunRepository
             FROM payroll_journal_links l
             JOIN journal_entries je ON je.id = l.journal_entry_id
             WHERE l.payroll_run_id = @payrollRunId
-              AND l.posting_type LIKE 'accrual:%' AND l.status = 'posted'
+              -- 'accrual' = قيد الدورة المجمّع (0309)، و'accrual:{employee}' للدورات القديمة
+              AND (l.posting_type = 'accrual' OR l.posting_type LIKE 'accrual:%')
+              AND l.status = 'posted'
             ORDER BY l.posting_type
             """, new { payrollRunId }, tx, cancellationToken: ct));
         return rows.ToList();
