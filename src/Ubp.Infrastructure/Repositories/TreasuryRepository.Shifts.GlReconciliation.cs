@@ -20,6 +20,8 @@ public partial interface ITreasuryRepository
 /// مطابقة رصيد الخزينة في الشفت مع رصيد حسابها في الأستاذ خلال **فترة الفلتر**:
 /// فرق أول المدة (قبل أول شفت في الفترة) + حركة الشفتات غير المُرحّلة + فروق العدّ
 /// − قيود الأستاذ داخل الفترة التي لا تخص نافذة شفت — 0228/0230.
+/// مصدر فرع القيد وتاريخه هو **رأس القيد** وحده (كما في حارس الخزينة): فرع السطر
+/// وتاريخه نسخة منه مفروضة بقاعدة البيانات (0306)، فلا يختلف رقم المطابقة عن المتاح.
 /// </summary>
 public sealed partial class TreasuryRepository
 {
@@ -74,8 +76,8 @@ public sealed partial class TreasuryRepository
                 FROM journal_entry_lines l
                 JOIN journal_entries e ON e.id = l.entry_id
                 WHERE e.status = 'posted' AND l.account_id = t.account_id
-                  AND (@to::date IS NULL OR l.entry_date <= @to::date)
-                  AND l.branch_id = CASE WHEN t.is_company_wide
+                  AND (@to::date IS NULL OR e.entry_date <= @to::date)
+                  AND e.branch_id = CASE WHEN t.is_company_wide
                                           OR EXISTS (SELECT 1 FROM treasury_branches tb
                                                      WHERE tb.treasury_id = t.id
                                                        AND tb.branch_id = COALESCE(lc.branch_id,
@@ -161,7 +163,7 @@ public sealed partial class TreasuryRepository
                 countExpenseDocuments: true);
             movement += shiftMovement;
             postedInShift += await ShiftPostingsAsync(connection, row.AccountId, row.BranchId,
-                shift.Id, shift.OpenedAt, shift.ClosedAt, ct);
+                shift.Id, shift.OpenedAt, shift.ClosedAt, firstDay, toDate, ct);
             countVariance += shift.Variance;
         }
 
@@ -194,8 +196,8 @@ public sealed partial class TreasuryRepository
                    ROUND(SUM(l.debit - l.credit), 2) AS Net
             FROM journal_entry_lines l
             JOIN journal_entries e ON e.id = l.entry_id
-            WHERE e.status = 'posted' AND l.account_id = @accountId AND l.branch_id = @branchId
-              AND l.entry_date BETWEEN @from AND @to
+            WHERE e.status = 'posted' AND l.account_id = @accountId AND e.branch_id = @branchId
+              AND e.entry_date BETWEEN @from AND @to
             GROUP BY e.id, e.reference, e.entry_date, e.description, e.source_type,
                      e.shift_id, e.created_at
             ORDER BY e.entry_date
@@ -229,24 +231,31 @@ public sealed partial class TreasuryRepository
             SELECT COALESCE(SUM(l.debit - l.credit), 0)
             FROM journal_entry_lines l
             JOIN journal_entries e ON e.id = l.entry_id
-            WHERE e.status = 'posted' AND l.account_id = @accountId AND l.branch_id = @branchId
-              AND (@from::date IS NULL OR l.entry_date >= @from::date)
-              AND l.entry_date <= @to::date
+            WHERE e.status = 'posted' AND l.account_id = @accountId AND e.branch_id = @branchId
+              AND (@from::date IS NULL OR e.entry_date >= @from::date)
+              AND e.entry_date <= @to::date
             """, new { accountId, branchId, from = from?.Date, to = to.Date },
             cancellationToken: ct));
 
-    /// <summary>الجزء المُرحّل من حركة شفت: قيوده المربوطة به أو ما أُنشئ داخل نافذته.</summary>
+    /// <summary>
+    /// الجزء المُرحّل من حركة شفت: قيوده المربوطة به أو ما أُنشئ داخل نافذته،
+    /// بشرط أن يقع **تاريخ القيد** داخل فترة المطابقة نفسها (أساس GlNetAsync):
+    /// قيد أُنشئ في الشفت بتاريخ خارج الفترة يظهر في أول المدة أو بعد الفترة،
+    /// فتبقى بنود «قيود الفترة خارج الشفت» مساوية لمكوّنها بالضبط.
+    /// </summary>
     private static async Task<decimal> ShiftPostingsAsync(NpgsqlConnection connection,
         Guid accountId, Guid branchId, Guid shiftId, DateTime openedAt, DateTime? closedAt,
-        CancellationToken ct) =>
+        DateTime from, DateTime to, CancellationToken ct) =>
         await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT COALESCE(SUM(l.debit - l.credit), 0)
             FROM journal_entry_lines l
             JOIN journal_entries e ON e.id = l.entry_id
-            WHERE e.status = 'posted' AND l.account_id = @accountId AND l.branch_id = @branchId
+            WHERE e.status = 'posted' AND l.account_id = @accountId AND e.branch_id = @branchId
+              AND e.entry_date BETWEEN @from AND @to
               AND (e.shift_id = @shiftId
                    OR (e.created_at >= @openedAt
                        AND (@closedAt::timestamptz IS NULL OR e.created_at <= @closedAt)))
-            """, new { accountId, branchId, shiftId, openedAt, closedAt },
+            """, new { accountId, branchId, shiftId, openedAt, closedAt,
+                from = from.Date, to = to.Date },
             cancellationToken: ct));
 }

@@ -14,6 +14,9 @@ namespace Ubp.Infrastructure.Repositories;
 /// وبلا شفت مفتوح = رصيد الأستاذ المرحّل لنفس الفرع + المسودات الحديثة
 /// لنفس الفرع فقط، فلا تحجز حركة فرع على فرع آخر ولا تخنق مسودة منسية
 /// قديمة الرصيد للأبد.
+/// فرع القيد وتاريخه من **رأس القيد** وحده — نفس مصدر شاشة المطابقة (0306):
+/// القيد لا يدخل المتاح قبل تاريخه المحاسبي، ونوافذ الشفت والعدّ تبقى بوقت
+/// الإنشاء والمستندات كما هي.
 /// </summary>
 public sealed partial class OperatingExpenseRepository
 {
@@ -44,12 +47,14 @@ public sealed partial class OperatingExpenseRepository
                           FROM journal_entry_lines l
                           JOIN journal_entries e ON e.id = l.entry_id
                           WHERE e.status = 'posted' AND l.account_id = t.account_id
-                            AND e.branch_id = @branchId), 0)
+                            AND e.branch_id = @branchId
+                            AND e.entry_date <= @today::date), 0)
                 + COALESCE((SELECT SUM(l.debit - l.credit)
                             FROM journal_entry_lines l
                             JOIN journal_entries e ON e.id = l.entry_id
                             WHERE e.status = 'draft' AND l.account_id = t.account_id
                               AND e.branch_id = @branchId
+                              AND e.entry_date <= @today::date
                               AND e.created_at >= now() - make_interval(days => @draftDays)
                               AND (@excludeId::uuid IS NULL
                                    OR e.source_type <> 'operating_expense'
@@ -77,7 +82,8 @@ public sealed partial class OperatingExpenseRepository
             , 2)
             FROM treasuries t WHERE t.id = @treasuryId
             """, new { treasuryId, branchId, excludeId = excludeExpenseId,
-                draftDays = DraftReserveDays }, tx, cancellationToken: ct));
+                draftDays = DraftReserveDays, today = DateTime.Today }, tx,
+            cancellationToken: ct));
     }
 
     /// <summary>
@@ -114,6 +120,7 @@ public sealed partial class OperatingExpenseRepository
                   JOIN journal_entries e ON e.id = l.entry_id
                   JOIN treasuries t ON t.id = @treasuryId AND t.account_id = l.account_id
                   WHERE e.branch_id = @branchId
+                    AND e.entry_date <= @today::date
                     AND (e.status = 'draft' OR (NOT @journalDraftOnly AND e.status = 'posted'))
                     AND e.created_at > @from
                     AND (@until::timestamptz IS NULL OR e.created_at < @until::timestamptz)
@@ -141,7 +148,8 @@ public sealed partial class OperatingExpenseRepository
                     AND cs.created_at > @from
                     AND (@until::timestamptz IS NULL OR cs.created_at < @until::timestamptz)), 0)
               ELSE 0 END
-            """, new { treasuryId, branchId, from, until, includeVouchers, journalDraftOnly }, tx,
+            """, new { treasuryId, branchId, from, until, includeVouchers, journalDraftOnly,
+                today = DateTime.Today }, tx,
             cancellationToken: ct));
 
     /// <summary>المتاح داخل شفت الفرع المفتوح وحده؛ null إن لا شفت مفتوحاً لهذا الفرع.</summary>
@@ -159,6 +167,7 @@ public sealed partial class OperatingExpenseRepository
                              JOIN journal_entries e ON e.id = l.entry_id
                              WHERE e.status = 'posted' AND l.account_id = t.account_id
                                AND e.branch_id = @branchId
+                               AND e.entry_date <= @today::date
                                AND e.created_at < s.opened_at), 0) AS GlOpening
             FROM cashier_shifts s
             JOIN treasuries t ON t.id = @treasuryId
@@ -171,7 +180,8 @@ public sealed partial class OperatingExpenseRepository
                   AND p.closed_at < s.opened_at
                 ORDER BY p.closed_at DESC LIMIT 1) prev ON true
             WHERE s.status = 'open' AND s.branch_id = @branchId
-            """, new { treasuryId, branchId }, tx, cancellationToken: ct));
+            """, new { treasuryId, branchId, today = DateTime.Today }, tx,
+            cancellationToken: ct));
         if (shift.ShiftId == Guid.Empty) return null;
 
         // أول المدة: آخر نقد معدود لنفس الخزينة والفرع + المسجل بين

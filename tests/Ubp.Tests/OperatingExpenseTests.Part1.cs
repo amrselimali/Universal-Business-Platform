@@ -10,11 +10,11 @@ namespace Ubp.Tests;
 public sealed partial class OperatingExpenseTests
 {
     /// <summary>
-    /// خزينة **شركة مشتركة** متابَعة في شفت مفتوح بفرع آخر: التحصيل النقدي فيها يجب أن يُحتسب
-    /// في المتاح (150) فيُقبل الصرف (100) — وهو الحالات الواقعية للخزائن العامة.
+    /// خزينة **شركة مشتركة**: متاحها معزول بفرع العملية (58e1856) — تحصيل
+    /// فرع (150) لا يموّل صرف فرع آخر، ويُقبل الصرف (100) في فرع التحصيل.
     /// </summary>
     [Fact]
-    public async Task Company_wide_treasury_cash_counts_even_when_collected_in_another_branch()
+    public async Task Company_wide_treasury_cash_stays_in_the_branch_that_collected_it()
     {
         var actor = await _db.AdminActorAsync();
         var chart = await _db.SeedAccountingAsync();
@@ -59,7 +59,14 @@ public sealed partial class OperatingExpenseTests
             Lines = { ExpenseLine(chart["5300"], 1, 100) }
         };
 
-        // 100 ≤ 150 ⇒ يُقبل رغم أن التحصيل في شفت فرع آخر وقيده مسودة.
+        // عزل الفرع (58e1856): نقد فرع التحصيل لا يموّل صرف فرع آخر
+        // حتى لو الخزينة عامة، فيُرفض الصرف من فرع بلا رصيد.
+        var crossBranch = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.OperatingExpenses().CreateAsync(actor, input));
+        Assert.Equal("validation.expense_treasury_balance", crossBranch.Code);
+
+        // 100 ≤ 150 ⇒ يُقبل في فرع التحصيل نفسه.
+        input.BranchId = cashBranch;
         var saved = await _db.OperatingExpenses().CreateAsync(actor, input);
         Assert.Equal(100m, saved.TotalAmount);
 
