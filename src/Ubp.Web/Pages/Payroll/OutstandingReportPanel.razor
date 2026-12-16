@@ -1,0 +1,103 @@
+@inject PayrollReportingService Reporting
+@inject BranchService BranchService
+@inject MasterDataService MasterData
+@inject IJSRuntime JS
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-1">@T.T("payroll.reports.outstanding_title")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.reports.outstanding_hint")</MudText>
+	<MudGrid Class="mb-3">
+		<MudItem xs="12" md="2">
+			<MudSelect T="Guid?" Label="@T.T("common.branch")" Value="_branchId"
+					   ValueChanged="SelectBranchAsync" Variant="Variant.Outlined" Clearable="true">
+				@foreach (var branch in _branches)
+				{ <MudSelectItem T="Guid?" Value="@branch.Id">@branch.Code — @branch.NameAr</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="Guid?" Label="@T.T("common.employee")" @bind-Value="_employeeId"
+					   Variant="Variant.Outlined" Clearable="true">
+				@foreach (var employee in _employees)
+				{ <MudSelectItem T="Guid?" Value="@employee.Id">@employee.Code — @employee.NameAr</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudSelect T="string" Label="@T.T("payroll.reports.outstanding_kind")"
+					   @bind-Value="_kind" Variant="Variant.Outlined">
+				<MudSelectItem T="string" Value="@PayrollOutstandingKinds.All">@T.T("payroll.reports.outstanding_kind_all")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollOutstandingKinds.Loan">@T.T("payroll.reports.outstanding_kind_loan")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollOutstandingKinds.Penalty">@T.T("payroll.reports.outstanding_kind_penalty")</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" Label="@T.T("common.status")"
+					   @bind-Value="_status" Variant="Variant.Outlined">
+				<MudSelectItem T="string" Value="@PayrollOutstandingStatuses.Due">@T.T("payroll.reports.outstanding_status_due")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollOutstandingStatuses.Outstanding">@T.T("payroll.reports.outstanding_status_outstanding")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollOutstandingStatuses.Overdue">@T.T("payroll.reports.outstanding_status_overdue")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollOutstandingStatuses.Settled">@T.T("payroll.reports.outstanding_status_settled")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollOutstandingStatuses.Cancelled">@T.T("payroll.reports.outstanding_status_cancelled")</MudSelectItem>
+				<MudSelectItem T="string" Value="@PayrollOutstandingStatuses.All">@T.T("payroll.reports.outstanding_status_all")</MudSelectItem>
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="2" Class="d-flex" Style="gap:8px">
+			<MudButton OnClick="LoadAsync" Color="Color.Primary" Variant="Variant.Filled"
+					   Disabled="_busy">@T.T("payroll.reports.view")</MudButton>
+			<MudButton OnClick="ExportAsync" Color="Color.Secondary" Variant="Variant.Outlined"
+					   Disabled="@(_busy || _report is null)">@T.T("payroll.reports.export_csv")</MudButton>
+		</MudItem>
+	</MudGrid>
+
+	@if (_report is { } report)
+	{
+		<MudText Typo="Typo.caption" Class="mb-2">
+			@string.Format(T.T("payroll.reports.outstanding_count"),
+				report.Rows.Count, report.RemainingAmount.ToString("N2"),
+				report.OverdueAmount.ToString("N2"))
+		</MudText>
+		<MudTable Items="report.Rows" Dense="true" Hover="true" Striped="true">
+			<HeaderContent>
+				<MudTh>@T.T("common.code")</MudTh>
+				<MudTh>@T.T("common.employee")</MudTh>
+				<MudTh>@T.T("common.branch")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_kind")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_doc_no")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_doc_date")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_total")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_paid")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_remaining")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_next_installment")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_next_due")</MudTh>
+				<MudTh>@T.T("payroll.reports.outstanding_overdue_amount")</MudTh>
+				<MudTh>@T.T("common.status")</MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@context.EmployeeCode</MudTd>
+				<MudTd>@context.EmployeeNameAr</MudTd>
+				<MudTd>@(context.BranchName ?? "—")</MudTd>
+				<MudTd>@KindLabel(context.Kind)</MudTd>
+				<MudTd>@(context.DocNo ?? "—")</MudTd>
+				<MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+				<MudTd>@context.TotalAmount.ToString("N2")</MudTd>
+				<MudTd>@context.PaidAmount.ToString("N2")</MudTd>
+				<MudTd><strong>@context.RemainingAmount.ToString("N2")</strong></MudTd>
+				<MudTd>@(context.NextInstallmentAmount?.ToString("N2") ?? "—")</MudTd>
+				<MudTd>@(context.NextDueDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
+				<MudTd Color="@(context.OverdueAmount > 0 ? Color.Error : Color.Default)">@context.OverdueAmount.ToString("N2")</MudTd>
+				<MudTd>@StatusLabel(context.Status)</MudTd>
+			</RowTemplate>
+			<NoRecordsContent><MudText Class="pa-4">@T.T("common.no_data")</MudText></NoRecordsContent>
+			<FooterContent>
+				<MudTd colspan="6"><strong>@T.T("payroll.reports.totals")</strong></MudTd>
+				<MudTd><strong>@report.TotalAmount.ToString("N2")</strong></MudTd>
+				<MudTd><strong>@report.PaidAmount.ToString("N2")</strong></MudTd>
+				<MudTd><strong>@report.RemainingAmount.ToString("N2")</strong></MudTd>
+				<MudTd></MudTd>
+				<MudTd></MudTd>
+				<MudTd><strong>@report.OverdueAmount.ToString("N2")</strong></MudTd>
+				<MudTd></MudTd>
+			</FooterContent>
+		</MudTable>
+	}
+</MudPaper>

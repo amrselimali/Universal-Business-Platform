@@ -11,7 +11,7 @@
 else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
 else
 {
-	<PageHeader Title="تقارير المرتبات" Subtitle="سجل المرتبات، فروق الفترات، تكلفة صاحب العمل، والاستثناءات" />
+	<PageHeader Title="تقارير المرتبات" Subtitle="سجل المرتبات، فروق الفترات، تكلفة صاحب العمل، الاستثناءات، والقروض والجزاءات المستحقة" />
 	<MudPaper Elevation="0" Class="ubp-card mb-4">
 		<MudGrid>
 			<MudItem xs="12" md="3">
@@ -38,6 +38,7 @@ else
 					<MudSelectItem T="string" Value="@("insurance")">التأمينات الاجتماعية والصحية</MudSelectItem>
 					<MudSelectItem T="string" Value="@("exemptions")">الإعفاءات الضريبية</MudSelectItem>
 					<MudSelectItem T="string" Value="@("revenue")">@T.T("payroll.reports.revenue_title")</MudSelectItem>
+					<MudSelectItem T="string" Value="@("outstanding")">@T.T("payroll.reports.outstanding_title")</MudSelectItem>
 				</MudSelect>
 			</MudItem>
 			<MudItem xs="12" md="2"><MudButton OnClick="LoadAsync" Color="Color.Primary" Variant="Variant.Filled" FullWidth="true">عرض</MudButton></MudItem>
@@ -54,6 +55,10 @@ else
 	@if (_kind == "revenue")
 	{
 		<RevenueReportPanel Actor="Actor" Run="@(_runs.FirstOrDefault(r => r.Id == _runId))" />
+	}
+	@if (_kind == "outstanding")
+	{
+		<OutstandingReportPanel Actor="Actor" />
 	}
 	@if (_kind == "register")
 	{

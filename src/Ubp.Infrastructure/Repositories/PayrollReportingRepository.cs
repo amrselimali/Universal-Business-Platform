@@ -35,6 +35,14 @@ public interface IPayrollReportingRepository
     Task<IReadOnlyList<PayrollRevenueDetailLine>> RevenueDetailAsync(Guid? branchId,
         DateOnly from, DateOnly to, string revenueBasis,
         Guid? employeeId, Guid? categoryId, CancellationToken ct = default);
+    /// <summary>
+    /// سطور القروض والجزاءات كلها (بكل حالاتها) لفرع/موظف اختياريين —
+    /// المسدد من تسويات مصدر الخصم نفسه، والأقساط الحية فقط؛ اشتقاق
+    /// الحالة وفلترتها في PayrollOutstandingReport.Build.
+    /// </summary>
+    Task<IReadOnlyList<PayrollOutstandingRow>> OutstandingDeductionsAsync(
+        Guid? branchId, Guid? employeeId, DateOnly asOf,
+        CancellationToken ct = default);
 }
 
 
