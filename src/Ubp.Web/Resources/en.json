@@ -2798,7 +2798,7 @@
   "payroll.runs.close": "Close run",
   "payroll.runs.accrual_date": "Accrual entry date",
   "validation.payroll_accrual_branch_required": "Cannot post a single accrual entry: the run has no branch and its employees span several branches.",
-  "validation.payroll_accrual_multi_branch": "One accrual entry per run, but its employees span several branches.",
+  "validation.payroll_period_closed_branch": "Accounting period «{period}» is closed for branch «{branch}» — the payroll run cannot be posted.",
   "payroll.runs.close_confirm": "A closed run is final — it can only be changed by reopening it. Close this run?",
   "payroll.runs.close_success": "Payroll run closed.",
   "payroll.runs.cancel": "Cancel run",

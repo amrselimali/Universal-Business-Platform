@@ -50,16 +50,19 @@ public interface IPayrollRunRepository
     /// بالفهرس الفريد مع القيد الأصلي المعكوس (إصلاح أ).</summary>
     Task<PayrollJournalLink?> GetReversedJournalLinkAsync(Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
     Task SaveJournalLinkAsync(Guid payrollRunId, Guid employeeId, Guid journalEntryId, string postingType, CancellationToken ct = default);
-    /// <summary>رابط استحقاق الدورة المجمّع (posting_type = accrual بلا موظف) — 0309.</summary>
+    /// <summary>رابط قيد استحقاق فرع في الدورة (posting_type = accrual) — 0309:
+    /// صف لكل (دورة، نوع، فرع).</summary>
     Task<PayrollJournalLink?> GetRunJournalLinkAsync(Guid payrollRunId, string postingType,
-        CancellationToken ct = default);
-    /// <summary>رابط الاستحقاق المجمّع المعكوس — لاشتقاق source_id جديد عند إعادة الترحيل.</summary>
+        Guid branchId, CancellationToken ct = default);
+    /// <summary>رابط قيد استحقاق الفرع المعكوس — لاشتقاق source_id جديد عند إعادة الترحيل.</summary>
     Task<PayrollJournalLink?> GetReversedRunJournalLinkAsync(Guid payrollRunId, string postingType,
-        CancellationToken ct = default);
-    /// <summary>حفظ رابط الاستحقاق المجمّع للدورة (صف واحد لكل دورة).</summary>
+        Guid branchId, CancellationToken ct = default);
+    /// <summary>حفظ رابط قيد استحقاق الفرع (صف واحد لكل دورة ونوع وفرع).</summary>
     Task SaveRunJournalLinkAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
-        Guid payrollRunId, Guid journalEntryId, string postingType,
+        Guid payrollRunId, Guid branchId, Guid journalEntryId, string postingType,
         CancellationToken ct = default);
+    /// <summary>اسم الفرع لعرضه في رسالة التحقق عند إغلاق فترة فرع من فروع الدورة.</summary>
+    Task<string?> GetBranchNameAsync(Guid branchId, CancellationToken ct = default);
     /// <summary>فحص مسبق أن الفترة المحاسبية مفتوحة لتاريخ وفرع قبل الترحيل — يرفض برسالة
     /// تحقق مسماة إن كانت مغلقة (البند 3: نفس نمط ترحيل السندات، الوحدة 'ACCOUNTING').</summary>
     Task AssertPeriodOpenAsync(DateOnly date, Guid branchId, CancellationToken ct = default);

@@ -83,7 +83,7 @@ public sealed partial class PayrollPostingService
         // الذين سينشأ لهم قيد، فحص أن SalaryTo داخل فترة مفتوحة — وأي فشل يرفض الترحيل
         // كاملاً برسالة تحقق مسماة قبل أي كتابة. الفروع هنا هي فروع القيود الفعلية
         // (النتائج غير الصفرية فقط — النتيجة الصفرية لا ينشأ لها قيد أصلاً فلا تمنع الترحيل).
-        // 0309: قيد استحقاق واحد مجمّع لكل دورة بدل قيد لكل موظف.
+        // 0309: قيد استحقاق واحد مجمّع لكل فرع داخل الدورة بدل قيد لكل موظف.
         // تاريخ الاستحقاق: آخر يوم في شهر SalaryTo افتراضاً، أو التاريخ الممرَّر من الشاشة.
         // نفس التاريخ يُستخدم في القيد وفي فحص الفترة المفتوحة.
         var entryDate = accrualDate ?? DefaultAccrualDate(run.SalaryTo);
@@ -105,30 +105,36 @@ public sealed partial class PayrollPostingService
                 "Payroll posting requires a branch for employees: " +
                 string.Join(", ", branchless.Select(e => e.Code)));
 
-        // فرع القيد الواحد: فرع الدورة، وإلا الفرع الوحيد لموظفيها (دورة قديمة بلا فرع).
-        // دورة تخلط فروعاً لا تُجمَّع في قيد واحد — يُرفض الترحيل صراحةً بدل نقل مبالغ
-        // بين الفروع في تقارير الفروع.
-        Guid? accrualBranch = null;
-        if (toPost.Count > 0)
+        // 0309: قيد استحقاق واحد لكل فرع داخل الدورة. التجميع على فرع الموظف
+        // (نفس فرع قيد الموظف قبل 0309)، لأن 0306 يفرض فرع السطر = فرع الرأس،
+        // فلا يصلح قيد واحد لعدة فروع. الموظف بلا فرع رُفض أعلاه.
+        var byBranch = toPost
+            .GroupBy(result => employeesById[result.EmployeeId].BranchId!.Value)
+            .OrderBy(group => group.Key)
+            .ToList();
+
+        // فحص الفترة المفتوحة لكل فرع قبل أي كتابة: فرع واحد مقفول يرفض الترحيل كله
+        // برسالة تحدد الفرع وفترته.
+        foreach (var group in byBranch)
         {
-            var employeeBranches = employeesById.Values.Select(e => e.BranchId!.Value)
-                .Distinct().ToList();
-            accrualBranch = run.BranchId
-                ?? (employeeBranches.Count == 1 ? employeeBranches[0] : (Guid?)null);
-            if (accrualBranch is null)
-                throw new ValidationAppException("validation.payroll_accrual_branch_required");
-            if (employeeBranches.Any(branch => branch != accrualBranch))
-                throw new ValidationAppException("validation.payroll_accrual_multi_branch",
+            try
+            {
+                await _runs.AssertPeriodOpenAsync(entryDate, group.Key, ct);
+            }
+            catch (ValidationAppException ex) when (ex.Code == "validation.payroll_period_closed")
+            {
+                throw new ValidationAppException("validation.payroll_period_closed_branch",
                     new Dictionary<string, string>
                     {
-                        ["branch"] = accrualBranch.Value.ToString(),
-                        ["branches"] = string.Join(",", employeeBranches)
+                        ["period"] = ex.Args.GetValueOrDefault("period") ?? "",
+                        ["branch"] = await _runs.GetBranchNameAsync(group.Key, ct)
+                            ?? group.Key.ToString()
                     });
-            await _runs.AssertPeriodOpenAsync(entryDate, accrualBranch.Value, ct);
+            }
         }
 
-        // الترحيل الذري (البند 2): معاملة واحدة باتصال واحد للدورة كلها — إنشاء القيد
-        // المجمّع وترحيله وحفظ رابطه، ثم ترحيل تسويات «ضمن المرتب»، ثم تحديث حالة
+        // الترحيل الذري (البند 2): معاملة واحدة باتصال واحد للدورة كلها — إنشاء قيد
+        // كل فرع وترحيله وحفظ رابطه، ثم ترحيل تسويات «ضمن المرتب»، ثم تحديث حالة
         // الدورة إلى Posted، ثم Commit مرة واحدة.
         var count = 0;
         await using var connection = await _factory.OpenAsync(ct);
@@ -149,98 +155,13 @@ public sealed partial class PayrollPostingService
                         new Dictionary<string, string> { ["run"] = postedRunId.ToString() });
             }
 
-            // حماية التكرار: رابط استحقاق الدورة موجود ⇒ القيد أُنشئ وترحّل بالفعل.
-            var existingLink = await _runs.GetRunJournalLinkAsync(runId, AccrualPostingType, ct);
-            if (existingLink?.JournalEntryId is not null)
+            // قيد استحقاق واحد لكل فرع: حماية التكرار لكل فرع على حِدة، فلا
+            // يُنشأ قيدان لنفس الفرع، ولا يُمنع فرع آخر من قيده.
+            foreach (var group in byBranch)
             {
-                count = 0;
-            }
-            else if (accrualBranch is { } branchId && toPost.Count > 0)
-            {
-                // المبالغ نفسها ونفس الحسابات، مجمّعة لكل حساب وجهة (مدين/دائن).
-                var totals = new Dictionary<(Guid Account, string Description, bool Debit), decimal>();
-                void AddSigned(Guid account, decimal amount, string description, bool credit)
-                {
-                    if (amount == 0) return;
-                    var asCredit = credit ? amount > 0 : amount < 0;
-                    var key = (account, description, !asCredit);
-                    totals[key] = totals.GetValueOrDefault(key) + Math.Abs(amount);
-                }
-
-                // حسابات الضريبة والخصومات: تُحلّ مرة واحدة للقيد الواحد (كانت لكل موظف).
-                var taxAccount = NeedAccount(defaults, PostingKeys.PayrollTaxPayable);
-                var deductionsAccount = NeedAccount(defaults, PostingKeys.PayrollDeductionsPayable);
-
-                foreach (var result in toPost)
-                {
-                    var details = await _runs.ListResultDetailsAsync(result.Id, ct);
-                    decimal AmountOf(params string[] codes) => details
-                        .Where(d => codes.Contains(d.ItemCode, StringComparer.OrdinalIgnoreCase))
-                        .Sum(d => d.Amount);
-
-                    var tax = AmountOf("INCOME_TAX");
-                    var insurance = AmountOf("SOCIAL_INSURANCE_EMPLOYEE", "HEALTH_INSURANCE_EMPLOYEE");
-                    var employerCost = AmountOf("EMPLOYER_COST");
-                    var otherDeductions = result.GrossAmount - result.NetAmount - tax - insurance;
-                    var employerShare = Math.Max(0, employerCost - result.GrossAmount);
-
-                    AddSigned(expenseAccount, result.GrossAmount, "Payroll salary expense", credit: false);
-                    AddSigned(payableAccount, result.NetAmount, "Payroll net payable", credit: true);
-                    AddSigned(taxAccount, tax, "Income tax payable", credit: true);
-                    AddSigned(deductionsAccount, otherDeductions, "Other deductions payable", credit: true);
-                    if (insurance != 0 || employerShare > 0)
-                    {
-                        var employerPayable = NeedAccount(defaults, PostingKeys.PayrollEmployerPayable);
-                        AddSigned(employerPayable, insurance,
-                            "Social/health insurance payable (employee share)", credit: true);
-                        if (employerShare > 0)
-                        {
-                            var employerExpense = Optional(defaults, PostingKeys.PayrollEmployerExpense)
-                                ?? expenseAccount;
-                            AddSigned(employerExpense, employerShare,
-                                "Employer contributions expense", credit: false);
-                            AddSigned(employerPayable, employerShare,
-                                "Employer contributions payable", credit: true);
-                        }
-                    }
-                }
-
-                var lines = totals.Where(pair => pair.Value != 0)
-                    .Select(pair => new JournalEntryLineInput
-                    {
-                        AccountId = pair.Key.Account,
-                        Debit = pair.Key.Debit ? pair.Value : 0,
-                        Credit = pair.Key.Debit ? 0 : pair.Value,
-                        Description = pair.Key.Description
-                    }).ToList();
-
-                if (lines.Count > 0)
-                {
-                    // إعادة الترحيل بعد العكس: القيد الأصلي يبقى في الفهرس الفريد
-                    // (source_type, source_id) رغم عكسه، فيُشتق source_id جديد حتمياً
-                    // من معرّف القيد المعكوس السابق — حماية التكرار تبقى قائمة.
-                    var reversed = await _runs.GetReversedRunJournalLinkAsync(runId,
-                        AccrualPostingType, ct);
-                    var sourceId = reversed?.JournalEntryId is { } previousEntryId
-                        ? AccrualSourceId(runId, previousEntryId)
-                        : AccrualSourceId(runId);
-
-                    var entryId = Guid.NewGuid();
-                    await _entries.CreateDraftAsync(connection, tx, entryId, new JournalEntryInput
-                    {
-                        JournalId = journal.Id,
-                        BranchId = branchId,
-                        EntryDate = entryDate.ToDateTime(TimeOnly.MinValue),
-                        Reference = $"PAYROLL-{runId:N}",
-                        Description = $"Payroll accrual {run.SalaryFrom:yyyy-MM-dd} - " +
-                            $"{run.SalaryTo:yyyy-MM-dd}",
-                        Lines = lines
-                    }, userId, EntrySources.Payroll, sourceId, ct);
-                    await _posting.PostAsync(connection, tx, entryId, userId, ct);
-                    await _runs.SaveRunJournalLinkAsync(connection, tx, runId, entryId,
-                        AccrualPostingType, ct);
-                    count = 1;
-                }
+                if (await PostBranchAccrualAsync(connection, tx, run, journal.Id, defaults,
+                        group.Key, group.ToList(), entryDate, userId, ct))
+                    count++;
             }
 
             // ترحيل تسويات السلف/العجز المسجَّلة «ضمن المرتب» والمرتبطة بهذه الدورة:

@@ -2,15 +2,16 @@ using Dapper;
 using Npgsql;
 using Ubp.Application.Services;
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
 
 /// <summary>
-/// قيد استحقاق المرتبات المجمّع (0309): قيد واحد لكل دورة بنفس الحسابات والمبالغ،
-/// تاريخ استحقاق = آخر يوم في شهر فترة المرتب (أو تاريخ الشاشة)، رابط واحد للدورة،
-/// وعكس واحد عند إعادة الفتح مع بقاء حماية التكرار.
+/// قيد استحقاق المرتبات المجمّع لكل فرع (0309): قيد واحد لكل فرع داخل الدورة بنفس
+/// الحسابات والمبالغ، تاريخ استحقاق = آخر يوم في شهر فترة المرتب (أو تاريخ الشاشة)،
+/// رابط لكل (دورة، نوع، فرع)، عكس كل قيود الفروع عند إعادة الفتح، وحماية تكرار لكل فرع.
 /// </summary>
 public sealed class PayrollAccrualPostingTests : IClassFixture<TestDb>
 {
@@ -35,7 +36,7 @@ public sealed class PayrollAccrualPostingTests : IClassFixture<TestDb>
     }
 
     /// <summary>دورة معتمدة بموظفين ونتائجهم (بلا تفاصيل: بلا ضريبة ولا خصومات أخرى).</summary>
-    private async Task<Guid> CreateApprovedRunAsync(Guid branch, DateOnly salaryFrom,
+    private async Task<Guid> CreateApprovedRunAsync(Guid? branch, DateOnly salaryFrom,
         DateOnly salaryTo, params (Guid EmployeeId, decimal Gross, decimal Net)[] results)
     {
         var runId = Guid.CreateVersion7();
@@ -55,7 +56,6 @@ public sealed class PayrollAccrualPostingTests : IClassFixture<TestDb>
         return runId;
     }
 
-    /// <summary>حسابات الترحيل الافتراضية المطلوبة (مصروف/صافي/ضريبة/خصومات/تأمينات).</summary>
     /// <summary>
     /// حسابات الترحيل الافتراضية المطلوبة — تُختار بالنوع (مصروف + التزامات عادية)،
     /// لا بحسابات ذمم/موردين التي يشترط الحارس لها طرفاً (PARTY_REQUIRED).
@@ -110,93 +110,138 @@ public sealed class PayrollAccrualPostingTests : IClassFixture<TestDb>
             """, new { reference = $"PAYROLL-{runId:N}" }))).ToList();
     }
 
+    private async Task<int> AccrualLinkCountAsync(Guid runId, string status)
+    {
+        await using var connection = await _db.Factory.OpenAsync();
+        return await connection.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM payroll_journal_links WHERE payroll_run_id = @runId " +
+            "AND posting_type = 'accrual' AND branch_id IS NOT NULL AND status = @status",
+            new { runId, status });
+    }
+
     [Fact]
-    public async Task Approved_run_posts_one_aggregated_accrual_entry_on_month_end()
+    public async Task Run_spanning_two_branches_posts_one_aggregated_entry_per_branch()
     {
         await SeedPayrollDefaultsAsync();
-        var branch = await _db.CreateBranchAsync("AC-B-1", "فرع استحقاق مجمّع");
-        var first = await CreateEmployeeAsync("AC-E-1", branch);
-        var second = await CreateEmployeeAsync("AC-E-2", branch);
-        var runId = await CreateApprovedRunAsync(branch, new DateOnly(2026, 12, 1),
-            new DateOnly(2026, 12, 15), (first, 1000m, 800m), (second, 2000m, 1600m));
+        var first = await _db.CreateBranchAsync("AC-B-1", "فرع استحقاق أول");
+        var second = await _db.CreateBranchAsync("AC-B-2", "فرع استحقاق ثانٍ");
+        var a1 = await CreateEmployeeAsync("AC-E-1", first);
+        var a2 = await CreateEmployeeAsync("AC-E-2", first);
+        var b1 = await CreateEmployeeAsync("AC-E-3", second);
+        var runId = await CreateApprovedRunAsync(null, new DateOnly(2026, 12, 1),
+            new DateOnly(2026, 12, 15), (a1, 1000m, 800m), (a2, 2000m, 1600m), (b1, 500m, 500m));
+        var actor = await _db.AdminActorAsync();
 
-        var count = await Posting().PostRunAsync(runId, (await _db.AdminActorAsync()).UserId,
-            await _db.AdminActorAsync());
+        var count = await Posting().PostRunAsync(runId, actor.UserId, actor);
 
-        Assert.Equal(1, count);
-        var entry = Assert.Single(await AccrualEntriesAsync(runId));
-        Assert.Equal("posted", entry.Status);
-        Assert.Equal(new DateTime(2026, 12, 31), entry.EntryDate.Date);
-        Assert.Equal(branch, entry.BranchId);
-        Assert.Equal(3000m, entry.TotalDebit);
-        Assert.Equal(3000m, entry.TotalCredit);
+        Assert.Equal(2, count);
+        var entries = await AccrualEntriesAsync(runId);
+        Assert.Equal(2, entries.Count);
+        var entryOfFirst = Assert.Single(entries, e => e.BranchId == first);
+        var entryOfSecond = Assert.Single(entries, e => e.BranchId == second);
+        Assert.Equal(new DateTime(2026, 12, 31), entryOfFirst.EntryDate.Date);
+        Assert.Equal(new DateTime(2026, 12, 31), entryOfSecond.EntryDate.Date);
+        Assert.Equal(3000m, entryOfFirst.TotalDebit);
+        Assert.Equal(3000m, entryOfFirst.TotalCredit);
+        Assert.Equal(500m, entryOfSecond.TotalDebit);
+        Assert.Equal(500m, entryOfSecond.TotalCredit);
+        Assert.All(entries, e => Assert.Equal("posted", e.Status));
+        Assert.Equal(2, await AccrualLinkCountAsync(runId, "posted"));
 
+        // الترحيل مرة أخرى لا ينشئ قيداً ثانياً لأي فرع (حماية التكرار لكل فرع).
         await using var connection = await _db.Factory.OpenAsync();
-        Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
-            "SELECT count(*)::int FROM payroll_journal_links WHERE payroll_run_id = @runId " +
-            "AND posting_type = 'accrual' AND status = 'posted'", new { runId }));
-        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
-            "SELECT count(*)::int FROM payroll_journal_links WHERE payroll_run_id = @runId " +
-            "AND posting_type LIKE 'accrual:%'", new { runId }));
-
-        // الترحيل مرة أخرى لا ينشئ قيداً ثانياً (حماية التكرار).
         await connection.ExecuteAsync(
             "UPDATE payroll_runs SET status = 'approved' WHERE id = @runId", new { runId });
-        var again = await Posting().PostRunAsync(runId, (await _db.AdminActorAsync()).UserId,
-            await _db.AdminActorAsync());
+        var again = await Posting().PostRunAsync(runId, actor.UserId, actor);
         Assert.Equal(0, again);
-        Assert.Single(await AccrualEntriesAsync(runId));
+        Assert.Equal(2, (await AccrualEntriesAsync(runId)).Count);
     }
 
     [Fact]
     public async Task Accrual_date_can_be_overridden_at_posting_time()
     {
         await SeedPayrollDefaultsAsync();
-        var branch = await _db.CreateBranchAsync("AC-B-2", "فرع تاريخ الاستحقاق");
-        var employee = await CreateEmployeeAsync("AC-E-3", branch);
+        var branch = await _db.CreateBranchAsync("AC-B-3", "فرع تاريخ الاستحقاق");
+        var employee = await CreateEmployeeAsync("AC-E-4", branch);
         var runId = await CreateApprovedRunAsync(branch, new DateOnly(2027, 1, 1),
             new DateOnly(2027, 1, 20), (employee, 900m, 900m));
+        var actor = await _db.AdminActorAsync();
 
-        await Posting().PostRunAsync(runId, (await _db.AdminActorAsync()).UserId,
-            await _db.AdminActorAsync(), new DateOnly(2027, 2, 5));
+        await Posting().PostRunAsync(runId, actor.UserId, actor, new DateOnly(2027, 2, 5));
 
         var entry = Assert.Single(await AccrualEntriesAsync(runId));
         Assert.Equal(new DateTime(2027, 2, 5), entry.EntryDate.Date);
     }
 
     [Fact]
-    public async Task Reopening_reverses_the_single_entry_and_allows_a_fresh_one()
+    public async Task Reopening_reverses_every_branch_entry_and_allows_fresh_ones()
     {
         await SeedPayrollDefaultsAsync();
-        var branch = await _db.CreateBranchAsync("AC-B-3", "فرع عكس الاستحقاق");
-        var first = await CreateEmployeeAsync("AC-E-4", branch);
-        var second = await CreateEmployeeAsync("AC-E-5", branch);
-        var runId = await CreateApprovedRunAsync(branch, new DateOnly(2026, 11, 1),
-            new DateOnly(2026, 11, 30), (first, 500m, 500m), (second, 700m, 700m));
+        var first = await _db.CreateBranchAsync("AC-B-4", "فرع عكس أول");
+        var second = await _db.CreateBranchAsync("AC-B-5", "فرع عكس ثانٍ");
+        var a1 = await CreateEmployeeAsync("AC-E-5", first);
+        var b1 = await CreateEmployeeAsync("AC-E-6", second);
+        var runId = await CreateApprovedRunAsync(null, new DateOnly(2026, 11, 1),
+            new DateOnly(2026, 11, 30), (a1, 500m, 500m), (b1, 700m, 700m));
         var actor = await _db.AdminActorAsync();
         await Posting().PostRunAsync(runId, actor.UserId, actor);
 
         var run = (await new PayrollRunRepository(_db.Factory).GetAsync(runId))!;
         var reversed = await Posting().ReopenPostingAsync(runId, run.Version, actor.UserId);
 
-        Assert.Equal(1, reversed);
-        var entry = Assert.Single(await AccrualEntriesAsync(runId));
-        Assert.True(entry.IsReversed);
+        Assert.Equal(2, reversed);
+        var originals = await AccrualEntriesAsync(runId);
+        Assert.Equal(2, originals.Count);
+        Assert.All(originals, e => Assert.True(e.IsReversed));
         await using var connection = await _db.Factory.OpenAsync();
-        Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
-            "SELECT count(*)::int FROM journal_entries WHERE reversal_of_id = @entryId",
-            new { entryId = entry.Id }));
-        Assert.Equal("reversed", await connection.ExecuteScalarAsync<string>(
-            "SELECT status FROM payroll_journal_links WHERE payroll_run_id = @runId " +
-            "AND posting_type = 'accrual'", new { runId }));
+        Assert.Equal(2, await connection.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM journal_entries WHERE reversal_of_id = ANY(@ids)",
+            new { ids = originals.Select(e => e.Id).ToArray() }));
+        Assert.Equal(2, await AccrualLinkCountAsync(runId, "reversed"));
 
-        // إعادة الترحيل بعد العكس: قيد جديد واحد فقط (source_id مشتق من المعكوس).
+        // إعادة الترحيل بعد العكس: قيد جديد واحد لكل فرع (source_id مشتق من المعكوس).
         await connection.ExecuteAsync(
             "UPDATE payroll_runs SET status = 'approved' WHERE id = @runId", new { runId });
         var again = await Posting().PostRunAsync(runId, actor.UserId, actor);
-        Assert.Equal(1, again);
+        Assert.Equal(2, again);
         var entries = await AccrualEntriesAsync(runId);
-        Assert.Equal(2, entries.Count);
-        Assert.Single(entries, e => !e.IsReversed);
+        Assert.Equal(4, entries.Count);
+        Assert.Single(entries, e => !e.IsReversed && e.BranchId == first);
+        Assert.Single(entries, e => !e.IsReversed && e.BranchId == second);
+    }
+
+    [Fact]
+    public async Task Closed_period_in_one_branch_rejects_the_whole_run_and_names_the_branch()
+    {
+        await SeedPayrollDefaultsAsync();
+        var open = await _db.CreateBranchAsync("AC-B-6", "فرع مفتوح");
+        var closed = await _db.CreateBranchAsync("AC-B-7", "فرع مقفول الفترة");
+        var a1 = await CreateEmployeeAsync("AC-E-7", open);
+        var b1 = await CreateEmployeeAsync("AC-E-8", closed);
+        var runId = await CreateApprovedRunAsync(null, new DateOnly(2026, 10, 1),
+            new DateOnly(2026, 10, 20), (a1, 400m, 400m), (b1, 600m, 600m));
+        var actor = await _db.AdminActorAsync();
+
+        await using (var connection = await _db.Factory.OpenAsync())
+        {
+            var periodId = Guid.CreateVersion7();
+            await connection.ExecuteAsync("""
+                INSERT INTO fiscal_periods (id, code, name_ar, start_date, end_date, status)
+                VALUES (@periodId, 'AC-P-0309', 'فترة اختبار 0309', @from, @to, 'OPEN')
+                """, new { periodId, from = new DateTime(2026, 10, 1), to = new DateTime(2026, 10, 31) });
+            await connection.ExecuteAsync("""
+                INSERT INTO period_scope_closures (period_id, scope_type, branch_id,
+                    module_code, status)
+                VALUES (@periodId, 'BRANCH', @closed, 'ACCOUNTING', 'CLOSED')
+                """, new { periodId, closed });
+        }
+
+        var error = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            Posting().PostRunAsync(runId, actor.UserId, actor));
+
+        Assert.Equal("validation.payroll_period_closed_branch", error.Code);
+        Assert.Equal("فرع مقفول الفترة", error.Args["branch"]);
+        Assert.Equal("AC-P-0309", error.Args["period"]);
+        Assert.Empty(await AccrualEntriesAsync(runId));
     }
 }

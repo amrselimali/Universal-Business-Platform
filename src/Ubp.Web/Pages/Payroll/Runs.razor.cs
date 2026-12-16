@@ -256,7 +256,9 @@ public partial class Runs
 				_accrualDate is { } accrual ? DateOnly.FromDateTime(accrual) : null);
 			_selectedRun = await PayrollRuns.GetAsync(_selectedRun.Id);
 			_runs = await ListRunsAsync();
-			Snackbar.Add($"تم ترحيل {count} قيد مرتبات.", Severity.Success);
+			Snackbar.Add(count == 0
+				? "لا يوجد قيد استحقاق جديد — قيود فروع الدورة مرحّلة بالفعل."
+				: $"تم ترحيل {count} قيد استحقاق — قيد لكل فرع.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}

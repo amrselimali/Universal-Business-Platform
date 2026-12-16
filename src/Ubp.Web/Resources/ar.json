@@ -2798,7 +2798,7 @@
   "payroll.runs.close": "إغلاق الدورة",
   "payroll.runs.accrual_date": "تاريخ استحقاق القيد",
   "validation.payroll_accrual_branch_required": "لا يمكن ترحيل قيد استحقاق واحد: الدورة بلا فرع وموظفوها في أكثر من فرع.",
-  "validation.payroll_accrual_multi_branch": "قيد الاستحقاق واحد للدورة، وموظفوها من أكثر من فرع — لا يُجمَّع قيد واحد على فرع واحد.",
+  "validation.payroll_period_closed_branch": "الفترة المحاسبية «{period}» مغلقة في فرع «{branch}» — لا يمكن ترحيل دورة المرتبات.",
   "payroll.runs.close_confirm": "الدورة المغلقة نهائية — لا رجوع منها إلا بإعادة الفتح. تأكيد إغلاق الدورة؟",
   "payroll.runs.close_success": "تم إغلاق الدورة.",
   "payroll.runs.cancel": "إلغاء الدورة",

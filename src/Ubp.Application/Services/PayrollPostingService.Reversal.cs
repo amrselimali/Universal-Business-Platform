@@ -147,18 +147,24 @@ public sealed partial class PayrollPostingService
     internal static DateOnly DefaultAccrualDate(DateOnly salaryTo) =>
         new(salaryTo.Year, salaryTo.Month, DateTime.DaysInMonth(salaryTo.Year, salaryTo.Month));
 
-    /// <summary>معرّف مصدر القيد المجمّع للدورة: حتمي من معرّف الدورة وحده (MD5)،
-    /// والفهرس الفريد (source_type, source_id) يمنع تكرار قيد الاستحقاق.</summary>
-    private static Guid AccrualSourceId(Guid runId) =>
-        new(MD5.HashData(runId.ToByteArray()));
-
-    /// <summary>معرّف مصدر قيد إعادة الترحيل المجمّع بعد العكس: MD5 من معرّفي الدورة
-    /// والقيد المعكوس السابق — حتمي ومميز لكل إعادة ترحيل.</summary>
-    private static Guid AccrualSourceId(Guid runId, Guid previousEntryId)
+    /// <summary>معرّف مصدر قيد الاستحقاق المجمّع لفرع: حتمي من (الدورة، الفرع) بـMD5،
+    /// والفهرس الفريد (source_type, source_id) يمنع تكرار قيد الفرع في نفس الدورة.</summary>
+    private static Guid AccrualSourceId(Guid runId, Guid branchId)
     {
         var bytes = new byte[32];
         runId.ToByteArray().CopyTo(bytes, 0);
-        previousEntryId.ToByteArray().CopyTo(bytes, 16);
+        branchId.ToByteArray().CopyTo(bytes, 16);
+        return new Guid(MD5.HashData(bytes));
+    }
+
+    /// <summary>معرّف مصدر إعادة ترحيل قيد فرع بعد العكس: MD5 من (الدورة، الفرع، القيد
+    /// المعكوس السابق) — حتمي ومميز لكل إعادة ترحيل ولكل فرع.</summary>
+    private static Guid AccrualSourceId(Guid runId, Guid branchId, Guid previousEntryId)
+    {
+        var bytes = new byte[48];
+        runId.ToByteArray().CopyTo(bytes, 0);
+        branchId.ToByteArray().CopyTo(bytes, 16);
+        previousEntryId.ToByteArray().CopyTo(bytes, 32);
         return new Guid(MD5.HashData(bytes));
     }
 
