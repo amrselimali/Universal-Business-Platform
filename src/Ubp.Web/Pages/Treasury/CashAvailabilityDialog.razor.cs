@@ -95,13 +95,15 @@ public partial class CashAvailabilityDialog
             _ => "السبت"
         };
 
-    /// <summary>صف في جدول الفرع: أول المدة أو حركة أو آخر المدة.</summary>
+    /// <summary>صف في جدول الفرع: أول المدة أو حركة أو آخر المدة
+    /// أو آخر عد نقدي أو فرقه عن آخر المدة.</summary>
     private sealed record CashTableRow(string LabelKey, string DetailKey, bool Bold);
 
     /// <summary>
-    /// صفوف جدول الفرع كما هي حالياً: أول المدة، ثم كل حركة ظهرت عند
-    /// أي خزينة في الفرع بترتيب ظهورها، ثم آخر المدة. الأعمدة هي
-    /// الخزائن، فالحركة الغائبة عند خزينة تظهر شرطة لا صفراً مخترعاً.
+    /// صفوف جدول الفرع: أول المدة، ثم كل حركة ظهرت عند أي خزينة في
+    /// الفرع بترتيب ظهورها، ثم آخر المدة، وتحته آخر عد نقدي في شفت
+    /// مقفول ثم الفرق (آخر المدة ناقص آخر عد نقدي) بإشارته. الأعمدة
+    /// هي الخزائن، فالغائب عند خزينة يظهر شرطة لا صفراً مخترعاً.
     /// </summary>
     private static IReadOnlyList<CashTableRow> BranchRows(BranchCashAvailability branch)
     {
@@ -117,19 +119,41 @@ public partial class CashAvailabilityDialog
             rows.Add(new CashTableRow(key, key, false));
         rows.Add(new CashTableRow(
             CashAvailabilityKeys.Closing, CashAvailabilityKeys.Closing, true));
+        rows.Add(new CashTableRow(CashAvailabilityKeys.LastCounted,
+            CashAvailabilityKeys.LastCounted, false));
+        rows.Add(new CashTableRow(CashAvailabilityKeys.CountedDifference,
+            CashAvailabilityKeys.CountedDifference, true));
         return rows;
     }
 
-    /// <summary>رقم الخلية من حساب الحارس نفسه، أو null لشرطة الغياب.</summary>
+    /// <summary>رقم الخلية من حساب الحارس نفسه، أو null لشرطة الغياب
+    /// (حركة غائبة أو لا عدّ سابق فلا فرق).</summary>
     private static decimal? RowAmount(TreasuryCashAvailability treasury, CashTableRow row)
     {
         if (row.DetailKey == CashAvailabilityKeys.OpeningTotal) return treasury.Opening;
         if (row.DetailKey == CashAvailabilityKeys.Closing) return treasury.Available;
+        if (row.DetailKey == CashAvailabilityKeys.LastCounted)
+            return treasury.LastCountedCash;
+        if (row.DetailKey == CashAvailabilityKeys.CountedDifference)
+            return treasury.CountedDifference;
         var lines = treasury.Lines
             .Where(l => !l.IsOpening && l.LabelKey == row.DetailKey)
             .ToList();
         return lines.Count == 0 ? null : lines.Sum(l => l.Amount);
     }
+
+    /// <summary>الفرق بإشارة صريحة: الموجب بعلامة + والسالب بعلامته،
+    /// حتى يبان أن آخر المدة أعلى من آخر عد أو أقل منه.</summary>
+    private static string AmountText(CashTableRow row, decimal amount) =>
+        row.DetailKey == CashAvailabilityKeys.CountedDifference && amount > 0
+            ? "+" + amount.ToString("N2") : amount.ToString("N2");
+
+    /// <summary>إشارة صريحة كذلك في عنوان تفصيل الفرق ومجموعه.</summary>
+    private static string DetailAmountText(CashAvailabilityDetail detail,
+        decimal amount) =>
+        (detail.TitleKey is CashAvailabilityKeys.CountedDifference
+            or CashAvailabilityKeys.CountedDifferenceResidual) && amount > 0
+            ? "+" + amount.ToString("N2") : amount.ToString("N2");
 
     private void Close() => MudDialog.Close();
 }

@@ -34,6 +34,18 @@ public sealed class TreasuryCashAvailability
     public decimal Opening => Lines.Where(l => l.IsOpening).Sum(l => l.Amount);
     /// <summary>الرصيد المتاح للصرف: رقم حارس الخزينة نفسه.</summary>
     public decimal Available { get; set; }
+    /// <summary>آخر عد نقدي مسجل في شفت مقفول لنفس الخزينة والفرع؛
+    /// null إن لا عدّ سابق فيُعرض شرطة لا صفر مخترع.</summary>
+    public decimal? LastCountedCash { get; set; }
+    /// <summary>وقت إغلاق الشفت صاحب آخر عد نقدي.</summary>
+    public DateTimeOffset? LastCountedAt { get; set; }
+    /// <summary>كود الشفت صاحب آخر عد نقدي كما هو مسجل.</summary>
+    public string LastCountedShiftCode { get; set; } = "";
+    /// <summary>الفرق بإشارته: آخر المدة ناقص آخر عد نقدي؛
+    /// null بلا عدّ سابق فلا فرق يُعرض.</summary>
+    public decimal? CountedDifference => LastCountedCash is { } counted
+        ? Math.Round(Available - counted, 2, MidpointRounding.AwayFromZero)
+        : null;
 }
 
 /// <summary>فحص النقدية المتاحة لفرع واحد بكل خزائنه، منفصلاً عن باقي الفروع.</summary>
@@ -45,12 +57,20 @@ public sealed class BranchCashAvailability
         Array.Empty<TreasuryCashAvailability>();
 }
 
-/// <summary>مفاتيح أرقام فحص النقدية القابلة للضغط: أول المدة وآخر المدة،
-/// وباقي الأرقام مفاتيحها هي مفاتيح ترجمة سطور التفصيل نفسها.</summary>
+/// <summary>مفاتيح أرقام فحص النقدية القابلة للضغط: أول المدة وآخر
+/// المدة وآخر عد نقدي وفرقه عن آخر المدة، وباقي الأرقام مفاتيحها
+/// هي مفاتيح ترجمة سطور التفصيل نفسها.</summary>
 public static class CashAvailabilityKeys
 {
     public const string OpeningTotal = "treasury.cash_check.opening_total";
     public const string Closing = "treasury.cash_check.closing_available";
+    public const string LastCounted = "treasury.cash_check.last_counted";
+    public const string CountedDifference =
+        "treasury.cash_check.counted_difference";
+    /// <summary>سطر ما قبل آخر عد في تفصيل الفرق بلا شفت مفتوح،
+    /// يُضغط لمستنداته التي تقفل عليه.</summary>
+    public const string CountedDifferenceResidual =
+        "treasury.cash_check.counted_difference_residual";
 }
 
 /// <summary>

@@ -56,6 +56,12 @@ public sealed partial class OperatingExpenseRepository
             TreasuryName = head.TreasuryName, TitleKey = componentKey
         };
 
+        if (componentKey is CashAvailabilityKeys.LastCounted
+            or CashAvailabilityKeys.CountedDifference
+            or CashAvailabilityKeys.CountedDifferenceResidual)
+            return await CountedDifferenceDetailAsync(connection, treasuryId,
+                branchId, componentKey, breakdown, detail, ct);
+
         if (componentKey == CashAvailabilityKeys.Closing)
         {
             // آخر المدة يبيّن مكوّناته: أول المدة ثم الحركات، وكل مكوّن
@@ -210,11 +216,12 @@ public sealed partial class OperatingExpenseRepository
     }
 
     /// <summary>
-    /// سندات بلا قيد يومية بلا شفت: نفس شرط الحارس ومعادلته بإشارة كل سند.
+    /// سندات بلا قيد بلا شفت بشرط الحارس وإشارته؛ النافذة لتفصيل الفرق.
     /// </summary>
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         NoShiftVoucherRowsAsync(NpgsqlConnection connection, Guid treasuryId,
-            Guid branchId, CancellationToken ct)
+            Guid branchId, CancellationToken ct, DateTimeOffset? createdAfter = null,
+            DateTimeOffset? createdBefore = null)
     {
         var rows = await connection.QueryAsync<CashAvailabilityDetailLine>(
             new CommandDefinition("""
@@ -243,19 +250,21 @@ public sealed partial class OperatingExpenseRepository
             WHERE v.journal_entry_id IS NULL AND v.status IN ('draft', 'posted')
               AND v.branch_id = @branchId
               AND (v.treasury_id = @treasuryId OR v.to_treasury_id = @treasuryId)
+              AND (@createdAfter::timestamptz IS NULL OR v.created_at > @createdAfter::timestamptz)
+              AND (@createdBefore::timestamptz IS NULL OR v.created_at < @createdBefore::timestamptz)
             ORDER BY v.doc_date, v.created_at, v.doc_no
-            """, new { treasuryId, branchId }, cancellationToken: ct));
+            """, new { treasuryId, branchId, createdAfter, createdBefore }, cancellationToken: ct));
         return rows.ToList();
     }
 
     /// <summary>
     /// مسودات مصروفات الفرع الحاجزة: بلا شفت كلها، وداخل الشفت نفس
-    /// استبعاد الحارس للقديمة المخصومة ضمناً في آخر عدّ.
+    /// استبعاد الحارس للقديمة المخصومة ضمناً في آخر عدّ؛ النافذة للفرق.
     /// </summary>
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         DraftExpenseRowsAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, TreasuryCashAvailability breakdown,
-            CancellationToken ct)
+            CancellationToken ct, DateTimeOffset? createdAfter = null, DateTimeOffset? createdBefore = null)
     {
         var openedAt = breakdown.ShiftOpenedAt;
         var rows = await connection.QueryAsync<CashAvailabilityDetailLine>(
@@ -280,8 +289,10 @@ public sealed partial class OperatingExpenseRepository
                       AND prev.status = 'closed' AND prev.branch_id = o.branch_id
                       AND prev.closed_at >= o.created_at
                       AND prev.closed_at < @openedAt::timestamptz))
+              AND (@createdAfter::timestamptz IS NULL OR o.created_at > @createdAfter::timestamptz)
+              AND (@createdBefore::timestamptz IS NULL OR o.created_at < @createdBefore::timestamptz)
             ORDER BY o.doc_date, o.created_at, o.doc_no
-            """, new { treasuryId, branchId, openedAt }, cancellationToken: ct));
+            """, new { treasuryId, branchId, openedAt, createdAfter, createdBefore }, cancellationToken: ct));
         return rows.ToList();
     }
 }

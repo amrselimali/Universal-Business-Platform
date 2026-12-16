@@ -61,6 +61,13 @@ public sealed partial class TreasuryRepository
                 check.TreasuryCode = treasury.Code;
                 check.TreasuryName = treasury.NameAr;
                 check.IsCompanyWide = treasury.IsCompanyWide;
+                // آخر عد نقدي في شفت مقفول لنفس الخزينة والفرع، وفرقه
+                // عن آخر المدة يشتق منه في النموذج؛ بلا عدّ يبقى null.
+                var lastCount = await OperatingExpenseRepository
+                    .LastCountedCashAsync(connection, treasury.Id, branch.Id, ct);
+                check.LastCountedCash = lastCount?.CountedCash;
+                check.LastCountedAt = lastCount?.ClosedAt;
+                check.LastCountedShiftCode = lastCount?.ShiftCode ?? "";
                 checks.Add(check);
             }
 

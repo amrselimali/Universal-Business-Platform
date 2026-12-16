@@ -3,10 +3,11 @@
 @inject TreasuryService Treasury
 
 @* فحص النقدية المتاحة: كل فرع له جدول بكل خزائنه — الأعمدة هي
-   الخزائن والصفوف كما هي: أول المدة مرة واحدة ثم الحركات وآخر
-   المدة وهو الرصيد المتاح للصرف — نفس أرقام حارس الخزينة بالحرف.
+   الخزائن والصفوف: أول المدة مرة واحدة ثم الحركات وآخر المدة وهو
+   الرصيد المتاح للصرف — نفس أرقام حارس الخزينة بالحرف — وتحته آخر
+   عد نقدي في شفت مقفول ثم الفرق (آخر المدة ناقص آخر عد) بإشارته.
    كل رقم قابل للضغط (يد عند المرور، بلا خط تحته) لعرض تفاصيله
-   ومستنداته سطراً سطراً بمجموع يقفل عليه. *@
+   ومستنداته سطراً سطراً بمجموع يقفل عليه، وبلا عدّ سابق شرطة. *@
 <style>
     .ubp-cash-amount button {
         background: none; border: none; padding: 0; font: inherit;
@@ -57,7 +58,7 @@
             else if (_detail is not null)
             {
                 <MudText Typo="Typo.subtitle1" Class="mb-1">
-                    <b>@T.T(_detail.TitleKey): @_detail.ExpectedAmount.ToString("N2")</b>
+                    <b>@T.T(_detail.TitleKey): @DetailAmountText(_detail, _detail.ExpectedAmount)</b>
                 </MudText>
                 <MudText Typo="Typo.body2" Class="mb-3">
                     @T.T("common.branch"): @_detail.BranchName —
@@ -142,7 +143,7 @@
                                 <td><b>@T.T("treasury.cash_check.detail_total")</b></td>
                                 <td></td>
                                 <td class="ubp-cash-detail-amount">
-                                    <b>@_detail.ExpectedAmount.ToString("N2")</b>
+                                    <b>@DetailAmountText(_detail, _detail.ExpectedAmount)</b>
                                 </td>
                             </tr>
                         </tfoot>
@@ -225,13 +226,20 @@
                                                             @onclick="() => ShowDetailAsync(branch.BranchId, treasury.TreasuryId, row.DetailKey)">
                                                         @if (row.Bold)
                                                         {
-                                                            <b>@amount.ToString("N2")</b>
+                                                            <b>@AmountText(row, amount)</b>
                                                         }
                                                         else
                                                         {
-                                                            @amount.ToString("N2")
+                                                            @AmountText(row, amount)
                                                         }
                                                     </button>
+                                                    @if (row.DetailKey == CashAvailabilityKeys.LastCounted)
+                                                    {
+                                                        <span class="ubp-cash-treasury-status">
+                                                            @Fmt.DateTime(treasury.LastCountedAt)
+                                                            <span class="ubp-code">@treasury.LastCountedShiftCode</span>
+                                                        </span>
+                                                    }
                                                 }
                                                 else
                                                 {
