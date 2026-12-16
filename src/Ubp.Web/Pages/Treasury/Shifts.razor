@@ -60,7 +60,11 @@ else
             <HeaderContent>
                 <MudTh>@T.T("treasury.shift_code")</MudTh>
                 <MudTh>@T.T("common.branch")</MudTh>
-                <MudTh Align="Right">@T.T("treasury.receipts_total")</MudTh>
+                <MudTh Align="Right">
+                    @T.T("treasury.receipts_total")
+                    @* إجمالي الشفتات المعروضة بالفلاتر الحالية — يتغيّر مع أي فلتر (0309). *@
+                    <div class="ubp-cell-sub">@ShiftListFilters.ReceiptsTotal(_items).ToString("N2")</div>
+                </MudTh>
                 @foreach (var t in _treasuryColumns)
                 {
                     <MudTh Align="Right">@t.Label</MudTh>
@@ -159,7 +163,8 @@ else
     protected override async Task OnLoadAsync()
     {
         // تواريخ الفلتر بتوقيت الإعدادات (الحاوية UTC) — وإلا اختفى شفت اليوم بعد منتصف الليل.
-        _from ??= Fmt.Today.AddDays(-30);
+        // الفلتر الافتراضي: من يوم 24 في الشهر السابق لتاريخ اليوم (0309) — قابل للتغيير.
+        _from ??= ShiftListFilters.DefaultFrom(Fmt.Today);
         _to ??= Fmt.Today;
         _branches = await Branches.OptionsAsync(Actor!);
         _branchId = Actor!.CurrentBranchId ?? _branches.FirstOrDefault()?.Id;
