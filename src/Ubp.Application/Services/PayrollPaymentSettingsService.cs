@@ -1,0 +1,98 @@
+using Ubp.Core.Models;
+using Ubp.Core.Results;
+using Ubp.Core.Security;
+using Ubp.Infrastructure.Repositories;
+
+namespace Ubp.Application.Services;
+
+/// <summary>
+/// إعدادات سداد الموظف (employee_payment_settings) من ملف الموظف: عرض وإضافة وتعديل وحذف
+/// سطر بسطر، بطريقة سداد من طرق فرع الموظف، ومبلغ أو نسبة (أحدهما فقط)، وتاريخ سريان.
+/// الصلاحية: «تعديل البيانات الحساسة» على شاشة موظفي المرتبات — لأن رقم الحساب/المحفظة
+/// بيانات حساسة. التحقق نفسه المستخدم في نسخ الإعدادات (لا منطق مكرر)، ويُضاف منع
+/// سطرين لنفس الطريقة في نفس الفترة.
+/// </summary>
+public sealed class PayrollPaymentSettingsService
+{
+    private readonly IPayrollFoundationRepository _foundation;
+    private readonly ITreasuryRepository _treasury;
+    private readonly PermissionService _permissions;
+    private readonly PayrollAuditWriter _audit;
+    private readonly PayrollConfigurationValidationService _validation;
+
+    public PayrollPaymentSettingsService(IPayrollFoundationRepository foundation,
+        ITreasuryRepository treasury, PermissionService permissions, PayrollAuditWriter audit,
+        PayrollConfigurationValidationService validation)
+    {
+        _foundation = foundation; _treasury = treasury; _permissions = permissions;
+        _audit = audit; _validation = validation;
+    }
+
+    private async Task RequireAsync(ActorContext actor, CancellationToken ct) =>
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollEmployees,
+            ActionCodes.SensitiveEdit, ct: ct);
+
+    public async Task<IReadOnlyList<PayrollPaymentSetting>> ListAsync(ActorContext actor,
+        Guid employeeId, CancellationToken ct = default)
+    {
+        await RequireAsync(actor, ct);
+        return await _foundation.ListAllPaymentSettingsAsync(employeeId, ct);
+    }
+
+    /// <summary>طرق السداد المتاحة لفرع الموظف (treasury_methods النشطة على خزائن الفرع).</summary>
+    public async Task<IReadOnlyList<TreasuryMethod>> ListMethodsAsync(ActorContext actor,
+        Guid branchId, CancellationToken ct = default)
+    {
+        await RequireAsync(actor, ct);
+        return await _treasury.ListBranchMethodsAsync(branchId, ct);
+    }
+
+    public async Task<Guid> SaveAsync(ActorContext actor, PayrollPaymentSetting setting,
+        CancellationToken ct = default)
+    {
+        await RequireAsync(actor, ct);
+        if (setting.EmployeeId == Guid.Empty || string.IsNullOrWhiteSpace(setting.PaymentMethodCode))
+            throw new ValidationAppException("validation.required_fields");
+        if (setting.Amount is null == setting.Percentage is null)
+            throw new ValidationAppException("validation.payroll_payment_setting_value");
+        if (setting.EffectiveTo is { } to && to < setting.EffectiveFrom)
+            throw new ValidationAppException("validation.payroll_payment_setting_dates");
+
+        var existing = (await _foundation.ListAllPaymentSettingsAsync(setting.EmployeeId, ct))
+            .Where(x => x.Id != setting.Id).ToList();
+
+        // منع سطرين لنفس الطريقة في فترة متداخلة (لا يُترك للواجهة).
+        var overlaps = existing.Any(x =>
+            string.Equals(x.PaymentMethodCode, setting.PaymentMethodCode.Trim(),
+                StringComparison.OrdinalIgnoreCase) &&
+            x.EffectiveFrom <= (setting.EffectiveTo ?? DateOnly.MaxValue) &&
+            setting.EffectiveFrom <= (x.EffectiveTo ?? DateOnly.MaxValue));
+        if (overlaps)
+            throw new ValidationAppException("validation.payroll_payment_setting_overlap");
+
+        var proposed = existing.Append(setting).ToList();
+        var errors = _validation.ValidatePaymentSettings(proposed);
+        if (errors.Count > 0)
+            throw new ValidationAppException("validation.payroll_payment_setting_invalid",
+                new Dictionary<string, string> { ["detail"] = errors[0] });
+
+        var id = await _foundation.SavePaymentSettingAsync(setting, ct);
+        await _audit.WriteAsync(actor, "employee_payment_settings", id.ToString(),
+            setting.Id == Guid.Empty ? "INSERT" : "UPDATE", null, new
+            {
+                setting.EmployeeId, setting.PaymentMethodCode, setting.Amount,
+                setting.Percentage, setting.AccountReference, setting.EffectiveFrom,
+                setting.EffectiveTo
+            }, ct);
+        return id;
+    }
+
+    public async Task DeleteAsync(ActorContext actor, Guid id, CancellationToken ct = default)
+    {
+        await RequireAsync(actor, ct);
+        var employeeId = await _foundation.DeletePaymentSettingAsync(id, ct);
+        if (employeeId is null) throw new NotFoundAppException();
+        await _audit.WriteAsync(actor, "employee_payment_settings", id.ToString(), "DELETE",
+            new { EmployeeId = employeeId }, null, ct);
+    }
+}

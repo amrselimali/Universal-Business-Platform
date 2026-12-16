@@ -170,6 +170,7 @@ public static partial class ServiceRegistration
         services.AddSingleton<GenericHttpJsonAttendanceAdapter>();
         services.AddSingleton<IAttendanceDeviceAdapter>(sp =>
             sp.GetRequiredService<GenericHttpJsonAttendanceAdapter>());
+        services.AddScoped<PayrollPaymentSettingsService>();
         services.AddScoped<IPayrollStatutoryRepository, PayrollStatutoryRepository>();
         services.AddScoped<IPayrollReportingRepository, PayrollReportingRepository>();
         services.AddScoped<IPayrollSimulationRepository, PayrollSimulationRepository>();

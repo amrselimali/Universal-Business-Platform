@@ -43,6 +43,9 @@ public interface IPayrollReportingRepository
     Task<IReadOnlyList<PayrollOutstandingRow>> OutstandingDeductionsAsync(
         Guid? branchId, Guid? employeeId, DateOnly asOf,
         CancellationToken ct = default);
+    /// <summary>تجميع الدفعات حسب طريقة السداد والخزينة والفرع لفترة (0309).</summary>
+    Task<IReadOnlyList<PayrollPaymentMethodRow>> PaymentMethodSummaryAsync(
+        Guid? branchId, DateOnly from, DateOnly to, CancellationToken ct = default);
 }
 
 

@@ -48,6 +48,16 @@ public interface IPayrollFoundationRepository
         CancellationToken ct = default);
     Task<int> ReplacePaymentSettingsAsync(Guid employeeId,
         IReadOnlyCollection<PayrollPaymentSetting> settings, CancellationToken ct = default);
+    /// <summary>كل إعدادات السداد للموظف بما فيها المنتهية — لشاشة الإدارة (0309).</summary>
+    Task<IReadOnlyList<PayrollPaymentSetting>> ListAllPaymentSettingsAsync(Guid employeeId,
+        CancellationToken ct = default);
+    /// <summary>حفظ سطر إعداد سداد واحد (إضافة أو تعديل بالمُعرِّف) وإرجاع مُعرِّفه.</summary>
+    Task<Guid> SavePaymentSettingAsync(PayrollPaymentSetting setting, CancellationToken ct = default);
+    /// <summary>حذف سطر إعداد سداد وإرجاع مُعرِّف الموظف (للتدقيق) أو null إن لم يوجد.</summary>
+    Task<Guid?> DeletePaymentSettingAsync(Guid id, CancellationToken ct = default);
+    /// <summary>الإعدادات السارية لعدة موظفين في تاريخ معيّن (تعبئة خطة السداد وملف البنك).</summary>
+    Task<IReadOnlyList<PayrollPaymentSetting>> ListPaymentSettingsForEmployeesAsync(
+        IReadOnlyCollection<Guid> employeeIds, DateOnly asOf, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollEmployeeFieldSetting>> ListFieldSettingsAsync(Guid? companyId,
         CancellationToken ct = default);
     Task<Guid> UpsertFieldSettingAsync(PayrollEmployeeFieldSetting setting, CancellationToken ct = default);

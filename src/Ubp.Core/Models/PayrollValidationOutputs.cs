@@ -188,6 +188,27 @@ public sealed class PayrollPaymentPlanLine
     public string? Notes { get; set; }
 }
 
+/// <summary>
+/// نتيجة «تعبئة من إعدادات السداد» في خطة سداد الدورة (0309): عدد الموظفين المكتملين
+/// والسطور المضافة، ومن تُخطّي لعدم وجود إعدادات، ومن تُخطّي لأن الفرق لا يطابق صافيه.
+/// لا توزيع ولا تسوية تلقائية — الفرق يُعرض للمستخدم فقط.
+/// </summary>
+public sealed class PayrollPaymentPlanFillResult
+{
+    public int FilledEmployees { get; set; }
+    public int LinesAdded { get; set; }
+    public int SkippedNoSettings { get; set; }
+    public int SkippedAlreadyPlanned { get; set; }
+    public List<PayrollPaymentPlanFillMismatch> Mismatches { get; set; } = new();
+}
+
+/// <summary>موظف لم تُعبَّأ خطته لأن مجموع إعداداته لا يساوي صافي الموجب.</summary>
+public sealed record PayrollPaymentPlanFillMismatch(string EmployeeCode, string EmployeeName,
+    decimal NetAmount, decimal PlannedAmount)
+{
+    public decimal Difference => NetAmount - PlannedAmount;
+}
+
 /// <summary>سطر تفصيل فئات نقدية لمبلغ نقدي.</summary>
 public sealed record PayrollCashBreakdownLine(decimal Value, string? Label, int Count)
 {

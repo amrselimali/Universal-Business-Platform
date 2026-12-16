@@ -17,12 +17,15 @@ public sealed class PayrollPaymentPlanService
     private readonly IPayrollRunRepository _runs;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    // إعدادات سداد الموظفين — اختياري حتى لا تنكسر المنشئات القائمة.
+    private readonly IPayrollFoundationRepository? _foundation;
 
     public PayrollPaymentPlanService(IPayrollValidationRepository repo,
         IPayrollRunRepository runs, PermissionService permissions,
-        PayrollAuditWriter audit)
+        PayrollAuditWriter audit, IPayrollFoundationRepository? foundation = null)
     {
         _repo = repo; _runs = runs; _permissions = permissions; _audit = audit;
+        _foundation = foundation;
     }
 
     public Task<IReadOnlyList<PayrollPaymentPlanLine>> ListAsync(Guid runId,
@@ -75,5 +78,78 @@ public sealed class PayrollPaymentPlanService
         await _repo.DeletePlanLineAsync(id, ct);
         await _audit.WriteAsync(actor, "payroll_payment_plan_lines", id.ToString(),
             "DELETE", null, null, ct);
+    }
+
+    /// <summary>
+    /// «تعبئة من إعدادات السداد» (0309): يقرأ إعدادات السداد السارية لكل موظف في الدورة
+    /// على تاريخ نهاية فترة المرتب ويولّد سطور الخطة (طريقة، مبلغ، عمولة صفر).
+    /// الموظف الذي مجموع إعداداته لا يساوي صافي الموجب لا يُعبَّأ ويُعرض فرقه،
+    /// والموظف الذي له سطور خطة بالفعل لا تُمسّ سطوره.
+    /// </summary>
+    public async Task<PayrollPaymentPlanFillResult> AutoFillAsync(ActorContext actor,
+        Guid runId, CancellationToken ct = default)
+    {
+        if (_foundation is null)
+            throw new ValidationAppException("validation.payroll_payment_settings_unavailable");
+        if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollRuns, ActionCodes.Edit, ct)
+            && !await _permissions.HasAsync(actor, ScreenCodes.PayrollRuns, ActionCodes.Pay, ct))
+            throw new ForbiddenException();
+        var run = await _runs.GetAsync(runId, ct)
+            ?? throw new KeyNotFoundException("Payroll run was not found.");
+        if (run.Status is PayrollRunStatuses.Paid or PayrollRunStatuses.Closed
+            or PayrollRunStatuses.Cancelled)
+            throw new ValidationAppException("validation.payroll_payment_plan_locked");
+
+        var results = await _runs.ListResultsAsync(runId, ct);
+        var planned = (await _repo.ListPlanLinesAsync(runId, ct))
+            .GroupBy(line => line.EmployeeId)
+            .ToDictionary(group => group.Key, group => group.Sum(line => line.Amount));
+        var settings = (await _foundation.ListPaymentSettingsForEmployeesAsync(
+                results.Select(result => result.EmployeeId).ToList(), run.SalaryTo, ct))
+            .GroupBy(setting => setting.EmployeeId)
+            .ToDictionary(group => group.Key, group => group.ToList());
+
+        var outcome = new PayrollPaymentPlanFillResult();
+        foreach (var result in results)
+        {
+            var net = Math.Max(result.NetAmount, 0);
+            if (net <= 0) continue;
+            if (planned.ContainsKey(result.EmployeeId)) { outcome.SkippedAlreadyPlanned++; continue; }
+            if (!settings.TryGetValue(result.EmployeeId, out var employeeSettings)
+                || employeeSettings.Count == 0) { outcome.SkippedNoSettings++; continue; }
+
+            var lines = employeeSettings
+                .Select(setting => (setting.PaymentMethodCode.Trim(), Amount: Math.Round(
+                    setting.Amount ?? net * (setting.Percentage ?? 0) / 100m, 2,
+                    MidpointRounding.AwayFromZero)))
+                .Where(line => line.Amount > 0)
+                .ToList();
+            var total = lines.Sum(line => line.Amount);
+            if (Math.Abs(total - net) > 0.005m)
+            {
+                outcome.Mismatches.Add(new PayrollPaymentPlanFillMismatch(
+                    result.EmployeeCode ?? "", result.EmployeeName ?? "", net, total));
+                continue;
+            }
+
+            foreach (var line in lines)
+            {
+                await _repo.SavePlanLineAsync(new PayrollPaymentPlanLine
+                {
+                    PayrollRunId = runId, EmployeeId = result.EmployeeId,
+                    MethodCode = line.Item1, Amount = line.Amount, TransferFee = 0
+                }, actor.UserId, ct);
+                outcome.LinesAdded++;
+            }
+            outcome.FilledEmployees++;
+        }
+
+        await _audit.WriteAsync(actor, "payroll_payment_plan_lines", runId.ToString(), "AUTOFILL",
+            null, new
+            {
+                outcome.FilledEmployees, outcome.LinesAdded, outcome.SkippedNoSettings,
+                outcome.SkippedAlreadyPlanned, Mismatches = outcome.Mismatches.Count
+            }, ct);
+        return outcome;
     }
 }

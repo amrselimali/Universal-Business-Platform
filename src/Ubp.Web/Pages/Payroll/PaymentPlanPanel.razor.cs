@@ -91,4 +91,30 @@ public partial class PaymentPlanPanel
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
+
+	/// <summary>
+	/// «تعبئة من إعدادات السداد» (0309): يقرأ إعدادات السداد السارية لكل موظف ويولّد سطور
+	/// خطته بعمولة صفر. من لا تطابق إعداداته صافيه لا يُعبَّأ ويُعرض فرقه — لا توزيع آلي.
+	/// </summary>
+	private async Task AutoFillAsync()
+	{
+		if (Actor is null || _busy) return;
+		_busy = true;
+		try
+		{
+			var result = await Plans.AutoFillAsync(Actor, RunId);
+			await LoadAsync();
+			var message = string.Format(T.T("payroll.validation.plan_autofill_result"),
+				result.FilledEmployees, result.LinesAdded, result.SkippedNoSettings,
+				result.SkippedAlreadyPlanned);
+			if (result.Mismatches.Count == 0)
+				Snackbar.Add(message, Severity.Success);
+			else
+				Snackbar.Add(message + " · " + string.Join("، ", result.Mismatches.Select(m =>
+					$"{m.EmployeeCode} — {m.EmployeeName}: {m.Difference:N2}")), Severity.Warning);
+		}
+		catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+		finally { _busy = false; }
+	}
 }

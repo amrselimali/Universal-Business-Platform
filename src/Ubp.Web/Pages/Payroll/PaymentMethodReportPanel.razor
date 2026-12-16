@@ -1,0 +1,57 @@
+@inject PayrollReportingService Reporting
+@inject BranchService BranchService
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-1">@T.T("payroll.reports.payment_methods_title")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.reports.payment_methods_hint")</MudText>
+	<MudGrid Class="mb-3">
+		<MudItem xs="12" md="3">
+			<MudSelect T="Guid?" Label="@T.T("common.branch")" @bind-Value="_branchId" Variant="Variant.Outlined" Clearable="true">
+				@foreach (var branch in _branches)
+				{ <MudSelectItem T="Guid?" Value="@branch.Id">@branch.Code — @branch.NameAr</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudDatePicker T="DateTime?" Label="@T.T("common.from")" @bind-Date="_from" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" />
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudDatePicker T="DateTime?" Label="@T.T("common.to")" @bind-Date="_to" DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" />
+		</MudItem>
+		<MudItem xs="12" md="3" Class="d-flex" Style="gap:8px">
+			<MudButton OnClick="LoadAsync" Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy">@T.T("payroll.reports.view")</MudButton>
+			<MudButton OnClick="ExportAsync" Color="Color.Secondary" Variant="Variant.Outlined"
+			           Disabled="@(_busy || _report is null)">@T.T("payroll.reports.export_csv")</MudButton>
+		</MudItem>
+	</MudGrid>
+
+	@if (_report is { } report)
+	{
+		<MudTable Items="report.Rows" Dense="true" Hover="true" Striped="true">
+			<HeaderContent>
+				<MudTh>@T.T("common.branch")</MudTh>
+				<MudTh>@T.T("payroll.payment_settings.method")</MudTh>
+				<MudTh>@T.T("treasury.title")</MudTh>
+				<MudTh Align="Right">@T.T("payroll.reports.payments_count")</MudTh>
+				<MudTh Align="Right">@T.T("accounting.total")</MudTh>
+				<MudTh Align="Right">@T.T("payroll.validation.plan_fee")</MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@(context.BranchName ?? "—")</MudTd>
+				<MudTd>@context.MethodName</MudTd>
+				<MudTd>@(context.TreasuryName ?? "—")</MudTd>
+				<MudTd Align="Right">@context.PaymentsCount</MudTd>
+				<MudTd Align="Right">@context.TotalAmount.ToString("N2")</MudTd>
+				<MudTd Align="Right">@context.TotalFees.ToString("N2")</MudTd>
+			</RowTemplate>
+			<FooterContent>
+				<MudTd colspan="3"><strong>@T.T("payroll.reports.totals")</strong></MudTd>
+				<MudTd Align="Right"><strong>@report.PaymentsCount</strong></MudTd>
+				<MudTd Align="Right"><strong>@report.TotalAmount.ToString("N2")</strong></MudTd>
+				<MudTd Align="Right"><strong>@report.TotalFees.ToString("N2")</strong></MudTd>
+			</FooterContent>
+		</MudTable>
+	}
+</MudPaper>

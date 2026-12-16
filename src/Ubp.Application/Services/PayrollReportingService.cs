@@ -21,12 +21,15 @@ public sealed partial class PayrollReportingService
     // (أساس الإيراد) — اختياريان حتى لا تنكسر المنشئات القائمة.
     private readonly IEnumerable<IPayrollDataProvider>? _providers;
     private readonly IPayrollCommissionRepository? _commissions;
+    // إعدادات سداد الموظفين (0309) — لملف الدفع البنكي؛ اختياري حتى لا تنكسر المنشئات.
+    private readonly IPayrollFoundationRepository? _foundation;
 
     public PayrollReportingService(IPayrollReportingRepository reports, IPayrollRunRepository runs,
         IPayrollStatutoryRepository statutory,
         IPayrollValidationRepository? validation = null,
         IEnumerable<IPayrollDataProvider>? providers = null,
-        IPayrollCommissionRepository? commissions = null)
+        IPayrollCommissionRepository? commissions = null,
+        IPayrollFoundationRepository? foundation = null)
     {
         _reports = reports;
         _runs = runs;
@@ -34,6 +37,7 @@ public sealed partial class PayrollReportingService
         _validation = validation;
         _providers = providers;
         _commissions = commissions;
+        _foundation = foundation;
     }
 
     private async Task<PayrollOutputSettings> OutputSettingsAsync(CancellationToken ct) =>
@@ -220,6 +224,18 @@ public sealed partial class PayrollReportingService
             .GroupBy(payment => payment.EmployeeId)
             .ToDictionary(group => group.Key, group => group.Sum(payment => payment.Amount));
 
+        // إعدادات السداد السارية وقت الدورة: رقم الحساب/المحفظة والطريقة والخزينة.
+        // عند تعدد الإعدادات يُختار أكبر مبلغ، وعند التساوي أصغر كود طريقة.
+        var settingsByEmployee = _foundation is null
+            ? new Dictionary<Guid, PayrollPaymentSetting>()
+            : (await _foundation.ListPaymentSettingsForEmployeesAsync(
+                    results.Select(result => result.EmployeeId).ToList(), run.SalaryTo, ct))
+                .GroupBy(setting => setting.EmployeeId)
+                .ToDictionary(group => group.Key, group => group
+                    .OrderByDescending(setting => setting.Amount ?? 0)
+                    .ThenBy(setting => setting.PaymentMethodCode, StringComparer.OrdinalIgnoreCase)
+                    .First());
+
         var rows = results
             .Select(result => (Result: result, Remaining: Math.Round(
                 result.NetAmount - paidByEmployee.GetValueOrDefault(result.EmployeeId), 2,
@@ -230,14 +246,25 @@ public sealed partial class PayrollReportingService
             .OrderBy(pair => pair.Result.ManualSortCode is null)
             .ThenBy(pair => pair.Result.ManualSortCode)
             .ThenBy(pair => pair.Result.EmployeeCode, StringComparer.OrdinalIgnoreCase)
-            .Select(pair => (IReadOnlyList<object?>)new object?[]
+            .Select(pair =>
             {
-                pair.Result.EmployeeCode ?? "", pair.Result.EmployeeName ?? "", pair.Remaining,
-                pair.Result.CurrencyCode, $"PAY-{runId:N}-{pair.Result.EmployeeCode}", "SALARY"
+                var setting = settingsByEmployee.GetValueOrDefault(pair.Result.EmployeeId);
+                var method = setting is null ? ""
+                    : string.Join(" — ", new[] { setting.MethodNameAr, setting.TreasuryName }
+                        .Where(part => !string.IsNullOrWhiteSpace(part)));
+                return (IReadOnlyList<object?>)new object?[]
+                {
+                    pair.Result.EmployeeCode ?? "", pair.Result.EmployeeName ?? "",
+                    pair.Remaining, pair.Result.CurrencyCode,
+                    $"PAY-{runId:N}-{pair.Result.EmployeeCode}", "SALARY",
+                    setting?.AccountReference ?? "",
+                    string.IsNullOrWhiteSpace(method) ? setting?.PaymentMethodCode ?? "" : method
+                };
             }).ToList();
 
         var sheet = new PayrollSheet("BankPaymentFile",
-            new[] { "EmployeeCode", "EmployeeName", "Amount", "Currency", "Reference", "Purpose" },
+            new[] { "EmployeeCode", "EmployeeName", "Amount", "Currency", "Reference", "Purpose",
+                "AccountReference", "PaymentMethod" },
             rows);
         return PayrollWorkbookBuilder.BuildCsv(sheet);
     }

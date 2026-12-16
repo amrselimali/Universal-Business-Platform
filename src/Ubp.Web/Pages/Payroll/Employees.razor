@@ -193,6 +193,11 @@ else
 				           OnClick="SaveEmployeeItemsAsync">@T.T("payroll.employee.items_save")</MudButton>
 			}
 
+			@* إعدادات سداد الموظف (0309): طريقة من فرع الموظف ورقم حساب/محفظة ومبلغ أو نسبة. *@
+			<EmployeePaymentSettingsPanel Actor="Actor" EmployeeId="_selected.EmployeeId"
+										  BranchId="_selected.BranchId"
+										  CanEdit="Can(ActionCodes.SensitiveEdit)" />
+
 			@* الوردية وربط ماكينة البصمة: يخصان الموظف — انتقلا من شاشة إعدادات الحضور. *@
 			<EmployeeAttendanceLinkPanel EmployeeId="_selected.EmployeeId" EmployeeName="@_selected.NameAr" Actor="Actor"
 										 CanAssignShifts="Can(ScreenCodes.PayrollAttendance, ActionCodes.Edit)"

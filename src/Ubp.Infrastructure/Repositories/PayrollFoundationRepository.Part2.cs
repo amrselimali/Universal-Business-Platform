@@ -181,4 +181,93 @@ public sealed partial class PayrollFoundationRepository
             """, new { employeeId }, cancellationToken: ct));
     }
 
+
+    // ===== إعدادات السداد: إدارة سطر بسطر (شاشة ملف الموظف) =====
+
+    public async Task<IReadOnlyList<PayrollPaymentSetting>> ListAllPaymentSettingsAsync(
+        Guid employeeId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollPaymentSetting>(new CommandDefinition("""
+            SELECT id AS Id, employee_id AS EmployeeId, payment_method_code AS PaymentMethodCode,
+                   amount AS Amount, percentage AS Percentage,
+                   account_reference AS AccountReference,
+                   effective_from AS EffectiveFrom, effective_to AS EffectiveTo
+            FROM employee_payment_settings
+            WHERE employee_id = @employeeId
+            ORDER BY effective_from DESC, payment_method_code
+            """, new { employeeId }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<Guid> SavePaymentSettingAsync(PayrollPaymentSetting setting,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        if (setting.Id == Guid.Empty)
+        {
+            var id = Guid.CreateVersion7();
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO employee_payment_settings
+                    (id, employee_id, payment_method_code, amount, percentage,
+                     account_reference, effective_from, effective_to)
+                VALUES (@id, @employeeId, @method, @amount, @percentage, @reference,
+                        @from, @to)
+                """, new
+            {
+                id, employeeId = setting.EmployeeId,
+                method = setting.PaymentMethodCode.Trim(), setting.Amount, setting.Percentage,
+                reference = string.IsNullOrWhiteSpace(setting.AccountReference)
+                    ? null : setting.AccountReference.Trim(),
+                from = setting.EffectiveFrom, to = setting.EffectiveTo
+            }, cancellationToken: ct));
+            return id;
+        }
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE employee_payment_settings
+            SET payment_method_code = @method, amount = @amount, percentage = @percentage,
+                account_reference = @reference, effective_from = @from, effective_to = @to
+            WHERE id = @id AND employee_id = @employeeId
+            """, new
+        {
+            id = setting.Id, employeeId = setting.EmployeeId,
+            method = setting.PaymentMethodCode.Trim(), setting.Amount, setting.Percentage,
+            reference = string.IsNullOrWhiteSpace(setting.AccountReference)
+                ? null : setting.AccountReference.Trim(),
+            from = setting.EffectiveFrom, to = setting.EffectiveTo
+        }, cancellationToken: ct));
+        return setting.Id;
+    }
+
+    public async Task<Guid?> DeletePaymentSettingAsync(Guid id, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "DELETE FROM employee_payment_settings WHERE id = @id RETURNING employee_id",
+            new { id }, cancellationToken: ct));
+    }
+
+    public async Task<IReadOnlyList<PayrollPaymentSetting>> ListPaymentSettingsForEmployeesAsync(
+        IReadOnlyCollection<Guid> employeeIds, DateOnly asOf, CancellationToken ct = default)
+    {
+        if (employeeIds.Count == 0) return Array.Empty<PayrollPaymentSetting>();
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<PayrollPaymentSetting>(new CommandDefinition("""
+            SELECT s.id AS Id, s.employee_id AS EmployeeId,
+                   s.payment_method_code AS PaymentMethodCode,
+                   s.amount AS Amount, s.percentage AS Percentage,
+                   s.account_reference AS AccountReference,
+                   s.effective_from AS EffectiveFrom, s.effective_to AS EffectiveTo,
+                   m.name_ar AS MethodNameAr, t.name_ar AS TreasuryName
+            FROM employee_payment_settings s
+            LEFT JOIN treasury_methods m ON m.code = s.payment_method_code
+            LEFT JOIN treasuries t ON t.id = m.treasury_id
+            WHERE s.employee_id = ANY(@ids) AND s.effective_from <= @asOf
+              AND (s.effective_to IS NULL OR s.effective_to >= @asOf)
+            ORDER BY s.employee_id, s.payment_method_code
+            """, new { ids = employeeIds.ToArray(), asOf }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
 }

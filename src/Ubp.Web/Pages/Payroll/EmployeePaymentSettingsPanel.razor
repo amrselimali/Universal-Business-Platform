@@ -1,0 +1,81 @@
+@inject PayrollPaymentSettingsService Settings
+@inject ISnackbar Snackbar
+@inject UiCulture T
+
+<MudDivider Class="my-3" />
+<MudText Typo="Typo.h6">@T.T("payroll.payment_settings.title")</MudText>
+<MudText Typo="Typo.caption" Class="mb-2">@T.T("payroll.payment_settings.hint")</MudText>
+
+@if (!CanEdit)
+{
+	<MudAlert Severity="Severity.Info" Dense="true">@T.T("payroll.payment_settings.no_permission")</MudAlert>
+}
+else
+{
+	@if (_rows.Count > 0)
+	{
+		<MudTable Items="_rows" Dense="true" Hover="true" Striped="true">
+			<HeaderContent>
+				<MudTh>@T.T("payroll.payment_settings.method")</MudTh>
+				<MudTh>@T.T("payroll.payment_settings.reference")</MudTh>
+				<MudTh>@T.T("payroll.payment_settings.value")</MudTh>
+				<MudTh>@T.T("common.from")</MudTh>
+				<MudTh>@T.T("common.to")</MudTh>
+				<MudTh></MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@MethodLabel(context.PaymentMethodCode)</MudTd>
+				<MudTd><span class="ubp-code">@(context.AccountReference ?? "—")</span></MudTd>
+				<MudTd>
+					@(context.Amount is { } amount ? amount.ToString("N2")
+						: $"{context.Percentage:N2}%")
+				</MudTd>
+				<MudTd>@context.EffectiveFrom.ToString("yyyy-MM-dd")</MudTd>
+				<MudTd>@(context.EffectiveTo?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
+				<MudTd>
+					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => Edit(context))">@T.T("common.edit")</MudButton>
+					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
+					           OnClick="@(() => DeleteAsync(context))">@T.T("common.delete")</MudButton>
+				</MudTd>
+			</RowTemplate>
+		</MudTable>
+	}
+
+	<MudGrid Class="mt-2">
+		<MudItem xs="12" md="3">
+			<MudSelect T="string" Label="@T.T("payroll.payment_settings.method")" @bind-Value="_methodCode"
+			           Variant="Variant.Outlined" Dense="true">
+				@foreach (var method in _methods)
+				{ <MudSelectItem T="string" Value="@method.Code">@method.NameAr — @method.TreasuryName</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudTextField T="string" Label="@T.T("payroll.payment_settings.reference")"
+			              @bind-Value="_accountReference" Variant="Variant.Outlined" Dense="true" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudNumericField T="decimal?" Label="@T.T("payroll.payment_settings.amount")" @bind-Value="_amount"
+			                 Min="0" Format="N2" Variant="Variant.Outlined" Dense="true"
+			                 Disabled="_percentage is not null" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudNumericField T="decimal?" Label="@T.T("payroll.payment_settings.percentage")" @bind-Value="_percentage"
+			                 Min="0" Max="100" Format="N2" Variant="Variant.Outlined" Dense="true"
+			                 Disabled="_amount is not null" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudDatePicker T="DateTime?" Label="@T.T("common.from")" @bind-Date="_effectiveFrom"
+			               DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" Dense="true" />
+		</MudItem>
+		<MudItem xs="12" md="2">
+			<MudDatePicker T="DateTime?" Label="@T.T("common.to")" @bind-Date="_effectiveTo"
+			               DateFormat="yyyy-MM-dd" Variant="Variant.Outlined" Dense="true" Clearable="true" />
+		</MudItem>
+		<MudItem xs="12" md="2" Class="d-flex" Style="gap:8px">
+			<MudButton OnClick="SaveAsync" Color="Color.Primary" Variant="Variant.Filled"
+			           Disabled="_busy">@(_editingId is null ? T.T("common.add") : T.T("common.save"))</MudButton>
+			@if (_editingId is not null)
+			{ <MudButton OnClick="ResetForm" Variant="Variant.Text">@T.T("common.cancel")</MudButton> }
+		</MudItem>
+	</MudGrid>
+}

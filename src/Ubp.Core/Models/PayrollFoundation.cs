@@ -156,4 +156,8 @@ public sealed class PayrollPaymentSetting
     public string? AccountReference { get; set; }
     public DateOnly EffectiveFrom { get; set; }
     public DateOnly? EffectiveTo { get; set; }
+    /// <summary>اسم الطريقة للعرض فقط (ضم treasury_methods — ليس عموداً).</summary>
+    public string? MethodNameAr { get; set; }
+    /// <summary>اسم الخزينة للعرض فقط (ضم treasuries — ليس عموداً).</summary>
+    public string? TreasuryName { get; set; }
 }

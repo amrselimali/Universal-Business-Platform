@@ -56,6 +56,11 @@
 	}
 	@if (CanEdit)
 	{
+		<MudStack Row="true" Spacing="2" Class="mb-2">
+			<MudButton Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined"
+			           StartIcon="@Icons.Material.Filled.AutoFixHigh" Disabled="_busy"
+			           OnClick="AutoFillAsync">@T.T("payroll.validation.plan_autofill")</MudButton>
+		</MudStack>
 		<MudGrid>
 			<MudItem xs="12" md="4">
 				<MudSelect T="Guid?" @bind-Value="_employeeId"
