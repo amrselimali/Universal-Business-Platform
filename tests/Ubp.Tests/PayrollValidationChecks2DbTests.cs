@@ -172,7 +172,7 @@ public sealed partial class PayrollValidationChecks2DbTests : IClassFixture<Test
     public async Task New_seeds_are_disabled_with_editable_defaults()
     {
         var rules = await Repo().ListRulesAsync();
-        Assert.Equal(28, rules.Count);
+        Assert.Equal(29, rules.Count);
         Assert.All(rules, r => Assert.False(r.IsEnabled));
         var abnormal = rules.Single(r =>
             r.CheckCode == PayrollCheckCodes.AbnormalDayHours);

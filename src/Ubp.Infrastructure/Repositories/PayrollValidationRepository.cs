@@ -120,6 +120,10 @@ public interface IPayrollValidationRepository
         bool executorsOnly, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollCheckEvidenceRow>> RecordsWithoutCoveringRunAsync(PayrollRun run,
         bool executorsOnly, CancellationToken ct = default);
+    /// <summary>كمية منفذة لتصنيف أصناف محدد عدّت الرقم المحدد (0307).</summary>
+    Task<IReadOnlyList<PayrollCheckEvidenceRow>> ExecutedQuantityCategoryOverLimitAsync(
+        PayrollRun run, Guid categoryId, decimal limit, bool executorsOnly,
+        CancellationToken ct = default);
     /// <summary>موظفو مجموعة الدورة — لتوحيد نطاق الفحص مع نطاق الحساب.</summary>
     Task<IReadOnlyList<Guid>> RunGroupEmployeeIdsAsync(Guid groupId,
         CancellationToken ct = default);
@@ -139,7 +143,8 @@ public sealed partial class PayrollValidationRepository : IPayrollValidationRepo
         return (await connection.QueryAsync<PayrollCheckRule>(new CommandDefinition("""
             SELECT check_code AS CheckCode, phase AS Phase, is_enabled AS IsEnabled,
                    severity AS Severity, threshold_value AS ThresholdValue,
-                   threshold_value2 AS ThresholdValue2, applies_to AS AppliesTo
+                   threshold_value2 AS ThresholdValue2, applies_to AS AppliesTo,
+                   item_category_id AS ItemCategoryId
             FROM payroll_check_rules ORDER BY phase, check_code
             """, cancellationToken: ct))).ToList();
     }
@@ -151,12 +156,13 @@ public sealed partial class PayrollValidationRepository : IPayrollValidationRepo
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE payroll_check_rules SET is_enabled = @IsEnabled, severity = @Severity,
                    threshold_value = @ThresholdValue, threshold_value2 = @ThresholdValue2,
-                   applies_to = @AppliesTo, updated_by = @userId, updated_at = now()
+                   applies_to = @AppliesTo, item_category_id = @ItemCategoryId,
+                   updated_by = @userId, updated_at = now()
             WHERE check_code = @CheckCode
             """, new
         {
             rule.CheckCode, rule.IsEnabled, rule.Severity, rule.ThresholdValue,
-            rule.ThresholdValue2, rule.AppliesTo, userId
+            rule.ThresholdValue2, rule.AppliesTo, rule.ItemCategoryId, userId
         }, cancellationToken: ct));
     }
 

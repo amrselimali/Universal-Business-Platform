@@ -23,6 +23,28 @@
 			<MudTd>
 				<MudText Typo="Typo.body2">@T.T($"payroll.validation.check_{context.CheckCode}")</MudText>
 				<MudText Typo="Typo.caption">@T.T($"payroll.validation.check_{context.CheckCode}_hint")</MudText>
+				@if (context.CheckCode
+					== PayrollCheckCodes.ExecutedQuantityCategoryOverLimit)
+				{
+					<div class="d-flex gap-2 mt-2">
+						<MudSelect T="Guid?" @bind-Value="context.ItemCategoryId"
+						           Label="@T.T("payroll.validation.item_category")"
+						           Disabled="!CanEdit" Clearable="true" ToStringFunc="@CategoryLabel"
+						           Variant="Variant.Outlined" Margin="Margin.Dense">
+							@foreach (var category in Categories)
+							{
+								<MudSelectItem T="Guid?" Value="@category.Id">
+									@(T.IsRtl ? category.NameAr
+										: category.NameEn ?? category.NameAr)
+								</MudSelectItem>
+							}
+						</MudSelect>
+						<MudNumericField T="decimal?" @bind-Value="context.ThresholdValue"
+						                 Label="@T.T("payroll.validation.executed_quantity_limit")"
+						                 Disabled="!CanEdit" Min="0m" Format="N2"
+						                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+					</div>
+				}
 			</MudTd>
 			<MudTd><MudCheckBox @bind-Value="context.IsEnabled" Disabled="!CanEdit" /></MudTd>
 			<MudTd>

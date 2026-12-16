@@ -13,6 +13,7 @@ public partial class ValidationOutputs
 	private IReadOnlyList<PayrollItem> _payrollItems = Array.Empty<PayrollItem>();
 	private IReadOnlyList<ItemOption> _items = Array.Empty<ItemOption>();
 	private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+	private IReadOnlyList<ItemCategory> _categories = Array.Empty<ItemCategory>();
 
 	protected override string ScreenCode => ScreenCodes.PayrollValidationOutputs;
 
@@ -21,5 +22,6 @@ public partial class ValidationOutputs
 		_payrollItems = await PayrollConfiguration.ListItemsAsync(true);
 		_items = await Lookup.ItemsAsync(Actor!, null, take: 500);
 		_accounts = await Lookup.PostableAccountsAsync(Actor!);
+		_categories = await Lookup.ItemCategoriesAsync(Actor!);
 	}
 }

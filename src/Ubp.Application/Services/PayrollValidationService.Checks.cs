@@ -85,6 +85,19 @@ public sealed partial class PayrollValidationService
                 await _repo.ExecutionRuleWithoutEntryAsync(run, executorsOnly, ct),
             PayrollCheckCodes.RecordsWithoutCoveringRun =>
                 await _repo.RecordsWithoutCoveringRunAsync(run, executorsOnly, ct),
+            PayrollCheckCodes.ExecutedQuantityCategoryOverLimit =>
+                rule.ItemCategoryId is { } categoryId
+                && rule.ThresholdValue is { } quantityLimit
+                    ? await _repo.ExecutedQuantityCategoryOverLimitAsync(
+                        run, categoryId, quantityLimit, executorsOnly, ct)
+                    : new[]
+                    {
+                        new PayrollCheckEvidenceRow
+                        {
+                            Count = 0, Amount = 0, Amount2 = 0,
+                            Sample = "unconfigured"
+                        }
+                    },
             _ => Array.Empty<PayrollCheckEvidenceRow>()
         };
         return rows.Select(row =>
@@ -178,6 +191,26 @@ public sealed partial class PayrollValidationService
             $"{Money(row.Amount2)} are a large share worth reviewing" +
             $"{SampleEn(row)}. Nothing was deducted automatically; " +
             "this is a review note only."),
+        PayrollCheckCodes.ExecutedQuantityCategoryOverLimit =>
+            row.Sample == "unconfigured"
+                ? ("تحقق الكمية المنفذة لتصنيف الأصناف مفعّل بلا تصنيف " +
+                   "أو بلا رقم محدد، فلم يُفحص شيء. اختر تصنيف الأصناف " +
+                   "والرقم المحدد من شاشة فحوصات ومخرجات المرتبات.",
+                   "The executed-quantity item-category check is enabled " +
+                   "with no category or no set number, so nothing was " +
+                   "checked. Choose the item category and the set number " +
+                   "in the payroll checks and outputs screen.")
+                : ($"{WhoAr(row)}: الكمية المنفذة له في تصنيف الأصناف " +
+                   $"«{row.Sample}» في فترة الدورة {Num(row.Amount)}، " +
+                   $"وهي أكبر من الرقم المحدد {Num(row.Amount2)} " +
+                   $"({row.Count} سطر تنفيذ مرحّل). راجع تنفيذ هذا " +
+                   "التصنيف أو الرقم المحدد قبل الاعتماد.",
+                   $"{WhoEn(row)}: executed quantity in the item category " +
+                   $"'{row.SampleEn ?? row.Sample}' in the run period is " +
+                   $"{Num(row.Amount)}, above the set number " +
+                   $"{Num(row.Amount2)} ({row.Count} posted execution " +
+                   "line(s)). Review this category's execution or the " +
+                   "set number before approval."),
         _ => GapCheckMessage(rule, row) ?? NewCheckMessage(rule, row)
     };
 

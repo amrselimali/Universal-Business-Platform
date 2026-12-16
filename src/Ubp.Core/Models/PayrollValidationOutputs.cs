@@ -35,6 +35,9 @@ public static class PayrollCheckCodes
     public const string UnpostedMeterUnits = "unposted_meter_units";
     public const string ExecutionRuleWithoutCommissionEntry = "execution_rule_without_commission_entry";
     public const string RecordsWithoutCoveringRun = "records_without_covering_run";
+    // 0307 — كمية منفذة لتصنيف أصناف محدد عدّت الرقم المحدد.
+    public const string ExecutedQuantityCategoryOverLimit =
+        "executed_quantity_category_over_limit";
     public const string GateIncompletePunches = "gate_incomplete_punches";
     public const string GateHeldCommissions = "gate_held_commissions";
     public const string GateMissingEmployeeData = "gate_missing_employee_data";
@@ -50,7 +53,8 @@ public static class PayrollCheckCodes
         ApprovedAdjustmentWithoutItem, HourlyEmployeeMissingRateOrHours,
         UnapprovedDraftsAffectingPayroll, UnapprovedAttendanceDays,
         ApprovedAdjustmentNotApplied, UnpostedMeterUnits,
-        ExecutionRuleWithoutCommissionEntry, RecordsWithoutCoveringRun
+        ExecutionRuleWithoutCommissionEntry, RecordsWithoutCoveringRun,
+        ExecutedQuantityCategoryOverLimit
     };
 
     public static readonly string[] PreApprovalChecks =
@@ -65,7 +69,8 @@ public static class PayrollCheckCodes
         HourlyEmployeeMissingRateOrHours, ResultLinesTotalMismatch,
         UnapprovedDraftsAffectingPayroll, UnapprovedAttendanceDays,
         ApprovedAdjustmentNotApplied, UnpostedMeterUnits,
-        ExecutionRuleWithoutCommissionEntry, RecordsWithoutCoveringRun
+        ExecutionRuleWithoutCommissionEntry, RecordsWithoutCoveringRun,
+        ExecutedQuantityCategoryOverLimit
     };
 
     public static readonly string[] Gates =
@@ -105,6 +110,8 @@ public sealed class PayrollCheckRule
     public decimal? ThresholdValue { get; set; }
     public decimal? ThresholdValue2 { get; set; }
     public string AppliesTo { get; set; } = PayrollCheckAppliesTo.Executors;
+    /// <summary>تصنيف الأصناف المضبوط للفحص (0307) — لفاحص الكمية المنفذة.</summary>
+    public Guid? ItemCategoryId { get; set; }
 }
 
 /// <summary>نتيجة فحص واحدة بالدليل — تُسجَّل ملاحظة على الدورة بلا أي خصم تلقائي.</summary>

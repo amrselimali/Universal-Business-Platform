@@ -15,6 +15,9 @@ public partial class CheckRulesPanel
 	[Parameter] public bool CanEdit { get; set; }
 	[Parameter] public string Phase { get; set; } = PayrollCheckPhases.PreApproval;
 	[Parameter] public string TitleKey { get; set; } = "payroll.validation.checks";
+	/// <summary>تصنيفات الأصناف لضبط فحص الكمية المنفذة (0307).</summary>
+	[Parameter] public IReadOnlyList<ItemCategory> Categories { get; set; } =
+		Array.Empty<ItemCategory>();
 
 	private IReadOnlyList<PayrollCheckRule> _rules = Array.Empty<PayrollCheckRule>();
 	private bool _busy;
@@ -30,6 +33,14 @@ public partial class CheckRulesPanel
 			.Where(r => r.Phase == Phase)
 			.OrderBy(r => Array.IndexOf(order, r.CheckCode))
 			.ToList();
+	}
+
+	/// <summary>اسم التصنيف المختار في الخانة نفسها — لا معرّف داخلي أبداً.</summary>
+	private string CategoryLabel(Guid? categoryId)
+	{
+		var category = Categories.FirstOrDefault(c => c.Id == categoryId);
+		if (category is null) return "";
+		return T.IsRtl ? category.NameAr : category.NameEn ?? category.NameAr;
 	}
 
 	private async Task SaveAsync(PayrollCheckRule rule)
