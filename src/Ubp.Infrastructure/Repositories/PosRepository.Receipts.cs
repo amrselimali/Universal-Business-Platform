@@ -37,6 +37,12 @@ public sealed partial class PosRepository
                    v.parent_receipt_id AS ParentReceiptId, v.shift_id AS ShiftId,
                    EXISTS (SELECT 1 FROM customer_account_settlements bs
                            WHERE bs.voucher_id = v.id) AS IsSettlementReceipt,
+                   -- اتجاه الإيصال: استرداد للعميل (direction = 'refund') — يُخصم من إجمالي
+                   -- الشاشة ويُوسم «استرداد» بدل ما يتجمّع كإيصال قبض — 0309.
+                   EXISTS (SELECT 1 FROM customer_account_settlements bs
+                           JOIN customer_account_settlement_cash_lines cl
+                             ON cl.settlement_id = bs.id
+                           WHERE bs.voucher_id = v.id AND cl.direction = 'refund') AS IsRefund,
                    EXISTS (SELECT 1 FROM cashier_shifts s
                            WHERE s.id = v.shift_id AND s.status = 'open') AS ShiftOpen,
                    v.journal_entry_id AS JournalEntryId,
