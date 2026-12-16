@@ -265,6 +265,28 @@ public sealed partial class OperatingExpenseRepository
                        AND (@until::timestamptz IS NULL
                             OR a.created_at < @until::timestamptz)))
             UNION ALL
+            -- دفعات مرتبات من الخزينة داخل الشفت (0309) — نفس شرط TreasuryMovementAsync.
+            SELECT COALESCE(p.paid_at::date, p.created_at::date),
+                   'treasury.cash_check.doc.payroll_payment',
+                   '',
+                   'مرتبات مدفوعة — ' || COALESCE(m.name_ar, p.payment_method_code),
+                   '', CASE WHEN pe.status = 'posted'
+                            THEN 'treasury.cash_check.status.posted'
+                            ELSE 'treasury.cash_check.status.draft' END,
+                   -(p.amount + p.transfer_fee)
+            FROM payroll_payments p
+            JOIN journal_entries pe ON pe.id = p.journal_entry_id
+            LEFT JOIN treasury_methods m ON m.code = p.payment_method_code
+                                        AND m.treasury_id = p.treasury_id
+            WHERE p.treasury_id = @treasuryId AND pe.branch_id = @branchId
+              AND p.status = 'paid'
+              AND ((@shiftId::uuid IS NOT NULL
+                    AND (pe.shift_id = @shiftId::uuid
+                         OR (pe.shift_id IS NULL AND p.created_at >= @from)))
+                   OR (@shiftId::uuid IS NULL AND p.created_at > @from
+                       AND (@until::timestamptz IS NULL
+                            OR p.created_at < @until::timestamptz)))
+            UNION ALL
             SELECT cs.doc_date,
                    'treasury.cash_check.doc.clearing_settlement',
                    COALESCE(cs.reference, ''),

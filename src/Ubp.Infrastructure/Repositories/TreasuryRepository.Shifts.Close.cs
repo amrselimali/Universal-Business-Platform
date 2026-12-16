@@ -106,7 +106,8 @@ public sealed partial class TreasuryRepository
     /// <summary>
     /// صافي حركة نقدية خزينة واحدة خلال الشفت (المرحّل + المسودات، أياً كانت طريقة الدفع):
     /// الإيصالات تُحسب بالإجمالي المحصَّل شاملاً عمولة العميل ومخصومًا منها عمولة مزود الخدمة،
-    /// وتُخصم سندات الصرف والتحويلات الخارجة وتسليمات النقدية وسلف الموظفين المسددة نقدًا،
+    /// وتُخصم سندات الصرف والتحويلات الخارجة وتسليمات النقدية وسلف الموظفين المسددة نقدًا
+    /// ودفعات المرتبات المصروفة من الخزينة (0309)،
     /// وتُضاف تسويات الحسابات الوسيطة (بطاقة/محفظة/شيك) إلى الخزينة (0219).
     /// هذه هي نفس الحركة المستخدمة في «النقد المتوقع» = أول المدة + حركة اليوم.
     /// <paramref name="countExpenseDocuments"/> = تُخصم مصروفات التشغيل من **مستندها** أياً كانت
@@ -160,6 +161,22 @@ public sealed partial class TreasuryRepository
                                  AND a.created_at >= @openedAt
                                  AND (@until::timestamptz IS NULL
                                       OR a.created_at <= @until::timestamptz)), 0)
+                   -- دفعات مرتبات صُرفت من هذه الخزينة داخل الشفت (0309): تُخصم بنفس
+                   -- ربط بوابة الشفت — القيد مربوط بالشفت (journal_entries.shift_id، وهو
+                   -- ما تضبطه البوابة للنقدي) أو الدفعة بلا شفت داخل نافذة الشفت (غير
+                   -- النقدي يُرحَّل فوراً بلا شفت). الخزينة تُحدد من payroll_payments.treasury_id
+                   -- فكل خزينة تُخصم وحدها، والنقدي لا يُخلط بغيره.
+                   - COALESCE((SELECT SUM(p.amount + p.transfer_fee)
+                               FROM payroll_payments p
+                               JOIN journal_entries pe ON pe.id = p.journal_entry_id
+                               WHERE p.treasury_id = @treasuryId
+                                 AND pe.branch_id = @branchId
+                                 AND p.status = 'paid'
+                                 AND (pe.shift_id = @shiftId
+                                      OR (pe.shift_id IS NULL
+                                          AND p.created_at >= @openedAt
+                                          AND (@until::timestamptz IS NULL
+                                               OR p.created_at <= @until::timestamptz)))), 0)
                    -- تسوية حساب وسيط إلى الخزينة (بطاقة/محفظة/شيك): تزيد النقد أو تنقصه (0219).
                    -- التسوية المربوطة بالشفت تُحسب دائمًا حتى لو أُنشئت بعد إغلاقه (تسوية شفت أمس).
                    + COALESCE((SELECT SUM(cs.amount) FROM treasury_clearing_settlements cs
