@@ -19,9 +19,14 @@ public sealed partial class PayrollRunRepository
                 p.external_reference AS ExternalReference, p.idempotency_key AS IdempotencyKey,
                 p.treasury_id AS TreasuryId, p.journal_entry_id AS JournalEntryId,
                 p.paid_at AS PaidAt, p.transfer_fee AS TransferFee,
-                p.payment_plan_line_id AS PaymentPlanLineId
+                p.payment_plan_line_id AS PaymentPlanLineId,
+                t.name_ar AS TreasuryName,
+                m.name_ar AS MethodNameAr, m.name_en AS MethodNameEn
             FROM payroll_payments p
             LEFT JOIN employees e ON e.id = p.employee_id
+            LEFT JOIN treasuries t ON t.id = p.treasury_id
+            LEFT JOIN treasury_methods m
+                ON m.treasury_id = p.treasury_id AND m.code = p.payment_method_code
             WHERE p.payroll_run_id = @payrollRunId
             ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, p.paid_at NULLS LAST, p.id
             """, new { payrollRunId }, cancellationToken: ct));

@@ -1,0 +1,85 @@
+@inject UiCulture T
+
+@* بطاقة إيصال صرف صافي موظف للطباعة — مشتركة بين الفردي
+   والجماعي. الصافي من نتيجة الدورة، والدفعات كما سُجلت
+   (طريقة/خزينة/تاريخ/مرجع)؛ ما لم يُسجَّل بعد خانة فارغة
+   للكتابة اليدوية، ومكان توقيع المستلم دائماً. *@
+<div class="ubp-card pa-6" style="max-width:900px;margin:0 auto">
+	<div class="mb-4">
+		<MudText Typo="Typo.h5">@T.T("payroll.reports.payment_receipt")</MudText>
+		<MudText Typo="Typo.caption">@Run?.SalaryFrom — @Run?.SalaryTo (@Run?.Status)</MudText>
+	</div>
+
+	<MudGrid Class="mb-4">
+		<MudItem xs="6" md="3"><MudText Typo="Typo.caption">@T.T("payroll.runs.result_employee")</MudText><MudText>@Receipt.Row.Code — @Receipt.Row.NameAr</MudText></MudItem>
+		<MudItem xs="6" md="3"><MudText Typo="Typo.caption">@T.T("payroll.runs.branch")</MudText><MudText>@Receipt.Row.BranchName</MudText></MudItem>
+		<MudItem xs="6" md="3"><MudText Typo="Typo.caption">@T.T("payroll.runs.result_currency")</MudText><MudText>@Receipt.Row.CurrencyCode</MudText></MudItem>
+		<MudItem xs="6" md="3"><MudText Typo="Typo.caption">@T.T("payroll.runs.result_net")</MudText><MudText Typo="Typo.h6">@Receipt.Row.NetAmount.ToString("N2")</MudText></MudItem>
+	</MudGrid>
+
+	<MudText Typo="Typo.body2" Class="mb-3">
+		@string.Format(T.T("payroll.reports.receipt_statement"),
+			Receipt.Row.NameAr, Receipt.Row.NetAmount.ToString("N2"),
+			Receipt.Row.CurrencyCode, Run?.SalaryFrom, Run?.SalaryTo)
+	</MudText>
+
+	@if (Receipt.Payments.Count > 0)
+	{
+		<MudTable Items="Receipt.Payments" Dense="true" Hover="false" Elevation="0">
+			<HeaderContent>
+				<MudTh>@T.T("payroll.reports.receipt_paid_at")</MudTh>
+				<MudTh>@T.T("payroll.runs.detail_amount")</MudTh>
+				<MudTh>@T.T("payroll.reports.receipt_method")</MudTh>
+				<MudTh>@T.T("payroll.reports.receipt_treasury")</MudTh>
+				<MudTh>@T.T("payroll.reports.reference")</MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@(context.PaidAt?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
+				<MudTd>@context.Amount.ToString("N2")</MudTd>
+				<MudTd>@MethodLabel(context)</MudTd>
+				<MudTd>@(context.TreasuryName ?? "—")</MudTd>
+				<MudTd>@(context.ExternalReference ?? "—")</MudTd>
+			</RowTemplate>
+		</MudTable>
+		<MudGrid Class="mt-3">
+			<MudItem xs="12" md="6"><MudText Typo="Typo.subtitle2">@T.T("payroll.reports.receipt_paid_total")</MudText><MudText Typo="Typo.h6">@Receipt.PaidTotal.ToString("N2")</MudText></MudItem>
+			<MudItem xs="12" md="6"><MudText Typo="Typo.subtitle2">@T.T("payroll.reports.receipt_remaining")</MudText><MudText Typo="Typo.h6">@Receipt.Remaining.ToString("N2")</MudText></MudItem>
+		</MudGrid>
+	}
+	else
+	{
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+			@T.T("payroll.reports.receipt_not_recorded")
+		</MudAlert>
+		<MudGrid>
+			<MudItem xs="12" md="4"><MudText Typo="Typo.caption">@T.T("payroll.reports.receipt_method")</MudText><div style="border-bottom:1px solid currentColor;height:28px"></div></MudItem>
+			<MudItem xs="12" md="4"><MudText Typo="Typo.caption">@T.T("payroll.reports.receipt_treasury")</MudText><div style="border-bottom:1px solid currentColor;height:28px"></div></MudItem>
+			<MudItem xs="12" md="4"><MudText Typo="Typo.caption">@T.T("payroll.reports.receipt_paid_at")</MudText><div style="border-bottom:1px solid currentColor;height:28px"></div></MudItem>
+		</MudGrid>
+	}
+
+	<MudGrid Class="mt-6">
+		<MudItem xs="12" md="6">
+			<MudText Typo="Typo.caption">@T.T("payroll.reports.receipt_signature")</MudText>
+			<div style="border-bottom:1px solid currentColor;height:40px"></div>
+		</MudItem>
+		<MudItem xs="12" md="6">
+			<MudText Typo="Typo.caption">@T.T("payroll.reports.receipt_date")</MudText>
+			<div style="border-bottom:1px solid currentColor;height:40px"></div>
+		</MudItem>
+	</MudGrid>
+</div>
+
+@code {
+	[Parameter, EditorRequired] public PayrollRun? Run { get; set; }
+	[Parameter, EditorRequired] public PayrollPaymentReceipt Receipt { get; set; } = new();
+
+	/// <summary>اسم وسيلة الصرف بلغة العرض، وكودها المسجل إن غاب الاسم.</summary>
+	private string MethodLabel(PayrollPayment payment)
+	{
+		var name = T.Language == "en" && !string.IsNullOrWhiteSpace(payment.MethodNameEn)
+			? payment.MethodNameEn
+			: payment.MethodNameAr;
+		return string.IsNullOrWhiteSpace(name) ? payment.PaymentMethodCode : name;
+	}
+}

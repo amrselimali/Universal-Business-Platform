@@ -1,0 +1,46 @@
+@page "/payroll/payment-receipt/{RunId:guid}/{EmployeeId:guid}"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject PayrollReportingService Reporting
+@inject PayrollRunService PayrollRuns
+@inject IJSRuntime JS
+
+<PageTitle>@T.T("payroll.reports.payment_receipt")</PageTitle>
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else if (_receipt is null)
+{
+	<MudAlert Severity="Severity.Warning">@T.T("payroll.reports.receipt_no_result")</MudAlert>
+}
+else
+{
+	<div class="d-print-none mb-4" style="max-width:900px;margin:0 auto">
+		<MudButton OnClick="PrintAsync" Color="Color.Primary" Variant="Variant.Filled"
+				   StartIcon="@Icons.Material.Filled.Print">@T.T("payroll.reports.payslip_print")</MudButton>
+	</div>
+	<PaymentReceiptCard Run="_run" Receipt="_receipt" />
+}
+
+@code {
+	[Parameter] public Guid RunId { get; set; }
+	[Parameter] public Guid EmployeeId { get; set; }
+
+	private PayrollRun? _run;
+	private PayrollPaymentReceipt? _receipt;
+
+	// نفس شاشة/صلاحية القسيمة الفردية — لا باب لمن لا يراها.
+	protected override string ScreenCode => ScreenCodes.PayrollReports;
+
+	protected override async Task OnLoadAsync()
+	{
+		try
+		{
+			_run = await PayrollRuns.GetAsync(RunId);
+			_receipt = (await Reporting.PaymentReceiptsAsync(RunId, EmployeeId))
+				.FirstOrDefault();
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+}

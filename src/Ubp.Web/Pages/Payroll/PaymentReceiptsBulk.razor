@@ -1,0 +1,55 @@
+@page "/payroll/payment-receipts/{RunId:guid}"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject PayrollReportingService Reporting
+@inject PayrollRunService PayrollRuns
+@inject IJSRuntime JS
+
+<PageTitle>@T.T("payroll.reports.bulk_receipts")</PageTitle>
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else if (_receipts.Count == 0)
+{
+	<MudAlert Severity="Severity.Warning">@T.T("payroll.reports.register_empty")</MudAlert>
+}
+else
+{
+	<div class="d-print-none mb-4" style="max-width:900px;margin:0 auto">
+		<MudButton OnClick="PrintAsync" Color="Color.Primary" Variant="Variant.Filled"
+				   StartIcon="@Icons.Material.Filled.Print">@T.T("payroll.reports.payslip_print")</MudButton>
+		<MudText Typo="Typo.caption" Class="ms-3">
+			@string.Format(T.T("payroll.reports.bulk_receipts_count"), _receipts.Count,
+				_receipts.Sum(r => r.Row.NetAmount).ToString("N2"))
+		</MudText>
+	</div>
+	@for (var i = 0; i < _receipts.Count; i++)
+	{
+		var receipt = _receipts[i];
+		<div style="@(i < _receipts.Count - 1 ? "page-break-after: always;" : "")">
+			<PaymentReceiptCard Run="_run" Receipt="receipt" />
+		</div>
+	}
+}
+
+@code {
+	[Parameter] public Guid RunId { get; set; }
+
+	private PayrollRun? _run;
+	private IReadOnlyList<PayrollPaymentReceipt> _receipts =
+		Array.Empty<PayrollPaymentReceipt>();
+
+	// نفس شاشة/صلاحية القسيمة الفردية — لا باب لمن لا يراها.
+	protected override string ScreenCode => ScreenCodes.PayrollReports;
+
+	protected override async Task OnLoadAsync()
+	{
+		try
+		{
+			_run = await PayrollRuns.GetAsync(RunId);
+			_receipts = await Reporting.PaymentReceiptsAsync(RunId);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+}

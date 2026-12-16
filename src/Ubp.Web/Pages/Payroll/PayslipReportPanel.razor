@@ -16,6 +16,18 @@ else
 			<MudText Typo="Typo.h6">@T.T("payroll.reports.payslip"): @Run.SalaryFrom - @Run.SalaryTo</MudText>
 			<MudText Typo="Typo.caption">@T.T("payroll.runs.branch"): @(Run.BranchName ?? "—")</MudText>
 		</MudStack>
+		<div class="d-flex mb-3" style="gap:8px;flex-wrap:wrap">
+			<MudButton Href="@BulkPayslipsHref" Target="_blank"
+					   Color="Color.Primary" Variant="Variant.Outlined"
+					   StartIcon="@Icons.Material.Filled.Print">
+				@T.T("payroll.reports.bulk_payslips")
+			</MudButton>
+			<MudButton Href="@($"/payroll/payment-receipts/{Run.Id}")" Target="_blank"
+					   Color="Color.Secondary" Variant="Variant.Outlined"
+					   StartIcon="@Icons.Material.Filled.ReceiptLong">
+				@T.T("payroll.reports.bulk_receipts")
+			</MudButton>
+		</div>
 		<MudGrid Class="mb-3">
 			<MudItem xs="12" md="7">
 				<MudSelect T="Guid?" Label="@T.T("payroll.runs.result_employee")"
@@ -34,6 +46,11 @@ else
 							   Color="Color.Primary" Variant="Variant.Filled"
 							   StartIcon="@Icons.Material.Filled.Print">
 						@T.T("payroll.reports.payslip_print")
+					</MudButton>
+					<MudButton Href="@($"/payroll/payment-receipt/{Run.Id}/{_row.EmployeeId}")" Target="_blank"
+							   Color="Color.Secondary" Variant="Variant.Outlined"
+							   StartIcon="@Icons.Material.Filled.ReceiptLong">
+						@T.T("payroll.reports.payment_receipt")
 					</MudButton>
 				</MudItem>
 			}
@@ -144,40 +161,25 @@ else
 			StringComparer.OrdinalIgnoreCase)).ToList();
 
 	/// <summary>
-	/// سطور القسيمة مع تجميع البنود المختارة من الشاشة في سطر واحد
-	/// باسمه عند موضع أول بند مختار، بمجموع مبالغها كما هي معروضة.
+	/// سطور القسيمة مع تجميع البنود المختارة من الشاشة — نفس المنطق
+	/// المشترك مع القسائم الجماعية حتى تتطابق الأرقام بالحرف.
 	/// </summary>
-	private IReadOnlyList<PayrollPayslipRow> DisplayLines
+	private IReadOnlyList<PayrollPayslipRow> DisplayLines =>
+		PayrollPayslipGrouping.Group(_lines, _grouped,
+			string.IsNullOrWhiteSpace(_groupName)
+				? T.T("payroll.reports.grouped_items") : _groupName.Trim());
+
+	/// <summary>رابط القسائم الجماعية محترماً تجميع البنود المختار حالياً.</summary>
+	private string BulkPayslipsHref
 	{
 		get
 		{
-			if (GroupedLines.Count == 0) return _lines;
-			var result = new List<PayrollPayslipRow>();
-			var placed = false;
-			foreach (var line in _lines)
-			{
-				if (_grouped.Contains(line.ItemCode,
-						StringComparer.OrdinalIgnoreCase))
-				{
-					if (!placed)
-					{
-						result.Add(new PayrollPayslipRow
-						{
-							ItemCode = "",
-							ItemNameAr = string.IsNullOrWhiteSpace(_groupName)
-								? T.T("payroll.reports.grouped_items") : _groupName.Trim(),
-							ItemNameEn = string.IsNullOrWhiteSpace(_groupName)
-								? T.T("payroll.reports.grouped_items") : _groupName.Trim(),
-							IsGroup = true,
-							Amount = GroupedLines.Sum(l => l.Amount)
-						});
-						placed = true;
-					}
-					continue;
-				}
-				result.Add(line);
-			}
-			return result;
+			var href = $"/payroll/payslips/{Run!.Id}";
+			if (_grouped.Count == 0) return href;
+			var label = string.IsNullOrWhiteSpace(_groupName)
+				? T.T("payroll.reports.grouped_items") : _groupName.Trim();
+			return href + "?group=" + Uri.EscapeDataString(string.Join(",", _grouped))
+				+ "&label=" + Uri.EscapeDataString(label);
 		}
 	}
 

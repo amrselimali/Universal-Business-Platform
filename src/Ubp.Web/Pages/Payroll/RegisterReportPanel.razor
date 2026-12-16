@@ -17,6 +17,18 @@ else
 			<MudText Typo="Typo.h6">@T.T("payroll.runs.register"): @Run.SalaryFrom - @Run.SalaryTo</MudText>
 			<MudText Typo="Typo.caption">@T.T("payroll.runs.branch"): @(Run.BranchName ?? "—")</MudText>
 		</MudStack>
+		<div class="d-flex mb-3" style="gap:8px;flex-wrap:wrap">
+			<MudButton Href="@BulkPayslipsHref" Target="_blank"
+					   Color="Color.Primary" Variant="Variant.Outlined"
+					   StartIcon="@Icons.Material.Filled.Print">
+				@T.T("payroll.reports.bulk_payslips")
+			</MudButton>
+			<MudButton Href="@($"/payroll/payment-receipts/{Run.Id}")" Target="_blank"
+					   Color="Color.Secondary" Variant="Variant.Outlined"
+					   StartIcon="@Icons.Material.Filled.ReceiptLong">
+				@T.T("payroll.reports.bulk_receipts")
+			</MudButton>
+		</div>
 		<MudGrid Class="mb-3">
 			<MudItem xs="12" md="7">
 				<MudSelect T="string" Label="@T.T("payroll.reports.group_items")"
@@ -82,6 +94,20 @@ else
 			_items = Array.Empty<PayrollResultColumns.Column>();
 		}
 		finally { _loading = false; }
+	}
+
+	/// <summary>رابط القسائم الجماعية محترماً تجميع البنود المختار حالياً.</summary>
+	private string BulkPayslipsHref
+	{
+		get
+		{
+			var href = $"/payroll/payslips/{Run!.Id}";
+			if (_grouped.Count == 0) return href;
+			var label = string.IsNullOrWhiteSpace(_groupName)
+				? T.T("payroll.reports.grouped_items") : _groupName.Trim();
+			return href + "?group=" + Uri.EscapeDataString(string.Join(",", _grouped))
+				+ "&label=" + Uri.EscapeDataString(label);
+		}
 	}
 
 	/// <summary>نص الخانة بعد الاختيار: أسماء البنود بلغة العرض لا أكوادها.</summary>

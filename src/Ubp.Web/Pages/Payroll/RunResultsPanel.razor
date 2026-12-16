@@ -124,6 +124,10 @@
 											 Target="_blank">
 									@T.T("payroll.reports.payslip")
 								</MudMenuItem>
+							<MudMenuItem Href="@($"/payroll/payment-receipt/{result.PayrollRunId}/{result.EmployeeId}")"
+										 Target="_blank">
+								@T.T("payroll.reports.payment_receipt")
+							</MudMenuItem>
 							}
 							<MudMenuItem Href="@($"/payroll/employee-detail?runId={result.PayrollRunId}&employeeId={result.EmployeeId}")"
 										 Target="_blank">

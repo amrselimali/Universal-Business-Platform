@@ -23,6 +23,11 @@ public sealed class PayrollPayment
     public decimal TransferFee { get; set; }
     /// <summary>سطر خطة السداد المنفذ (0288) — null للدفع بلا خطة.</summary>
     public Guid? PaymentPlanLineId { get; set; }
+    /// <summary>اسم الخزينة للعرض فقط (ضم treasuries — ليس عموداً).</summary>
+    public string? TreasuryName { get; set; }
+    /// <summary>اسم وسيلة الصرف للعرض فقط (ضم treasury_methods — ليس عموداً).</summary>
+    public string? MethodNameAr { get; set; }
+    public string? MethodNameEn { get; set; }
 }
 
 public sealed class PayrollJournalLink

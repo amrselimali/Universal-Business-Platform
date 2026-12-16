@@ -1,0 +1,62 @@
+@inject UiCulture T
+
+@* بطاقة قسيمة مرتب واحدة للطباعة — مشتركة بين القسيمة الفردية
+   والجماعية حتى يتطابق المحتوى والأرقام بالحرف. عرض فقط من
+   نتيجة الدورة المحفوظة بلا إعادة حساب. *@
+<div class="ubp-card pa-6" style="max-width:900px;margin:0 auto">
+	<div class="mb-4">
+		<MudText Typo="Typo.h5">@T.T("payroll.reports.payslip")</MudText>
+		<MudText Typo="Typo.caption">@Run?.SalaryFrom — @Run?.SalaryTo (@Run?.Status)</MudText>
+	</div>
+
+	<MudGrid Class="mb-4">
+		<MudItem xs="6" md="3"><MudText Typo="Typo.caption">@T.T("payroll.runs.result_employee")</MudText><MudText>@Row.Code — @Row.NameAr</MudText></MudItem>
+		<MudItem xs="6" md="3"><MudText Typo="Typo.caption">@T.T("payroll.runs.branch")</MudText><MudText>@Row.BranchName</MudText></MudItem>
+		<MudItem xs="6" md="3"><MudText Typo="Typo.caption">@T.T("payroll.runs.result_currency")</MudText><MudText>@Row.CurrencyCode</MudText></MudItem>
+		<MudItem xs="6" md="3"><MudText Typo="Typo.caption">@T.T("payroll.reports.calculation_version")</MudText><MudText>@Row.CalculationVersion</MudText></MudItem>
+	</MudGrid>
+
+	<MudTable Items="Lines" Dense="true" Hover="false" Elevation="0">
+		<HeaderContent>
+			<MudTh>@T.T("payroll.runs.result_item")</MudTh>
+			<MudTh>@T.T("payroll.runs.detail_amount")</MudTh>
+			<MudTh>@T.T("payroll.reports.reference")</MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>@LineLabel(context)</MudTd>
+			<MudTd>@context.Amount.ToString("N2")</MudTd>
+			<MudTd>@context.FormulaReference</MudTd>
+		</RowTemplate>
+		<NoRecordsContent><MudText Class="pa-4">@T.T("payroll.runs.result_no_details")</MudText></NoRecordsContent>
+	</MudTable>
+
+	<MudDivider Class="my-4" />
+	<MudGrid>
+		<MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">@T.T("payroll.runs.result_gross")</MudText><MudText Typo="Typo.h6">@Row.GrossAmount.ToString("N2")</MudText></MudItem>
+		<MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">@T.T("payroll.runs.result_deductions")</MudText><MudText Typo="Typo.h6">@Row.DeductionsAmount.ToString("N2")</MudText></MudItem>
+		<MudItem xs="12" md="4"><MudText Typo="Typo.subtitle2">@T.T("payroll.runs.result_net")</MudText><MudText Typo="Typo.h5">@Row.NetAmount.ToString("N2")</MudText></MudItem>
+	</MudGrid>
+</div>
+
+@code {
+	[Parameter, EditorRequired] public PayrollRun? Run { get; set; }
+	[Parameter, EditorRequired] public PayrollRegisterRow Row { get; set; } = new();
+	[Parameter, EditorRequired] public IReadOnlyList<PayrollPayslipRow> Lines { get; set; } =
+		Array.Empty<PayrollPayslipRow>();
+
+	/// <summary>
+	/// اسم سطر القسيمة المطبوعة: اسم البند، والسطر النظامي بلا بند
+	/// باسمه المترجم، وسطر التجميع بلا اسم بـ«بنود مجمعة» — لا كود
+	/// خام ولا أسس معلوماتية في قسيمة الموظف.
+	/// </summary>
+	private string LineLabel(PayrollPayslipRow line)
+	{
+		var name = T.Language == "en" && !string.IsNullOrWhiteSpace(line.ItemNameEn)
+			? line.ItemNameEn
+			: line.ItemNameAr;
+		if (!string.IsNullOrWhiteSpace(name)) return name;
+		if (line.IsGroup) return T.T("payroll.reports.grouped_items");
+		var key = PayrollResultDetailDisplay.NameKey(line.ItemCode);
+		return key is not null ? T.T(key) : line.DisplayName(T.Language != "en");
+	}
+}
