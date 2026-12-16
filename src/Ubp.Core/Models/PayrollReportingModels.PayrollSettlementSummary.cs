@@ -12,4 +12,8 @@ public sealed class PayrollSettlementSummary
     public string Status { get; set; } = "";
     public string SettlementType { get; set; } = "";
     public DateTime? PaidAt { get; set; }
+    /// <summary>بيانات الإلغاء إن أُلغيت (المرحلة 4) — تبقى ظاهرة في السجل بلا حذف.</summary>
+    public DateTime? CancelledAt { get; set; }
+    public string? CancelledByName { get; set; }
+    public string? CancelNote { get; set; }
 }

@@ -55,9 +55,12 @@ public static partial class AppRegistry
             "screen.payroll_review_approval", GroupPayrollEntries,
             new[] { P(View), P(Approve), P(Override), P(Calculate) }, "payroll.approval"),
 
+        // إلغاء التسوية النهائية (المرحلة 4): صلاحية إلغاء مستقلة عن الاعتماد —
+        // الإلغاء يعكس قيود الاعتماد ويستعيد الموظف، فلا يكفي فيه اعتمادٌ سابق.
         new(ScreenCodes.PayrollFinalSettlement, "/payroll/final-settlement", "Handshake",
             "screen.payroll_settlement", GroupPayrollEntries,
-            new[] { P(View), P(Calculate), P(Approve), P(Pay) }, "payroll.settlement"),
+            new[] { P(View), P(Calculate), P(Approve), P(Pay), P(CancelEntry) },
+            "payroll.settlement"),
 
         new(ScreenCodes.PayrollCalendars, "/payroll/calendars", "Event", "screen.payroll_calendars",
             GroupPayrollEntries, new[] { P(View) }, "payroll.calendars"),

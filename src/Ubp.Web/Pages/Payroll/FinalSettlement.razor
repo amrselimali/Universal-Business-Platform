@@ -3,6 +3,7 @@
 @inherits SecurePageBase
 @inject PayrollSettlementService Settlements
 @inject IEmployeeOptionsQuery Employees
+@inject IDialogService DialogService
 
 <PageTitle>التسوية النهائية</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -63,7 +64,14 @@ else
 			<HeaderContent><MudTh>الموظف</MudTh><MudTh>تاريخ الانتهاء</MudTh><MudTh>الصافي</MudTh><MudTh>الحالة</MudTh><MudTh>مصروفة</MudTh><MudTh>إجراءات</MudTh></HeaderContent>
 			<RowTemplate>
 				<MudTd>@context.EmployeeName</MudTd><MudTd>@context.TerminationDate</MudTd>
-				<MudTd>@context.NetSettlement.ToString("N2")</MudTd><MudTd>@context.Status</MudTd>
+				<MudTd>@context.NetSettlement.ToString("N2")</MudTd>
+				<MudTd>
+					@StatusText(context.Status)
+					@if (context.Status == "cancelled" && context.CancelledAt is not null)
+					{
+						<MudText Typo="Typo.caption" Class="d-block">@CancelledInfo(context.CancelledAt, context.CancelledByName, context.CancelNote)</MudText>
+					}
+				</MudTd>
 				<MudTd>@(context.PaidAt is null ? "—" : context.PaidAt.Value.ToString("yyyy-MM-dd"))</MudTd>
 				<MudTd>
 					<MudButton Size="Size.Small" Variant="Variant.Text" OnClick="@(() => ViewAsync(context.Id))">عرض</MudButton>
@@ -71,6 +79,13 @@ else
 					{ <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" OnClick="@(() => ApproveSavedAsync(context.Id))">اعتماد</MudButton> }
 					@if (Can(ActionCodes.Pay) && context.Status == "approved" && context.PaidAt is null && context.NetSettlement > 0)
 					{ <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success" OnClick="@(() => ViewAsync(context.Id))">صرف</MudButton> }
+					@if (Can(ActionCodes.CancelEntry) && CanCancel(context.Status, context.PaidAt))
+					{ <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" OnClick="@(() => CancelAsync(context.Id, context.Status))">@T.T("payroll.settlement.cancel")</MudButton> }
+					else if (Can(ActionCodes.CancelEntry) && context.PaidAt is not null && context.Status == "approved")
+					{
+						<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" Disabled="true">@T.T("payroll.settlement.cancel")</MudButton>
+						<MudText Typo="Typo.caption" Class="d-block">@T.T("payroll.settlement.cancel_paid_hint")</MudText>
+					}
 				</MudTd>
 			</RowTemplate>
 			<NoRecordsContent><MudText Class="pa-4">لا توجد تسويات محفوظة.</MudText></NoRecordsContent>
@@ -80,7 +95,21 @@ else
 	@if (_selected is not null)
 	{
 		<MudPaper Elevation="0" Class="ubp-card mt-4">
-			<MudText Typo="Typo.h6" Class="mb-2">تسوية @_selected.EmployeeName — @_selected.TerminationDate.ToString("yyyy-MM-dd") (@_selected.Status)</MudText>
+			<MudText Typo="Typo.h6" Class="mb-2">تسوية @_selected.EmployeeName — @_selected.TerminationDate.ToString("yyyy-MM-dd") (@StatusText(_selected.Status))</MudText>
+			@if (_selected.Status == "cancelled" && _selected.CancelledAt is not null)
+			{
+				<MudText Typo="Typo.caption" Class="d-block mb-2">@CancelledInfo(_selected.CancelledAt, _selected.CancelledByName, _selected.CancelNote)</MudText>
+			}
+			@if (Can(ActionCodes.CancelEntry) && CanCancel(_selected.Status, _selected.PaidAt))
+			{
+				<MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Class="mb-3"
+						   OnClick="@(() => CancelAsync(_selected.Id, _selected.Status))">@T.T("payroll.settlement.cancel")</MudButton>
+			}
+			else if (Can(ActionCodes.CancelEntry) && _selected.PaidAt is not null && _selected.Status == "approved")
+			{
+				<MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" Class="mb-3" Disabled="true">@T.T("payroll.settlement.cancel")</MudButton>
+				<MudText Typo="Typo.caption" Class="d-block mb-3">@T.T("payroll.settlement.cancel_paid_hint")</MudText>
+			}
 			<MudGrid>
 				<MudItem xs="6" md="3"><MudText Typo="Typo.caption">إجمالي مستحقات</MudText><MudText>@_selected.TotalEntitlements.ToString("N2")</MudText></MudItem>
 				<MudItem xs="6" md="3"><MudText Typo="Typo.caption">إجمالي خصومات</MudText><MudText>@_selected.TotalDeductions.ToString("N2")</MudText></MudItem>
@@ -207,6 +236,45 @@ else
 			_payMethod = "";
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>حالات يسمح الخادم فيها بالإلغاء فعلاً: محسوبة، أو معتمدة لم تُصرف.</summary>
+	private static bool CanCancel(string status, DateTime? paidAt) =>
+		paidAt is null && status is "calculated" or "approved";
+
+	private string StatusText(string status) => status switch
+	{
+		"calculated" => T.T("payroll.settlement.status_calculated"),
+		"approved" => T.T("payroll.settlement.status_approved"),
+		"cancelled" => T.T("payroll.settlement.status_cancelled"),
+		_ => status
+	};
+
+	private string CancelledInfo(DateTime? cancelledAt, string? cancelledByName, string? cancelNote)
+	{
+		var text = T.T("payroll.settlement.cancelled_info",
+			cancelledAt?.ToString("yyyy-MM-dd") ?? "—",
+			string.IsNullOrWhiteSpace(cancelledByName) ? "—" : cancelledByName);
+		return string.IsNullOrWhiteSpace(cancelNote) ? text : $"{text} — {cancelNote}";
+	}
+
+	private async Task CancelAsync(Guid settlementId, string status)
+	{
+		if (Actor is null) return;
+		var dialog = await DialogService.ShowAsync<CancelFinalSettlementDialog>(
+			T.T("payroll.settlement.cancel"),
+			new DialogParameters { ["IsApproved"] = status == "approved" });
+		var result = await dialog.Result;
+		if (result is not { Canceled: false }) return;
+		var reason = result.Data as string;
+		await RunAsync(async () =>
+		{
+			await Settlements.CancelSettlementAsync(settlementId, Actor, reason);
+			_saved = await Settlements.ListAsync(null);
+			if (_selected?.Id == settlementId)
+				_selected = await Settlements.GetAsync(settlementId);
+			Snackbar.Add(T.T("payroll.settlement.cancel_success"), Severity.Success);
+		});
 	}
 
 	private async Task PayAsync()

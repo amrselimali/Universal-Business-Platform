@@ -1,0 +1,33 @@
+@inject UiCulture T
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("payroll.settlement.cancel")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText>@T.T(IsApproved
+            ? "payroll.settlement.cancel_confirm_approved"
+            : "payroll.settlement.cancel_confirm_calculated")</MudText>
+        <MudTextField @bind-Value="_reason" Label="@T.T("payroll.settlement.cancel_reason")"
+                      Variant="Variant.Outlined" Class="mt-3" MaxLength="500" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" OnClick="Confirm">@T.T("payroll.settlement.cancel")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>معتمدة غير مصروفة: الإلغاء يعكس القيود ويستعيد الموظف والقائم؛
+    /// محسوبة فقط: لا آثار جانبية وقعت أصلاً.</summary>
+    [Parameter] public bool IsApproved { get; set; }
+
+    private string? _reason;
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Confirm() =>
+        MudDialog.Close(DialogResult.Ok(string.IsNullOrWhiteSpace(_reason) ? null : _reason.Trim()));
+}

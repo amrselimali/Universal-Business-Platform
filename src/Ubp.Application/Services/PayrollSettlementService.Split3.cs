@@ -11,14 +11,21 @@ namespace Ubp.Application.Services;
 public sealed partial class PayrollSettlementService
 {
     /// <summary>
-    /// إلغاء/عكس تسوية نهائية معتمدة (المشكلة 2) — مسار التراجع عن الاعتماد:
-    /// (أ) يُمنع الإلغاء إن صُرفت التسوية (نقد خرج فعلاً — يلزم مسار استرداد)؛
-    /// (ب) تُعكس قيود الاعتماد الثلاثة عبر <c>fn_gl_reverse_entry</c> بتاريخ اليوم:
-    /// قيد الاستحقاق + كل قيود التصفية + قيد المطالبة (قيد مرحّل غير معكوس فقط)؛
+    /// إلغاء تسوية نهائية (المشكلة 2 + المرحلة 4) بصلاحية إلغاء مستقلة
+    /// (<see cref="ActionCodes.CancelEntry"/> على شاشة التسوية النهائية) — لا
+    /// بصلاحية الاعتماد، فالإلغاء يعكس قيوداً مرحّلة ويستعيد الموظف:
+    /// (أ) الحالات المسموحة: 'calculated' (لم تُعتمد بعد — لا قيود ولا إنهاء
+    /// خدمة، فيكفي قلب الحالة بلا لمس الموظف أو القائم) و'approved' غير
+    /// المصروفة؛ المصروفة ممنوعة (نقد خرج فعلاً — يلزم مسار استرداد) والملغاة
+    /// أصلاً ممنوعة، فإعادة المحاولة لا تُحدث أثراً ثانياً؛
+    /// (ب) للمعتمدة تُعكس قيود الاعتماد الثلاثة عبر <c>fn_gl_reverse_entry</c>
+    /// بتاريخ اليوم: قيد الاستحقاق + كل قيود التصفية + قيد المطالبة (قيد
+    /// مرحّل غير معكوس فقط)؛
     /// (ج) صفوف تصفية القائم تُفصل عن سلفها/جزاءاتها (بلا حذف) فيعود القائم حياً،
     /// وتُستعاد أقساط الجزاءات؛ وصف سلفة المطالبة يُلغى (ممنوع إن حُصِّل منه جزء)؛
     /// (د) الموظف يعود إلى حالته قبل الإنهاء (حالة الملف المخزّنة وقت الاعتماد
-    /// + نشاطه السابق، مع مسح تاريخ انتهاء الخدمة)؛ (هـ) حالة التسوية 'cancelled'.
+    /// + نشاطه السابق، مع مسح تاريخ انتهاء الخدمة)؛ (هـ) حالة التسوية 'cancelled'
+    /// مع من ألغى ومتى والسبب — بلا حذف فعلي، تبقى ظاهرة في السجل.
     /// كل ذلك في معاملة واحدة + تدقيق CANCEL. بعد الإلغاء يجوز إعادة فتح دورة
     /// الموظف (حارس إعادة الفتح يرى المعتمدة فقط) واعتماد تسوية جديدة له.
     /// </summary>
@@ -26,28 +33,44 @@ public sealed partial class PayrollSettlementService
         string? reason = null, CancellationToken ct = default)
     {
         if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollFinalSettlement,
-                ActionCodes.Approve, ct))
+                ActionCodes.CancelEntry, ct))
             throw new ForbiddenException();
 
         var settlement = await _settlements.GetAsync(settlementId, ct)
             ?? throw new KeyNotFoundException($"Payroll settlement '{settlementId}' was not found.");
-        if (settlement.Status != "approved")
-            throw new ValidationAppException("validation.payroll_settlement_cancel_invalid");
         if (settlement.PaidAt is not null)
             throw new ValidationAppException("validation.payroll_settlement_already_paid");
+        if (settlement.Status is not ("calculated" or "approved"))
+            throw new ValidationAppException("validation.payroll_settlement_cancel_invalid");
+        var wasApproved = settlement.Status == "approved";
 
-        var employee = await _employees.GetAsync(settlement.EmployeeId, ct)
-            ?? throw new ValidationAppException("validation.payroll_result_not_found");
-        if (employee.BranchId is not { } branchId)
-            throw new ValidationAppException("validation.payroll_employee_no_branch",
-                new Dictionary<string, string> { ["employee"] = employee.NameAr });
         var reversalDate = DateTime.Today;
-        await _runs.AssertPeriodOpenAsync(DateOnly.FromDateTime(reversalDate), branchId, ct);
+        if (wasApproved)
+        {
+            var employee = await _employees.GetAsync(settlement.EmployeeId, ct)
+                ?? throw new ValidationAppException("validation.payroll_result_not_found");
+            if (employee.BranchId is not { } branchId)
+                throw new ValidationAppException("validation.payroll_employee_no_branch",
+                    new Dictionary<string, string> { ["employee"] = employee.NameAr });
+            await _runs.AssertPeriodOpenAsync(DateOnly.FromDateTime(reversalDate), branchId, ct);
+        }
 
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
         try
         {
+            if (!wasApproved)
+            {
+                // محسوبة فقط: لا قيود ولا تصفية ولا إنهاء خدمة وقع أصلاً —
+                // قلب الحالة وحده، بحارس الحالة نفسه ضد الازدواج.
+                if (!await _settlements.CancelSettlementAsync(connection, tx, settlementId,
+                        actor.UserId, reason, ct))
+                    throw new ConflictException("payroll.settlement.cancel_conflict");
+                await tx.CommitAsync(ct);
+                await WriteCancelAuditAsync(actor, settlementId, settlement.Status, reason, ct);
+                return settlementId;
+            }
+
             // (ج) المطالبة أولاً: حُصِّل منها جزء يمنع الإلغاء كله (بلا مسار إرجاع).
             if (settlement.ClaimAdvanceId is { } claimAdvanceId)
             {
@@ -92,9 +115,7 @@ public sealed partial class PayrollSettlementService
                 throw new ConflictException("payroll.settlement.cancel_conflict");
             await tx.CommitAsync(ct);
 
-            await _audit.WriteAsync(actor, "payroll_final_settlements", settlementId.ToString(),
-                "CANCEL", new { status = settlement.Status },
-                new { status = "cancelled", reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim() }, ct);
+            await WriteCancelAuditAsync(actor, settlementId, settlement.Status, reason, ct);
             return settlementId;
         }
         catch
@@ -103,6 +124,13 @@ public sealed partial class PayrollSettlementService
             throw;
         }
     }
+
+    /// <summary>تدقيق الإلغاء: من ألغى (المنفِّذ في سجل التدقيق) والحالة قبل/بعد والسبب.</summary>
+    private Task WriteCancelAuditAsync(ActorContext actor, Guid settlementId,
+        string previousStatus, string? reason, CancellationToken ct) =>
+        _audit.WriteAsync(actor, "payroll_final_settlements", settlementId.ToString(),
+            "CANCEL", new { status = previousStatus },
+            new { status = "cancelled", reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim() }, ct);
 
     /// <summary>عكس قيد مرحّل غير معكوس؛ قيد مسودة أو سبق عكسه يُتخطَّى بصمت.</summary>
     private async Task ReverseEntryIfPostedAsync(NpgsqlConnection connection, NpgsqlTransaction tx,

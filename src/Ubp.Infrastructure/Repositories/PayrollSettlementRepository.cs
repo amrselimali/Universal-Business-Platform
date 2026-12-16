@@ -82,8 +82,9 @@ public interface IPayrollSettlementRepository
     Task<PayrollSettlementEntryState?> GetJournalEntryStateAsync(
         NpgsqlConnection connection, NpgsqlTransaction? tx, Guid entryId,
         CancellationToken ct = default);
-    /// <summary>إلغاء تسوية معتمدة (المشكلة 2): الحالة 'cancelled' مع بيانات الإلغاء.
-    /// حارس: لا تُلغى إلا تسوية معتمدة لم تُصرف بعد — يعيد false عند 0 صفوف.</summary>
+    /// <summary>إلغاء تسوية (المشكلة 2 + المرحلة 4): الحالة 'cancelled' مع بيانات
+    /// الإلغاء (من/متى/السبب) وبلا حذف فعلي. حارس: لا تُلغى إلا تسوية محسوبة أو
+    /// معتمدة لم تُصرف بعد — يعيد false عند 0 صفوف فتتراجع المعاملة كلها.</summary>
     Task<bool> CancelSettlementAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
         Guid settlementId, Guid userId, string? note, CancellationToken ct = default);
     /// <summary>فصل صفوف تصفية التسوية عن سلفها/جزاءاتها عند الإلغاء (المشكلة 2):
@@ -201,9 +202,12 @@ public sealed partial class PayrollSettlementRepository : IPayrollSettlementRepo
                        s.journal_entry_id AS JournalEntryId,
                        s.settlement_journal_id AS SettlementJournalId,
                        s.paid_at AS PaidAt,
-                       s.payment_journal_entry_id AS PaymentJournalEntryId
+                       s.payment_journal_entry_id AS PaymentJournalEntryId,
+                       s.cancelled_at AS CancelledAt, s.cancelled_by AS CancelledBy,
+                       u.username AS CancelledByName, s.cancel_note AS CancelNote
                 FROM payroll_final_settlements s
                 LEFT JOIN employees e ON e.id = s.employee_id
+                LEFT JOIN users u ON u.id = s.cancelled_by
                 WHERE s.id = @settlementId
                 """, new { settlementId }, cancellationToken: ct));
         if (detail is null) return null;

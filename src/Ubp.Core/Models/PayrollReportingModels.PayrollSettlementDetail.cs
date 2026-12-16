@@ -36,6 +36,11 @@ public sealed class PayrollSettlementDetail
     public IReadOnlyList<Guid> ClearingEntryIds { get; set; } = Array.Empty<Guid>();
     public DateTime? PaidAt { get; set; }
     public Guid? PaymentJournalEntryId { get; set; }
+    /// <summary>بيانات الإلغاء إن أُلغيت (المرحلة 4): من ألغى ومتى والسبب.</summary>
+    public DateTime? CancelledAt { get; set; }
+    public Guid? CancelledBy { get; set; }
+    public string? CancelledByName { get; set; }
+    public string? CancelNote { get; set; }
     public IReadOnlyList<PayrollSettlementLineInput> Lines { get; set; } =
         Array.Empty<PayrollSettlementLineInput>();
 }

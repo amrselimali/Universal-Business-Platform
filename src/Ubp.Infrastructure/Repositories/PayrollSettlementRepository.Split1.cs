@@ -70,7 +70,8 @@ public sealed partial class PayrollSettlementRepository
             UPDATE payroll_final_settlements
             SET status = 'cancelled', cancelled_at = now(), cancelled_by = @userId,
                 cancel_note = @note
-            WHERE id = @settlementId AND status = 'approved' AND paid_at IS NULL
+            WHERE id = @settlementId AND status IN ('calculated', 'approved')
+              AND paid_at IS NULL
             """, new { settlementId, userId, note }, tx, cancellationToken: ct)) == 1;
 
     public async Task<IReadOnlyList<Guid>> DetachFinalSettlementClearingRowsAsync(
@@ -188,9 +189,12 @@ public sealed partial class PayrollSettlementRepository
                    COALESCE(e.name_ar, '') AS EmployeeName,
                    s.termination_date AS TerminationDate,
                    s.net_settlement AS NetSettlement, s.status AS Status,
-                   s.settlement_type AS SettlementType, s.paid_at AS PaidAt
+                   s.settlement_type AS SettlementType, s.paid_at AS PaidAt,
+                   s.cancelled_at AS CancelledAt, u.username AS CancelledByName,
+                   s.cancel_note AS CancelNote
             FROM payroll_final_settlements s
             LEFT JOIN employees e ON e.id = s.employee_id
+            LEFT JOIN users u ON u.id = s.cancelled_by
             WHERE (@employeeId IS NULL OR s.employee_id = @employeeId)
             ORDER BY s.created_at DESC
             LIMIT 50
