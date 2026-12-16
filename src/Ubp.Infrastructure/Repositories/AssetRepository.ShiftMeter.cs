@@ -107,10 +107,18 @@ public sealed partial class AssetRepository
             throw new ValidationAppException("validation.meter_adjustment_price");
         if (input.Allocations.Count == 0)
             throw new ValidationAppException("validation.meter_allocation_required");
-        if (input.Allocations.Any(a => a.EmployeeId == Guid.Empty || a.Units == 0))
+        // كل سطر: موظف محدد، أو صيانة الجهاز بلا موظف (0309) — وسطر صيانة واحد على الأكثر.
+        if (input.Allocations.Any(a => a.Units == 0
+                || (a.ChargeType == MeterAdjustmentChargeTypes.Maintenance
+                    ? a.EmployeeId is not null
+                    : a.ChargeType != MeterAdjustmentChargeTypes.Employee
+                      || a.EmployeeId is null || a.EmployeeId == Guid.Empty)))
             throw new ValidationAppException("validation.required_fields");
-        if (input.Allocations.Select(a => a.EmployeeId).Distinct().Count()
-            != input.Allocations.Count)
+        if (input.Allocations.Where(a => a.EmployeeId is not null)
+                .Select(a => a.EmployeeId).Distinct().Count()
+            != input.Allocations.Count(a => a.EmployeeId is not null)
+            || input.Allocations.Count(a =>
+                a.ChargeType == MeterAdjustmentChargeTypes.Maintenance) > 1)
             throw new ValidationAppException("validation.meter_allocation_duplicate");
         if (input.Allocations.Sum(a => Math.Abs(a.Units)) > Math.Abs(input.Difference) + 0.005m)
             throw new ValidationAppException("validation.meter_allocation_over_difference");
@@ -130,8 +138,8 @@ public sealed partial class AssetRepository
             throw new ValidationAppException("validation.branch_required");
 
         var existing = (await connection.QueryAsync<(Guid Id, Guid? EmployeeId, Guid? EntryId,
-            string? Status)>(new CommandDefinition("""
-                SELECT a.id, a.employee_id, a.journal_entry_id, e.status
+            string? Status, string? ChargeType)>(new CommandDefinition("""
+                SELECT a.id, a.employee_id, a.journal_entry_id, e.status, a.charge_type
                 FROM asset_meter_adjustments a
                 LEFT JOIN journal_entries e ON e.id = a.journal_entry_id
                 WHERE a.shift_id = @shiftId AND a.asset_id = @assetId
@@ -142,24 +150,44 @@ public sealed partial class AssetRepository
         var note = string.IsNullOrWhiteSpace(input.Note)
             ? $"تسوية فرق عدّاد {asset.Code}"
             : input.Note.Trim();
-        // 12.2: التحميل على موظف يرحَّل على الافتراضي employee_penalties لا على حساب علاجه.
-        var penaltiesAccount = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
-            SELECT account_id FROM posting_defaults
-            WHERE setting_key = @key AND account_id IS NOT NULL
-            """, new { key = PostingKeys.EmployeePenalties }, tx, cancellationToken: ct))
-            ?? throw new ValidationAppException("validation.posting_account_missing",
+        // 12.2: التحميل على موظف يرحَّل على الافتراضي employee_penalties لا على حساب علاجه،
+        // وصيانة الجهاز (0309) افتراضيًا على حساب إيرادات تسويات عدادات الأجهزة.
+        var penaltiesAccount = await DefaultPostingAccountAsync(connection, tx,
+            PostingKeys.EmployeePenalties, ct);
+        if (penaltiesAccount is null && input.Allocations.Any(a =>
+                a.ChargeType == MeterAdjustmentChargeTypes.Employee))
+            throw new ValidationAppException("validation.posting_account_missing",
                 new Dictionary<string, string>
                 { ["key"] = PostingKeys.EmployeePenalties, ["module"] = "assets" });
+        var maintenanceAccount = await DefaultPostingAccountAsync(connection, tx,
+                                     PostingKeys.MeterAdjustmentRevenue, ct)
+                                 ?? await DefaultPostingAccountAsync(connection, tx,
+                                     PostingKeys.SalesRevenue, ct);
+        if (maintenanceAccount is null && input.Allocations.Any(a =>
+                a.ChargeType == MeterAdjustmentChargeTypes.Maintenance))
+            throw new ValidationAppException("validation.posting_account_missing",
+                new Dictionary<string, string>
+                { ["key"] = PostingKeys.MeterAdjustmentRevenue, ["module"] = "assets" });
         var results = new List<AssetMeterAdjustment>();
         foreach (var allocation in input.Allocations)
         {
-            var employeeActive = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
-                "SELECT EXISTS (SELECT 1 FROM employees WHERE id = @id AND is_active)",
-                new { id = allocation.EmployeeId }, tx, cancellationToken: ct));
-            if (!employeeActive)
-                throw new ValidationAppException("validation.required_fields");
+            var isMaintenance =
+                allocation.ChargeType == MeterAdjustmentChargeTypes.Maintenance;
+            if (!isMaintenance)
+            {
+                var employeeActive = await connection.ExecuteScalarAsync<bool>(
+                    new CommandDefinition(
+                        "SELECT EXISTS (SELECT 1 FROM employees WHERE id = @id AND is_active)",
+                        new { id = allocation.EmployeeId }, tx, cancellationToken: ct));
+                if (!employeeActive)
+                    throw new ValidationAppException("validation.required_fields");
+            }
+            var chargeAccount = isMaintenance ? maintenanceAccount!.Value
+                : penaltiesAccount!.Value;
 
-            var current = existing.FirstOrDefault(row => row.EmployeeId == allocation.EmployeeId);
+            var current = existing.FirstOrDefault(row => isMaintenance
+                ? row.ChargeType == MeterAdjustmentChargeTypes.Maintenance
+                : row.EmployeeId == allocation.EmployeeId);
             if (current.Status == "posted")
                 throw new ValidationAppException("validation.shift_meter_adjustment_posted");
             if (current.EntryId is { } oldEntry)
@@ -169,13 +197,14 @@ public sealed partial class AssetRepository
             var entryInput = new AssetMeterAdjustmentInput
             {
                 AssetId = input.AssetId, AdjustedAt = input.AdjustedAt, Units = allocation.Units,
-                Note = note, ChargeType = MeterAdjustmentChargeTypes.Employee,
-                EmployeeId = allocation.EmployeeId, UnitPrice = input.UnitPrice,
+                Note = note, ChargeType = allocation.ChargeType,
+                EmployeeId = allocation.EmployeeId, AccountId = chargeAccount,
+                UnitPrice = input.UnitPrice,
                 ShiftId = input.ShiftId, Source = MeterAdjustmentSources.Shift
             };
             var total = entryInput.TotalAmount;
             var entryId = await PostMeterAdjustmentEntryAsync(connection, tx, shiftBranch.Value,
-                asset.Code, entryInput, adjustmentId, penaltiesAccount, total, userId, ct);
+                asset.Code, entryInput, adjustmentId, chargeAccount, total, userId, ct);
             var deferred = await DeferOrPostAsync(connection, tx, shiftBranch.Value,
                 input.ShiftId, entryId, userId, ct);
             var status = deferred ? "draft" : "posted";
@@ -188,14 +217,15 @@ public sealed partial class AssetRepository
                         (id, asset_id, adjusted_at, units, note, created_by, charge_type,
                          employee_id, account_id, unit_price, total_amount, journal_entry_id,
                          shift_id, source)
-                    VALUES (@id, @assetId, @adjustedAt, @units, @note, @userId, 'EMPLOYEE',
+                    VALUES (@id, @assetId, @adjustedAt, @units, @note, @userId, @chargeType,
                             @employeeId, @accountId, @unitPrice, @total, @entryId, @shiftId,
                             'SHIFT')
                     """, new
                 {
                     id = adjustmentId, assetId = input.AssetId, adjustedAt,
                     units = allocation.Units, note, userId,
-                    employeeId = allocation.EmployeeId, accountId = penaltiesAccount,
+                    chargeType = allocation.ChargeType,
+                    employeeId = allocation.EmployeeId, accountId = chargeAccount,
                     unitPrice = input.UnitPrice, total, entryId, shiftId = input.ShiftId
                 }, tx, cancellationToken: ct));
             }
@@ -204,6 +234,7 @@ public sealed partial class AssetRepository
                 await connection.ExecuteAsync(new CommandDefinition("""
                     UPDATE asset_meter_adjustments
                     SET adjusted_at = @adjustedAt, units = @units, note = @note,
+                        charge_type = @chargeType,
                         employee_id = @employeeId, account_id = @accountId,
                         unit_price = @unitPrice, total_amount = @total,
                         journal_entry_id = @entryId
@@ -211,7 +242,8 @@ public sealed partial class AssetRepository
                     """, new
                 {
                     id = adjustmentId, adjustedAt, units = allocation.Units, note,
-                    employeeId = allocation.EmployeeId, accountId = penaltiesAccount,
+                    chargeType = allocation.ChargeType,
+                    employeeId = allocation.EmployeeId, accountId = chargeAccount,
                     unitPrice = input.UnitPrice, total, entryId
                 }, tx, cancellationToken: ct));
             }
@@ -220,8 +252,8 @@ public sealed partial class AssetRepository
             {
                 Id = adjustmentId, AssetId = input.AssetId,
                 AdjustedAt = new DateTimeOffset(adjustedAt), Units = allocation.Units,
-                Note = note, ChargeType = MeterAdjustmentChargeTypes.Employee,
-                EmployeeId = allocation.EmployeeId, AccountId = penaltiesAccount,
+                Note = note, ChargeType = allocation.ChargeType,
+                EmployeeId = allocation.EmployeeId, AccountId = chargeAccount,
                 UnitPrice = input.UnitPrice, TotalAmount = total, JournalEntryId = entryId,
                 EntryStatus = status, ShiftId = input.ShiftId,
                 Source = MeterAdjustmentSources.Shift, CreatedAt = DateTimeOffset.UtcNow
@@ -229,8 +261,10 @@ public sealed partial class AssetRepository
         }
 
         // حذف التسويات المسودة التي أُزيلت من التوزيع (المرحّلة تُرفض لتجنّب فرق).
-        foreach (var row in existing.Where(row =>
-                     input.Allocations.All(a => a.EmployeeId != row.EmployeeId)))
+        foreach (var row in existing.Where(row => input.Allocations.All(a =>
+                     row.ChargeType == MeterAdjustmentChargeTypes.Maintenance
+                         ? a.ChargeType != MeterAdjustmentChargeTypes.Maintenance
+                         : a.EmployeeId != row.EmployeeId)))
         {
             if (row.Status == "posted")
                 throw new ValidationAppException("validation.shift_meter_adjustment_posted");

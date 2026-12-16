@@ -56,14 +56,23 @@ public sealed partial class AssetService
         if (note.Length == 0)
             throw new ValidationAppException("validation.meter_adjustment_note");
 
-        // تسوية فرق شفت (0231): تُحمَّل **على الموظف** دائمًا (حساب علاجه) بسعر وحدة إلزامي،
-        // وإلا فهي تسوية يدوية من شاشة العدادات.
+        // تسوية فرق شفت (0231): تُحمَّل على الموظف بسعر وحدة إلزامي، أو صيانة الجهاز (0309)
+        // بلا موظف وتُرحَّل افتراضيًا على حساب إيرادات تسويات عدادات الأجهزة.
         if (input.Source == MeterAdjustmentSources.Shift)
         {
-            if (input.ShiftId is null || input.EmployeeId is null)
+            if (input.ShiftId is null)
                 throw new ValidationAppException("validation.required_fields");
-            input.ChargeType = MeterAdjustmentChargeTypes.Employee;
+            if (input.ChargeType == MeterAdjustmentChargeTypes.Maintenance)
+                input.EmployeeId = null;
+            else
+            {
+                if (input.EmployeeId is null)
+                    throw new ValidationAppException("validation.required_fields");
+                input.ChargeType = MeterAdjustmentChargeTypes.Employee;
+            }
         }
+        if (input.ChargeType == MeterAdjustmentChargeTypes.Maintenance)
+            input.EmployeeId = null;
 
         if (!MeterAdjustmentChargeTypes.IsValid(input.ChargeType))
             input.ChargeType = MeterAdjustmentChargeTypes.None;
@@ -85,6 +94,18 @@ public sealed partial class AssetService
         await _audit.WriteAsync(actor, "asset_meter_adjustments", adjustment.Id.ToString(),
             "INSERT", null, adjustment, ct);
         return adjustment;
+    }
+
+    /// <summary>
+    /// الحساب الافتراضي لطريقة «صيانة الجهاز»: الحساب المربوط بحساب إيرادات تسويات
+    /// عدادات الأجهزة في إعدادات الحسابات، واحتياطيًا إيراد المبيعات كقيد التسوية — 0309.
+    /// </summary>
+    public async Task<Guid?> MeterMaintenanceDefaultAccountAsync(ActorContext actor,
+        CancellationToken ct = default)
+    {
+        await RequireShiftMeterReadAsync(actor, ct);
+        return await _assets.DefaultAccountAsync(PostingKeys.MeterAdjustmentRevenue, ct)
+               ?? await _assets.DefaultAccountAsync(PostingKeys.SalesRevenue, ct);
     }
 
     /// <summary>موظفو دوام يوم الشفت (قائمة اختيار جهة تحميل فرق العدّاد) — 0231.</summary>

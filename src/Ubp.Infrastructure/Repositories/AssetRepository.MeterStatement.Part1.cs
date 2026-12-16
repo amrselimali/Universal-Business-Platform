@@ -9,6 +9,47 @@ namespace Ubp.Infrastructure.Repositories;
 /// <summary>جزء من AssetRepository — تقسيم لسقف 300 سطر (لا تغيير سلوك).</summary>
 public sealed partial class AssetRepository
 {
+    /// <summary>حساب افتراضي من إعدادات الحسابات (posting_defaults) إن كان مربوطًا — 0309.</summary>
+    private static async Task<Guid?> DefaultPostingAccountAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, string key, CancellationToken ct) =>
+        await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
+            SELECT account_id FROM posting_defaults
+            WHERE setting_key = @key AND account_id IS NOT NULL
+            """, new { key }, tx, cancellationToken: ct));
+
+    /// <summary>
+    /// حساب تحميل «حساب من الشجرة» أو «صيانة الجهاز» (0309): المختار إن وُجد، وصيانة
+    /// الجهاز بلا اختيار تُرحَّل افتراضيًا على الحساب المربوط بحساب إيرادات تسويات
+    /// عدادات الأجهزة في إعدادات الحسابات (واحتياطيًا إيراد المبيعات كالجانب الدائن).
+    /// </summary>
+    private static async Task<Guid> AccountOrMaintenanceChargeAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, AssetMeterAdjustmentInput input,
+        CancellationToken ct)
+    {
+        var chargeAccount = input.AccountId;
+        if (chargeAccount is null
+            && input.ChargeType == MeterAdjustmentChargeTypes.Maintenance)
+            chargeAccount = await DefaultPostingAccountAsync(connection, tx,
+                                PostingKeys.MeterAdjustmentRevenue, ct)
+                            ?? await DefaultPostingAccountAsync(connection, tx,
+                                PostingKeys.SalesRevenue, ct)
+                            ?? throw new ValidationAppException(
+                                "validation.posting_account_missing",
+                                new Dictionary<string, string>
+                                {
+                                    ["key"] = PostingKeys.MeterAdjustmentRevenue,
+                                    ["module"] = "assets"
+                                });
+        if (chargeAccount is null)
+            throw new ValidationAppException("validation.required_fields");
+        var postable = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT EXISTS (SELECT 1 FROM accounts WHERE id = @id AND is_active AND NOT is_group)",
+            new { id = chargeAccount }, tx, cancellationToken: ct));
+        if (!postable)
+            throw new ValidationAppException("validation.expense_account_not_postable");
+        return chargeAccount.Value;
+    }
+
     /// <summary>قيد تسوية العدّاد: مدين حساب التحميل / دائن الإيرادات (والعكس للوحدات السالبة).</summary>
     private static async Task<Guid> PostMeterAdjustmentEntryAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid? branchId, string assetCode, AssetMeterAdjustmentInput input,

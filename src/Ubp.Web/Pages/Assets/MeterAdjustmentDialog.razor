@@ -12,7 +12,8 @@
             <MudDatePicker @bind-Date="_date" Label="@T.T("common.date")"
                            Variant="Variant.Outlined" Required="true" />
 
-            <MudSelect T="string" @bind-Value="_chargeType" Label="@T.T("assets.charge_to")"
+            <MudSelect T="string" Value="_chargeType" ValueChanged="OnChargeTypeChanged"
+                       Label="@T.T("assets.charge_to")"
                        Variant="Variant.Outlined" Class="ubp-span-2">
                 <MudSelectItem T="string" Value="@MeterAdjustmentChargeTypes.None">
                     @T.T("assets.charge_none")
@@ -22,6 +23,9 @@
                 </MudSelectItem>
                 <MudSelectItem T="string" Value="@MeterAdjustmentChargeTypes.Account">
                     @T.T("assets.charge_account")
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@MeterAdjustmentChargeTypes.Maintenance">
+                    @T.T("assets.charge_maintenance")
                 </MudSelectItem>
             </MudSelect>
 
@@ -37,7 +41,8 @@
                     }
                 </MudSelect>
             }
-            else if (_chargeType == MeterAdjustmentChargeTypes.Account)
+            else if (_chargeType is MeterAdjustmentChargeTypes.Account
+                     or MeterAdjustmentChargeTypes.Maintenance)
             {
                 <MudSelect T="Guid?" @bind-Value="_accountId" Label="@T.T("assets.charge_account")"
                            Variant="Variant.Outlined" Class="ubp-span-2" Searchable="true">
@@ -98,6 +103,8 @@
     private Guid? _employeeId;
     private Guid? _accountId;
     private decimal _unitPrice;
+    /// <summary>الحساب الافتراضي لصيانة الجهاز من إعدادات الحسابات — 0309.</summary>
+    private Guid? _maintenanceAccountId;
     private string? _note;
     private bool _busy;
     private bool _loaded;
@@ -123,8 +130,21 @@
             // موظفو فرع الأصل (لتحميل الفرق على حساب العلاج) + الحسابات القابلة للترحيل.
             _employees = await MasterData.EmployeeBranchOptionsAsync(actor, BranchId);
             _accounts = await Lookup.PostableAccountsAsync(actor);
+            _maintenanceAccountId =
+                await AssetsApi.MeterMaintenanceDefaultAccountAsync(actor);
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    /// <summary>
+    /// اختيار «صيانة الجهاز» يربط الحساب افتراضيًا بالحساب المربوط بحساب إيرادات
+    /// تسويات عدادات الأجهزة في إعدادات الحسابات، ويبقى قابلًا للتغيير — 0309.
+    /// </summary>
+    private void OnChargeTypeChanged(string value)
+    {
+        _chargeType = value;
+        if (value == MeterAdjustmentChargeTypes.Maintenance)
+            _accountId = _maintenanceAccountId;
     }
 
     private string AccountLabel(Account account) => $"{account.Code} — " +
@@ -137,7 +157,7 @@
             _employees.FirstOrDefault(e => e.Id == _employeeId) is { } employee
                 ? $"{employee.Code} — {employee.NameAr}"
                 : T.T("assets.employee"),
-        MeterAdjustmentChargeTypes.Account =>
+        MeterAdjustmentChargeTypes.Account or MeterAdjustmentChargeTypes.Maintenance =>
             _accounts.FirstOrDefault(a => a.Id == _accountId) is { } account
                 ? AccountLabel(account)
                 : T.T("assets.charge_account"),
@@ -192,8 +212,8 @@
                     Note = _note.Trim(), ChargeType = _chargeType,
                     EmployeeId = _chargeType == MeterAdjustmentChargeTypes.Employee
                         ? _employeeId : null,
-                    AccountId = _chargeType == MeterAdjustmentChargeTypes.Account
-                        ? _accountId : null,
+                    AccountId = _chargeType is MeterAdjustmentChargeTypes.Account
+                        or MeterAdjustmentChargeTypes.Maintenance ? _accountId : null,
                     UnitPrice = _chargeType == MeterAdjustmentChargeTypes.None ? 0 : _unitPrice
                 });
             MudDialog.Close(DialogResult.Ok(adjustment));
