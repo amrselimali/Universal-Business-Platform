@@ -18,7 +18,8 @@ public sealed partial class PayrollRunCalculationService
         IReadOnlyList<PayrollPolicy> policies,
         IReadOnlyList<PayrollItemPolicy> itemPolicies,
         PayrollDataProviderService.ProviderContext? providerContext,
-        decimal netRoundingStep, CancellationToken ct)
+        decimal netRoundingStep, ISet<Guid> unknownCategoryWarned,
+        CancellationToken ct)
     {
         // أساس المرتب اليدوي (0270): مجموع البنود الثابتة المفعّلة يحلّ محل عقد
         // الموظف — والعقد (إن وُجد) لا يقدّم إلا عملته؛ فبلا عقد وبلا بنود مفعّلة
@@ -263,6 +264,20 @@ public sealed partial class PayrollRunCalculationService
         });
 
         await RecordCalculatorNotesAsync(run, employee, breakdown, ct);
+        // بند بتصنيف غير معروف دخل حساب هذا الموظف فحُسب خصماً: تنبيه
+        // صريح مرة واحدة لكل بند في الدورة (لا منع اعتماد، ولا تغيير
+        // حساب) — والمرتب الموقوف لم تُحسب بنوده أصلاً فلا تنبيه عنه.
+        if (!(profile?.SalarySuspended ?? false))
+        {
+            foreach (var item in PayrollItemCategoryWarning.SelectNew(
+                         basis.ActivatedItems, unknownCategoryWarned))
+            {
+                var (warningAr, warningEn) =
+                    PayrollItemCategoryWarning.Message(item);
+                await AddIssueAsync(run.Id, PayrollIssueSeverities.Warning,
+                    PayrollItemCategoryWarning.Code, warningAr, warningEn, ct);
+            }
+        }
         await PersistResultAsync(run, employee, breakdown, calculationVersion, ct);
         // (0303) تعليم التسويات التي دخلت سطره بـ calculated + رقم الدورة (منع التكرار).
         await MarkAppliedAdjustmentsAsync(run, adjustments, basis, ct);

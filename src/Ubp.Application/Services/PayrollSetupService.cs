@@ -11,7 +11,8 @@ namespace Ubp.Application.Services;
 /// البيانات الفعلية مع روابط شاشاتها، والإعداد الجاهز بضغطة واحدة الذي
 /// يعرض ما سيتغير أولاً ثم يكتب قيماً شائعة في الإعدادات القائمة فقط
 /// (سياسات الوردية، سياسة خصم الغياب، قواعد الفحوصات والبوابات، إيقاف
-/// عمولة غير المحصّل إن كان المحرك مضبوطاً ببند). لا ينشئ ورديات ولا
+/// عمولة غير المحصّل إن كان المحرك مضبوطاً ببند، وتفعيل تقريب صرف
+/// الصافي بقيمته المضبوطة). لا ينشئ ورديات ولا
 /// بنوداً، ولا يفعّل محرك عمولات بلا بند، ولا يمس نسباً أو جداول أو
 /// حدوداً مضبوطة؛ وكل قيمة قابلة للتعديل بعدها من شاشتها الأصلية.
 /// </summary>
@@ -86,6 +87,11 @@ public sealed class PayrollSetupService
         counts.TotalChecks = rules.Count;
         counts.EnabledChecks = rules.Count(r => r.IsEnabled);
 
+        // حالة تقريب صرف الصافي الحقيقية من إعدادات المخرجات نفسها.
+        var output = await _validation.GetOutputSettingsAsync(ct);
+        counts.NetRoundingEnabled = output.NetRoundingEnabled;
+        counts.NetRoundingStep = output.NetRoundingStep;
+
         await _setup.FillCountsAsync(counts, PermissionScreenCodes, ct);
         return counts;
     }
@@ -123,6 +129,12 @@ public sealed class PayrollSetupService
         var absence = CurrentAbsencePolicy(
             await _configuration.ListItemPoliciesAsync(null, ct));
         var settings = await _commissions.GetSettingsAsync(ct);
+        var output = await _validation.GetOutputSettingsAsync(ct);
+        // قيمة التقريب التي ستظهر في المعاينة هي المضبوطة فعلاً،
+        // أو افتراضي النموذج إن كانت المضبوطة غير صالحة.
+        var roundingStep = output.NetRoundingStep > 0
+            ? output.NetRoundingStep
+            : new PayrollOutputSettings().NetRoundingStep;
         return new[]
         {
             shifts > 0
@@ -141,7 +153,16 @@ public sealed class PayrollSetupService
                 ? new PayrollSetupPreviewItem(
                     PayrollSetupPreviewCodes.HoldUncollected, 1, false)
                 : new PayrollSetupPreviewItem(
-                    PayrollSetupPreviewCodes.HoldUncollectedMissing, 0, true)
+                    PayrollSetupPreviewCodes.HoldUncollectedMissing, 0, true),
+            // تقريب الصرف ضمن المعاينة قبل أي تطبيق: سيُفعَّل بقيمته
+            // المضبوطة، أو هو مفعّل أصلاً فيبقى كما هو.
+            output.NetRoundingEnabled && output.NetRoundingStep > 0
+                ? new PayrollSetupPreviewItem(
+                    PayrollSetupPreviewCodes.NetRoundingOn, 1, false,
+                    roundingStep)
+                : new PayrollSetupPreviewItem(
+                    PayrollSetupPreviewCodes.NetRounding, 1, false,
+                    roundingStep)
         };
     }
 
@@ -186,13 +207,21 @@ public sealed class PayrollSetupService
             await _commissions.SaveSettingsAsync(settings, actor.UserId, ct);
         }
 
+        // تقريب صرف الصافي: يُفعَّل فقط هنا بعد تأكيد المعاينة، بقيمته
+        // المضبوطة وبقية إعدادات المخرجات كما هي (قراءة ثم كتابة الصف).
+        var output = await _validation.GetOutputSettingsAsync(ct);
+        PayrollSetupPreset.ApplyToOutputSettings(output);
+        await _validation.SaveOutputSettingsAsync(output, actor.UserId, ct);
+
         await _audit.WriteAsync(actor, "payroll_setup_preset", "1", "UPDATE", null,
             new
             {
                 shifts = preview[0].Count,
                 missing_day = absence is not null,
                 checks = PayrollSetupPreset.BasicCheckCodes.Count,
-                hold_uncollected = settings.PayrollItemId is not null
+                hold_uncollected = settings.PayrollItemId is not null,
+                net_rounding_enabled = output.NetRoundingEnabled,
+                net_rounding_step = output.NetRoundingStep
             }, ct);
         return preview;
     }

@@ -141,4 +141,93 @@ public sealed class PayrollCalculatorNotesDbTests : IClassFixture<TestDb>
                 && x.Message.Contains("موظف بلا سياسة تأمينات")
                 && x.Message.Contains("خصم التأمينات صفراً"));
     }
+
+    [Fact]
+    public async Task Unknown_item_category_warns_once_per_item_not_per_employee()
+    {
+        var actor = await _db.AdminActorAsync();
+        var branch = await _db.CreateBranchAsync("CN2", "فرع تصنيف غير معروف");
+
+        var employees = new List<Guid>();
+        for (var i = 1; i <= 2; i++)
+        {
+            var id = Guid.CreateVersion7();
+            await _db.EmployeeRepo.CreateAsync(id, new EmployeeInput
+            {
+                Code = $"CN2-{i}", NameAr = $"موظف تصنيف {i}",
+                BranchId = branch, HireDate = new DateTime(2025, 1, 1),
+                IsActive = true
+            }, actor.UserId);
+            await ExecAsync("""
+                INSERT INTO payroll_employee_profiles (employee_id, status)
+                VALUES (@employee, 'approved')
+                """, new { employee = id });
+            employees.Add(id);
+        }
+
+        var earnId = Guid.CreateVersion7();
+        await ExecAsync("""
+            INSERT INTO payroll_items (id, code, name_ar, category_code)
+            VALUES (@id, 'CN2_EARN', 'راتب ثابت', 'earning')
+            """, new { id = earnId });
+        var unknownId = Guid.CreateVersion7();
+        await ExecAsync("""
+            INSERT INTO payroll_items (id, code, name_ar, category_code)
+            VALUES (@id, 'CN2_SALARY', 'بدل سكن', 'salary')
+            """, new { id = unknownId });
+        foreach (var employee in employees)
+        {
+            await ExecAsync("""
+                INSERT INTO payroll_employee_items
+                    (id, employee_id, payroll_item_id, is_active, amount)
+                VALUES (@id, @employee, @item, true, 3000)
+                """, new
+            {
+                id = Guid.CreateVersion7(), employee, item = earnId
+            });
+            await ExecAsync("""
+                INSERT INTO payroll_employee_items
+                    (id, employee_id, payroll_item_id, is_active, amount)
+                VALUES (@id, @employee, @item, true, 1000)
+                """, new
+            {
+                id = Guid.CreateVersion7(), employee, item = unknownId
+            });
+        }
+
+        var runRepo = new PayrollRunRepository(_db.Factory);
+        var runId = await runRepo.CreateAsync(new PayrollRun
+        {
+            Id = Guid.CreateVersion7(), Status = PayrollRunStatuses.Draft,
+            RunType = PayrollRunTypes.Regular, BranchId = branch,
+            SalaryFrom = new DateOnly(2026, 12, 1),
+            SalaryTo = new DateOnly(2026, 12, 31),
+            VariablesFrom = new DateOnly(2026, 11, 24),
+            VariablesTo = new DateOnly(2026, 12, 23)
+        }, actor.UserId);
+
+        var summary = await RunService().CalculateRunAsync(
+            runId, "test-unknown-category", null, new[] { branch });
+        var issues = await runRepo.ListIssuesAsync(runId);
+        var warnings = issues.Where(x =>
+            x.Code == PayrollItemCategoryWarning.Code).ToList();
+
+        // موظفان بنفس البند: تحذير واحد باسمه وتصنيفه، شدّته تنبيه
+        // لا منع — فالدورة محسوبة لا محتاجة تصحيحاً بسبب التحذير.
+        Assert.Single(warnings);
+        Assert.Equal(PayrollIssueSeverities.Warning, warnings[0].Severity);
+        Assert.Contains("بدل سكن", warnings[0].Message);
+        Assert.Contains("salary", warnings[0].Message);
+        Assert.Contains("بنود المرتبات", warnings[0].Message);
+        Assert.False(string.IsNullOrWhiteSpace(warnings[0].MessageEn));
+        Assert.Equal(PayrollRunStatuses.Calculated, summary.Status);
+        Assert.Equal(2, summary.CalculatedCount);
+
+        // إعادة الحساب تمسح الملاحظات وتعيد توليدها: يبقى تحذير واحد.
+        await RunService().CalculateRunAsync(
+            runId, "test-unknown-category", null, new[] { branch });
+        var recalculated = await runRepo.ListIssuesAsync(runId);
+        Assert.Single(recalculated, x =>
+            x.Code == PayrollItemCategoryWarning.Code);
+    }
 }

@@ -192,6 +192,9 @@ public sealed partial class PayrollRunCalculationService
         var skipped = 0;
         var failed = 0; var notCalculated = new List<Employee>();
         var calculatedIds = new HashSet<Guid>();
+        // تحذير تصنيف البند غير المعروف مرة واحدة لكل بند في الدورة كلها،
+        // لا مرة لكل موظف فُعِّل له البند.
+        var unknownCategoryWarned = new HashSet<Guid>();
 
         foreach (var batch in employees.Chunk(BatchSize))
         {
@@ -228,7 +231,7 @@ public sealed partial class PayrollRunCalculationService
                     await CalculateEmployeeAsync(run, employee, companyId, items, versions, formulas,
                         companyTaxPolicy, exemptions, healthRule, taxSettings, appSettings, grossUpRules, cutoffDate,
                         calculationVersion, actor, policies, itemPolicies, providerContext,
-                        netRoundingStep, ct);
+                        netRoundingStep, unknownCategoryWarned, ct);
                     calculated++; calculatedIds.Add(employee.Id);
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Calculated, employee.BranchId, null,

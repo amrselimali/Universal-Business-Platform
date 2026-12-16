@@ -203,7 +203,7 @@ public sealed class PayrollSetupDbTests : IClassFixture<TestDb>
         var steps = (await Service().GetStepsAsync(actor))
             .ToDictionary(s => s.Code);
 
-        Assert.Equal(7, steps.Count);
+        Assert.Equal(8, steps.Count);
         Assert.True(steps[PayrollSetupStepCodes.ItemsPolicies].IsDone);
         Assert.False(steps[PayrollSetupStepCodes.Employees].IsDone);
         Assert.True(steps[PayrollSetupStepCodes.Employees].Counts
@@ -213,7 +213,50 @@ public sealed class PayrollSetupDbTests : IClassFixture<TestDb>
         Assert.True(steps[PayrollSetupStepCodes.Validation].IsDone);
         Assert.Equal(9, steps[PayrollSetupStepCodes.Validation].Counts
             .EnabledChecks);
+        // الإعداد الجاهز فعّل تقريب الصرف فخطوته تم بحالته الحقيقية.
+        Assert.True(steps[PayrollSetupStepCodes.NetRounding].IsDone);
+        Assert.True(steps[PayrollSetupStepCodes.NetRounding].Counts
+            .NetRoundingEnabled);
         Assert.False(steps[PayrollSetupStepCodes.Permissions].IsDone);
+    }
+
+    [Fact]
+    public async Task Net_rounding_step_and_preset_preview_reflect_real_state()
+    {
+        var actor = await _db.AdminActorAsync();
+        var validation = new PayrollValidationRepository(_db.Factory);
+        var output = await validation.GetOutputSettingsAsync();
+        output.NetRoundingEnabled = false;
+        output.NetRoundingStep = 10m;
+        await validation.SaveOutputSettingsAsync(output, actor.UserId);
+
+        // الخطوة تعكس الحالة الحقيقية: غير مفعّل بقيمة مضبوطة 10.
+        var steps = (await Service().GetStepsAsync(actor))
+            .ToDictionary(s => s.Code);
+        Assert.False(steps[PayrollSetupStepCodes.NetRounding].IsDone);
+        Assert.False(steps[PayrollSetupStepCodes.NetRounding].Counts
+            .NetRoundingEnabled);
+        Assert.Equal(10m, steps[PayrollSetupStepCodes.NetRounding].Counts
+            .NetRoundingStep);
+
+        // المعاينة تذكر التقريب بقيمته قبل التطبيق ولا تطبّقه صامتاً.
+        var preview = await Service().PreviewPresetAsync(actor);
+        var rounding = Assert.Single(preview, p =>
+            p.Code == PayrollSetupPreviewCodes.NetRounding);
+        Assert.Equal(10m, rounding.Value);
+        Assert.False((await validation.GetOutputSettingsAsync())
+            .NetRoundingEnabled);
+
+        // التأكيد وحده يفعّله، بقيمته المضبوطة كما هي.
+        await Service().ApplyPresetAsync(actor);
+        var after = await validation.GetOutputSettingsAsync();
+        Assert.True(after.NetRoundingEnabled);
+        Assert.Equal(10m, after.NetRoundingStep);
+
+        var previewAfter = await Service().PreviewPresetAsync(actor);
+        Assert.Contains(previewAfter, p =>
+            p.Code == PayrollSetupPreviewCodes.NetRoundingOn
+            && p.Value == 10m);
     }
 
     [Fact]

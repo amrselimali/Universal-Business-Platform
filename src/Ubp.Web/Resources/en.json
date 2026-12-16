@@ -2121,6 +2121,7 @@
   "validation.payroll_comprehensive_health_status_unknown": "Comprehensive health status '{code}' does not exist — pick one from the comprehensive health statuses screen.",
   "validation.payroll_nationality_unknown": "Nationality '{code}' is not recognized — pick Egyptian or non-Egyptian.",
   "validation.payroll_run_required": "Select a payroll run - a payroll-method settlement posts together with the run",
+  "validation.payroll_item_category_unknown": "Unknown payroll item category - choose earning or deduction in the Payroll Items screen",
   "validation.payroll_item_required": "Select the payroll item the settlement is linked to - its nature drives the entry direction",
   "validation.payroll_source_provider_unknown": "The data-source provider is not registered - pick a provider from the approved list.",
   "validation.payroll_source_aggregation_unknown": "The aggregation code is not supported - pick one from the list (SUM / COUNT / COUNT DISTINCT / AVG / MIN / MAX).",
@@ -2580,6 +2581,10 @@
   ,"payroll.loans.payroll_item": "Linked payroll item"
   ,"payroll.items.nature_addition": "Addition"
   ,"payroll.items.nature_deduction": "Deduction"
+  ,"payroll.items.category": "Category"
+  ,"payroll.items.category_earning": "Earning"
+  ,"payroll.items.category_deduction": "Deduction"
+  ,"payroll.items.category_unknown": "unknown category - fix it to earning or deduction"
   ,"payroll.items.manual_sort_code": "Manual code (column order)"
   ,"payroll.items.manual_sort_code_hint": "Optional number: result columns and statements are ordered by it ascending; blank appears after numbered items. Duplicates allowed."
   ,"booking.price_adjust.action": "Correct price"
@@ -3323,7 +3328,7 @@
   "screen.payroll_setup": "Payroll Setup",
   "payroll.setup.hint": "Payroll setup steps in order, each with its status from actual data and links to its screens, plus a one-click ready setup that sets common values in the existing settings.",
   "payroll.setup.preset": "One-click ready setup",
-  "payroll.setup.preset_hint": "Sets common values in existing settings only: extra attendance rules on shift policies (fixed divisor 30, incomplete-punch completion, apply inside the cycle, paid leave clears absence, no-attendance warning), missing-day keys on the absence-deduction policy, basic checks and gates at warning severity, and holding uncollected commission when the commission engine is configured with an item. It creates no shifts or items and touches no configured rates, tables, or limits; every value stays editable afterwards from its own screen.",
+  "payroll.setup.preset_hint": "Sets common values in existing settings only: extra attendance rules on shift policies (fixed divisor 30, incomplete-punch completion, apply inside the cycle, paid leave clears absence, no-attendance warning), missing-day keys on the absence-deduction policy, basic checks and gates at warning severity, holding uncollected commission when the commission engine is configured with an item, and enabling net pay rounding at its configured step. It creates no shifts or items and touches no configured rates, tables, or limits; every value stays editable afterwards from its own screen.",
   "payroll.setup.preset_preview": "Show what will change",
   "payroll.setup.preset_changes": "What will change on confirmation:",
   "payroll.setup.preset_result": "Ready setup result:",
@@ -3335,6 +3340,8 @@
   "payroll.setup.preview_checks": "Enable {0} basic checks and gates at warning severity (never blocking), keeping their configured limits and scope.",
   "payroll.setup.preview_hold_uncollected": "Enable holding uncollected commission in the commission engine (configured item unchanged).",
   "payroll.setup.preview_hold_uncollected_missing": "The commission engine has no payroll item configured — holding uncollected will not be enabled until you choose the item in Execution Commissions & Session Fees.",
+  "payroll.setup.preview_net_rounding": "Enable net pay rounding to the nearest {0} in the output settings (its configured step unchanged; adjustable or switchable off afterwards in Validation & Outputs).",
+  "payroll.setup.preview_net_rounding_on": "Net pay rounding is already enabled to the nearest {0} - it stays as it is.",
   "payroll.setup.steps": "Setup steps",
   "payroll.setup.step": "Step",
   "payroll.setup.status": "Status",
@@ -3355,6 +3362,8 @@
   "payroll.setup.step_commissions_hint": "Enable the commission engine with a payroll item, item rules, and employee exceptions as needed.",
   "payroll.setup.step_validation": "Validation and outputs",
   "payroll.setup.step_validation_hint": "Pre-calculation gates, pre-approval checks, and output settings.",
+  "payroll.setup.step_net_rounding": "Net pay rounding",
+  "payroll.setup.step_net_rounding_hint": "Optional: each employee's net is rounded at run calculation to the nearest configured step and that rounded net is the paid amount. Enable, adjust, or switch it off in Validation & Outputs, or let the ready setup above enable it after preview.",
   "payroll.setup.step_permissions": "New screen permissions",
   "payroll.setup.step_permissions_hint": "Grant view of the Payroll Setup, Commissions, and Validation & Outputs screens to the relevant roles.",
   "payroll.setup.step_permissions_link": "Roles and permissions",
@@ -3364,6 +3373,8 @@
   "payroll.setup.detail_attendance_rules": "Common rules on {0} of {1} shifts, missing-day keys {2}",
   "payroll.setup.detail_commissions": "Engine {0}, {1} active item rules, {2} employee exceptions",
   "payroll.setup.detail_validation": "{0} of {1} checks and gates enabled",
+  "payroll.setup.detail_net_rounding_on": "On - net is rounded to the nearest {0} at run calculation",
+  "payroll.setup.detail_net_rounding_off": "Off - net is paid exactly as calculated (configured step {0})",
   "payroll.setup.detail_permissions": "View granted for {0} of {1} new screens",
   "payroll.runs.result_employee": "Employee",
   "payroll.runs.result_currency": "Currency",

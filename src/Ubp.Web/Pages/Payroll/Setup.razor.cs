@@ -60,6 +60,13 @@ public partial class Setup
 
 	private void CancelPreview() => _preview = null;
 
+	/// <summary>وسيط نص بند المعاينة: قيمة التقريب لبندي التقريب، والعدد لغيرهما.</summary>
+	private static object PreviewArg(PayrollSetupPreviewItem item) =>
+		item.Code is PayrollSetupPreviewCodes.NetRounding
+			or PayrollSetupPreviewCodes.NetRoundingOn
+			? item.Value.ToString("0.##")
+			: item.Count;
+
 	/// <summary>روابط شاشات كل خطوة (مسار + مفتاح ترجمة لاسم الرابط).</summary>
 	private static IReadOnlyList<(string Route, string LabelKey)> LinksFor(string code) =>
 		code switch
@@ -88,6 +95,10 @@ public partial class Setup
 				("/payroll/commissions", "screen.payroll_commissions")
 			},
 			PayrollSetupStepCodes.Validation => new[]
+			{
+				("/payroll/validation-outputs", "screen.payroll_validation_outputs")
+			},
+			PayrollSetupStepCodes.NetRounding => new[]
 			{
 				("/payroll/validation-outputs", "screen.payroll_validation_outputs")
 			},
@@ -120,6 +131,11 @@ public partial class Setup
 				c.ActiveCommissionRules, c.ActiveCommissionExceptions),
 			PayrollSetupStepCodes.Validation => T.T(
 				"payroll.setup.detail_validation", c.EnabledChecks, c.TotalChecks),
+			PayrollSetupStepCodes.NetRounding => T.T(
+				c.NetRoundingEnabled && c.NetRoundingStep > 0
+					? "payroll.setup.detail_net_rounding_on"
+					: "payroll.setup.detail_net_rounding_off",
+				c.NetRoundingStep.ToString("0.##")),
 			_ => T.T("payroll.setup.detail_permissions",
 				c.PermissionScreensGranted, c.PermissionScreensTotal)
 		};

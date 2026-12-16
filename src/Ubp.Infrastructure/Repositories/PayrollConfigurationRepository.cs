@@ -254,4 +254,28 @@ public sealed partial class PayrollConfigurationRepository : IPayrollConfigurati
         if (rows == 0)
             throw new ValidationAppException("validation.not_found");
     }
+
+    /// <summary>
+    /// تصحيح تصنيف البند وحده: UPDATE على عمود واحد، وبقيمة معروفة فقط
+    /// (استحقاق/خصم) فلا يُكتب تصنيف غير معروف جديد من أي مسار — وهو
+    /// مكان إصلاح ما تنبّه عليه ملاحظات الدورة من شاشة بنود المرتبات.
+    /// </summary>
+    public async Task UpdateItemCategoryAsync(Guid itemId, string categoryCode,
+        CancellationToken ct = default)
+    {
+        if (!PayrollItemCategories.IsKnown(categoryCode))
+            throw new ValidationAppException(
+                "validation.payroll_item_category_unknown");
+        var normalized = string.Equals(categoryCode,
+                PayrollItemCategories.Earning, StringComparison.OrdinalIgnoreCase)
+            ? PayrollItemCategories.Earning
+            : PayrollItemCategories.Deduction;
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_items SET category_code = @normalized
+            WHERE id = @itemId
+            """, new { itemId, normalized }, cancellationToken: ct));
+        if (rows == 0)
+            throw new ValidationAppException("validation.not_found");
+    }
 }

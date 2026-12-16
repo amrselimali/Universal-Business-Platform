@@ -19,6 +19,23 @@ public static class PayrollLiveDeductionItemCodes
     };
 }
 
+/// <summary>
+/// تصنيف بند المرتبات (category_code): قيمتان معروفتان فقط — استحقاق
+/// يزيد الإجمالي، وخصم ينقص الصافي. أي قيمة أخرى (من استيراد أو بيانات
+/// قديمة) غير معروفة، والحساب القائم يعامل كل ما ليس استحقاقاً خصماً؛
+/// لذلك يُنبَّه عليها في ملاحظات الدورة بدل قلب الصافي بصمت.
+/// </summary>
+public static class PayrollItemCategories
+{
+    public const string Earning = "earning";
+    public const string Deduction = "deduction";
+
+    /// <summary>هل التصنيف معروف للحساب كما هو مكتوب تماماً (بلا تجاهل مسافات)؟</summary>
+    public static bool IsKnown(string? category) =>
+        string.Equals(category, Earning, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(category, Deduction, StringComparison.OrdinalIgnoreCase);
+}
+
 public sealed class PayrollItem
 {
     public Guid Id { get; set; }

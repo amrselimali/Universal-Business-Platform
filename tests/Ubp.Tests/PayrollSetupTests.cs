@@ -14,7 +14,7 @@ public sealed class PayrollSetupTests
     public void Steps_are_missing_on_empty_data_and_done_on_full_data()
     {
         var empty = PayrollSetupSteps.Build(new PayrollSetupCounts());
-        Assert.Equal(7, empty.Count);
+        Assert.Equal(8, empty.Count);
         Assert.All(empty, step => Assert.False(step.IsDone));
 
         var full = PayrollSetupSteps.Build(new PayrollSetupCounts
@@ -27,6 +27,7 @@ public sealed class PayrollSetupTests
             CommissionEngineEnabled = true, CommissionItemSet = true,
             ActiveCommissionRules = 6, ActiveCommissionExceptions = 1,
             EnabledChecks = 9, TotalChecks = 9,
+            NetRoundingEnabled = true, NetRoundingStep = 5m,
             PermissionScreensGranted = 3, PermissionScreensTotal = 3
         });
         Assert.All(full, step => Assert.True(step.IsDone));
@@ -45,6 +46,7 @@ public sealed class PayrollSetupTests
             CommissionEngineEnabled = false, CommissionItemSet = true,
             ActiveCommissionRules = 6,
             EnabledChecks = 2, TotalChecks = 9,
+            NetRoundingEnabled = false, NetRoundingStep = 5m,
             PermissionScreensGranted = 1, PermissionScreensTotal = 3
         }).ToDictionary(s => s.Code, s => s.IsDone);
 
@@ -54,6 +56,8 @@ public sealed class PayrollSetupTests
         Assert.False(steps[PayrollSetupStepCodes.AttendanceRules]);
         Assert.False(steps[PayrollSetupStepCodes.Commissions]);
         Assert.True(steps[PayrollSetupStepCodes.Validation]);
+        // تقريب غير مفعّل: الخطوة ناقصة ولو كانت قيمته مضبوطة.
+        Assert.False(steps[PayrollSetupStepCodes.NetRounding]);
         Assert.False(steps[PayrollSetupStepCodes.Permissions]);
     }
 
@@ -104,5 +108,41 @@ public sealed class PayrollSetupTests
         Assert.True(PayrollSetupPreset.HasMissingDayKeys(policy));
         Assert.Equal("{\"hours_per_day\":7.5,\"weekend_days\":\"Friday\"}",
             policy.Parameters);
+    }
+
+    [Fact]
+    public void Preset_enables_net_rounding_keeping_configured_step_and_outputs()
+    {
+        var settings = new PayrollOutputSettings
+        {
+            NetRoundingEnabled = false, NetRoundingStep = 10m,
+            ShowRegisterTotals = false, GroupAttendanceItems = true,
+            AttendanceGroupLabelAr = "حضور"
+        };
+
+        PayrollSetupPreset.ApplyToOutputSettings(settings);
+
+        Assert.True(settings.NetRoundingEnabled);
+        // القيمة المضبوطة كما هي، وبقية إعدادات المخرجات لا تُمسّ.
+        Assert.Equal(10m, settings.NetRoundingStep);
+        Assert.False(settings.ShowRegisterTotals);
+        Assert.True(settings.GroupAttendanceItems);
+        Assert.Equal("حضور", settings.AttendanceGroupLabelAr);
+    }
+
+    [Fact]
+    public void Preset_net_rounding_invalid_step_falls_back_to_model_default()
+    {
+        var settings = new PayrollOutputSettings
+        {
+            NetRoundingEnabled = false, NetRoundingStep = 0m
+        };
+
+        PayrollSetupPreset.ApplyToOutputSettings(settings);
+
+        Assert.True(settings.NetRoundingEnabled);
+        Assert.Equal(new PayrollOutputSettings().NetRoundingStep,
+            settings.NetRoundingStep);
+        Assert.Equal(5m, settings.NetRoundingStep);
     }
 }

@@ -42,6 +42,13 @@ public interface IPayrollConfigurationRepository
     Task UpdateItemManualSortCodeAsync(Guid itemId, int? manualSortCode,
         CancellationToken ct = default);
     /// <summary>
+    /// تصحيح تصنيف البند وحده (استحقاق/خصم فقط): مكان إصلاح التصنيف
+    /// غير المعروف الذي تنبّه عليه ملاحظات الدورة — لا يمسّ طبيعة ولا
+    /// حساباً ولا أي قيمة أخرى، وتصنيف غير معروف يُرفض فلا يُكتب جديداً.
+    /// </summary>
+    Task UpdateItemCategoryAsync(Guid itemId, string categoryCode,
+        CancellationToken ct = default);
+    /// <summary>
     /// مزامنة حسابات بنود المرتبات المزروعة مع افتراضيات الترحيل الحية عند ضبطها
     /// من شاشة الإعدادات (فخ 0260: بذر 0239/0240 بلا افتراضيات يترك الحساب NULL
     /// إلى الأبد). تتبع البنودُ الحسابَ الحي: بنود الخصم المزروعة (LOAN / PENALTY /

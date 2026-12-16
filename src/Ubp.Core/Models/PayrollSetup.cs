@@ -15,6 +15,7 @@ public static class PayrollSetupStepCodes
     public const string AttendanceRules = "attendance_rules";
     public const string Commissions = "commissions";
     public const string Validation = "validation";
+    public const string NetRounding = "net_rounding";
     public const string Permissions = "permissions";
 }
 
@@ -41,6 +42,10 @@ public sealed class PayrollSetupCounts
     public int ActiveCommissionExceptions { get; set; }
     public int EnabledChecks { get; set; }
     public int TotalChecks { get; set; }
+    /// <summary>تقريب صرف الصافي مفعّل فعلاً في إعدادات المخرجات (0294).</summary>
+    public bool NetRoundingEnabled { get; set; }
+    /// <summary>قيمة تقريب الصافي المضبوطة: يُقرَّب الصافي لأقرب مضاعف لها.</summary>
+    public decimal NetRoundingStep { get; set; }
     /// <summary>شاشات جديدة (عمولات/فحوصات/إعداد) لها منح عرض واحد على الأقل.</summary>
     public int PermissionScreensGranted { get; set; }
     public int PermissionScreensTotal { get; set; } = 3;
@@ -71,6 +76,10 @@ public static class PayrollSetupSteps
                 && c.ActiveCommissionRules > 0, c),
         new PayrollSetupStep(PayrollSetupStepCodes.Validation,
             c.TotalChecks > 0 && c.EnabledChecks > 0, c),
+        // تقريب صرف الصافي خطوة واضحة بحالته الحقيقية: مفعّل بقيمته أو
+        // غير مفعّل — فلا يفاجأ المستخدم بصافي غير مقرب دون أن يرى السبب.
+        new PayrollSetupStep(PayrollSetupStepCodes.NetRounding,
+            c.NetRoundingEnabled && c.NetRoundingStep > 0, c),
         new PayrollSetupStep(PayrollSetupStepCodes.Permissions,
             c.PermissionScreensTotal > 0
                 && c.PermissionScreensGranted >= c.PermissionScreensTotal, c)
@@ -130,6 +139,18 @@ public static class PayrollSetupPreset
     }
 
     /// <summary>
+    /// يفعّل تقريب صرف الصافي في إعدادات المخرجات القائمة بقيمته
+    /// المضبوطة كما هي — لا يغيّر القيمة ولا بقية إعدادات المخرجات؛
+    /// وقيمة غير صالحة (صفر أو أقل) تعود لافتراضي النموذج القائم.
+    /// </summary>
+    public static void ApplyToOutputSettings(PayrollOutputSettings settings)
+    {
+        settings.NetRoundingEnabled = true;
+        if (settings.NetRoundingStep <= 0)
+            settings.NetRoundingStep = new PayrollOutputSettings().NetRoundingStep;
+    }
+
+    /// <summary>
     /// الفحوصات والبوابات الأساسية التي يفعّلها الإعداد الجاهز بشدّة تنبيه
     /// (لا منع) — حدودها ونطاق تطبيقها المضبوطان لا يُمسّان.
     /// </summary>
@@ -149,9 +170,11 @@ public static class PayrollSetupPreset
 
 /// <summary>
 /// بند واحد في قائمة ما سيغيّره الإعداد الجاهز قبل التطبيق: كود للترجمة،
-/// عدد متأثر، وهل هو خطوة ناقصة (لا سياسة/لا بند) بدل تغيير فعلي.
+/// عدد متأثر، وهل هو خطوة ناقصة (لا سياسة/لا بند) بدل تغيير فعلي،
+/// وقيمة عشرية عند الحاجة (قيمة تقريب الصافي التي ستُفعَّل بها).
 /// </summary>
-public sealed record PayrollSetupPreviewItem(string Code, int Count, bool IsMissing);
+public sealed record PayrollSetupPreviewItem(string Code, int Count, bool IsMissing,
+    decimal Value = 0m);
 
 public static class PayrollSetupPreviewCodes
 {
@@ -162,4 +185,6 @@ public static class PayrollSetupPreviewCodes
     public const string Checks = "checks";
     public const string HoldUncollected = "hold_uncollected";
     public const string HoldUncollectedMissing = "hold_uncollected_missing";
+    public const string NetRounding = "net_rounding";
+    public const string NetRoundingOn = "net_rounding_on";
 }

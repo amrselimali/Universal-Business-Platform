@@ -2121,6 +2121,7 @@
   "validation.payroll_comprehensive_health_status_unknown": "حالة التأمين الصحي الشامل «{code}» غير موجودة — اختر حالة من شاشة حالات التأمين الصحي الشامل.",
   "validation.payroll_nationality_unknown": "الجنسية «{code}» غير معتمدة — اختر مصري أو غير مصري.",
   "validation.payroll_run_required": "اختر دورة المرتبات — التسوية «ضمن المرتب» تُرحَّل مع ترحيل الدورة",
+  "validation.payroll_item_category_unknown": "تصنيف بند المرتبات غير معروف — اختر «استحقاق» أو «خصم» من شاشة بنود المرتبات",
   "validation.payroll_item_required": "اختر بند المرتب الذي تُربط به التسوية — طبيعته تحدد اتجاه القيد",
   "validation.payroll_source_provider_unknown": "مزود مصدر البيانات غير مسجل — اختر Provider من القائمة المعتمدة.",
   "validation.payroll_source_aggregation_unknown": "كود التجميع غير معتمد — اختر من القائمة (SUM / COUNT / COUNT DISTINCT / AVG / MIN / MAX).",
@@ -2580,6 +2581,10 @@
   ,"payroll.loans.payroll_item": "بند المرتب المربوط"
   ,"payroll.items.nature_addition": "إضافة"
   ,"payroll.items.nature_deduction": "خصم"
+  ,"payroll.items.category": "التصنيف"
+  ,"payroll.items.category_earning": "استحقاق"
+  ,"payroll.items.category_deduction": "خصم"
+  ,"payroll.items.category_unknown": "تصنيف غير معروف — صحّحه إلى استحقاق أو خصم"
   ,"payroll.items.manual_sort_code": "الكود اليدوي (ترتيب الأعمدة)"
   ,"payroll.items.manual_sort_code_hint": "رقم اختياري: أعمدة النتائج والكشوف تظهر بترتيبه تصاعدياً، والفارغ يظهر بعد المرقّمين. التكرار مسموح."
   ,"booking.price_adjust.action": "تصحيح سعر"
@@ -3323,7 +3328,7 @@
   "screen.payroll_setup": "إعداد المرتبات",
   "payroll.setup.hint": "خطوات إعداد المرتبات بالترتيب مع حالة كل خطوة من البيانات الفعلية وروابط شاشاتها، وإعداد جاهز بضغطة واحدة يضبط القيم الشائعة في الإعدادات القائمة.",
   "payroll.setup.preset": "الإعداد الجاهز بضغطة واحدة",
-  "payroll.setup.preset_hint": "يضبط قيماً شائعة في الإعدادات القائمة فقط: قواعد حضور إضافية على سياسات الوردية (مقسوم ثابت 30، استكمال بصمة ناقصة، تطبيق داخل الدورة، إجازة مدفوعة تمسح غياب، تنبيه بلا حضور)، مفاتيح اليوم المفقود على سياسة خصم الغياب، فحوصات وبوابات أساسية بشدّة تنبيه، وإيقاف عمولة غير المحصّل إن كان محرك العمولات مضبوطاً ببند. لا ينشئ ورديات ولا بنوداً ولا يمس النسب والجداول والحدود المضبوطة، وكل قيمة قابلة للتعديل بعدها من شاشتها.",
+  "payroll.setup.preset_hint": "يضبط قيماً شائعة في الإعدادات القائمة فقط: قواعد حضور إضافية على سياسات الوردية (مقسوم ثابت 30، استكمال بصمة ناقصة، تطبيق داخل الدورة، إجازة مدفوعة تمسح غياب، تنبيه بلا حضور)، مفاتيح اليوم المفقود على سياسة خصم الغياب، فحوصات وبوابات أساسية بشدّة تنبيه، وإيقاف عمولة غير المحصّل إن كان محرك العمولات مضبوطاً ببند، وتفعيل تقريب صرف الصافي بقيمته المضبوطة. لا ينشئ ورديات ولا بنوداً ولا يمس النسب والجداول والحدود المضبوطة، وكل قيمة قابلة للتعديل بعدها من شاشتها.",
   "payroll.setup.preset_preview": "عرض ما سيتغير",
   "payroll.setup.preset_changes": "ما سيتغير عند التأكيد:",
   "payroll.setup.preset_result": "نتيجة الإعداد الجاهز:",
@@ -3335,6 +3340,8 @@
   "payroll.setup.preview_checks": "تفعيل {0} فحصاً وبوابة أساسية بشدّة تنبيه (لا منع)، بحدودها ونطاقها المضبوطين كما هما.",
   "payroll.setup.preview_hold_uncollected": "تفعيل إيقاف عمولة غير المحصّل في محرك العمولات (البند المضبوط كما هو).",
   "payroll.setup.preview_hold_uncollected_missing": "محرك العمولات بلا بند مرتبات مضبوط — لن يُفعَّل إيقاف غير المحصّل حتى تختار البند من شاشة عمولات التنفيذ وأجر الجلسة.",
+  "payroll.setup.preview_net_rounding": "تفعيل تقريب صرف الصافي لأقرب {0} في إعدادات المخرجات (قيمته المضبوطة كما هي، وقابلة للتعديل أو الإيقاف بعدها من شاشة فحوصات ومخرجات المرتبات).",
+  "payroll.setup.preview_net_rounding_on": "تقريب صرف الصافي مفعّل أصلاً لأقرب {0} — يبقى كما هو.",
   "payroll.setup.steps": "خطوات الإعداد",
   "payroll.setup.step": "الخطوة",
   "payroll.setup.status": "الحالة",
@@ -3355,6 +3362,8 @@
   "payroll.setup.step_commissions_hint": "فعّل محرك العمولات ببند مرتبات وقواعد أصناف واستثناءات موظفين عند الحاجة.",
   "payroll.setup.step_validation": "الفحوصات والمخرجات",
   "payroll.setup.step_validation_hint": "بوابات قبل الحساب وفحوصات قبل الاعتماد وإعدادات المخرجات.",
+  "payroll.setup.step_net_rounding": "تقريب صرف الصافي",
+  "payroll.setup.step_net_rounding_hint": "اختياري: يُقرَّب صافي كل موظف عند حساب الدورة لأقرب قيمة مضبوطة ويكون هو مبلغ الصرف. يُفعَّل ويُضبط أو يُوقف من شاشة فحوصات ومخرجات المرتبات، أو يفعّله الإعداد الجاهز أعلاه بعد معاينته.",
   "payroll.setup.step_permissions": "صلاحيات الشاشات الجديدة",
   "payroll.setup.step_permissions_hint": "امنح عرض شاشات إعداد المرتبات والعمولات والفحوصات والمخرجات للأدوار المعنية.",
   "payroll.setup.step_permissions_link": "الأدوار والصلاحيات",
@@ -3364,6 +3373,8 @@
   "payroll.setup.detail_attendance_rules": "قواعد شائعة على {0} من {1} وردية، ومفاتيح اليوم المفقود {2}",
   "payroll.setup.detail_commissions": "المحرك {0}، {1} قاعدة صنف مفعّلة، {2} استثناء موظف",
   "payroll.setup.detail_validation": "{0} من {1} فحص وبوابة مفعّلة",
+  "payroll.setup.detail_net_rounding_on": "مفعّل — يُقرَّب الصافي لأقرب {0} عند حساب الدورة",
+  "payroll.setup.detail_net_rounding_off": "غير مفعّل — يُصرف الصافي كما حُسب بالضبط (القيمة المضبوطة {0})",
   "payroll.setup.detail_permissions": "منح عرض لـ {0} من {1} شاشة جديدة",
   "payroll.runs.result_employee": "الموظف",
   "payroll.runs.result_currency": "العملة",

@@ -32,7 +32,7 @@ else
 						             ? Icons.Material.Filled.WarningAmber
 						             : Icons.Material.Filled.CheckCircle)"
 					             IconColor="@(item.IsMissing ? Color.Warning : Color.Success)">
-						@T.T($"payroll.setup.preview_{item.Code}", item.Count)
+						@T.T($"payroll.setup.preview_{item.Code}", PreviewArg(item))
 					</MudListItem>
 				}
 			</MudList>

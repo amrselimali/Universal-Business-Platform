@@ -29,7 +29,12 @@ else
 			<MudGrid>
 				<MudItem xs="12" md="3"><MudTextField @bind-Value="_newCode" Label="الكود" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudTextField @bind-Value="_newName" Label="الاسم العربي" Variant="Variant.Outlined" /></MudItem>
-				<MudItem xs="12" md="3"><MudTextField @bind-Value="_newCategory" Label="التصنيف" Variant="Variant.Outlined" /></MudItem>
+				<MudItem xs="12" md="3">
+					<MudSelect T="string" @bind-Value="_newCategory" Label="@T.T("payroll.items.category")" Variant="Variant.Outlined" Required="true">
+						<MudSelectItem T="string" Value="@PayrollItemCategories.Earning">@T.T("payroll.items.category_earning")</MudSelectItem>
+						<MudSelectItem T="string" Value="@PayrollItemCategories.Deduction">@T.T("payroll.items.category_deduction")</MudSelectItem>
+					</MudSelect>
+				</MudItem>
 				<MudItem xs="12" md="3">
 					<MudSelect T="string" @bind-Value="_newNature" Label="طبيعة البند" Variant="Variant.Outlined" Required="true">
 						<MudSelectItem T="string" Value="@PayrollItemNatures.Addition">إضافة</MudSelectItem>
@@ -94,7 +99,7 @@ else
 				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
 				<MudTd>@(context.ManualSortCode?.ToString() ?? "—")</MudTd>
 				<MudTd>@context.NameAr</MudTd>
-				<MudTd>@context.CategoryCode</MudTd>
+				<MudTd>@CategoryLabel(context)</MudTd>
 				<MudTd>@(context.Nature == PayrollItemNatures.Deduction ? "خصم" : "إضافة")</MudTd>
 				<MudTd>@(context.AccountName ?? (context.AccountId is null ? "—" : context.AccountId.ToString()))</MudTd>
 				<MudTd>@(context.IsVariable ? "نعم" : "لا")</MudTd>
@@ -104,6 +109,15 @@ else
 					@if (_editingId == context.Id)
 					{
 						<div class="d-flex gap-2">
+							<MudSelect T="string" @bind-Value="_editCategory" Dense="true" Variant="Variant.Outlined"
+							           Label="@T.T("payroll.items.category")">
+								<MudSelectItem T="string" Value="@PayrollItemCategories.Earning">@T.T("payroll.items.category_earning")</MudSelectItem>
+								<MudSelectItem T="string" Value="@PayrollItemCategories.Deduction">@T.T("payroll.items.category_deduction")</MudSelectItem>
+								@if (!PayrollItemCategories.IsKnown(_editCategoryOriginal))
+								{
+									<MudSelectItem T="string" Value="@_editCategoryOriginal">@_editCategoryOriginal — @T.T("payroll.items.category_unknown")</MudSelectItem>
+								}
+							</MudSelect>
 							<MudSelect T="string" @bind-Value="_editNature" Dense="true" Variant="Variant.Outlined">
 								<MudSelectItem T="string" Value="@PayrollItemNatures.Addition">إضافة</MudSelectItem>
 								<MudSelectItem T="string" Value="@PayrollItemNatures.Deduction">خصم</MudSelectItem>
@@ -145,11 +159,13 @@ else
 	private bool _showCreate;
 	private string _newCode = "";
 	private string _newName = "";
-	private string _newCategory = "earning";
+	private string _newCategory = PayrollItemCategories.Earning;
 	private string _newNature = PayrollItemNatures.Addition;
 	private Guid? _newAccountId;
 	private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
 	private Guid? _editingId;
+	private string _editCategory = PayrollItemCategories.Earning;
+	private string _editCategoryOriginal = PayrollItemCategories.Earning;
 	private string _editNature = PayrollItemNatures.Addition;
 	private Guid? _editAccountId;
 	private int? _newManualSortCode;
@@ -190,10 +206,23 @@ else
 
 	private void ToggleCreate() => _showCreate = !_showCreate;
 
-	/// <summary>تعديل طبيعة البند وحسابه المربوط لاحقًا (لتفعيل ربط التسويات به) — 0236.</summary>
+	/// <summary>اسم التصنيف للعرض: المعروف باسمه، وغير المعروف كما هو مدخل مع تنبيهه.</summary>
+	private string CategoryLabel(PayrollItem item) =>
+		string.Equals(item.CategoryCode, PayrollItemCategories.Earning,
+			StringComparison.OrdinalIgnoreCase)
+			? T.T("payroll.items.category_earning")
+			: string.Equals(item.CategoryCode, PayrollItemCategories.Deduction,
+				StringComparison.OrdinalIgnoreCase)
+				? T.T("payroll.items.category_deduction")
+				: $"{item.CategoryCode} — {T.T("payroll.items.category_unknown")}";
+
+	/// <summary>تعديل طبيعة البند وحسابه المربوط لاحقًا (لتفعيل ربط التسويات به) — 0236،
+	/// وتصنيفه لتصحيح تصنيف غير معروف تنبّه عليه ملاحظات الدورة.</summary>
 	private void StartEdit(PayrollItem item)
 	{
 		_editingId = item.Id;
+		_editCategory = item.CategoryCode;
+		_editCategoryOriginal = item.CategoryCode;
 		_editNature = item.Nature == PayrollItemNatures.Deduction
 			? PayrollItemNatures.Deduction
 			: PayrollItemNatures.Addition;
@@ -257,9 +286,16 @@ else
 			if (_editIgnoreProfitPercent != _editIgnoreProfitOriginal)
 				await PayrollConfiguration.UpdateItemCommissionIgnoreProfitAsync(itemId,
 					_editIgnoreProfitPercent);
+			// تصحيح التصنيف على عمود واحد مستقل، وبقيمة معروفة فقط —
+			// إبقاء القيمة غير المعروفة كما هي لا يكتب شيئاً.
+			if (!string.Equals(_editCategory, _editCategoryOriginal,
+				    StringComparison.OrdinalIgnoreCase)
+			    && PayrollItemCategories.IsKnown(_editCategory))
+				await PayrollConfiguration.UpdateItemCategoryAsync(itemId,
+					_editCategory);
 			await ReloadItemsAsync();
 			_editingId = null;
-			Snackbar.Add("تم تحديث طبيعة البند وحسابه المربوط.", Severity.Success);
+			Snackbar.Add("تم تحديث البند.", Severity.Success);
 		}
 		catch (AppException ex)
 		{
