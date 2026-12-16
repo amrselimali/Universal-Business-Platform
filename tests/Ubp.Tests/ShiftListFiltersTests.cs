@@ -12,15 +12,19 @@ public sealed class ShiftListFiltersTests
     private static readonly string RepoRoot = FindRepoRoot();
 
     [Fact]
-    public void Default_from_is_the_24th_of_the_previous_month()
+    public void Default_from_is_the_last_24th_that_passed()
     {
+        // قبل 24: البداية 24 من الشهر السابق.
         Assert.Equal(new DateTime(2026, 11, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 12, 16)));
+        Assert.Equal(new DateTime(2026, 11, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 12, 23)));
         Assert.Equal(new DateTime(2026, 11, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 12, 1)));
-        Assert.Equal(new DateTime(2026, 11, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 12, 31)));
-        // بداية السنة: الشهر السابق هو ديسمبر من السنة الماضية.
+        // يوم 24 نفسه وما بعده: البداية 24 من نفس الشهر (دورة المرتبات 24 → 23).
+        Assert.Equal(new DateTime(2026, 12, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 12, 24)));
+        Assert.Equal(new DateTime(2026, 12, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 12, 25)));
+        Assert.Equal(new DateTime(2026, 12, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 12, 31)));
+        // بداية السنة: 5/1 ⇒ 24 من ديسمبر السابق.
         Assert.Equal(new DateTime(2025, 12, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 1, 5)));
-        // مارس: الشهر السابق فبراير، ويوم 24 موجود دائماً.
-        Assert.Equal(new DateTime(2026, 2, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 3, 31)));
+        Assert.Equal(new DateTime(2026, 3, 24), ShiftListFilters.DefaultFrom(new DateTime(2026, 3, 31)));
     }
 
     [Fact]

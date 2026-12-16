@@ -6,11 +6,16 @@ namespace Ubp.Core.Models;
 public static class ShiftListFilters
 {
     /// <summary>
-    /// الفلتر الافتراضي للتاريخ: من يوم 24 في الشهر السابق لتاريخ اليوم.
-    /// مثال: 16/12/2026 ⇒ 24/11/2026. المستخدم يقدر يغيّره من الشاشة.
+    /// الفلتر الافتراضي للتاريخ: «آخر 24 عدّت» — من يوم 24 الأخير حتى اليوم.
+    /// لو النهاردة 24 أو بعده فالبداية 24 من نفس الشهر، وقبله 24 من الشهر السابق.
+    /// أمثلة: 16/12 ⇒ 24/11، 24/12 ⇒ 24/12، 31/12 ⇒ 24/12، 5/1 ⇒ 24/12.
+    /// المستخدم يقدر يغيّر التاريخ من الشاشة.
     /// </summary>
-    public static DateTime DefaultFrom(DateTime today) =>
-        new DateTime(today.Year, today.Month, 1).AddMonths(-1).AddDays(23);
+    public static DateTime DefaultFrom(DateTime today)
+    {
+        var day24 = new DateTime(today.Year, today.Month, 24);
+        return today.Day >= 24 ? day24 : day24.AddMonths(-1);
+    }
 
     /// <summary>
     /// إجمالي تحصيلات الشفتات المعروضة بالفلاتر الحالية — مجموع الصفوف الظاهرة نفسها،
