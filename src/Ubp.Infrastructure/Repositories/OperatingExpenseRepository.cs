@@ -95,6 +95,15 @@ public sealed partial class OperatingExpenseRepository : IOperatingExpenseReposi
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        // تغيير تاريخ المصروف إلى تاريخ قديم داخل شفت مقفول ممنوع؛ إبقاء تاريخه
+        // الأصلي كما هو لا يمنعه القفل (المستند اتسجل في يومه أصلاً).
+        var storedDate = await connection.ExecuteScalarAsync<DateTime?>(new CommandDefinition(
+            "SELECT doc_date FROM operating_expenses WHERE id = @id", new { id }, tx,
+            cancellationToken: ct));
+        if (storedDate is null || storedDate.Value.Date != input.DocDate.Date)
+            await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
+                input.BranchId, input.DocDate, ct);
+
         await ResolveDefaultsAsync(connection, tx, input, ct);
         await ValidateAsync(connection, tx, input, ct);
         // استبعاد إجمالي المستند الحالي من المصروفات المسودة قبل فحص الرصيد.

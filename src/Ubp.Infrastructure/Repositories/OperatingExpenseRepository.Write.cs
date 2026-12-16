@@ -13,6 +13,9 @@ public sealed partial class OperatingExpenseRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        // المصروف يتسجل في يومه: ممنوع تاريخ قديم داخل شفت مقفول لنفس الفرع.
+        await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
+            input.BranchId, input.DocDate, ct);
         await ResolveDefaultsAsync(connection, tx, input, ct);
         await ValidateAsync(connection, tx, input, ct);
         // لا صرف من خزينة لا يغطي رصيدها الحالي قيمة المصروف.

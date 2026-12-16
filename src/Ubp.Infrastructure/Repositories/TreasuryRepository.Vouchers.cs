@@ -33,6 +33,10 @@ public sealed partial class TreasuryRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        // السند يتسجل في يومه: ممنوع تاريخ قديم داخل شفت مقفول لنفس الفرع.
+        await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
+            input.BranchId, input.DocDate, ct);
+
         var treasury = await GetTreasuryRowAsync(connection, tx, input.TreasuryId, ct,
                 input.BranchId)
             ?? throw new ValidationAppException("validation.treasury_not_found");

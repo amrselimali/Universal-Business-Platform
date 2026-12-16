@@ -25,6 +25,10 @@ public sealed partial class TreasuryRepository
             cancellationToken: ct)) ?? throw new NotFoundAppException();
         if (shift.Status == ShiftStatuses.Open)
             throw new ValidationAppException("validation.shift_not_closed");
+        // عدّ الشفت يتقفل مرة واحدة: بعد اعتماد المراجعة ممنوع إعادة الاعتماد أو
+        // تعديل العدّ — ولو لازم، إعادة الفتح تعكس قيد الفرق ويتعمل من جديد.
+        if (shift.ReviewStatus == ShiftReviewStatuses.Reviewed)
+            throw new ValidationAppException("validation.shift_review_locked");
 
         // قيود الشفت المجمّعة (فروق العدّ + عمولات التحصيل) تُؤرَّخ بـ**يوم الشفت** (بالتوقيت
         // المحلي) لا بيوم اعتماد المراجعة — فلا تظهر في كشف الأستاذ بتاريخ لاحق للشفت — 0221.
@@ -47,6 +51,10 @@ public sealed partial class TreasuryRepository
                 transaction: tx, cancellationToken: ct)))
             .Where(r => r.AccountId.HasValue)
             .ToDictionary(r => r.Key, r => r.AccountId!.Value, StringComparer.OrdinalIgnoreCase);
+
+        // قبل الاعتماد نبص على الفرق من الحركة الحالية: أي تعديل مسودة أثناء انتظار
+        // المراجعة ينعكس على المتوقع والفرق، فلا يُرحَّل فرق قديم ولا يُترك فرق بلا قيد.
+        await RefreshDraftCountsForReviewAsync(connection, tx, shift, ct);
 
         var counts = await connection.QueryAsync<(Guid Id, Guid TreasuryId, Guid AccountId,
             Guid? OverShortAccountId, string? ShortageChargeMode, Guid? ShortageOtherAccountId,

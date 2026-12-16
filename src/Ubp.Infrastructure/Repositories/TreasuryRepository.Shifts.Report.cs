@@ -312,6 +312,10 @@ public sealed partial class TreasuryRepository
             .ThenBy(l => l.PurchaseDate)
             .ToList();
 
+        // عدّ الشفت يتقفل مرة واحدة: بعد اعتماد المراجعة لا يُنشئ التقرير عدّاً ولا
+        // يصحّح أول مدة ولا يعيد حساب المتوقع/الفرق — يعرض المخزّن كما اعتُمد.
+        var countLocked = shift.ReviewStatus == ShiftReviewStatuses.Reviewed;
+
         // ضمان ظهور كل خزائن الفرع النشطة (متابَعة أو لا) حتى للشفتات المفتوحة قبل الترحيل 0076.
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO shift_cash_counts (id, shift_id, treasury_id, opening_cash, expected_cash, status)
@@ -349,8 +353,9 @@ public sealed partial class TreasuryRepository
             WHERE (t.is_company_wide OR t.branch_id = @branchId
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
                               WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId)) AND t.is_active
+              AND NOT @countLocked
             ON CONFLICT (shift_id, treasury_id) DO NOTHING
-            """, new { shiftId, branchId = shift.BranchId, isOpen = shift.IsOpen,
+            """, new { shiftId, branchId = shift.BranchId, isOpen = shift.IsOpen, countLocked,
                 openedAt = shift.OpenedAt },
             cancellationToken: ct));
 
@@ -393,8 +398,8 @@ public sealed partial class TreasuryRepository
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
                               WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId)) AND t.is_active
             ) x
-            WHERE c.shift_id = @shiftId AND c.treasury_id = x.treasury_id
-            """, new { shiftId, branchId = shift.BranchId, openedAt = shift.OpenedAt },
+            WHERE c.shift_id = @shiftId AND c.treasury_id = x.treasury_id AND NOT @countLocked
+            """, new { shiftId, branchId = shift.BranchId, openedAt = shift.OpenedAt, countLocked },
             cancellationToken: ct));
 
         report.CashCounts = (await QueryCashCountsAsync(connection, shiftId, null, ct)).ToList();
@@ -409,15 +414,24 @@ public sealed partial class TreasuryRepository
             // «حركة اليوم» هي نفس صافي الحركة المستخدم في «النقد المتوقع» (بعد كل تعديلات
             // الشفت الإيصالات/المصروفات/السلف/التسليمات)، فيتحقق دائمًا:
             // النقد المتوقع = أول المدة + حركة اليوم — للشفت المفتوحة والمغلقة.
-            var movement = await TreasuryMovementAsync(connection, null, count.TreasuryId,
-                shift.BranchId, shiftId, shift.OpenedAt, shift.ClosedAt, ct,
-                countExpenseDocuments: true);
-            count.Movement = Math.Round(movement, 2, MidpointRounding.AwayFromZero);
-            count.ExpectedCash = Math.Round(count.OpeningCash + movement, 2,
-                MidpointRounding.AwayFromZero);
-            count.Variance = count.CountedCash is { } counted
-                ? Math.Round(counted - count.ExpectedCash, 2, MidpointRounding.AwayFromZero)
-                : null;
+            if (countLocked)
+            {
+                // المعتمد كما هو: الحركة مشتقة من المتوقع المخزّن حتى تقفل المعادلة.
+                count.Movement = Math.Round(count.ExpectedCash - count.OpeningCash, 2,
+                    MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                var movement = await TreasuryMovementAsync(connection, null, count.TreasuryId,
+                    shift.BranchId, shiftId, shift.OpenedAt, shift.ClosedAt, ct,
+                    countExpenseDocuments: true);
+                count.Movement = Math.Round(movement, 2, MidpointRounding.AwayFromZero);
+                count.ExpectedCash = Math.Round(count.OpeningCash + movement, 2,
+                    MidpointRounding.AwayFromZero);
+                count.Variance = count.CountedCash is { } counted
+                    ? Math.Round(counted - count.ExpectedCash, 2, MidpointRounding.AwayFromZero)
+                    : null;
+            }
             expectedTotal += count.ExpectedCash;
 
             // تُحفظ القيم المحسوبة للشفت المفتوحة حتى يُبنى أي عدّ/فرق لاحق على المتوقع
