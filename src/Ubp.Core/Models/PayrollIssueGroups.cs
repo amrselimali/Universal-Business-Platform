@@ -38,15 +38,57 @@ public static class PayrollIssueGroups
         ["ZERO_PAY_WITH_ACTIVITY"] = "صفر راتب مع نشاط",
         ["ABNORMAL_DAY_HOURS"] = "ساعات يوم غير طبيعية",
         ["NET_CHANGE_VS_PREVIOUS"] = "فرق الصافي عن السابق",
-        ["EXECUTED_SESSION_WITHOUT_COMMISSION"] = "تنفيذ بلا عمولة"
+        ["EXECUTED_SESSION_WITHOUT_COMMISSION"] = "تنفيذ بلا عمولة",
+        // فحوصات التحقق (VAL_*) — عنوان تاب مختصر جداً لا نص الملاحظة كاملاً.
+        ["VAL_EXECUTION_WITHOUT_REVENUE"] = "تنفيذ بلا إيراد",
+        ["VAL_ATTENDANCE_WITHOUT_EXECUTION"] = "حضور بلا تنفيذ",
+        ["VAL_EXECUTION_WITHOUT_ATTENDANCE"] = "تنفيذ بلا حضور",
+        ["VAL_UNIT_PRICE_OUT_OF_RANGE"] = "سعر وحدة شاذ",
+        ["VAL_SUSPECT_DEDUCTIONS"] = "خصومات مشتبهة",
+        ["VAL_NET_CHANGE_VS_PREVIOUS"] = "فرق الصافي",
+        ["VAL_ZERO_PAY_WITH_ACTIVITY"] = "صفر مع نشاط",
+        ["VAL_ABNORMAL_DAY_HOURS"] = "ساعات شاذة",
+        ["VAL_EXECUTED_SESSION_WITHOUT_COMMISSION"] = "تنفيذ بلا عمولة",
+        ["VAL_TWO_COMMISSION_ITEMS_SAME_CATEGORY"] = "عمولتان مكررتان",
+        ["VAL_DUPLICATE_EMPLOYEE_RECORD"] = "موظف مكرر",
+        ["VAL_APPROVED_ADJUSTMENT_WITHOUT_ITEM"] = "تسوية بلا بند",
+        ["VAL_ADJUSTMENT_IN_MULTIPLE_RUNS"] = "تسوية مكررة",
+        ["VAL_COMMISSION_ON_UNCOLLECTED_REVENUE"] = "عمولة غير محصلة",
+        ["VAL_COMMISSION_OVER_CAP"] = "عمولة فوق الحد",
+        ["VAL_DUE_LOAN_INSTALLMENT_NOT_IN_RUN"] = "قسط لم يدخل",
+        ["VAL_HOURLY_EMPLOYEE_MISSING_RATE_OR_HOURS"] = "أجر ساعة ناقص",
+        ["VAL_RESULT_LINES_TOTAL_MISMATCH"] = "فرق مجموع البنود",
+        ["VAL_UNAPPROVED_DRAFTS_AFFECTING_PAYROLL"] = "مسودات غير معتمدة",
+        ["VAL_UNAPPROVED_ATTENDANCE_DAYS"] = "حضور غير معتمد",
+        ["VAL_APPROVED_ADJUSTMENT_NOT_APPLIED"] = "تسوية لم تدخل",
+        ["VAL_UNPOSTED_METER_UNITS"] = "وحدات غير مرحلة",
+        ["VAL_EXECUTION_RULE_WITHOUT_COMMISSION_ENTRY"] = "قاعدة بلا عمولة",
+        ["VAL_RECORDS_WITHOUT_COVERING_RUN"] = "سجلات بلا دورة",
+        ["VAL_EXECUTED_QUANTITY_CATEGORY_OVER_LIMIT"] = "كمية تنفيذ زائدة",
+        ["PAYROLL_COMMISSION_HELD_UNLISTED"] = "عمولة معلقة",
+        ["PAYROLL_COMMISSION_HELD_UNCOLLECTED"] = "عمولة غير محصلة",
+        ["PAYROLL_COMMISSION_OLD_HELD"] = "معلقات قديمة",
+        ["PAYROLL_DUE_DEDUCTION_NOT_CALCULATED"] = "خصم مستحق",
+        ["PAYROLL_SESSION_FEE_WITH_SALARY"] = "أجر جلسة وراتب",
+        ["PAYROLL_INCOMPLETE_PUNCH"] = "بصمة ناقصة",
+        ["PAYROLL_TAX_POLICY_MISSING"] = "سياسة ضريبة ناقصة",
+        ["PAYROLL_INSURANCE_POLICY_MISSING"] = "سياسة تأمين ناقصة",
+        ["PAYROLL_HEALTH_RULE_MISSING"] = "قاعدة صحية ناقصة",
+        ["PAYROLL_SALARY_SUSPENDED"] = "راتب موقوف",
+        ["PAYROLL_NET_NEGATIVE"] = "صافي سالب",
+        ["PAYROLL_NO_ATTENDANCE_PERIOD"] = "بلا حضور"
     };
 
-    /// <summary>اسم التاب: تعريب معروف للكود، وإلا نص أول ملاحظة عربية فيه.</summary>
+    /// <summary>اسم التاب مختصر جداً: تعريب معروف للكود، وإلا أول ثلاث
+    /// كلمات من أول ملاحظة — لا نص الملاحظة كاملاً أبداً في عنوان الفلتر.</summary>
     public static string Label(string code, IReadOnlyList<PayrollRunIssue> issues)
     {
         if (Labels.TryGetValue(code, out var label)) return label;
         var first = issues.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Message))?.Message;
-        return string.IsNullOrWhiteSpace(first) ? code : first!;
+        if (string.IsNullOrWhiteSpace(first)) return code;
+        var words = first!.Split(new[] { ' ', ':', '：', '،' },
+            StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(" ", words.Take(3));
     }
 
     /// <summary>

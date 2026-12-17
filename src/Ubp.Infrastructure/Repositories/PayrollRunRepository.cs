@@ -130,6 +130,10 @@ public interface IPayrollRunRepository
         CancellationToken ct = default);
     Task<PayrollRunEmployeeStats> GetRunEmployeeStatsAsync(Guid payrollRunId,
         CancellationToken ct = default);
+    /// <summary>حفظ مراجعة حالة موظف داخل نفس الدورة (0312) — القيم null لا تُلمس.</summary>
+    Task<bool> SetRunEmployeeReviewAsync(Guid payrollRunId, Guid runEmployeeId,
+        string? comment, bool? approved, bool? overridden, Guid userId,
+        CancellationToken ct = default);
 }
 
 
