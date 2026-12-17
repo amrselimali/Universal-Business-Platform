@@ -7,8 +7,8 @@ namespace Ubp.Tests;
 
 /// <summary>
 /// إيصالات التحصيل POS (0309): إشارة الاتجاه صحيحة (الاسترداد بالسالب) ووسمه،
-/// والإيصالات الملغاة والمسودات مستبعدة من أي إجمالي، والمسودات ظاهرة ومعدودة بقيمتها.
-/// (الشاشة بلا سطر إجمالي — أُلغِي بقرار أمْر، وهذا الاختبار يحمي قواعد الإشارة والاستبعاد.)
+/// والمسودة تبقى ظاهرة في القائمة، والملغى والمسودة مستبعدان من أي إجمالي.
+/// (الشاشة بلا إجمالي وبلا سطر تجميع للمسودات — أُلغيا بقرار أمْر.)
 /// </summary>
 public sealed class PosReceiptsTotalTests : IClassFixture<TestDb>
 {
@@ -83,13 +83,12 @@ public sealed class PosReceiptsTotalTests : IClassFixture<TestDb>
         Assert.False(collectedRow.IsRefund);
         Assert.Equal(1000m, collectedRow.SignedTotal);
 
-        // نفس قاعدة الإجمالي في الشاشة: بلا ملغى وبلا مسودة، والاسترداد بالسالب.
+        // قاعدة الإشارة والاستبعاد: بلا ملغى وبلا مسودة، والاسترداد بالسالب.
         var net = items.Where(i => i.Status is not ("cancelled" or "draft"))
             .Sum(i => i.SignedTotal);
         Assert.Equal(700m, net);
-        // المسودات تبقى ظاهرة، وتُعدّ وتُقيَّم منفصلة للعرض.
-        var drafts = items.Where(i => i.Status == "draft").ToList();
-        Assert.Single(drafts);
-        Assert.Equal(200m, drafts.Sum(i => i.Total));
+        // المسودة تبقى ظاهرة في القائمة (بوسم «مسودة») ومستبعدة من أي إجمالي.
+        var draft = Assert.Single(items, i => i.Status == "draft");
+        Assert.Equal(200m, draft.Total);
     }
 }

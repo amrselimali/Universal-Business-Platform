@@ -104,27 +104,12 @@ else
                                RowsPerPageString="@T.T("common.rows_per_page")" />
             </PagerContent>
         </MudTable>
-
-        @if (DraftsCount > 0)
-        {
-            @* بلا أي إجمالي للشاشة (أُلغِي) — يبقى عدد المسودات وقيمتها للعلم فقط. *@
-            <MudText Typo="Typo.body2" Class="pa-4 ubp-muted">
-                مسودات غير محسوبة: @DraftsCount بقيمة @DraftsValue.ToString("N2")
-            </MudText>
-        }
     </MudPaper>
 }
 
 @code {
     private IReadOnlyList<CommercialDocument> _items = Array.Empty<CommercialDocument>();
 
-    /// <summary>
-    /// المسودات تبقى ظاهرة في القائمة بوسم «مسودة»، وتُعدّ وتُقيَّم هنا للعلم فقط —
-    /// الشاشة بلا إجمالي (أُلغِي)، والقيمة المعروضة قيمة المسودات وحدها.
-    /// </summary>
-    private int DraftsCount => _items.Count(i => i.Status == "draft");
-
-    private decimal DraftsValue => _items.Where(i => i.Status == "draft").Sum(i => i.Total);
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private Guid? _branchId;
     private string? _search;
