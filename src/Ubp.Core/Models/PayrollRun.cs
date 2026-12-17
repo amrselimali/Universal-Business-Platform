@@ -73,6 +73,15 @@ public sealed class PayrollRunIssue
     public string? MessageEn { get; set; }
     public bool IsOverridden { get; set; }
 
+    /// <summary>تعليق حر على الملاحظة (0311) — يُحفظ من شاشة ملاحظات الدورة.</summary>
+    public string? Comment { get; set; }
+
+    /// <summary>موافقة على الملاحظة (0311) — تُغلقها مثل التجاوز.</summary>
+    public bool IsApproved { get; set; }
+
+    /// <summary>الملاحظة مغلقة بموافقة أو تجاوز (أي منهما) — 0311.</summary>
+    public bool IsClosed => IsApproved || IsOverridden;
+
     /// <summary>النص المعروض حسب لغة الواجهة؛ القديم بلا إنجليزي يُعرض كما هو.</summary>
     public string DisplayMessage(bool english) =>
         english && !string.IsNullOrWhiteSpace(MessageEn) ? MessageEn! : Message;

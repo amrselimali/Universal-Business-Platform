@@ -223,8 +223,14 @@ else
 
 			@if (_issues.Count > 0)
 			{
-				<MudText Typo="Typo.subtitle2" Class="mt-4">ملاحظات الدورة (@_issues.Count)</MudText>
-				<PayrollRunIssuesTable Issues="_issues" />
+				<div class="d-flex align-center gap-2 mt-4">
+					<MudText Typo="Typo.subtitle2">ملاحظات الدورة (@_issues.Count)</MudText>
+					<MudTextField T="string" @bind-Value="_overrideReason" Immediate="false"
+					              Variant="Variant.Outlined" Margin="Margin.Dense"
+					              Label="سبب التجاوز" Style="max-width:220px" />
+				</div>
+				<PayrollRunIssuesTable Issues="_issues" OnComment="CommentIssueAsync"
+				                      OnApprove="ApproveIssueAsync" OnOverride="OverrideIssueAsync" />
 			}
 			@if (_stats is { Total: > 0 })
 			{

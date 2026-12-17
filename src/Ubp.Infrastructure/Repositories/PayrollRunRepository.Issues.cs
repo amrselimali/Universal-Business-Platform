@@ -15,7 +15,8 @@ public sealed partial class PayrollRunRepository
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollRunIssue>(new CommandDefinition("""
             SELECT id AS Id, payroll_run_id AS PayrollRunId, severity AS Severity, code AS Code,
-                   message AS Message, message_en AS MessageEn, is_overridden AS IsOverridden, override_reason AS OverrideReason
+                   message AS Message, message_en AS MessageEn, is_overridden AS IsOverridden,
+                   override_reason AS OverrideReason, comment AS Comment, is_approved AS IsApproved
             FROM payroll_run_issues
             WHERE payroll_run_id = @payrollRunId
             ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'blocking' THEN 1 WHEN 'warning' THEN 2 ELSE 3 END,
@@ -30,12 +31,15 @@ public sealed partial class PayrollRunRepository
         await using var connection = await _factory.OpenAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO payroll_run_issues
-                (id, payroll_run_id, severity, code, message, message_en, is_overridden, override_reason)
-            VALUES (@Id, @PayrollRunId, @Severity, @Code, @Message, @MessageEn, @IsOverridden, @OverrideReason)
+                (id, payroll_run_id, severity, code, message, message_en, is_overridden,
+                 override_reason, comment, is_approved)
+            VALUES (@Id, @PayrollRunId, @Severity, @Code, @Message, @MessageEn, @IsOverridden,
+                    @OverrideReason, @Comment, @IsApproved)
             """, new
         {
             issue.Id, issue.PayrollRunId, issue.Severity, issue.Code,
-            issue.Message, issue.MessageEn, issue.IsOverridden, issue.OverrideReason
+            issue.Message, issue.MessageEn, issue.IsOverridden, issue.OverrideReason,
+            issue.Comment, issue.IsApproved
         }, cancellationToken: ct));
     }
 
@@ -58,6 +62,30 @@ public sealed partial class PayrollRunRepository
             SET is_overridden = true, override_reason = @reason, overridden_by = @userId
             WHERE id = @issueId AND is_overridden = false
             """, new { issueId, reason, userId }, cancellationToken: ct)) == 1;
+    }
+
+    /// <summary>حفظ تعليق الملاحظة (0311) — نص فارغ يمسح التعليق.</summary>
+    public async Task<bool> SetIssueCommentAsync(Guid issueId, string? comment,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_run_issues SET comment = NULLIF(TRIM(@comment), '') WHERE id = @issueId
+            """, new { issueId, comment }, cancellationToken: ct)) == 1;
+    }
+
+    /// <summary>موافقة على الملاحظة أو إلغاؤها (0311) — الموافقة تُغلقها مثل التجاوز.</summary>
+    public async Task<bool> SetIssueApprovedAsync(Guid issueId, bool approved, Guid userId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_run_issues
+               SET is_approved = @approved,
+                   approved_by = CASE WHEN @approved THEN @userId END,
+                   approved_at = CASE WHEN @approved THEN now() END
+             WHERE id = @issueId
+            """, new { issueId, approved, userId }, cancellationToken: ct)) == 1;
     }
 
     public async Task<PayrollResult?> GetResultAsync(Guid payrollRunId, Guid employeeId,

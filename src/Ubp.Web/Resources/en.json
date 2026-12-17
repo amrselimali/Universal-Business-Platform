@@ -1765,7 +1765,7 @@
   "treasury.shortage_other_account": "Other account (charged with the shortage)",
   "payroll.loans.kind_shortage": "Treasury shortage",
   "payroll.loans.pending_payroll": "Pending payroll posting",
-  "payroll.loans.settled": "Settled",
+  "payroll.loans.settled": "Settled amount",
   "payroll.loans.payroll_hint": "A payroll-method settlement creates no entry on save; the entry is created and posted automatically when the payroll run is posted, on the account linked to the selected payroll item (deduction: debit item / credit employee - addition: the reverse).",
   "payroll.not_subject_health": "The company is not subject to health insurance — health insurance settings screens are read-only.",
   "payroll.employee.national_id_duplicate_warning": "Warning: this national ID is also registered on: {0} — tax cumulative is shared between the two records.",
@@ -1880,7 +1880,7 @@
   "validation.booking_employee_invalid": "The employee is inactive or not flagged as an executor",
   "validation.booking_employee_required": "Confirming the booking requires a responsible executor employee",
   "validation.booking_has_deliveries": "A booking with deliveries cannot be cancelled",
-  "validation.booking_line_not_found": "Booking line not found",
+  "validation.booking_line_not_found": "Booking line not found - reload the screen",
   "validation.booking_not_available": "Quantity not available — {item} available {available}",
   "validation.stock_not_available_detail": "Not enough available stock for item {item}: requested {requested}, available {available}",
   "validation.booking_not_cancellable": "Booking cannot be cancelled in its current status",
@@ -2064,7 +2064,7 @@
   "validation.password_same_as_username": "Password cannot be the same as the username",
   "validation.password_short": "Password is shorter than the configured minimum",
   "validation.payment_fee": "Invalid fee values",
-  "validation.payment_method_required": "The treasury has no payment method",
+  "validation.payment_method_required": "Payment method is required.",
   "validation.period_already_closed": "The period is already closed",
   "validation.period_close_blocked": "Cannot close: blocking check {check}",
   "validation.period_closed": "The period is closed",
@@ -2098,7 +2098,7 @@
   "validation.recipe_self_reference": "A component cannot be the service itself",
   "validation.reference_required": "Reference is required for this payment method",
   "validation.related_record": "The record is referenced by other data",
-  "validation.reopen_reason_required": "Reopen reason is required (at least 5 characters)",
+  "validation.reopen_reason_required": "Reopen reason is required.",
   "validation.report_key_unknown": "Report is not approved",
   "validation.required_fields": "Please complete the required fields",
   "validation.return_requires_original": "A return must reference the original invoice",
@@ -2528,185 +2528,181 @@
   "consumption.note_transfer_out": "Quantity transferred out",
   "screen.payroll_items": "Payroll items",
   "screen.payroll_runs": "Payroll runs",
-  "screen.payroll_net_calculation": "Net salary calculation"
-  ,"screen.payroll_attendance": "Attendance"
-  ,"screen.payroll_leaves": "Leaves"
-  ,"screen.payroll_adjustments": "Payroll adjustments"
-  ,"screen.payroll_loans": "Employee advances and penalties"
-  ,"validation.advance_amount": "Advance amount must be greater than zero"
-  ,"validation.advance_target_required": "Select an advance or an accounting posting to settle"
-  ,"validation.advance_not_found": "Advance not found"
-  ,"validation.advance_not_draft": "The advance is not a request awaiting approval"
-  ,"validation.advance_not_posted": "The advance has not been disbursed yet — it cannot be settled or put on a plan before approval and disbursement"
-  ,"validation.advance_multiple_open": "The employee already has an open advance — a second advance is not allowed before settling it"
-  ,"validation.advance_limit_exceeded": "The amount exceeds the advance limit: limit {limit}, requested plus outstanding {requested}"
-  ,"validation.advance_consumed_in_posted_run": "The advance cannot be cancelled — some of its installments were consumed in a posted payroll run; reverse it from the payroll run, not from shift review"
-  ,"validation.payroll_contract_not_approved": "The employee has no approved payroll contract on the request date"
-  ,"validation.employee_not_found": "Employee not found"
-  ,"validation.employee_not_active": "Employee is not active"
-  ,"validation.employee_payroll_suspended": "The employee payroll file is suspended or terminated"
-  ,"validation.loan_settings_invalid": "Invalid advance policy values"
-  ,"validation.line_not_found": "Accounting posting not found"
-  ,"validation.advance_over_settle": "Amount exceeds the outstanding balance"
-  ,"validation.advance_already_settled": "Advance is already fully settled"
-  ,"validation.advance_plan_locked": "Installment plan cannot be rebuilt after settlement started"
-  ,"validation.installment_not_found": "Installment not found"
-  ,"validation.offset_account_party_required": "The offset account must not be a party account (receivable/payable)"
-  ,"payroll.loans.hint": "Employee advances and penalties: advances paid from the branch treasury or a chart account, penalties charged to the employee treatment account, treasury shortage settlements, and linked-account postings with their settlements (cash/account/payroll)"
-  ,"payroll.loans.new_advance": "Add advance"
-  ,"payroll.loans.new_penalty": "Add penalty"
-  ,"payroll.loans.new_shortage": "Treasury shortage settlement"
-  ,"payroll.loans.employee": "Employee"
-  ,"payroll.loans.advance_amount": "Advance amount"
-  ,"payroll.loans.paid_from": "Paid from"
-  ,"payroll.loans.from_treasury": "Branch treasury"
-  ,"payroll.loans.from_account": "Chart account"
-  ,"payroll.loans.credit_account": "Credit account"
-  ,"payroll.loans.advance_saved": "Advance {0} of {1} paid to {2}"
-  ,"payroll.loans.advance_request_saved": "Advance request {0} of {1} for {2} recorded — awaiting approval and disbursement"
-  ,"payroll.loans.doc_date": "Document date"
-  ,"payroll.loans.installments_count": "Installments count"
-  ,"payroll.loans.approve_disburse": "Approve & disburse"
-  ,"payroll.loans.reject": "Reject"
-  ,"payroll.loans.cancel_request": "Cancel request"
-  ,"payroll.loans.advance_approved": "Advance {0} of {1} approved and disbursed"
-  ,"payroll.loans.advance_rejected": "Advance request {0} rejected"
-  ,"payroll.loans.advance_cancelled": "Advance request {0} cancelled"
-  ,"payroll.loans.reject_title": "Reject advance request"
-  ,"payroll.loans.reject_confirm": "Advance request {0} will be rejected — enter the mandatory rejection reason."
-  ,"payroll.loans.reject_reason": "Rejection reason"
-  ,"payroll.loans.flow_draft": "Request awaiting approval"
-  ,"payroll.loans.flow_approved": "Approved"
-  ,"payroll.loans.flow_posted": "Disbursed"
-  ,"payroll.loans.flow_rejected": "Rejected"
-  ,"payroll.loans.flow_cancelled": "Cancelled"
-  ,"payroll.loans.policy_title": "Advance policy"
-  ,"payroll.loans.policy_max_months": "Maximum (months of salary)"
-  ,"payroll.loans.policy_max_amount": "Absolute cap (optional)"
-  ,"payroll.loans.policy_limit_basis": "Salary basis"
-  ,"payroll.loans.policy_basis_gross": "Gross salary"
-  ,"payroll.loans.policy_basis_insurable": "Insurable salary"
-  ,"payroll.loans.policy_allow_multiple": "Allow a second open advance"
-  ,"payroll.loans.policy_limit_scope": "Limit scope"
-  ,"payroll.loans.policy_scope_total": "Total outstanding (advances + penalties)"
-  ,"payroll.loans.policy_scope_advances": "Advances only"
-  ,"payroll.loans.policy_default_installments": "Default installments"
-  ,"payroll.loans.policy_default_every_months": "Every how many months"
-  ,"payroll.loans.policy_first_due_in_months": "First due after (months)"
-  ,"payroll.loans.policy_approval_mode": "Approval mode on creation"
-  ,"payroll.loans.policy_approval_draft": "Draft — awaiting approval and disbursement"
-  ,"payroll.loans.policy_approval_immediate": "Immediate approval and disbursement"
-  ,"payroll.loans.policy_saved": "Advance policy saved"
-  ,"payroll.loans.policy_registered": "Registered"
-  ,"payroll.loans.policy_summary": "Limit {0} months of {1} • Scope: {2} • Installments: {3} • Every {4} month(s) • First due after {5} month(s) • Mode: {6} • Second advance: {7} • Cap: {8}"
-  ,"payroll.loans.penalty_hint": "The penalty debits the employee treatment account and credits the employee penalties revenue account (key employee_penalty_revenue in accounting settings)."
-  ,"payroll.loans.penalty_amount": "Penalty amount"
-  ,"payroll.loans.penalty_effect": "Entry: Debit {0} / Credit employee penalties revenue - {1}"
-  ,"payroll.loans.penalty_saved": "Penalty {0} of {1} recorded"
-  ,"payroll.loans.penalty_kind": "Penalty type"
-  ,"payroll.loans.penalty_kind_complaint": "Complaint"
-  ,"payroll.loans.penalty_kind_shortage": "Shortage"
-  ,"payroll.loans.penalty_kind_treatment": "Treatment"
-  ,"payroll.loans.penalty_kind_manual": "Manual"
-  ,"payroll.loans.shortage_hint": "The shortage is debited to the employee penalties account linked in accounting settings (with the selected employee) and credited to the treasury over/short account linked to the treasury (or the default cash_over_short)."
-  ,"payroll.loans.shortage_amount": "Shortage amount"
-  ,"payroll.loans.shortage_effect": "Entry: Debit penalties account (employee) / Credit treasury over/short account - posted immediately"
-  ,"payroll.loans.shortage_saved": "Treasury shortage settlement {0} of {1} recorded"
-  ,"payroll.loans.shortage_source": "Shortage source"
-  ,"payroll.loans.shortage_source_shift": "Shift shortage"
-  ,"payroll.loans.shortage_source_manual": "Manual shortage"
-  ,"payroll.loans.shortage_shift": "Shift shortage"
-  ,"payroll.loans.shortage_no_open": "No open shortages for this treasury"
-  ,"payroll.loans.penalty_plan": "Penalty plan"
-  ,"payroll.loans.total_advances": "Total advances"
-  ,"payroll.loans.total_paid": "Total settled"
-  ,"payroll.loans.total_remaining": "Total remaining"
-  ,"payroll.loans.total_claim_remaining": "Outstanding final-settlement claims"
-  ,"payroll.loans.claim_badge": "Final settlement claim"
-  ,"payroll.loans.claim_hint": "A claim is a debt on a terminated employee with no installments, so it is never deducted from payroll; collect it in cash from the treasury with the Settle button on the claim row (debit treasury / credit advances account)."
-  ,"payroll.loans.linked_postings": "Unsettled linked postings"
-  ,"payroll.loans.tab_advances": "Advances and loans"
-  ,"payroll.loans.tab_postings": "Linked account postings"
-  ,"payroll.loans.tab_movements": "Settlement movements"
-  ,"payroll.loans.doc_no": "Document"
-  ,"payroll.loans.charge_account": "Charge account"
-  ,"payroll.loans.paid": "Settled"
-  ,"payroll.loans.remaining": "Remaining"
-  ,"payroll.loans.installments": "Installments"
-  ,"payroll.loans.settle": "Settle"
-  ,"payroll.loans.plan": "Installments plan"
-  ,"payroll.loans.movements": "Movements"
-  ,"payroll.loans.status_open": "Not settled"
-  ,"payroll.loans.status_partial": "Partially settled"
-  ,"payroll.loans.status_settled": "Settled"
-  ,"payroll.loans.account": "Account"
-  ,"payroll.loans.debit": "Debit"
-  ,"payroll.loans.settled": "Settled amount"
-  ,"payroll.loans.source": "Source"
-  ,"payroll.loans.source_employee_advance": "Advance"
-  ,"payroll.loans.source_employee_advance_settlement": "Advance settlement"
-  ,"payroll.loans.source_execution": "Session execution"
-  ,"payroll.loans.source_meter_adjustment": "Meter adjustment"
-  ,"payroll.loans.source_employee_penalty": "Employee penalty"
-  ,"payroll.loans.source_treasury_shortage": "Treasury shortage settlement"
-  ,"payroll.loans.source_manual": "Manual entry"
-  ,"payroll.loans.unlinked": "Not linked to an employee"
-  ,"payroll.loans.kind_treatment": "Treatment account"
-  ,"payroll.loans.kind_penalty": "Penalties account"
-  ,"payroll.loans.auto_account": "Automatic from settings"
-  ,"payroll.loans.kind_treatment_shared": "Shared treatment account — pick the employee"
-  ,"payroll.loans.kind_advances": "Advances account"
-  ,"payroll.loans.postings_hint": "Every posted entry on each employee's treatment charge account and on the global employee advances account is pulled automatically; anything not settled yet is listed here"
-  ,"payroll.loans.method": "Settlement method"
-  ,"payroll.loans.method_cash": "Cash collection (treasury)"
-  ,"payroll.loans.method_account": "Against an account"
-  ,"payroll.loans.method_payroll": "Within payroll"
-  ,"payroll.loans.treasury": "Treasury"
-  ,"payroll.loans.offset_account": "Offset account"
-  ,"payroll.loans.payroll_run": "Payroll run"
-  ,"payroll.loans.payroll_item": "Linked payroll item"
-  ,"payroll.items.nature_addition": "Addition"
-  ,"payroll.items.nature_deduction": "Deduction"
-  ,"payroll.items.category": "Category"
-  ,"payroll.items.category_earning": "Earning"
-  ,"payroll.items.category_deduction": "Deduction"
-  ,"payroll.items.category_unknown": "unknown category - fix it to earning or deduction"
-  ,"payroll.items.manual_sort_code": "Manual code (column order)"
-  ,"payroll.items.manual_sort_code_hint": "Optional number: result columns and statements are ordered by it ascending; blank appears after numbered items. Duplicates allowed."
-  ,"booking.price_adjust.action": "Correct price"
-  ,"booking.price_adjust.title": "Correct booked service price"
-  ,"booking.price_adjust.hint": "Changes the booking line unit price and posts an independent settlement entry for the difference: increase => customer debit / revenue credit, decrease => the reverse. Works even after the shift is closed and the review is approved."
-  ,"booking.price_adjust.line": "Service line"
-  ,"booking.price_adjust.at": "at"
-  ,"booking.price_adjust.new_price": "New unit price"
-  ,"booking.price_adjust.reason": "Correction reason"
-  ,"booking.price_adjust.old_price": "Current price"
-  ,"booking.price_adjust.old_total": "Current line total"
-  ,"booking.price_adjust.new_total": "Total after correction"
-  ,"booking.price_adjust.diff": "Settlement difference"
-  ,"booking.price_adjust.done": "Price corrected and settlement entry posted"
-  ,"validation.booking_price_invalid": "Unit price must be zero or greater"
-  ,"validation.booking_price_reason_required": "A correction reason is required for the audit trail"
-  ,"validation.booking_line_not_found": "Booking line not found - reload the screen"
-  ,"validation.booking_cancelled": "The booking is cancelled - its price can no longer be corrected"
-  ,"payroll.loans.installment": "Installment"
-  ,"payroll.loans.settle_done": "Settlement posted"
-  ,"payroll.loans.plan_count": "Installments count"
-  ,"payroll.loans.plan_every": "Every (months)"
-  ,"payroll.loans.plan_first_due": "First due date"
-  ,"payroll.loans.plan_total": "Total to split"
-  ,"payroll.loans.plan_hint": "Installment amount"
-  ,"payroll.loans.plan_done": "Installment plan created"
-  ,"payroll.loans.tab_accounts": "Linked accounts"
-  ,"payroll.loans.accounts_hint": "Add all advance and treatment accounts here — any number, with an employee per account (or leave it empty to pick the employee while settling). Manual linking takes precedence over the employee profile account and the global advances account."
-  ,"payroll.loans.kind": "Type"
-  ,"payroll.loans.open_postings": "Open postings"
-  ,"payroll.loans.account_linked": "Account linked"
-  ,"payroll.loans.account_unlinked": "Account unlinked"
-  ,"validation.linked_account_exists": "This account is already linked to the same employee"
-  ,"validation.linked_account_not_found": "Link not found"
-
-,
+  "screen.payroll_net_calculation": "Net salary calculation",
+  "screen.payroll_attendance": "Attendance",
+  "screen.payroll_leaves": "Leaves",
+  "screen.payroll_adjustments": "Payroll adjustments",
+  "screen.payroll_loans": "Employee advances and penalties",
+  "validation.advance_amount": "Advance amount must be greater than zero",
+  "validation.advance_target_required": "Select an advance or an accounting posting to settle",
+  "validation.advance_not_found": "Advance not found",
+  "validation.advance_not_draft": "The advance is not a request awaiting approval",
+  "validation.advance_not_posted": "The advance has not been disbursed yet — it cannot be settled or put on a plan before approval and disbursement",
+  "validation.advance_multiple_open": "The employee already has an open advance — a second advance is not allowed before settling it",
+  "validation.advance_limit_exceeded": "The amount exceeds the advance limit: limit {limit}, requested plus outstanding {requested}",
+  "validation.advance_consumed_in_posted_run": "The advance cannot be cancelled — some of its installments were consumed in a posted payroll run; reverse it from the payroll run, not from shift review",
+  "validation.payroll_contract_not_approved": "The employee has no approved payroll contract on the request date",
+  "validation.employee_not_found": "Employee not found",
+  "validation.employee_not_active": "Employee is not active",
+  "validation.employee_payroll_suspended": "The employee payroll file is suspended or terminated",
+  "validation.loan_settings_invalid": "Invalid advance policy values",
+  "validation.line_not_found": "Accounting posting not found",
+  "validation.advance_over_settle": "Amount exceeds the outstanding balance",
+  "validation.advance_already_settled": "Advance is already fully settled",
+  "validation.advance_plan_locked": "Installment plan cannot be rebuilt after settlement started",
+  "validation.installment_not_found": "Installment not found",
+  "validation.offset_account_party_required": "The offset account must not be a party account (receivable/payable)",
+  "payroll.loans.hint": "Employee advances and penalties: advances paid from the branch treasury or a chart account, penalties charged to the employee treatment account, treasury shortage settlements, and linked-account postings with their settlements (cash/account/payroll)",
+  "payroll.loans.new_advance": "Add advance",
+  "payroll.loans.new_penalty": "Add penalty",
+  "payroll.loans.new_shortage": "Treasury shortage settlement",
+  "payroll.loans.employee": "Employee",
+  "payroll.loans.advance_amount": "Advance amount",
+  "payroll.loans.paid_from": "Paid from",
+  "payroll.loans.from_treasury": "Branch treasury",
+  "payroll.loans.from_account": "Chart account",
+  "payroll.loans.credit_account": "Credit account",
+  "payroll.loans.advance_saved": "Advance {0} of {1} paid to {2}",
+  "payroll.loans.advance_request_saved": "Advance request {0} of {1} for {2} recorded — awaiting approval and disbursement",
+  "payroll.loans.doc_date": "Document date",
+  "payroll.loans.installments_count": "Installments count",
+  "payroll.loans.approve_disburse": "Approve & disburse",
+  "payroll.loans.reject": "Reject",
+  "payroll.loans.cancel_request": "Cancel request",
+  "payroll.loans.advance_approved": "Advance {0} of {1} approved and disbursed",
+  "payroll.loans.advance_rejected": "Advance request {0} rejected",
+  "payroll.loans.advance_cancelled": "Advance request {0} cancelled",
+  "payroll.loans.reject_title": "Reject advance request",
+  "payroll.loans.reject_confirm": "Advance request {0} will be rejected — enter the mandatory rejection reason.",
+  "payroll.loans.reject_reason": "Rejection reason",
+  "payroll.loans.flow_draft": "Request awaiting approval",
+  "payroll.loans.flow_approved": "Approved",
+  "payroll.loans.flow_posted": "Disbursed",
+  "payroll.loans.flow_rejected": "Rejected",
+  "payroll.loans.flow_cancelled": "Cancelled",
+  "payroll.loans.policy_title": "Advance policy",
+  "payroll.loans.policy_max_months": "Maximum (months of salary)",
+  "payroll.loans.policy_max_amount": "Absolute cap (optional)",
+  "payroll.loans.policy_limit_basis": "Salary basis",
+  "payroll.loans.policy_basis_gross": "Gross salary",
+  "payroll.loans.policy_basis_insurable": "Insurable salary",
+  "payroll.loans.policy_allow_multiple": "Allow a second open advance",
+  "payroll.loans.policy_limit_scope": "Limit scope",
+  "payroll.loans.policy_scope_total": "Total outstanding (advances + penalties)",
+  "payroll.loans.policy_scope_advances": "Advances only",
+  "payroll.loans.policy_default_installments": "Default installments",
+  "payroll.loans.policy_default_every_months": "Every how many months",
+  "payroll.loans.policy_first_due_in_months": "First due after (months)",
+  "payroll.loans.policy_approval_mode": "Approval mode on creation",
+  "payroll.loans.policy_approval_draft": "Draft — awaiting approval and disbursement",
+  "payroll.loans.policy_approval_immediate": "Immediate approval and disbursement",
+  "payroll.loans.policy_saved": "Advance policy saved",
+  "payroll.loans.policy_registered": "Registered",
+  "payroll.loans.policy_summary": "Limit {0} months of {1} • Scope: {2} • Installments: {3} • Every {4} month(s) • First due after {5} month(s) • Mode: {6} • Second advance: {7} • Cap: {8}",
+  "payroll.loans.penalty_hint": "The penalty debits the employee treatment account and credits the employee penalties revenue account (key employee_penalty_revenue in accounting settings).",
+  "payroll.loans.penalty_amount": "Penalty amount",
+  "payroll.loans.penalty_effect": "Entry: Debit {0} / Credit employee penalties revenue - {1}",
+  "payroll.loans.penalty_saved": "Penalty {0} of {1} recorded",
+  "payroll.loans.penalty_kind": "Penalty type",
+  "payroll.loans.penalty_kind_complaint": "Complaint",
+  "payroll.loans.penalty_kind_shortage": "Shortage",
+  "payroll.loans.penalty_kind_treatment": "Treatment",
+  "payroll.loans.penalty_kind_manual": "Manual",
+  "payroll.loans.shortage_hint": "The shortage is debited to the employee penalties account linked in accounting settings (with the selected employee) and credited to the treasury over/short account linked to the treasury (or the default cash_over_short).",
+  "payroll.loans.shortage_amount": "Shortage amount",
+  "payroll.loans.shortage_effect": "Entry: Debit penalties account (employee) / Credit treasury over/short account - posted immediately",
+  "payroll.loans.shortage_saved": "Treasury shortage settlement {0} of {1} recorded",
+  "payroll.loans.shortage_source": "Shortage source",
+  "payroll.loans.shortage_source_shift": "Shift shortage",
+  "payroll.loans.shortage_source_manual": "Manual shortage",
+  "payroll.loans.shortage_shift": "Shift shortage",
+  "payroll.loans.shortage_no_open": "No open shortages for this treasury",
+  "payroll.loans.penalty_plan": "Penalty plan",
+  "payroll.loans.total_advances": "Total advances",
+  "payroll.loans.total_paid": "Total settled",
+  "payroll.loans.total_remaining": "Total remaining",
+  "payroll.loans.total_claim_remaining": "Outstanding final-settlement claims",
+  "payroll.loans.claim_badge": "Final settlement claim",
+  "payroll.loans.claim_hint": "A claim is a debt on a terminated employee with no installments, so it is never deducted from payroll; collect it in cash from the treasury with the Settle button on the claim row (debit treasury / credit advances account).",
+  "payroll.loans.linked_postings": "Unsettled linked postings",
+  "payroll.loans.tab_advances": "Advances and loans",
+  "payroll.loans.tab_postings": "Linked account postings",
+  "payroll.loans.tab_movements": "Settlement movements",
+  "payroll.loans.doc_no": "Document",
+  "payroll.loans.charge_account": "Charge account",
+  "payroll.loans.paid": "Settled",
+  "payroll.loans.remaining": "Remaining",
+  "payroll.loans.installments": "Installments",
+  "payroll.loans.settle": "Settle",
+  "payroll.loans.plan": "Installments plan",
+  "payroll.loans.movements": "Movements",
+  "payroll.loans.status_open": "Not settled",
+  "payroll.loans.status_partial": "Partially settled",
+  "payroll.loans.status_settled": "Settled",
+  "payroll.loans.account": "Account",
+  "payroll.loans.debit": "Debit",
+  "payroll.loans.source": "Source",
+  "payroll.loans.source_employee_advance": "Advance",
+  "payroll.loans.source_employee_advance_settlement": "Advance settlement",
+  "payroll.loans.source_execution": "Session execution",
+  "payroll.loans.source_meter_adjustment": "Meter adjustment",
+  "payroll.loans.source_employee_penalty": "Employee penalty",
+  "payroll.loans.source_treasury_shortage": "Treasury shortage settlement",
+  "payroll.loans.source_manual": "Manual entry",
+  "payroll.loans.unlinked": "Not linked to an employee",
+  "payroll.loans.kind_treatment": "Treatment account",
+  "payroll.loans.kind_penalty": "Penalties account",
+  "payroll.loans.auto_account": "Automatic from settings",
+  "payroll.loans.kind_treatment_shared": "Shared treatment account — pick the employee",
+  "payroll.loans.kind_advances": "Advances account",
+  "payroll.loans.postings_hint": "Every posted entry on each employee's treatment charge account and on the global employee advances account is pulled automatically; anything not settled yet is listed here",
+  "payroll.loans.method": "Settlement method",
+  "payroll.loans.method_cash": "Cash collection (treasury)",
+  "payroll.loans.method_account": "Against an account",
+  "payroll.loans.method_payroll": "Within payroll",
+  "payroll.loans.treasury": "Treasury",
+  "payroll.loans.offset_account": "Offset account",
+  "payroll.loans.payroll_run": "Payroll run",
+  "payroll.loans.payroll_item": "Linked payroll item",
+  "payroll.items.nature_addition": "Addition",
+  "payroll.items.nature_deduction": "Deduction",
+  "payroll.items.category": "Category",
+  "payroll.items.category_earning": "Earning",
+  "payroll.items.category_deduction": "Deduction",
+  "payroll.items.category_unknown": "unknown category - fix it to earning or deduction",
+  "payroll.items.manual_sort_code": "Manual code (column order)",
+  "payroll.items.manual_sort_code_hint": "Optional number: result columns and statements are ordered by it ascending; blank appears after numbered items. Duplicates allowed.",
+  "booking.price_adjust.action": "Correct price",
+  "booking.price_adjust.title": "Correct booked service price",
+  "booking.price_adjust.hint": "Changes the booking line unit price and posts an independent settlement entry for the difference: increase => customer debit / revenue credit, decrease => the reverse. Works even after the shift is closed and the review is approved.",
+  "booking.price_adjust.line": "Service line",
+  "booking.price_adjust.at": "at",
+  "booking.price_adjust.new_price": "New unit price",
+  "booking.price_adjust.reason": "Correction reason",
+  "booking.price_adjust.old_price": "Current price",
+  "booking.price_adjust.old_total": "Current line total",
+  "booking.price_adjust.new_total": "Total after correction",
+  "booking.price_adjust.diff": "Settlement difference",
+  "booking.price_adjust.done": "Price corrected and settlement entry posted",
+  "validation.booking_price_invalid": "Unit price must be zero or greater",
+  "validation.booking_price_reason_required": "A correction reason is required for the audit trail",
+  "validation.booking_cancelled": "The booking is cancelled - its price can no longer be corrected",
+  "payroll.loans.installment": "Installment",
+  "payroll.loans.settle_done": "Settlement posted",
+  "payroll.loans.plan_count": "Installments count",
+  "payroll.loans.plan_every": "Every (months)",
+  "payroll.loans.plan_first_due": "First due date",
+  "payroll.loans.plan_total": "Total to split",
+  "payroll.loans.plan_hint": "Installment amount",
+  "payroll.loans.plan_done": "Installment plan created",
+  "payroll.loans.tab_accounts": "Linked accounts",
+  "payroll.loans.accounts_hint": "Add all advance and treatment accounts here — any number, with an employee per account (or leave it empty to pick the employee while settling). Manual linking takes precedence over the employee profile account and the global advances account.",
+  "payroll.loans.kind": "Type",
+  "payroll.loans.open_postings": "Open postings",
+  "payroll.loans.account_linked": "Account linked",
+  "payroll.loans.account_unlinked": "Account unlinked",
+  "validation.linked_account_exists": "This account is already linked to the same employee",
+  "validation.linked_account_not_found": "Link not found",
   "action.calculate": "Calculate",
   "action.pay": "Pay",
   "action.override": "Override",
@@ -2796,7 +2792,6 @@
   "screen.payroll_reports": "Payroll reports",
   "screen.payroll_opening_balances": "Payroll opening balances",
   "validation.payroll_dates_invalid": "Payroll run dates are invalid.",
-  "validation.payment_method_required": "Payment method is required.",
   "validation.payroll_run_not_posted": "Payroll cannot be paid before posting.",
   "payroll.run.version_conflict": "The payroll run was changed by another user — reload.",
   "payroll.runs.close": "Close run",
@@ -2861,10 +2856,8 @@
   "validation.payroll_period_overlap": "Another payroll run already covers an overlapping period for the same branch/group ({from} — {to}). Cancel the existing run first or change the salary period.",
   "validation.payroll_period_overlap_posted": "A posted payroll run already covers an overlapping period for the same branch/group ({run}). The same month cannot be posted twice.",
   "validation.payroll_bank_file_run_not_posted": "Cannot download the bank payment file for a run in status ({status}) — the run must be posted first so the salary is not paid outside the accounting entry.",
-  "validation.payroll_run_multi_currency": "The payroll run contains more than one currency ({currencies}). The specification allows one currency per run — split employees into separate runs per currency."
-,
+  "validation.payroll_run_multi_currency": "The payroll run contains more than one currency ({currencies}). The specification allows one currency per run — split employees into separate runs per currency.",
   "validation.override_reason_required": "Override reason is required.",
-  "validation.reopen_reason_required": "Reopen reason is required.",
   "validation.run_not_reopenable": "The run cannot be reopened in its current status.",
   "validation.payroll_run_has_payments": "The run cannot be reopened while payments are recorded for it — the cash has already left the treasury.",
   "validation.payroll_result_not_found": "No payroll result for this employee in the run.",
@@ -2872,8 +2865,7 @@
   "validation.payment_amount_invalid": "Payment amount is invalid.",
   "validation.payroll_payment_method_invalid": "Payment method «{method}» is missing, inactive, or not linked to the employee's branch — choose a method from the branch's treasuries.",
   "validation.payroll_employee_no_branch": "Employee «{employee}» has no branch — no payment entry can be created.",
-  "validation.issue_not_overrideable": "This issue cannot be overridden (already handled or missing)."
-,
+  "validation.issue_not_overrideable": "This issue cannot be overridden (already handled or missing).",
   "screen.payroll_employees": "Payroll employees",
   "action.view_basic": "Basic view",
   "action.register": "Register",
@@ -3590,5 +3582,11 @@
   "validation.attendance_reason_required": "A reason is required for this action.",
   "validation.attendance_batch_already_cancelled": "The import batch is already cancelled.",
   "validation.attendance_range_invalid": "The edit range is invalid.",
-  "validation.attendance_times_required": "Check-in and check-out times are required."
+  "validation.attendance_times_required": "Check-in and check-out times are required.",
+  "payroll.issue.comment": "Comment",
+  "payroll.issue.comment_hint": "Write a comment…",
+  "payroll.issue.approved": "Approved",
+  "payroll.issue.total": "Total",
+  "payroll.issue.open": "Open",
+  "payroll.issue.closed": "Closed"
 }
