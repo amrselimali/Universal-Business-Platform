@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Serilog;
+using Serilog.Events;
 using Ubp.Web.Components;
 using Ubp.Web.Endpoints;
 using Ubp.Web.Middleware;
@@ -39,6 +40,9 @@ builder.Host.UseSerilog((context, config) => config
     .ReadFrom.Configuration(context.Configuration)
     .Enrich.FromLogContext());
 
+// ضغط الاستجابة (Brotli/Gzip) للصفحات والملفات الثابتة — بلا أي كاش للبيانات؛
+// البيانات تظل من السيرفر وحده، والضغط نقل فقط.
+builder.Services.AddResponseCompression();
 builder.Services.AddUbpServices(builder.Configuration);
 builder.Services.AddCustomerApp();
 builder.Services.AddMobileApp();
@@ -69,13 +73,34 @@ app.UseForwardedHeaders(new ForwardedHeadersOptions
 });
 app.UseMiddleware<TraceMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
-app.UseStaticFiles();
+app.UseResponseCompression();
+app.UseStaticFiles(new StaticFileOptions
+{
+    // الملفات الثابتة المرقّمة بإصدار (?v=) لا تتغير أبدًا على نفس الرابط، فيجوز
+    // للمتصفح الاحتفاظ بها طويلًا. غير المرقّمة يعيد المتصفح التحقق منها
+    // (304 بلا جسم عند عدم التغيير). لا كاش لأي بيانات أو صفحات.
+    OnPrepareResponse = ctx =>
+    {
+        ctx.Context.Response.Headers.CacheControl =
+            ctx.Context.Request.Query.ContainsKey("v")
+                ? "public,max-age=31536000,immutable"
+                : "no-cache";
+    }
+});
 app.UseAntiforgery();
 app.UseAuthentication();
 app.UseMiddleware<SessionValidationMiddleware>();
 app.UseAuthorization();
 app.UseRateLimiter();
-app.UseSerilogRequestLogging();
+// تسجيل الطلبات الناجحة السريعة بمستوى Debug (لا يُكتب بالمستوى الافتراضي)،
+// والبطيئة أو الخاطئة فقط تظهر في السجل.
+app.UseSerilogRequestLogging(options =>
+{
+    options.GetLevel = (context, elapsed, ex) =>
+        ex is not null || context.Response.StatusCode >= 500 ? LogEventLevel.Error
+        : context.Response.StatusCode >= 400 || elapsed > 1000 ? LogEventLevel.Warning
+        : LogEventLevel.Debug;
+});
 
 app.MapAuthEndpoints();
 app.MapSystemEndpoints();

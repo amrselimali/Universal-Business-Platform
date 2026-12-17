@@ -45,10 +45,10 @@
         /* يُوضع بعد ملفات CSS ليتغلب على اللون الافتراضي في :root (قابل للتخصيص من الإعدادات). */
         html:root { --ubp-primary: @_primary !important; --ubp-primary-dark: @_primaryDark !important; }
     </style>
-    <HeadOutlet @rendermode="InteractiveServer" />
+    <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
 </head>
 <body>
-    <Routes @rendermode="InteractiveServer" />
+    <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
     <script src="js/pos.js?v=@_assetVersion"></script>
     <script src="js/reports.js?v=@_assetVersion"></script>
     <script src="js/shift.js?v=@_assetVersion"></script>
