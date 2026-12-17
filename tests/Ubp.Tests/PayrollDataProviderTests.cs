@@ -204,6 +204,9 @@ public sealed partial class PayrollDataProviderTests : IClassFixture<PayrollData
             EffectiveFrom = new DateOnly(2025, 1, 1), CurrencyCode = "EGP",
             GrossSalary = gross, InsurableSalary = gross, IsApproved = true
         }, actor.UserId);
+        // بند الراتب الأساسي: الحساب يبني بنود الموظف من payroll_employee_items (تفعيل +
+        // قيمة يدوية) لا من العقد — فالاختبار يزرع الصف كما تفعل شاشة بنود الموظف.
+        await ActivateEmployeeItemAsync(employeeId, "BASIC_SALARY", gross);
     }
 
     private async Task<Guid> CreateRunAsync(Guid branch)

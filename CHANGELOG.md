@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 2026-12-17 — إصلاح زرع بنود الموظف في اختبارات `PayrollDataProviderTests`
+
+### Fixed
+- **الاختبارات كانت تزرع العقد فقط** (`ApproveEmployeeAsync`) وتترك `payroll_employee_items`
+  فارغاً، بينما محرك الحساب (`PayrollRunCalculationService` + `ListEmployeeItemsAsync`) يبني
+  بنود الموظف من جدول بنود الموظف لا من العقد. النتيجة: لا بند راتب أساسي ⇒ صافي صفر ⇒
+  فشل ثلاثة اختبارات (`CommissionFormulaUsesBookingProviderValueAndSnapshotsAreWritten`،
+  `RunWithoutSourcesCalculatesAsBefore`، `SimulationResolvesProviderValuesWithoutWritingSnapshots`).
+- **الحل في الاختبار لا في الإنتاج**: مساعد `ActivateEmployeeItemAsync` يستدعي
+  `EnsureEmployeeItemsAsync` ثم يفعّل البند بقيمته اليدوية — نفس ما تفعله شاشة بنود الموظف.
+  `ApproveEmployeeAsync` يفعّل `BASIC_SALARY` بقيمة العقد، واختبارا العمولة يفعّلان بند
+  الراتب الأساسي وبند العمولة معاً.
+
+### Verified
+- `dotnet build` — 0 أخطاء.
+- `PayrollDataProviderTests` — 10/10 ناجح (كان 3 فاشل).
+- لا تغيير في كود الإنتاج ولا في الميجريشنات ولا في أي رقم تقرير.
+
 ## 2026-12-17 — ملاحظات دورة المرتبات: تابات بالنوع وتعليق وموافقة وتجاوز (0311)
 
 ### Added

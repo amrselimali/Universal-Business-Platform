@@ -66,6 +66,26 @@ public sealed partial class PayrollDataProviderTests
             """, new { id = Guid.CreateVersion7(), assetId, employeeId, unitPrice = total / 10m, total });
     }
 
+    /// <summary>
+    /// تفعيل بند على الموظف بقيمة يدوية (payroll_employee_items): صف لكل بند نشط
+    /// (EnsureEmployeeItemsAsync) ثم تفعيل البند المطلوب بقيمته — الحساب يقرأ من هذا
+    /// الجدول لا من العقد، وهذا ما تفعله شاشة بنود الموظف.
+    /// </summary>
+    private async Task ActivateEmployeeItemAsync(Guid employeeId, string itemCode,
+        decimal amount = 0m)
+    {
+        var actor = await _db.AdminActorAsync();
+        await ConfigRepo().EnsureEmployeeItemsAsync(employeeId, actor.UserId);
+        await using var connection = await _db.Factory.OpenAsync();
+        await connection.ExecuteAsync("""
+            UPDATE payroll_employee_items ei
+               SET is_active = true, amount = @amount
+              FROM payroll_items pi
+             WHERE pi.id = ei.payroll_item_id AND ei.employee_id = @employeeId
+               AND pi.code = @itemCode
+            """, new { employeeId, itemCode, amount });
+    }
+
     private async Task SeedCommissionItemAsync(string itemCode, string formulaCode)
     {
         var itemId = await ConfigRepo().CreateItemAsync(new PayrollItem
