@@ -89,6 +89,11 @@ public sealed partial class PayrollPostingService
                     settlement.SettlementId, ct);
             }
 
+            // سلف الصافي السالب (0313): تُعكس قيودها وتُلغى صفوفها مع عكس الترحيل —
+            // غير المحصَّل فقط، فدين حُصِّل منه شيء يبقى قائماً.
+            reversed += await ReverseNegativeNetAdvancesAsync(connection, tx, runId, userId,
+                reversalDate, ct);
+
             if (!await _runs.UpdateStatusAsync(connection, tx, runId, expectedVersion,
                     PayrollRunStatuses.Calculated, ct))
                 throw new ConflictException("payroll.run.version_conflict");

@@ -283,6 +283,10 @@ public sealed partial class PayrollRunCalculationService
             await RecordDueDeductionsOfNotCalculatedAsync(
                 run, notCalculated, calculatedIds, cutoffDate, ct);
 
+        // الصافي السالب (0313): سلفة مصدرها الدورة + تنبيه غير مانع، وتُرحَّل للدورة
+        // القادمة — قبل الفحوصات كي تظهر ملاحظتها مع بقية ملاحظات الدورة.
+        await ApplyNegativeNetAdvancesAsync(run, ct);
+
         // فحوصات قبل الاعتماد (0288) على النتائج والبيانات الحالية:
         // المانعة تنقل الدورة «تحتاج تصحيحاً» بآلية الملاحظات القائمة.
         await RecordValidationChecksAsync(run, gateFindings, ct);

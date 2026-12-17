@@ -214,6 +214,11 @@ public sealed partial class PayrollRunService
             throw new ConflictException("payroll.run.version_conflict");
         await ReleaseRunAdjustmentsAsync(status, id, actor, ct);
 
+        // سلف الصافي السالب (0313): تُلغى مسوداتها مع إلغاء الدورة (لا شيء رُحّل
+        // بعد)؛ والمرحّلة تُعكس قيودها في مسار إعادة الفتح.
+        if (string.Equals(status, PayrollRunStatuses.Cancelled, StringComparison.OrdinalIgnoreCase))
+            await _repository.CancelDraftNegativeNetAdvancesAsync(id, ct);
+
         if (actor is not null)
             await _audit.WriteAsync(actor, "payroll_runs", id.ToString(), status.ToUpperInvariant(),
                 new { status = current.Status },
