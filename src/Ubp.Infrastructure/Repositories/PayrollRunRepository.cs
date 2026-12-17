@@ -134,6 +134,34 @@ public interface IPayrollRunRepository
     Task<bool> SetRunEmployeeReviewAsync(Guid payrollRunId, Guid runEmployeeId,
         string? comment, bool? approved, bool? overridden, Guid userId,
         CancellationToken ct = default);
+
+    // ——— الصافي السالب: سلفة مصدرها الدورة (0313) ———
+    /// <summary>إنشاء/تحديث سلفة الصافي السالب لهذا الموظف في هذه الدورة (idempotent).</summary>
+    Task<Guid> UpsertNegativeNetAdvanceAsync(Guid payrollRunId, Guid employeeId, Guid branchId,
+        decimal amount, DateOnly docDate, DateOnly? dueDate, string notes, Guid? userId,
+        CancellationToken ct = default);
+    /// <summary>سلف الصافي السالب الخاصة بالدورة (أي حالة).</summary>
+    Task<IReadOnlyList<NegativeNetAdvanceRow>> ListNegativeNetAdvancesAsync(Guid payrollRunId,
+        CancellationToken ct = default);
+    /// <summary>سرد سلف الصافي السالب داخل اتصال/معاملة خارجية (لترحيلها أو عكسها ذرياً).</summary>
+    Task<IReadOnlyList<NegativeNetAdvanceRow>> ListNegativeNetAdvancesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? tx, Guid payrollRunId,
+        CancellationToken ct = default);
+    /// <summary>إلغاء مسودات سلف الصافي السالب للدورة.</summary>
+    Task<int> CancelDraftNegativeNetAdvancesAsync(Guid payrollRunId, CancellationToken ct = default);
+    /// <summary>إلغاء المسودات داخل اتصال/معاملة خارجية.</summary>
+    Task<int> CancelDraftNegativeNetAdvancesAsync(NpgsqlConnection connection,
+        NpgsqlTransaction? tx, Guid payrollRunId, CancellationToken ct = default);
+    /// <summary>إلغاء مسودة سلفة واحدة.</summary>
+    Task CancelNegativeNetAdvanceAsync(Guid advanceId, CancellationToken ct = default);
+    /// <summary>تثبيت السلفة بعد ترحيل قيدها.</summary>
+    Task MarkNegativeNetAdvancePostedAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
+        Guid advanceId, Guid journalEntryId, Guid chargeAccountId, Guid? userId,
+        CancellationToken ct = default);
+    /// <summary>إلغاء السلف المرحّلة عند عكس الترحيل — يُرجع ما يجب عكس قيده (غير المحصَّل).</summary>
+    Task<IReadOnlyList<NegativeNetAdvanceRow>> CancelPostedNegativeNetAdvancesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid payrollRunId,
+        CancellationToken ct = default);
 }
 
 

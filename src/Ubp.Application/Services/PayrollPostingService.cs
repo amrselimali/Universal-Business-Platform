@@ -164,6 +164,11 @@ public sealed partial class PayrollPostingService
                     count++;
             }
 
+            // سلف الصافي السالب (0313): قيد مدين حساب سلف الموظفين / دائن المستحقات
+            // لكل سلفة، فيمسح المدين الذي تركه الصافي السالب في قيد الاستحقاق.
+            count += await PostNegativeNetAdvancesAsync(connection, tx, run, journal.Id,
+                defaults, entryDate, userId, ct);
+
             // ترحيل تسويات السلف/العجز المسجَّلة «ضمن المرتب» والمرتبطة بهذه الدورة:
             // لا يُنشأ قيدها إلا الآن، على حساب بند المرتب المختار وطبيعته — 0236.
             await _settlements.PostPendingPayrollSettlementsAsync(connection, tx, runId, userId, ct);

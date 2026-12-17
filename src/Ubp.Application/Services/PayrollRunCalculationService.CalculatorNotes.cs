@@ -61,16 +61,8 @@ public sealed partial class PayrollRunCalculationService
                 "policy, so their tax was calculated as zero despite " +
                 "taxable income. Define the policy in the tax settings " +
                 "and recalculate if tax is required."),
-            "PAYROLL_NET_NEGATIVE" => (
-                $"{NameAr(employee)}: صافي مرتبه سالب " +
-                $"({breakdown.NetAmount:N2}) لأن خصوماته " +
-                $"({breakdown.DeductionsAmount:N2}) أكبر من إجماليه " +
-                $"({breakdown.GrossAmount:N2}). راجع بنوده وخصوماته قبل الاعتماد.",
-                $"{NameEn(employee)}: net pay is negative " +
-                $"({breakdown.NetAmount:N2}) because deductions " +
-                $"({breakdown.DeductionsAmount:N2}) exceed the gross " +
-                $"({breakdown.GrossAmount:N2}). Review the items and " +
-                "deductions before approval."),
+            // الصافي السالب لا يُسجَّل من هنا: مسار السلفة (0313) يسجّل التنبيه
+            // بصياغة التحويل لسلفة ومبلغها وتاريخ استحقاقها — ملاحظة واحدة لا اثنتان.
             // ملاحظات وصفية لطريقة المعاملة الضريبية لا تنبيه فيها.
             _ => null
         };

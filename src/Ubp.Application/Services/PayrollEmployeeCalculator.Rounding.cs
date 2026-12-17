@@ -17,6 +17,11 @@ public sealed partial class PayrollEmployeeCalculator
         List<PayrollCalculationLine> lines)
     {
         if (step <= 0) return (gross, net);
+        // صافي غير موجب لا يُصرف (الصرف يستثني الصوافي ≤ 0) فلا معنى لتقريبه:
+        // تقريب صافي سالب بعيداً عن الصفر يجعل سطر «فرق التقريب» سالباً فيقلّ
+        // الإجمالي عن صفر — وكان يرمي «Payroll amounts cannot be negative»
+        // ويُفشل الموظف في الدورة (حالة إجمالي 0 وخصم 833.35).
+        if (net <= 0) return (gross, net);
         var roundedNet = PayrollResultColumns.RoundNet(net, step);
         var roundingDifference = roundedNet - decimal.Round(net, 2);
         if (roundingDifference != 0)

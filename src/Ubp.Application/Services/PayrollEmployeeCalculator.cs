@@ -258,6 +258,21 @@ public sealed partial class PayrollEmployeeCalculator
         if (net < 0) notes.Add("PAYROLL_NET_NEGATIVE");
         var employerCost = gross + social.EmployerShare + healthCalc.EmployerShare + employerBorne;
 
+        // لا إجمالي سالب ولا خصومات سالبة في النتيجة: بند يسمح بالسالب (allow_negative)
+        // قد يقلب أحد الجانبين. يُعاد التعبير عن المجموع السالب في الجانب الآخر
+        // **بالصافي نفسه** (خصم سالب = استحقاق، واستحقاق سالب = خصم)، فلا يتغير
+        // صافي الموظف ولا رقم في أي تقرير، ويسقط حارس المستودع الذي كان يُفشل الموظف.
+        if (gross < 0)
+        {
+            deductions -= gross;
+            gross = 0m;
+        }
+        if (deductions < 0)
+        {
+            gross -= deductions;
+            deductions = 0m;
+        }
+
         return new PayrollCalculationBreakdown
         {
             EmployeeId = input.EmployeeId,

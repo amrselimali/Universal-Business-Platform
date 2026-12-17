@@ -16,6 +16,9 @@ public static class EntrySources
     public const string Invoice = "invoice";
     public const string Voucher = "voucher";
     public const string Payroll = "payroll";
+    /// <summary>قيد سلفة موظف (ومنها سلفة الصافي السالب 0313) — القيمة مسموحة في
+    /// ck_journal_entries_source_type منذ 0226.</summary>
+    public const string EmployeeAdvance = "employee_advance";
     /// <summary>قيد تحميل جلسة محجوزة على موظف/حساب — 0283.</summary>
     public const string BookingCharge = "booking_charge";
 }
