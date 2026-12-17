@@ -26,6 +26,8 @@ public sealed partial class PayrollDataProviderTests
         await SeedBookingAsync(branch, customerId, employeeId, 5000m, new DateOnly(2026, 1, 5));
         await SeedBasicSalaryItemAsync("BASIC_SALARY", "BASIC_F");
         await SeedCommissionItemAsync("SALES_COMMISSION", "SALES_COMM_F");
+        await ActivateEmployeeItemAsync(employeeId, "BASIC_SALARY", 20000m);
+        await ActivateEmployeeItemAsync(employeeId, "SALES_COMMISSION");
         var code = await CreateSourceAsync("PDP-SRC-COMM", "bookings");
         try
         {
@@ -126,6 +128,8 @@ public sealed partial class PayrollDataProviderTests
         await SeedBookingAsync(branch, customerId, employeeId, 5000m, new DateOnly(2026, 1, 15));
         await SeedBasicSalaryItemAsync("BASIC_SALARY_SIM", "BASIC_SIM_F");
         await SeedCommissionItemAsync("SALES_COMMISSION_SIM", "SALES_COMM_SIM_F");
+        await ActivateEmployeeItemAsync(employeeId, "BASIC_SALARY_SIM", 20000m);
+        await ActivateEmployeeItemAsync(employeeId, "SALES_COMMISSION_SIM");
         var code = await CreateSourceAsync("PDP-SRC-SIM", "bookings");
         try
         {
