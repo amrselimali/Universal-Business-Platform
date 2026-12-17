@@ -31,10 +31,14 @@ public sealed partial class AuthService
     public async Task<SessionUser?> ValidateSessionAsync(Guid sessionId, string? ip,
         string traceId, CancellationToken ct = default)
     {
-        var session = await _sessions.GetSessionAsync(sessionId, ct);
-        if (session is null || !session.IsActive) return null;
+        // استعلام واحد من قاعدة البيانات (جلسة + مستخدم + فروع + مخازن) بدل
+        // خمسة أو ستة استعلامات متتابعة، وبلا كاش: كل تحقق يقرأ من السيرفر.
+        var context = await _sessions.GetValidationAsync(sessionId, ct);
+        if (context is null) return null;
+        var session = context.Session;
+        if (!session.IsActive) return null;
 
-        var user = await _users.GetByIdAsync(session.UserId, ct);
+        var user = context.User;
         if (user is null || !user.IsActive)
         {
             await _sessions.RevokeSessionAsync(sessionId, ct);
@@ -42,7 +46,7 @@ public sealed partial class AuthService
         }
 
         var settings = await _settings.GetAsync(ct);
-        var branchIds = await _users.GetBranchIdsAsync(user.Id, ct);
+        IReadOnlyList<Guid> branchIds = context.BranchIds;
         // فلتر فروع الجلسة (0092): BranchIds = الفلتر المعروض، AllBranchIds = كل فروع المستخدم.
         var allBranches = branchIds;
         var filter = session.FilterBranchIds is { Length: > 0 } f && !user.IsSuperAdmin
@@ -51,9 +55,9 @@ public sealed partial class AuthService
         if (filter.Length > 0) branchIds = filter;
         var branchId = session.BranchId;
         if (branchId.HasValue && !user.IsSuperAdmin && !branchIds.Contains(branchId.Value))
-            branchId = await _users.GetDefaultBranchIdAsync(user.Id, ct);
+            branchId = context.DefaultBranchId;
         if (!branchId.HasValue && !user.IsSuperAdmin && branchIds.Count > 0)
-            branchId = await _users.GetDefaultBranchIdAsync(user.Id, ct);
+            branchId = context.DefaultBranchId;
 
         var timeout = TimeSpan.FromMinutes(settings.SessionTimeoutMinutes);
         var expires = session.ExpiresAt;
@@ -77,7 +81,7 @@ public sealed partial class AuthService
             BranchIds = branchIds,
             AllBranchIds = allBranches,
             FilterBranchIds = session.FilterBranchIds,
-            WarehouseIds = await _users.GetWarehouseIdsAsync(user.Id, ct),
+            WarehouseIds = context.WarehouseIds,
             UserLanguage = user.Language,
             MustChangePassword = user.MustChangePassword
         };

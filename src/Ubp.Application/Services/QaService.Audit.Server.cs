@@ -15,7 +15,7 @@ public sealed partial class QaService
         var cores = Math.Max(1, Environment.ProcessorCount);
         var cpuBefore = process.TotalProcessorTime;
         var wall = Stopwatch.StartNew();
-        await Task.Delay(200, ct);
+        await Task.Delay(1000, ct);
         process.Refresh();
         var cpuDelta = process.TotalProcessorTime - cpuBefore;
         var cpuPercent = Math.Round(cpuDelta.TotalMilliseconds
@@ -31,7 +31,7 @@ public sealed partial class QaService
             GC.GetTotalMemory(false) / 1024d / 1024, memTotal, "MB",
             $"GC: {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}.");
         Add("المعالج (هذه العملية)", "Cpu", cpuPercent, 100, "%",
-            $"{cores} نواة — زمن مستخدم تراكمي {process.TotalProcessorTime.TotalSeconds:0}s.");
+            $"{cores} نواة — عينة ثانية كاملة، زمن مستخدم تراكمي {process.TotalProcessorTime.TotalSeconds:0}s.");
         var load = ReadLoadAverage();
         if (load > 0)
             Add("حمل النظام (Load 1m)", "Cpu", load * 100d / cores, 100, "%",
