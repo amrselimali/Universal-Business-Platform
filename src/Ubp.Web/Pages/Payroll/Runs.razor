@@ -234,7 +234,10 @@ else
 			}
 			@if (_stats is { Total: > 0 })
 			{
-				<PayrollRunEmployeesTable Items="_runEmployees" Stats="_stats" />
+				<PayrollRunEmployeesTable Items="_runEmployees" Stats="_stats"
+					                      OnComment="CommentRunEmployeeAsync"
+					                      OnApprove="ApproveRunEmployeeAsync"
+					                      OnOverride="OverrideRunEmployeeAsync" />
 			}
 
 			@if (_selectedRun.Status == PayrollRunStatuses.Paid)

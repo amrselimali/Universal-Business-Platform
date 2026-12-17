@@ -6,21 +6,29 @@
 <MudText Typo="Typo.subtitle2" Class="mt-4">@T.T("payroll.run_employees.title")</MudText>
 <MudText Typo="Typo.caption">@T.T("payroll.run_employees.hint")</MudText>
 <MudStack Row="true" Spacing="2" Class="mt-2">
-	<MudChip T="string" Size="Size.Small" Color="Color.Default">@T.T("payroll.run_employees.total", Stats.Total)</MudChip>
-	<MudChip T="string" Size="Size.Small" Color="Color.Success">@T.T("payroll.run_employees.calculated_count", Stats.Calculated)</MudChip>
+	@FilterButton(null, Color.Default, T.T("payroll.run_employees.total", Stats.Total))
+	@FilterButton(PayrollRunEmployeeStatuses.Calculated, Color.Success,
+		T.T("payroll.run_employees.calculated_count", Stats.Calculated))
 	@if (Stats.Calculating > 0)
 	{
-		<MudChip T="string" Size="Size.Small" Color="Color.Primary">@T.T("payroll.run_employees.calculating_count", Stats.Calculating)</MudChip>
+		@FilterButton(PayrollRunEmployeeStatuses.Calculating, Color.Primary,
+			T.T("payroll.run_employees.calculating_count", Stats.Calculating))
 	}
-	<MudChip T="string" Size="Size.Small" Color="Color.Warning">@T.T("payroll.run_employees.skipped_count", Stats.Skipped)</MudChip>
-	<MudChip T="string" Size="Size.Small" Color="Color.Info">@T.T("payroll.run_employees.pending_count", Stats.Pending)</MudChip>
-	<MudChip T="string" Size="Size.Small" Color="Color.Error">@T.T("payroll.run_employees.failed_count", Stats.Failed)</MudChip>
+	@FilterButton(PayrollRunEmployeeStatuses.Skipped, Color.Warning,
+		T.T("payroll.run_employees.skipped_count", Stats.Skipped))
+	@FilterButton(PayrollRunEmployeeStatuses.Pending, Color.Info,
+		T.T("payroll.run_employees.pending_count", Stats.Pending))
+	@FilterButton(PayrollRunEmployeeStatuses.Failed, Color.Error,
+		T.T("payroll.run_employees.failed_count", Stats.Failed))
 </MudStack>
-<MudTable Items="Items" Dense="true" Hover="true" Class="mt-2">
+<MudTable Items="Filtered" Dense="true" Hover="true" Class="mt-2">
 	<HeaderContent>
 		<MudTh>@T.T("payroll.run_employees.employee")</MudTh>
 		<MudTh>@T.T("payroll.run_employees.status")</MudTh>
 		<MudTh>@T.T("payroll.run_employees.reason")</MudTh>
+		<MudTh Style="width:260px">@T.T("payroll.issue.comment")</MudTh>
+		<MudTh Align="Center">@T.T("payroll.issue.approved")</MudTh>
+		<MudTh Align="Center">@T.T("payroll.issue.overridden")</MudTh>
 	</HeaderContent>
 	<RowTemplate>
 		<MudTd>
@@ -33,6 +41,20 @@
 			</MudChip>
 		</MudTd>
 		<MudTd>@Reason(context)</MudTd>
+		<MudTd>
+			<MudTextField T="string" Value="context.ReviewComment" Immediate="false"
+			              Variant="Variant.Outlined" Margin="Margin.Dense"
+			              Placeholder="@T.T("payroll.issue.comment_hint")"
+			              ValueChanged="@(value => OnComment.InvokeAsync((context.Id, value)))" />
+		</MudTd>
+		<MudTd Align="Center">
+			<MudCheckBox T="bool" Value="context.IsApproved" Dense="true"
+			             ValueChanged="@(value => OnApprove.InvokeAsync((context.Id, value)))" />
+		</MudTd>
+		<MudTd Align="Center">
+			<MudCheckBox T="bool" Value="context.IsOverridden" Dense="true"
+			             ValueChanged="@(value => OnOverride.InvokeAsync((context.Id, value)))" />
+		</MudTd>
 	</RowTemplate>
 </MudTable>
 
@@ -40,6 +62,19 @@
 	[Parameter] public IReadOnlyList<PayrollRunEmployeeState> Items { get; set; } =
 		Array.Empty<PayrollRunEmployeeState>();
 	[Parameter] public PayrollRunEmployeeStats Stats { get; set; } = new();
+	/// <summary>تعليق/موافقة/تجاوز حالة الموظف — تُحفظ داخل نفس الدورة (0312).</summary>
+	[Parameter] public EventCallback<(Guid RowId, string? Comment)> OnComment { get; set; }
+	[Parameter] public EventCallback<(Guid RowId, bool Value)> OnApprove { get; set; }
+	[Parameter] public EventCallback<(Guid RowId, bool Value)> OnOverride { get; set; }
+
+	private string? _filter;
+	private IEnumerable<PayrollRunEmployeeState> Filtered => _filter is null
+		? Items : Items.Where(row => row.CalculationStatus == _filter);
+
+	private RenderFragment FilterButton(string? status, Color color, string text) => @<MudButton
+		Size="Size.Small" Color="@color"
+		Variant="@(_filter == status ? Variant.Filled : Variant.Outlined)"
+		OnClick="@(() => _filter = status)">@text</MudButton>;
 
 	private bool English => T.Language == "en";
 

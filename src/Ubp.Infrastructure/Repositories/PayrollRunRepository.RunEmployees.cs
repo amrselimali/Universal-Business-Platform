@@ -79,7 +79,9 @@ public sealed partial class PayrollRunRepository
                    re.branch_id AS BranchId, re.calculation_status AS CalculationStatus,
                    re.attempts AS Attempts, re.error_code AS ErrorCode,
                    re.engine_version AS EngineVersion,
-                   re.work_days AS WorkDays, re.calculated_at AS CalculatedAt
+                   re.work_days AS WorkDays, re.calculated_at AS CalculatedAt,
+                   re.review_comment AS ReviewComment, re.is_approved AS IsApproved,
+                   re.is_overridden AS IsOverridden
             FROM payroll_run_employees re
             LEFT JOIN employees e ON e.id = re.employee_id
             LEFT JOIN branches b ON b.id = COALESCE(e.branch_id, re.branch_id)
@@ -102,5 +104,35 @@ public sealed partial class PayrollRunRepository
                    count(*) FILTER (WHERE calculation_status = 'skipped') AS Skipped
             FROM payroll_run_employees WHERE run_id = @payrollRunId
             """, new { payrollRunId }, cancellationToken: ct));
+    }
+
+    public async Task<bool> SetRunEmployeeReviewAsync(Guid payrollRunId, Guid runEmployeeId,
+        string? comment, bool? approved, bool? overridden, Guid userId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var affected = await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE payroll_run_employees SET
+                review_comment = CASE WHEN @HasComment THEN @Comment ELSE review_comment END,
+                is_approved = COALESCE(@Approved, is_approved),
+                approved_by = CASE WHEN @Approved IS NULL THEN approved_by
+                                   WHEN @Approved THEN @UserId ELSE NULL END,
+                approved_at = CASE WHEN @Approved IS NULL THEN approved_at
+                                   WHEN @Approved THEN now() ELSE NULL END,
+                is_overridden = COALESCE(@Overridden, is_overridden),
+                overridden_by = CASE WHEN @Overridden IS NULL THEN overridden_by
+                                     WHEN @Overridden THEN @UserId ELSE NULL END,
+                overridden_at = CASE WHEN @Overridden IS NULL THEN overridden_at
+                                     WHEN @Overridden THEN now() ELSE NULL END,
+                updated_at = now()
+            WHERE id = @RunEmployeeId AND run_id = @PayrollRunId
+            """, new
+        {
+            PayrollRunId = payrollRunId, RunEmployeeId = runEmployeeId,
+            HasComment = comment is not null,
+            Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(),
+            Approved = approved, Overridden = overridden, UserId = userId
+        }, cancellationToken: ct));
+        return affected > 0;
     }
 }

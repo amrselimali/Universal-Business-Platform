@@ -163,6 +163,11 @@ public sealed class PayrollRunEmployeeState
     public string? EngineVersion { get; set; }
     public decimal? WorkDays { get; set; }
     public DateTime? CalculatedAt { get; set; }
+    /// <summary>مراجعة حالة الموظف داخل نفس الدورة (0312): تعليق وموافقة
+    /// وتجاوز تُحفظ على سجل الدورة نفسه وتبقى بعد إعادة الحساب.</summary>
+    public string? ReviewComment { get; set; }
+    public bool IsApproved { get; set; }
+    public bool IsOverridden { get; set; }
 }
 
 public sealed class PayrollRunEmployeeStats
