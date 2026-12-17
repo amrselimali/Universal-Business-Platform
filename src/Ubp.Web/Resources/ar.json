@@ -3392,7 +3392,7 @@
   "payroll.payment_settings.hint": "طريقة السداد من طرق فرع الموظف، ورقم الحساب أو المحفظة، ومبلغ أو نسبة (واحد منهما فقط) مع تاريخ سريان.",
   "payroll.payment_settings.no_permission": "إدارة إعدادات السداد تحتاج صلاحية «تعديل البيانات الحساسة».",
   "payroll.payment_settings.method": "طريقة السداد",
-  "payroll.payment_settings.reference": "رقم الحساب/المحفظة",
+  "payroll.payment_settings.method_unspecified": "غير محددة — اختر الطريقة",  "payroll.payment_settings.reference": "رقم الحساب/المحفظة",
   "payroll.payment_settings.value": "المبلغ/النسبة",
   "payroll.payment_settings.amount": "مبلغ",
   "payroll.payment_settings.percentage": "نسبة %",

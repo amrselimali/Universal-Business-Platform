@@ -3392,7 +3392,7 @@
   "payroll.payment_settings.hint": "A payment method from the employee's branch, account/wallet reference, and an amount or a percentage (only one) with an effective period.",
   "payroll.payment_settings.no_permission": "Managing payment settings requires the sensitive-data edit permission.",
   "payroll.payment_settings.method": "Payment method",
-  "payroll.payment_settings.reference": "Account/wallet reference",
+  "payroll.payment_settings.method_unspecified": "Unspecified — choose a method",  "payroll.payment_settings.reference": "Account/wallet reference",
   "payroll.payment_settings.value": "Amount/percentage",
   "payroll.payment_settings.amount": "Amount",
   "payroll.payment_settings.percentage": "Percentage %",

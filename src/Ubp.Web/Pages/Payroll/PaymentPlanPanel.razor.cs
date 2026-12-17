@@ -28,17 +28,21 @@ public partial class PaymentPlanPanel
 		Array.Empty<PayrollCashBreakdownLine>();
 	private decimal _remainder;
 	private Guid? _employeeId;
-	private string _methodCode = "";
+	private Guid? _methodId;
 	private decimal _amount;
 	private decimal _fee;
 	private bool _busy;
 	private Guid _loadedRunId;
 
 	private decimal CashTotal => _lines
-		.Where(line => Methods.Any(m => m.Code == line.MethodCode
+		.Where(line => Methods.Any(m => IsLineMethod(line, m)
 			&& string.Equals(m.MethodType, PaymentMethodTypes.Cash,
 				StringComparison.OrdinalIgnoreCase)))
 		.Sum(line => line.Amount);
+
+	/// <summary>مطابقة السطر بالطريقة بالمعرّف أولاً (0314)، وبالكود للصفوف القديمة.</summary>
+	private static bool IsLineMethod(PayrollPaymentPlanLine line, TreasuryMethod method) =>
+		line.TreasuryMethodId is { } id ? method.Id == id : method.Code == line.MethodCode;
 
 	protected override async Task OnParametersSetAsync()
 	{
@@ -54,10 +58,10 @@ public partial class PaymentPlanPanel
 		(_breakdown, _remainder) = PayrollCashBreakdown.Compute(CashTotal, denominations);
 	}
 
-	private string MethodLabel(string code) =>
-		Methods.FirstOrDefault(m => m.Code == code) is { } method
+	private string MethodLabel(PayrollPaymentPlanLine line) =>
+		Methods.FirstOrDefault(m => IsLineMethod(line, m)) is { } method
 			? $"{method.NameAr} — {method.TreasuryName}"
-			: code;
+			: line.MethodCode;
 
 	private async Task AddAsync()
 	{
@@ -65,10 +69,13 @@ public partial class PaymentPlanPanel
 		_busy = true;
 		try
 		{
+			if (_methodId is not { } methodId) return;
+			var method = Methods.FirstOrDefault(m => m.Id == methodId);
 			await Plans.SaveAsync(new PayrollPaymentPlanLine
 			{
 				PayrollRunId = RunId, EmployeeId = employeeId,
-				MethodCode = _methodCode, Amount = _amount, TransferFee = _fee
+				TreasuryMethodId = methodId, MethodCode = method?.Code ?? "",
+				Amount = _amount, TransferFee = _fee
 			}, Actor);
 			_amount = 0;
 			_fee = 0;

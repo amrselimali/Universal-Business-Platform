@@ -22,7 +22,7 @@ public sealed partial class PayrollRunService
     /// </summary>
     private async Task<(int Count, decimal Total)> PostPaymentsAsync(PayrollRun run,
         IReadOnlyList<(Guid EmployeeId, decimal Amount, string CurrencyCode, string IdempotencyKey,
-            string MethodCode, decimal TransferFee, Guid? PlanLineId)> toPay,
+            string MethodCode, Guid? MethodId, decimal TransferFee, Guid? PlanLineId)> toPay,
         DateTime entryDate, Guid userId, int expectedVersion,
         Func<decimal, string>? targetFor, CancellationToken ct)
     {
@@ -41,15 +41,20 @@ public sealed partial class PayrollRunService
         }
         var plans = new List<PaymentPlan>();
         foreach (var (employeeId, amount, currencyCode, idempotencyKey,
-                     methodCode, transferFee, planLineId) in toPay)
+                     methodCode, methodId, transferFee, planLineId) in toPay)
         {
             var employee = await _employees.GetAsync(employeeId, ct)
                 ?? throw new ValidationAppException("validation.payroll_result_not_found");
             if (employee.BranchId is not { } branchId)
                 throw new ValidationAppException("validation.payroll_employee_no_branch",
                     new Dictionary<string, string> { ["employee"] = employee.NameAr });
-            var method = await _paymentPosting.GetBranchMethodAsync(branchId, methodCode, ct)
-                ?? throw new ValidationAppException("validation.payroll_payment_method_invalid",
+            // المعرّف أولاً (0314): الكود 'DEFAULT' يتكرر بين الخزائن فيصرف من أول
+            // خزينة لا من التي اختارها المستخدم. الكود يبقى للمسار القديم.
+            var method = methodId is { } id
+                ? await _paymentPosting.GetBranchMethodAsync(branchId, id, ct)
+                : await _paymentPosting.GetBranchMethodAsync(branchId, methodCode, ct);
+            if (method is null)
+                throw new ValidationAppException("validation.payroll_payment_method_invalid",
                     new Dictionary<string, string> { ["method"] = methodCode });
             // نقدي: حساب الخزينة نفسها؛ غير نقدي: حساب المقاصة الخاص بالطريقة،
             // وإن لم يُربط حساب مقاصة فحساب الخزينة (نفس قاعدة سطور السندات).

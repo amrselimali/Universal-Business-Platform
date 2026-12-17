@@ -51,8 +51,17 @@ public sealed class PayrollPaymentSettingsService
         CancellationToken ct = default)
     {
         await RequireAsync(actor, ct);
-        if (setting.EmployeeId == Guid.Empty || string.IsNullOrWhiteSpace(setting.PaymentMethodCode))
+        if (setting.EmployeeId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
+        // (0314) الطريقة تُحدَّد بمعرّفها: الكود وحده 'DEFAULT' يتكرر بين الخزائن، فحفظ
+        // الكود وحده يجعل الاختيار غامضاً (يُعرض «فورى» ويُصرف من أول خزينة).
+        if (setting.TreasuryMethodId is not { } methodId || methodId == Guid.Empty)
+            throw new ValidationAppException("validation.payroll_payment_method_required");
+        var method = await _treasury.GetMethodAsync(methodId, ct)
+            ?? throw new ValidationAppException("validation.payroll_payment_method_invalid",
+                new Dictionary<string, string> { ["method"] = methodId.ToString() });
+        // الكود يُشتق من الطريقة المختارة (ويُخزَّن معها للتوافق والتقارير).
+        setting.PaymentMethodCode = method.Code;
         if (setting.Amount is null == setting.Percentage is null)
             throw new ValidationAppException("validation.payroll_payment_setting_value");
         if (setting.EffectiveTo is { } to && to < setting.EffectiveFrom)
@@ -63,8 +72,10 @@ public sealed class PayrollPaymentSettingsService
 
         // منع سطرين لنفس الطريقة في فترة متداخلة (لا يُترك للواجهة).
         var overlaps = existing.Any(x =>
-            string.Equals(x.PaymentMethodCode, setting.PaymentMethodCode.Trim(),
-                StringComparison.OrdinalIgnoreCase) &&
+            (x.TreasuryMethodId is { } existingMethod
+                ? existingMethod == setting.TreasuryMethodId
+                : string.Equals(x.PaymentMethodCode, setting.PaymentMethodCode.Trim(),
+                    StringComparison.OrdinalIgnoreCase)) &&
             x.EffectiveFrom <= (setting.EffectiveTo ?? DateOnly.MaxValue) &&
             setting.EffectiveFrom <= (x.EffectiveTo ?? DateOnly.MaxValue));
         if (overlaps)
@@ -80,7 +91,8 @@ public sealed class PayrollPaymentSettingsService
         await _audit.WriteAsync(actor, "employee_payment_settings", id.ToString(),
             setting.Id == Guid.Empty ? "INSERT" : "UPDATE", null, new
             {
-                setting.EmployeeId, setting.PaymentMethodCode, setting.Amount,
+                setting.EmployeeId, setting.PaymentMethodCode, setting.TreasuryMethodId,
+                setting.Amount,
                 setting.Percentage, setting.AccountReference, setting.EffectiveFrom,
                 setting.EffectiveTo
             }, ct);

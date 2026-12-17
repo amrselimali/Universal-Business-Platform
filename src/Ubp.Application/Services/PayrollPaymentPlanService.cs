@@ -119,7 +119,8 @@ public sealed class PayrollPaymentPlanService
                 || employeeSettings.Count == 0) { outcome.SkippedNoSettings++; continue; }
 
             var lines = employeeSettings
-                .Select(setting => (setting.PaymentMethodCode.Trim(), Amount: Math.Round(
+                .Select(setting => (setting.PaymentMethodCode.Trim(), setting.TreasuryMethodId,
+                    Amount: Math.Round(
                     setting.Amount ?? net * (setting.Percentage ?? 0) / 100m, 2,
                     MidpointRounding.AwayFromZero)))
                 .Where(line => line.Amount > 0)
@@ -137,7 +138,8 @@ public sealed class PayrollPaymentPlanService
                 await _repo.SavePlanLineAsync(new PayrollPaymentPlanLine
                 {
                     PayrollRunId = runId, EmployeeId = result.EmployeeId,
-                    MethodCode = line.Item1, Amount = line.Amount, TransferFee = 0
+                    MethodCode = line.Item1, TreasuryMethodId = line.TreasuryMethodId,
+                    Amount = line.Amount, TransferFee = 0
                 }, actor.UserId, ct);
                 outcome.LinesAdded++;
             }

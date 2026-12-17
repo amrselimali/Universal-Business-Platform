@@ -17,7 +17,7 @@
 			</HeaderContent>
 			<RowTemplate>
 				<MudTd>@context.EmployeeCode — @context.EmployeeNameAr</MudTd>
-				<MudTd>@MethodLabel(context.MethodCode)</MudTd>
+				<MudTd>@MethodLabel(context)</MudTd>
 				<MudTd>@context.Amount.ToString("N2")</MudTd>
 				<MudTd>@context.TransferFee.ToString("N2")</MudTd>
 				<MudTd>
@@ -75,11 +75,11 @@
 				</MudSelect>
 			</MudItem>
 			<MudItem xs="12" md="3">
-				<MudSelect T="string" @bind-Value="_methodCode"
+				<MudSelect T="Guid?" @bind-Value="_methodId"
 				           Label="@T.T("payroll.validation.plan_method")"
 				           Variant="Variant.Outlined" Margin="Margin.Dense">
 					@foreach (var method in Methods)
-					{ <MudSelectItem T="string" Value="@method.Code">@method.NameAr — @method.TreasuryName</MudSelectItem> }
+					{ <MudSelectItem T="Guid?" Value="@((Guid?)method.Id)">@method.NameAr — @method.TreasuryName</MudSelectItem> }
 				</MudSelect>
 			</MudItem>
 			<MudItem xs="6" md="2">

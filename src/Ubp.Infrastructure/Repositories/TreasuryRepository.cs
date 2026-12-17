@@ -34,6 +34,8 @@ public partial interface ITreasuryRepository : IShiftGate
     Task<Guid?> GetMainAsync(CancellationToken ct = default);
     Task<IReadOnlyList<TreasuryMethod>> ListMethodsAsync(Guid treasuryId, CancellationToken ct = default);
     /// <summary>كل طرق التحصيل المكوَّدة في خزائن الفرع (لقراءتها من شاشة POS).</summary>
+    /// <summary>طريقة خزينة واحدة بمعرّفها (0314).</summary>
+    Task<TreasuryMethod?> GetMethodAsync(Guid methodId, CancellationToken ct = default);
     Task<IReadOnlyList<TreasuryMethod>> ListBranchMethodsAsync(Guid branchId,
         CancellationToken ct = default);
 

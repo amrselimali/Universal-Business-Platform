@@ -106,6 +106,7 @@ public sealed partial class PayrollFoundationRepository
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollPaymentSetting>(new CommandDefinition("""
             SELECT id AS Id, employee_id AS EmployeeId, payment_method_code AS PaymentMethodCode,
+                   treasury_method_id AS TreasuryMethodId,
                    amount AS Amount, percentage AS Percentage,
                    account_reference AS AccountReference,
                    effective_from AS EffectiveFrom, effective_to AS EffectiveTo
@@ -142,14 +143,15 @@ public sealed partial class PayrollFoundationRepository
         {
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO employee_payment_settings
-                    (id, employee_id, payment_method_code, amount, percentage,
+                    (id, employee_id, payment_method_code, treasury_method_id, amount, percentage,
                      account_reference, effective_from, effective_to)
-                VALUES (@Id, @EmployeeId, @PaymentMethodCode, @Amount, @Percentage,
+                VALUES (@Id, @EmployeeId, @PaymentMethodCode, @TreasuryMethodId, @Amount, @Percentage,
                         @AccountReference, @EffectiveFrom, @EffectiveTo)
                 """, new
             {
                 Id = item.Id == Guid.Empty ? Guid.NewGuid() : item.Id,
-                EmployeeId = employeeId, item.PaymentMethodCode, item.Amount, item.Percentage,
+                EmployeeId = employeeId, item.PaymentMethodCode, item.TreasuryMethodId,
+                item.Amount, item.Percentage,
                 item.AccountReference, item.EffectiveFrom, item.EffectiveTo
             }, transaction, cancellationToken: ct));
         }
@@ -190,6 +192,7 @@ public sealed partial class PayrollFoundationRepository
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollPaymentSetting>(new CommandDefinition("""
             SELECT id AS Id, employee_id AS EmployeeId, payment_method_code AS PaymentMethodCode,
+                   treasury_method_id AS TreasuryMethodId,
                    amount AS Amount, percentage AS Percentage,
                    account_reference AS AccountReference,
                    effective_from AS EffectiveFrom, effective_to AS EffectiveTo
@@ -209,13 +212,13 @@ public sealed partial class PayrollFoundationRepository
             var id = Guid.CreateVersion7();
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO employee_payment_settings
-                    (id, employee_id, payment_method_code, amount, percentage,
+                    (id, employee_id, payment_method_code, treasury_method_id, amount, percentage,
                      account_reference, effective_from, effective_to)
-                VALUES (@id, @employeeId, @method, @amount, @percentage, @reference,
+                VALUES (@id, @employeeId, @method, @methodId, @amount, @percentage, @reference,
                         @from, @to)
                 """, new
             {
-                id, employeeId = setting.EmployeeId,
+                id, employeeId = setting.EmployeeId, methodId = setting.TreasuryMethodId,
                 method = setting.PaymentMethodCode.Trim(), setting.Amount, setting.Percentage,
                 reference = string.IsNullOrWhiteSpace(setting.AccountReference)
                     ? null : setting.AccountReference.Trim(),
@@ -226,12 +229,13 @@ public sealed partial class PayrollFoundationRepository
 
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE employee_payment_settings
-            SET payment_method_code = @method, amount = @amount, percentage = @percentage,
+            SET payment_method_code = @method, treasury_method_id = @methodId,
+                amount = @amount, percentage = @percentage,
                 account_reference = @reference, effective_from = @from, effective_to = @to
             WHERE id = @id AND employee_id = @employeeId
             """, new
         {
-            id = setting.Id, employeeId = setting.EmployeeId,
+            id = setting.Id, employeeId = setting.EmployeeId, methodId = setting.TreasuryMethodId,
             method = setting.PaymentMethodCode.Trim(), setting.Amount, setting.Percentage,
             reference = string.IsNullOrWhiteSpace(setting.AccountReference)
                 ? null : setting.AccountReference.Trim(),
@@ -256,12 +260,21 @@ public sealed partial class PayrollFoundationRepository
         var rows = await connection.QueryAsync<PayrollPaymentSetting>(new CommandDefinition("""
             SELECT s.id AS Id, s.employee_id AS EmployeeId,
                    s.payment_method_code AS PaymentMethodCode,
+                   s.treasury_method_id AS TreasuryMethodId,
                    s.amount AS Amount, s.percentage AS Percentage,
                    s.account_reference AS AccountReference,
                    s.effective_from AS EffectiveFrom, s.effective_to AS EffectiveTo,
                    m.name_ar AS MethodNameAr, t.name_ar AS TreasuryName
             FROM employee_payment_settings s
-            LEFT JOIN treasury_methods m ON m.code = s.payment_method_code
+            -- المعرّف أولاً (0314)؛ والصف القديم بلا معرّف يُحلّ بكوده كما كان.
+            LEFT JOIN LATERAL (
+                SELECT mm.id, mm.name_ar, mm.treasury_id
+                FROM treasury_methods mm
+                WHERE (s.treasury_method_id IS NOT NULL AND mm.id = s.treasury_method_id)
+                   OR (s.treasury_method_id IS NULL AND mm.code = s.payment_method_code)
+                ORDER BY mm.id
+                LIMIT 1
+            ) m ON true
             LEFT JOIN treasuries t ON t.id = m.treasury_id
             WHERE s.employee_id = ANY(@ids) AND s.effective_from <= @asOf
               AND (s.effective_to IS NULL OR s.effective_to >= @asOf)
