@@ -137,7 +137,10 @@ public sealed partial class PayrollValidationPhase3DbTests : IClassFixture<TestD
     public async Task Seeds_are_disabled_and_outputs_have_editable_defaults()
     {
         var rules = await Repo().ListRulesAsync();
-        Assert.Equal(28, rules.Count);
+        // 29 قاعدة: الـ28 السابقة + القاعدة التي أضافتها 0307_payroll_executed_quantity_category_check.sql
+        // (commit b6810e5، 2026-12-16) وهي executed_quantity_category_over_limit — البذور في
+        // 0288/0304/0305/0307، ولا ميجريشن أخرى تضيف قاعدة فحص بعدها.
+        Assert.Equal(29, rules.Count);
         Assert.All(rules, r => Assert.False(r.IsEnabled));
         var denominations = await Repo().ListDenominationsAsync();
         Assert.Contains(denominations, d => d.Value == 200m && d.IsEnabled);

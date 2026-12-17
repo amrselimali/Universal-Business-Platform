@@ -104,6 +104,10 @@ public interface IPayrollRunRepository
     Task ClearIssuesAsync(Guid payrollRunId, CancellationToken ct = default);
     /// <summary>تجاوز ملاحظة بصلاحية وسبب (يُسجَّل مع من تجاوزها).</summary>
     Task<bool> OverrideIssueAsync(Guid issueId, string reason, Guid userId, CancellationToken ct = default);
+    /// <summary>حفظ تعليق الملاحظة (0311) — نص فارغ يمسحه.</summary>
+    Task<bool> SetIssueCommentAsync(Guid issueId, string? comment, CancellationToken ct = default);
+    /// <summary>موافقة على الملاحظة أو إلغاؤها (0311) — تُغلقها مثل التجاوز.</summary>
+    Task<bool> SetIssueApprovedAsync(Guid issueId, bool approved, Guid userId, CancellationToken ct = default);
     Task<PayrollResult?> GetResultAsync(Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
     Task<PayrollRunTotals> GetTotalsAsync(Guid payrollRunId, CancellationToken ct = default);
 

@@ -1765,7 +1765,7 @@
   "treasury.shortage_other_account": "الحساب الآخر (يُحمَّل عليه العجز)",
   "payroll.loans.kind_shortage": "عجز خزينة",
   "payroll.loans.pending_payroll": "بانتظار ترحيل المرتب",
-  "payroll.loans.settled": "مسوَّى",
+  "payroll.loans.settled": "المسوّى",
   "payroll.loans.payroll_hint": "التسوية «ضمن المرتب» لا تُنشئ أي قيد عند الحفظ؛ يُنشأ القيد ويُرحَّل تلقائيًا عند ترحيل دورة المرتبات، على الحساب المربوط ببند المرتب المختار (خصم: مدين البند / دائن الموظف — إضافة: العكس).",
   "payroll.not_subject_health": "الشركة غير خاضعة للتأمين الصحي — شاشات إعدادات التأمين الصحي للعرض فقط.",
   "payroll.employee.national_id_duplicate_warning": "تنبيه: الرقم القومي مسجل أيضاً على: {0} — التراكمي الضريبي مشترك بين السجلين.",
@@ -1880,7 +1880,7 @@
   "validation.booking_employee_invalid": "الموظف غير نشط أو غير مفعّل كمنفذ",
   "validation.booking_employee_required": "تأكيد الحجز يتطلب موظفاً مسؤولاً عن التنفيذ",
   "validation.booking_has_deliveries": "لا يمكن إلغاء حجز بدأ تنفيذه",
-  "validation.booking_line_not_found": "بند الحجز غير موجود",
+  "validation.booking_line_not_found": "بند الحجز غير موجود — أعد تحميل الشاشة",
   "validation.booking_not_available": "الكمية غير متاحة للحجز — المطلوب {item} المتاح {available}",
   "validation.stock_not_available_detail": "لا توجد كمية متاحة كافية للصنف {item}: المطلوب {requested} والمتاح {available}",
   "validation.booking_not_cancellable": "لا يمكن إلغاء الحجز في حالته الحالية",
@@ -2064,7 +2064,7 @@
   "validation.password_same_as_username": "كلمة المرور لا يمكن أن تساوي اسم المستخدم",
   "validation.password_short": "كلمة المرور أقصر من الحد الأدنى المسموح",
   "validation.payment_fee": "قيم العمولة غير صحيحة",
-  "validation.payment_method_required": "لا توجد وسيلة دفع في الخزينة",
+  "validation.payment_method_required": "وسيلة الصرف مطلوبة.",
   "validation.period_already_closed": "الفترة مغلقة بالفعل",
   "validation.period_close_blocked": "لا يمكن الإغلاق: فحص مانع {check}",
   "validation.period_closed": "الفترة مغلقة",
@@ -2098,7 +2098,7 @@
   "validation.recipe_self_reference": "لا يمكن أن يكون المكوّن هو الخدمة نفسها",
   "validation.reference_required": "مرجع العملية مطلوب لطريقة الدفع هذه",
   "validation.related_record": "السجل مرتبط ببيانات أخرى",
-  "validation.reopen_reason_required": "سبب إعادة الفتح مطلوب (5 أحرف على الأقل)",
+  "validation.reopen_reason_required": "سبب إعادة الفتح إلزامي.",
   "validation.report_key_unknown": "تقرير غير معتمد",
   "validation.required_fields": "يرجى استكمال الحقول المطلوبة",
   "validation.return_requires_original": "المرتجع يجب أن يشير إلى الفاتورة الأصلية",
@@ -2528,185 +2528,181 @@
   "consumption.note_transfer_out": "كمية محوَّلة من هذا العميل (صادر)",
   "screen.payroll_items": "بنود المرتبات",
   "screen.payroll_runs": "دورات المرتبات",
-  "screen.payroll_net_calculation": "حساب صافي المرتب"
-  ,"screen.payroll_attendance": "الحضور والانصراف"
-  ,"screen.payroll_leaves": "الإجازات"
-  ,"screen.payroll_adjustments": "تسويات المرتبات"
-  ,"screen.payroll_loans": "سلف وجزاءات الموظفين"
-  ,"validation.advance_amount": "قيمة السلفة يجب أن تكون أكبر من صفر"
-  ,"validation.advance_target_required": "حدد السلفة أو التسجيل المحاسبي المراد تسويته"
-  ,"validation.advance_not_found": "السلفة غير موجودة"
-  ,"validation.advance_not_draft": "السلفة ليست في حالة طلب بانتظار الاعتماد"
-  ,"validation.advance_not_posted": "السلفة لم تُصرف بعد — لا يمكن تسويتها أو تقسيطها قبل الاعتماد والصرف"
-  ,"validation.advance_multiple_open": "للموظف سلفة قائمة — لا يُسمح بسلفة ثانية قبل تسويتها"
-  ,"validation.advance_limit_exceeded": "المبلغ يتجاوز حد السلفة: الحد {limit} والمطلوب مع القائم {requested}"
-  ,"validation.advance_consumed_in_posted_run": "لا يمكن إلغاء السلفة — استُهلكت أقساط منها في دورة مرتبات مرّحلة، فعكسها يتم من دورة المرتبات لا من مراجعة الشفت"
-  ,"validation.payroll_contract_not_approved": "لا يوجد عقد مرتب معتمد للموظف في تاريخ الطلب"
-  ,"validation.employee_not_found": "الموظف غير موجود"
-  ,"validation.employee_not_active": "الموظف غير نشط"
-  ,"validation.employee_payroll_suspended": "ملف مرتب الموظف موقوف أو منتهية خدمته"
-  ,"validation.loan_settings_invalid": "قيم سياسة السلف غير صالحة"
-  ,"validation.line_not_found": "التسجيل المحاسبي غير موجود"
-  ,"validation.advance_over_settle": "المبلغ أكبر من المتبقي للتسوية"
-  ,"validation.advance_already_settled": "السلفة مسوّاة بالكامل"
-  ,"validation.advance_plan_locked": "لا يمكن إعادة التقسيط بعد بدء السداد"
-  ,"validation.installment_not_found": "القسط غير موجود"
-  ,"validation.offset_account_party_required": "الحساب المقابل يجب ألا يكون حساب أطراف (مدينون/دائنون)"
-  ,"payroll.loans.hint": "سلف وجزاءات الموظفين: صرف السلف من خزينة الفرع أو من حساب من الشجرة، الجزاءات المحمّلة على حساب علاج الموظف، تسويات عجز الخزينة، والتسجيلات على الحسابات المربوطة مع تسوياتها (نقدًا/حساب/مرتب)"
-  ,"payroll.loans.new_advance": "إضافة سلفة"
-  ,"payroll.loans.new_penalty": "إضافة جزاء"
-  ,"payroll.loans.new_shortage": "تسوية عجز الخزينة"
-  ,"payroll.loans.employee": "الموظف"
-  ,"payroll.loans.advance_amount": "قيمة السلفة"
-  ,"payroll.loans.paid_from": "مصدر الصرف"
-  ,"payroll.loans.from_treasury": "خزينة الفرع"
-  ,"payroll.loans.from_account": "حساب من شجرة الحسابات"
-  ,"payroll.loans.credit_account": "حساب الصرف (دائن)"
-  ,"payroll.loans.advance_saved": "تم صرف سلفة {0} بقيمة {1} للموظف {2}"
-  ,"payroll.loans.advance_request_saved": "تم تسجيل طلب السلفة {0} بقيمة {1} للموظف {2} — بانتظار الاعتماد والصرف"
-  ,"payroll.loans.doc_date": "تاريخ المستند"
-  ,"payroll.loans.installments_count": "عدد الأقساط"
-  ,"payroll.loans.approve_disburse": "اعتماد وصرف"
-  ,"payroll.loans.reject": "رفض"
-  ,"payroll.loans.cancel_request": "إلغاء الطلب"
-  ,"payroll.loans.advance_approved": "تم اعتماد السلفة {0} وصرفها بقيمة {1}"
-  ,"payroll.loans.advance_rejected": "تم رفض طلب السلفة {0}"
-  ,"payroll.loans.advance_cancelled": "تم إلغاء طلب السلفة {0}"
-  ,"payroll.loans.reject_title": "رفض طلب السلفة"
-  ,"payroll.loans.reject_confirm": "سيتم رفض طلب السلفة {0} — أدخل سبب الرفض الإلزامي."
-  ,"payroll.loans.reject_reason": "سبب الرفض"
-  ,"payroll.loans.flow_draft": "طلب بانتظار الاعتماد"
-  ,"payroll.loans.flow_approved": "معتمدة"
-  ,"payroll.loans.flow_posted": "مصروفة"
-  ,"payroll.loans.flow_rejected": "مرفوضة"
-  ,"payroll.loans.flow_cancelled": "ملغاة"
-  ,"payroll.loans.policy_title": "سياسة السلف"
-  ,"payroll.loans.policy_max_months": "الحد الأقصى (أشهر من الراتب)"
-  ,"payroll.loans.policy_max_amount": "السقف المطلق (اختياري)"
-  ,"payroll.loans.policy_limit_basis": "أساس الراتب"
-  ,"payroll.loans.policy_basis_gross": "الراتب الإجمالي"
-  ,"payroll.loans.policy_basis_insurable": "الراتب التأميني"
-  ,"payroll.loans.policy_allow_multiple": "السماح بسلفة ثانية قائمة"
-  ,"payroll.loans.policy_limit_scope": "نطاق الحد"
-  ,"payroll.loans.policy_scope_total": "مجموع القائم (سلف + جزاءات)"
-  ,"payroll.loans.policy_scope_advances": "السلف فقط"
-  ,"payroll.loans.policy_default_installments": "عدد الأقساط الافتراضي"
-  ,"payroll.loans.policy_default_every_months": "كل كم شهر"
-  ,"payroll.loans.policy_first_due_in_months": "أول استحقاق بعد (أشهر)"
-  ,"payroll.loans.policy_approval_mode": "وضع الاعتماد عند الإنشاء"
-  ,"payroll.loans.policy_approval_draft": "مسودة بانتظار الاعتماد والصرف"
-  ,"payroll.loans.policy_approval_immediate": "اعتماد وصرف فوري"
-  ,"payroll.loans.policy_saved": "تم حفظ سياسة السلف"
-  ,"payroll.loans.policy_registered": "مسجلة"
-  ,"payroll.loans.policy_summary": "الحد {0} شهر من {1} • النطاق: {2} • الأقساط: {3} • كل {4} شهر • أول استحقاق بعد {5} شهر • الوضع: {6} • سلفة ثانية: {7} • السقف: {8}"
-  ,"payroll.loans.penalty_hint": "الجزاء يُحمَّل مدينًا على حساب العلاج المربوط بالموظف، ودائنًا لحساب إيرادات جزاءات الموظفين (مفتاح employee_penalty_revenue في إعدادات الحسابات)."
-  ,"payroll.loans.penalty_amount": "قيمة الجزاء"
-  ,"payroll.loans.penalty_effect": "القيد: مدين {0} / دائن إيرادات جزاءات الموظفين — {1}"
-  ,"payroll.loans.penalty_saved": "تم تسجيل الجزاء {0} بقيمة {1}"
-  ,"payroll.loans.penalty_kind": "نوع الجزاء"
-  ,"payroll.loans.penalty_kind_complaint": "شكوى"
-  ,"payroll.loans.penalty_kind_shortage": "عجز"
-  ,"payroll.loans.penalty_kind_treatment": "علاج"
-  ,"payroll.loans.penalty_kind_manual": "يدوي"
-  ,"payroll.loans.shortage_hint": "تسوية العجز تُحمَّل مدينًا على **حساب جزاءات الموظفين** المربوط في إعدادات الحسابات باسم الموظف المختار، ودائنًا على حساب عجز الخزينة المربوط بالخزينة (أو الافتراضي cash_over_short)."
-  ,"payroll.loans.shortage_amount": "قيمة العجز"
-  ,"payroll.loans.shortage_effect": "القيد: مدين حساب الجزاءات (الموظف) / دائن حساب عجز الخزينة — يُرحَّل فورًا"
-  ,"payroll.loans.shortage_saved": "تم تسجيل تسوية عجز الخزينة {0} بقيمة {1}"
-  ,"payroll.loans.shortage_source": "مصدر العجز"
-  ,"payroll.loans.shortage_source_shift": "عجز شفت"
-  ,"payroll.loans.shortage_source_manual": "عجز يدوي"
-  ,"payroll.loans.shortage_shift": "عجز الشفت"
-  ,"payroll.loans.shortage_no_open": "لا توجد عجوزات مفتوحة لهذه الخزينة"
-  ,"payroll.loans.penalty_plan": "خطة تقسيط"
-  ,"payroll.loans.total_advances": "إجمالي السلف"
-  ,"payroll.loans.total_paid": "إجمالي المسدد"
-  ,"payroll.loans.total_remaining": "إجمالي المتبقي"
-  ,"payroll.loans.total_claim_remaining": "مطالبات تسوية نهائية متبقية"
-  ,"payroll.loans.claim_badge": "مطالبة تسوية نهائية"
-  ,"payroll.loans.claim_hint": "المطالبة ذمة على موظف منتهٍ بلا أقساط فلا تُخصم من المرتبات؛ تُحصَّل نقداً من الخزينة بزر «تسوية» على سطر المطالبة (قيد مدين الخزينة / دائن حساب السلفة)."
-  ,"payroll.loans.linked_postings": "تسجيلات مربوطة غير مسواة"
-  ,"payroll.loans.tab_advances": "السلف والقروض"
-  ,"payroll.loans.tab_postings": "تسجيلات الحسابات المربوطة"
-  ,"payroll.loans.tab_movements": "حركات التسوية"
-  ,"payroll.loans.doc_no": "المستند"
-  ,"payroll.loans.charge_account": "حساب التحميل"
-  ,"payroll.loans.paid": "المسدد"
-  ,"payroll.loans.remaining": "المتبقي"
-  ,"payroll.loans.installments": "الأقساط"
-  ,"payroll.loans.settle": "تسوية"
-  ,"payroll.loans.plan": "تقسيط"
-  ,"payroll.loans.movements": "الحركات"
-  ,"payroll.loans.status_open": "غير مسواة"
-  ,"payroll.loans.status_partial": "مسواة جزئيًا"
-  ,"payroll.loans.status_settled": "مسواة"
-  ,"payroll.loans.account": "الحساب"
-  ,"payroll.loans.debit": "مدين"
-  ,"payroll.loans.settled": "المسوّى"
-  ,"payroll.loans.source": "المصدر"
-  ,"payroll.loans.source_employee_advance": "سلفة"
-  ,"payroll.loans.source_employee_advance_settlement": "تسوية سلفة"
-  ,"payroll.loans.source_execution": "تنفيذ جلسة"
-  ,"payroll.loans.source_meter_adjustment": "تسوية عدّاد"
-  ,"payroll.loans.source_employee_penalty": "جزاء موظف"
-  ,"payroll.loans.source_treasury_shortage": "تسوية عجز خزينة"
-  ,"payroll.loans.source_manual": "قيد يدوي"
-  ,"payroll.loans.unlinked": "غير مرتبط بموظف"
-  ,"payroll.loans.kind_treatment": "حساب علاجي"
-  ,"payroll.loans.kind_penalty": "حساب جزاءات"
-  ,"payroll.loans.auto_account": "تلقائي من الإعدادات"
-  ,"payroll.loans.kind_treatment_shared": "حساب علاج مشترك — حدّد الموظف"
-  ,"payroll.loans.kind_advances": "حساب سلف"
-  ,"payroll.loans.postings_hint": "تُسحب تلقائيًا كل التسجيلات المرحّلة على حساب تحميل الجلسة العلاجية لكل موظف وحساب سلف الموظفين العام، ويظهر ما لم يُسوَّ بعد"
-  ,"payroll.loans.method": "طريقة التسوية"
-  ,"payroll.loans.method_cash": "تحصيل نقدي (خزينة)"
-  ,"payroll.loans.method_account": "على حساب"
-  ,"payroll.loans.method_payroll": "ضمن المرتب"
-  ,"payroll.loans.treasury": "الخزينة"
-  ,"payroll.loans.offset_account": "الحساب المقابل"
-  ,"payroll.loans.payroll_run": "تشغيل المرتب"
-  ,"payroll.loans.payroll_item": "بند المرتب المربوط"
-  ,"payroll.items.nature_addition": "إضافة"
-  ,"payroll.items.nature_deduction": "خصم"
-  ,"payroll.items.category": "التصنيف"
-  ,"payroll.items.category_earning": "استحقاق"
-  ,"payroll.items.category_deduction": "خصم"
-  ,"payroll.items.category_unknown": "تصنيف غير معروف — صحّحه إلى استحقاق أو خصم"
-  ,"payroll.items.manual_sort_code": "الكود اليدوي (ترتيب الأعمدة)"
-  ,"payroll.items.manual_sort_code_hint": "رقم اختياري: أعمدة النتائج والكشوف تظهر بترتيبه تصاعدياً، والفارغ يظهر بعد المرقّمين. التكرار مسموح."
-  ,"booking.price_adjust.action": "تصحيح سعر"
-  ,"booking.price_adjust.title": "تصحيح سعر خدمة محجوزة"
-  ,"booking.price_adjust.hint": "يعدّل سعر وحدة بند الحجز ويُرحّل قيد تسوية مستقلًا بالفرق: زيادة ⇒ مدين العميل / دائن الإيراد، تخفيض ⇒ العكس. يعمل حتى بعد إغلاق الشفت واعتماد المراجعة."
-  ,"booking.price_adjust.line": "بند الخدمة"
-  ,"booking.price_adjust.at": "بسعر"
-  ,"booking.price_adjust.new_price": "سعر الوحدة الجديد"
-  ,"booking.price_adjust.reason": "سبب التصحيح"
-  ,"booking.price_adjust.old_price": "السعر الحالي"
-  ,"booking.price_adjust.old_total": "إجمالي البند الحالي"
-  ,"booking.price_adjust.new_total": "الإجمالي بعد التصحيح"
-  ,"booking.price_adjust.diff": "فرق التسوية"
-  ,"booking.price_adjust.done": "تم تصحيح السعر وترحيل قيد التسوية"
-  ,"validation.booking_price_invalid": "سعر الوحدة يجب أن يكون صفرًا أو أكبر"
-  ,"validation.booking_price_reason_required": "سبب تصحيح السعر مطلوب للتوثيق"
-  ,"validation.booking_line_not_found": "بند الحجز غير موجود — أعد تحميل الشاشة"
-  ,"validation.booking_cancelled": "الحجز ملغى — لا يمكن تصحيح سعره"
-  ,"payroll.loans.installment": "القسط"
-  ,"payroll.loans.settle_done": "تمت التسوية"
-  ,"payroll.loans.plan_count": "عدد الأقساط"
-  ,"payroll.loans.plan_every": "كل كم شهر"
-  ,"payroll.loans.plan_first_due": "أول استحقاق"
-  ,"payroll.loans.plan_total": "إجمالي المقسَّم"
-  ,"payroll.loans.plan_hint": "قيمة القسط"
-  ,"payroll.loans.plan_done": "تم إنشاء خطة التقسيط"
-  ,"payroll.loans.tab_accounts": "الحسابات المربوطة"
-  ,"payroll.loans.accounts_hint": "أضف كل حسابات السلف وحسابات العلاج هنا — أي عدد، مع تحديد موظف لكل حساب (أو تركه فارغًا ليُختار وقت التسوية). الربط اليدوي أعلى أولوية من حساب ملف الموظف وحساب سلف الموظفين العام."
-  ,"payroll.loans.kind": "النوع"
-  ,"payroll.loans.open_postings": "حركات غير مسواة"
-  ,"payroll.loans.account_linked": "تم ربط الحساب"
-  ,"payroll.loans.account_unlinked": "تم فك ربط الحساب"
-  ,"validation.linked_account_exists": "الحساب مربوط بالفعل لنفس الموظف"
-  ,"validation.linked_account_not_found": "الربط غير موجود"
-
-,
+  "screen.payroll_net_calculation": "حساب صافي المرتب",
+  "screen.payroll_attendance": "الحضور والانصراف",
+  "screen.payroll_leaves": "الإجازات",
+  "screen.payroll_adjustments": "تسويات المرتبات",
+  "screen.payroll_loans": "سلف وجزاءات الموظفين",
+  "validation.advance_amount": "قيمة السلفة يجب أن تكون أكبر من صفر",
+  "validation.advance_target_required": "حدد السلفة أو التسجيل المحاسبي المراد تسويته",
+  "validation.advance_not_found": "السلفة غير موجودة",
+  "validation.advance_not_draft": "السلفة ليست في حالة طلب بانتظار الاعتماد",
+  "validation.advance_not_posted": "السلفة لم تُصرف بعد — لا يمكن تسويتها أو تقسيطها قبل الاعتماد والصرف",
+  "validation.advance_multiple_open": "للموظف سلفة قائمة — لا يُسمح بسلفة ثانية قبل تسويتها",
+  "validation.advance_limit_exceeded": "المبلغ يتجاوز حد السلفة: الحد {limit} والمطلوب مع القائم {requested}",
+  "validation.advance_consumed_in_posted_run": "لا يمكن إلغاء السلفة — استُهلكت أقساط منها في دورة مرتبات مرّحلة، فعكسها يتم من دورة المرتبات لا من مراجعة الشفت",
+  "validation.payroll_contract_not_approved": "لا يوجد عقد مرتب معتمد للموظف في تاريخ الطلب",
+  "validation.employee_not_found": "الموظف غير موجود",
+  "validation.employee_not_active": "الموظف غير نشط",
+  "validation.employee_payroll_suspended": "ملف مرتب الموظف موقوف أو منتهية خدمته",
+  "validation.loan_settings_invalid": "قيم سياسة السلف غير صالحة",
+  "validation.line_not_found": "التسجيل المحاسبي غير موجود",
+  "validation.advance_over_settle": "المبلغ أكبر من المتبقي للتسوية",
+  "validation.advance_already_settled": "السلفة مسوّاة بالكامل",
+  "validation.advance_plan_locked": "لا يمكن إعادة التقسيط بعد بدء السداد",
+  "validation.installment_not_found": "القسط غير موجود",
+  "validation.offset_account_party_required": "الحساب المقابل يجب ألا يكون حساب أطراف (مدينون/دائنون)",
+  "payroll.loans.hint": "سلف وجزاءات الموظفين: صرف السلف من خزينة الفرع أو من حساب من الشجرة، الجزاءات المحمّلة على حساب علاج الموظف، تسويات عجز الخزينة، والتسجيلات على الحسابات المربوطة مع تسوياتها (نقدًا/حساب/مرتب)",
+  "payroll.loans.new_advance": "إضافة سلفة",
+  "payroll.loans.new_penalty": "إضافة جزاء",
+  "payroll.loans.new_shortage": "تسوية عجز الخزينة",
+  "payroll.loans.employee": "الموظف",
+  "payroll.loans.advance_amount": "قيمة السلفة",
+  "payroll.loans.paid_from": "مصدر الصرف",
+  "payroll.loans.from_treasury": "خزينة الفرع",
+  "payroll.loans.from_account": "حساب من شجرة الحسابات",
+  "payroll.loans.credit_account": "حساب الصرف (دائن)",
+  "payroll.loans.advance_saved": "تم صرف سلفة {0} بقيمة {1} للموظف {2}",
+  "payroll.loans.advance_request_saved": "تم تسجيل طلب السلفة {0} بقيمة {1} للموظف {2} — بانتظار الاعتماد والصرف",
+  "payroll.loans.doc_date": "تاريخ المستند",
+  "payroll.loans.installments_count": "عدد الأقساط",
+  "payroll.loans.approve_disburse": "اعتماد وصرف",
+  "payroll.loans.reject": "رفض",
+  "payroll.loans.cancel_request": "إلغاء الطلب",
+  "payroll.loans.advance_approved": "تم اعتماد السلفة {0} وصرفها بقيمة {1}",
+  "payroll.loans.advance_rejected": "تم رفض طلب السلفة {0}",
+  "payroll.loans.advance_cancelled": "تم إلغاء طلب السلفة {0}",
+  "payroll.loans.reject_title": "رفض طلب السلفة",
+  "payroll.loans.reject_confirm": "سيتم رفض طلب السلفة {0} — أدخل سبب الرفض الإلزامي.",
+  "payroll.loans.reject_reason": "سبب الرفض",
+  "payroll.loans.flow_draft": "طلب بانتظار الاعتماد",
+  "payroll.loans.flow_approved": "معتمدة",
+  "payroll.loans.flow_posted": "مصروفة",
+  "payroll.loans.flow_rejected": "مرفوضة",
+  "payroll.loans.flow_cancelled": "ملغاة",
+  "payroll.loans.policy_title": "سياسة السلف",
+  "payroll.loans.policy_max_months": "الحد الأقصى (أشهر من الراتب)",
+  "payroll.loans.policy_max_amount": "السقف المطلق (اختياري)",
+  "payroll.loans.policy_limit_basis": "أساس الراتب",
+  "payroll.loans.policy_basis_gross": "الراتب الإجمالي",
+  "payroll.loans.policy_basis_insurable": "الراتب التأميني",
+  "payroll.loans.policy_allow_multiple": "السماح بسلفة ثانية قائمة",
+  "payroll.loans.policy_limit_scope": "نطاق الحد",
+  "payroll.loans.policy_scope_total": "مجموع القائم (سلف + جزاءات)",
+  "payroll.loans.policy_scope_advances": "السلف فقط",
+  "payroll.loans.policy_default_installments": "عدد الأقساط الافتراضي",
+  "payroll.loans.policy_default_every_months": "كل كم شهر",
+  "payroll.loans.policy_first_due_in_months": "أول استحقاق بعد (أشهر)",
+  "payroll.loans.policy_approval_mode": "وضع الاعتماد عند الإنشاء",
+  "payroll.loans.policy_approval_draft": "مسودة بانتظار الاعتماد والصرف",
+  "payroll.loans.policy_approval_immediate": "اعتماد وصرف فوري",
+  "payroll.loans.policy_saved": "تم حفظ سياسة السلف",
+  "payroll.loans.policy_registered": "مسجلة",
+  "payroll.loans.policy_summary": "الحد {0} شهر من {1} • النطاق: {2} • الأقساط: {3} • كل {4} شهر • أول استحقاق بعد {5} شهر • الوضع: {6} • سلفة ثانية: {7} • السقف: {8}",
+  "payroll.loans.penalty_hint": "الجزاء يُحمَّل مدينًا على حساب العلاج المربوط بالموظف، ودائنًا لحساب إيرادات جزاءات الموظفين (مفتاح employee_penalty_revenue في إعدادات الحسابات).",
+  "payroll.loans.penalty_amount": "قيمة الجزاء",
+  "payroll.loans.penalty_effect": "القيد: مدين {0} / دائن إيرادات جزاءات الموظفين — {1}",
+  "payroll.loans.penalty_saved": "تم تسجيل الجزاء {0} بقيمة {1}",
+  "payroll.loans.penalty_kind": "نوع الجزاء",
+  "payroll.loans.penalty_kind_complaint": "شكوى",
+  "payroll.loans.penalty_kind_shortage": "عجز",
+  "payroll.loans.penalty_kind_treatment": "علاج",
+  "payroll.loans.penalty_kind_manual": "يدوي",
+  "payroll.loans.shortage_hint": "تسوية العجز تُحمَّل مدينًا على **حساب جزاءات الموظفين** المربوط في إعدادات الحسابات باسم الموظف المختار، ودائنًا على حساب عجز الخزينة المربوط بالخزينة (أو الافتراضي cash_over_short).",
+  "payroll.loans.shortage_amount": "قيمة العجز",
+  "payroll.loans.shortage_effect": "القيد: مدين حساب الجزاءات (الموظف) / دائن حساب عجز الخزينة — يُرحَّل فورًا",
+  "payroll.loans.shortage_saved": "تم تسجيل تسوية عجز الخزينة {0} بقيمة {1}",
+  "payroll.loans.shortage_source": "مصدر العجز",
+  "payroll.loans.shortage_source_shift": "عجز شفت",
+  "payroll.loans.shortage_source_manual": "عجز يدوي",
+  "payroll.loans.shortage_shift": "عجز الشفت",
+  "payroll.loans.shortage_no_open": "لا توجد عجوزات مفتوحة لهذه الخزينة",
+  "payroll.loans.penalty_plan": "خطة تقسيط",
+  "payroll.loans.total_advances": "إجمالي السلف",
+  "payroll.loans.total_paid": "إجمالي المسدد",
+  "payroll.loans.total_remaining": "إجمالي المتبقي",
+  "payroll.loans.total_claim_remaining": "مطالبات تسوية نهائية متبقية",
+  "payroll.loans.claim_badge": "مطالبة تسوية نهائية",
+  "payroll.loans.claim_hint": "المطالبة ذمة على موظف منتهٍ بلا أقساط فلا تُخصم من المرتبات؛ تُحصَّل نقداً من الخزينة بزر «تسوية» على سطر المطالبة (قيد مدين الخزينة / دائن حساب السلفة).",
+  "payroll.loans.linked_postings": "تسجيلات مربوطة غير مسواة",
+  "payroll.loans.tab_advances": "السلف والقروض",
+  "payroll.loans.tab_postings": "تسجيلات الحسابات المربوطة",
+  "payroll.loans.tab_movements": "حركات التسوية",
+  "payroll.loans.doc_no": "المستند",
+  "payroll.loans.charge_account": "حساب التحميل",
+  "payroll.loans.paid": "المسدد",
+  "payroll.loans.remaining": "المتبقي",
+  "payroll.loans.installments": "الأقساط",
+  "payroll.loans.settle": "تسوية",
+  "payroll.loans.plan": "تقسيط",
+  "payroll.loans.movements": "الحركات",
+  "payroll.loans.status_open": "غير مسواة",
+  "payroll.loans.status_partial": "مسواة جزئيًا",
+  "payroll.loans.status_settled": "مسواة",
+  "payroll.loans.account": "الحساب",
+  "payroll.loans.debit": "مدين",
+  "payroll.loans.source": "المصدر",
+  "payroll.loans.source_employee_advance": "سلفة",
+  "payroll.loans.source_employee_advance_settlement": "تسوية سلفة",
+  "payroll.loans.source_execution": "تنفيذ جلسة",
+  "payroll.loans.source_meter_adjustment": "تسوية عدّاد",
+  "payroll.loans.source_employee_penalty": "جزاء موظف",
+  "payroll.loans.source_treasury_shortage": "تسوية عجز خزينة",
+  "payroll.loans.source_manual": "قيد يدوي",
+  "payroll.loans.unlinked": "غير مرتبط بموظف",
+  "payroll.loans.kind_treatment": "حساب علاجي",
+  "payroll.loans.kind_penalty": "حساب جزاءات",
+  "payroll.loans.auto_account": "تلقائي من الإعدادات",
+  "payroll.loans.kind_treatment_shared": "حساب علاج مشترك — حدّد الموظف",
+  "payroll.loans.kind_advances": "حساب سلف",
+  "payroll.loans.postings_hint": "تُسحب تلقائيًا كل التسجيلات المرحّلة على حساب تحميل الجلسة العلاجية لكل موظف وحساب سلف الموظفين العام، ويظهر ما لم يُسوَّ بعد",
+  "payroll.loans.method": "طريقة التسوية",
+  "payroll.loans.method_cash": "تحصيل نقدي (خزينة)",
+  "payroll.loans.method_account": "على حساب",
+  "payroll.loans.method_payroll": "ضمن المرتب",
+  "payroll.loans.treasury": "الخزينة",
+  "payroll.loans.offset_account": "الحساب المقابل",
+  "payroll.loans.payroll_run": "تشغيل المرتب",
+  "payroll.loans.payroll_item": "بند المرتب المربوط",
+  "payroll.items.nature_addition": "إضافة",
+  "payroll.items.nature_deduction": "خصم",
+  "payroll.items.category": "التصنيف",
+  "payroll.items.category_earning": "استحقاق",
+  "payroll.items.category_deduction": "خصم",
+  "payroll.items.category_unknown": "تصنيف غير معروف — صحّحه إلى استحقاق أو خصم",
+  "payroll.items.manual_sort_code": "الكود اليدوي (ترتيب الأعمدة)",
+  "payroll.items.manual_sort_code_hint": "رقم اختياري: أعمدة النتائج والكشوف تظهر بترتيبه تصاعدياً، والفارغ يظهر بعد المرقّمين. التكرار مسموح.",
+  "booking.price_adjust.action": "تصحيح سعر",
+  "booking.price_adjust.title": "تصحيح سعر خدمة محجوزة",
+  "booking.price_adjust.hint": "يعدّل سعر وحدة بند الحجز ويُرحّل قيد تسوية مستقلًا بالفرق: زيادة ⇒ مدين العميل / دائن الإيراد، تخفيض ⇒ العكس. يعمل حتى بعد إغلاق الشفت واعتماد المراجعة.",
+  "booking.price_adjust.line": "بند الخدمة",
+  "booking.price_adjust.at": "بسعر",
+  "booking.price_adjust.new_price": "سعر الوحدة الجديد",
+  "booking.price_adjust.reason": "سبب التصحيح",
+  "booking.price_adjust.old_price": "السعر الحالي",
+  "booking.price_adjust.old_total": "إجمالي البند الحالي",
+  "booking.price_adjust.new_total": "الإجمالي بعد التصحيح",
+  "booking.price_adjust.diff": "فرق التسوية",
+  "booking.price_adjust.done": "تم تصحيح السعر وترحيل قيد التسوية",
+  "validation.booking_price_invalid": "سعر الوحدة يجب أن يكون صفرًا أو أكبر",
+  "validation.booking_price_reason_required": "سبب تصحيح السعر مطلوب للتوثيق",
+  "validation.booking_cancelled": "الحجز ملغى — لا يمكن تصحيح سعره",
+  "payroll.loans.installment": "القسط",
+  "payroll.loans.settle_done": "تمت التسوية",
+  "payroll.loans.plan_count": "عدد الأقساط",
+  "payroll.loans.plan_every": "كل كم شهر",
+  "payroll.loans.plan_first_due": "أول استحقاق",
+  "payroll.loans.plan_total": "إجمالي المقسَّم",
+  "payroll.loans.plan_hint": "قيمة القسط",
+  "payroll.loans.plan_done": "تم إنشاء خطة التقسيط",
+  "payroll.loans.tab_accounts": "الحسابات المربوطة",
+  "payroll.loans.accounts_hint": "أضف كل حسابات السلف وحسابات العلاج هنا — أي عدد، مع تحديد موظف لكل حساب (أو تركه فارغًا ليُختار وقت التسوية). الربط اليدوي أعلى أولوية من حساب ملف الموظف وحساب سلف الموظفين العام.",
+  "payroll.loans.kind": "النوع",
+  "payroll.loans.open_postings": "حركات غير مسواة",
+  "payroll.loans.account_linked": "تم ربط الحساب",
+  "payroll.loans.account_unlinked": "تم فك ربط الحساب",
+  "validation.linked_account_exists": "الحساب مربوط بالفعل لنفس الموظف",
+  "validation.linked_account_not_found": "الربط غير موجود",
   "action.calculate": "حساب",
   "action.pay": "صرف",
   "action.override": "تجاوز بصلاحية",
@@ -2796,7 +2792,6 @@
   "screen.payroll_reports": "تقارير المرتبات",
   "screen.payroll_opening_balances": "الأرصدة الافتتاحية للمرتبات",
   "validation.payroll_dates_invalid": "تواريخ الدورة غير صحيحة.",
-  "validation.payment_method_required": "وسيلة الصرف مطلوبة.",
   "validation.payroll_run_not_posted": "لا يمكن الصرف قبل ترحيل الدورة.",
   "payroll.run.version_conflict": "تم تعديل الدورة من مستخدم آخر — أعد التحميل.",
   "payroll.runs.close": "إغلاق الدورة",
@@ -2861,10 +2856,8 @@
   "validation.payroll_period_overlap": "توجد دورة مرتبات أخرى لنفس الفرع/المجموعة على فترة متداخلة ({from} — {to}). ألغِ الدورة القائمة أولاً أو عدّل فترة المرتب.",
   "validation.payroll_period_overlap_posted": "توجد دورة مرتبات مرحّلة على فترة متداخلة لنفس الفرع/المجموعة ({run}). لا يمكن ترحيل مرتب الشهر نفسه مرتين.",
   "validation.payroll_bank_file_run_not_posted": "لا يمكن تنزيل ملف الدفع البنكي لدورة بحالة ({status}) — يجب ترحيل الدورة أولاً حتى لا يُدفع المرتب خارج القيد المحاسبي.",
-  "validation.payroll_run_multi_currency": "دورة المرتبات تحمل أكثر من عملة ({currencies}). المواصفة تعتمد عملة واحدة لكل دورة — افصل الموظفين في دورات حسب العملة."
-,
+  "validation.payroll_run_multi_currency": "دورة المرتبات تحمل أكثر من عملة ({currencies}). المواصفة تعتمد عملة واحدة لكل دورة — افصل الموظفين في دورات حسب العملة.",
   "validation.override_reason_required": "سبب التجاوز إلزامي.",
-  "validation.reopen_reason_required": "سبب إعادة الفتح إلزامي.",
   "validation.run_not_reopenable": "لا يمكن إعادة فتح الدورة في حالتها الحالية.",
   "validation.payroll_run_has_payments": "لا يمكن إعادة فتح الدورة لوجود دفعات مسجلة لها — النقد خرج فعلاً من الخزينة.",
   "validation.payroll_result_not_found": "لا توجد نتيجة مرتب لهذا الموظف في الدورة.",
@@ -2872,8 +2865,7 @@
   "validation.payment_amount_invalid": "مبلغ الصرف غير صالح.",
   "validation.payroll_payment_method_invalid": "وسيلة الدفع «{method}» غير موجودة أو غير نشطة أو غير مرتبطة بفرع الموظف — اختر وسيلة من خزائن الفرع.",
   "validation.payroll_employee_no_branch": "الموظف «{employee}» بلا فرع — لا يمكن إنشاء قيد صرف له.",
-  "validation.issue_not_overrideable": "لا يمكن تجاوز هذه الملاحظة (معتمدة مسبقاً أو غير موجودة)."
-,
+  "validation.issue_not_overrideable": "لا يمكن تجاوز هذه الملاحظة (معتمدة مسبقاً أو غير موجودة).",
   "screen.payroll_employees": "موظفو المرتبات",
   "action.view_basic": "عرض أساسي",
   "action.register": "تسجيل مبدئي",
@@ -3590,5 +3582,11 @@
   "validation.attendance_reason_required": "السبب إلزامي لهذا الإجراء.",
   "validation.attendance_batch_already_cancelled": "دفعة الاستيراد ملغاة بالفعل.",
   "validation.attendance_range_invalid": "فترة التعديل غير صالحة.",
-  "validation.attendance_times_required": "وقت الدخول ووقت الخروج مطلوبان."
+  "validation.attendance_times_required": "وقت الدخول ووقت الخروج مطلوبان.",
+  "payroll.issue.comment": "تعليق",
+  "payroll.issue.comment_hint": "اكتب تعليقاً…",
+  "payroll.issue.approved": "موافقة",
+  "payroll.issue.total": "إجمالي",
+  "payroll.issue.open": "مفتوح",
+  "payroll.issue.closed": "مغلق"
 }

@@ -1,50 +1,78 @@
 @inject UiCulture T
+@using Ubp.Core.Models
 
-@* ملاحظات دورة المرتبات (0304): رسالة واضحة بلغة الواجهة الحالية وشدّة
-   مترجمة، بلا عمود كود تقني. زر التجاوز اختياري لشاشة المراجعة. *@
-<MudTable Items="Issues" Dense="true" Hover="true">
-	<HeaderContent>
-		<MudTh>@T.T("payroll.issue.severity")</MudTh>
-		<MudTh>@T.T("payroll.issue.message")</MudTh>
-		<MudTh>@T.T("payroll.issue.overridden")</MudTh>
-		@if (OnOverride.HasDelegate)
+@* ملاحظات دورة المرتبات (0311): تاب لكل نوع نشاط باسم عربي مقروء، وإحصاء
+   (إجمالي/مفتوح/مغلق) في عنوان كل تاب وفي سطر التاب النشط. الملاحظة مغلقة
+   بموافقة أو تجاوز، ولكل ملاحظة تعليق حر. *@
+@if (Issues.Count == 0)
+{
+	<MudText Class="pa-4">@T.T("payroll.issue.none")</MudText>
+}
+else
+{
+	<MudTabs Outlined="true" Rounded="true" ApplyEffectsToContainer="true" Class="mt-2">
+		@foreach (var group in PayrollIssueGroups.Group(Issues))
 		{
-			<MudTh></MudTh>
+			<MudTabPanel Text="@($"{group.Label} ({group.Open}/{group.Total})")">
+				<MudText Typo="Typo.caption" Class="pa-2 ubp-muted">
+					@T.T("payroll.issue.total"): @group.Total —
+					@T.T("payroll.issue.open"): @group.Open —
+					@T.T("payroll.issue.closed"): @group.Closed
+				</MudText>
+				<MudTable Items="group.Issues" Dense="true" Hover="true">
+					<HeaderContent>
+						<MudTh>@T.T("payroll.issue.message")</MudTh>
+						<MudTh Style="width:260px">@T.T("payroll.issue.comment")</MudTh>
+						<MudTh Align="Center">@T.T("payroll.issue.approved")</MudTh>
+						<MudTh Align="Center">@T.T("payroll.issue.overridden")</MudTh>
+					</HeaderContent>
+					<RowTemplate>
+						<MudTd>
+							<div>@context.DisplayMessage(T.Language == "en")</div>
+							<div class="ubp-cell-sub">
+								@T.T($"payroll.issue.severity_{context.Severity}")
+								@if (context.IsClosed)
+								{
+									<span> · @T.T("payroll.issue.closed")</span>
+								}
+							</div>
+						</MudTd>
+						<MudTd>
+							<MudTextField T="string" Value="context.Comment" Immediate="false"
+							              Variant="Variant.Outlined" Margin="Margin.Dense"
+							              Placeholder="@T.T("payroll.issue.comment_hint")"
+							              ValueChanged="@(value => OnComment.InvokeAsync((context.Id, value)))" />
+						</MudTd>
+						<MudTd Align="Center">
+							<MudCheckBox T="bool" Value="context.IsApproved" Dense="true"
+							             ValueChanged="@(value => OnApprove.InvokeAsync((context.Id, value)))" />
+						</MudTd>
+						<MudTd Align="Center">
+							<MudCheckBox T="bool" Value="context.IsOverridden" Dense="true"
+							             Disabled="@context.IsOverridden"
+							             ValueChanged="@(value => OverrideAsync(context.Id, value))" />
+						</MudTd>
+					</RowTemplate>
+					<NoRecordsContent>
+						<MudText Class="pa-4">@T.T("payroll.issue.none")</MudText>
+					</NoRecordsContent>
+				</MudTable>
+			</MudTabPanel>
 		}
-	</HeaderContent>
-	<RowTemplate>
-		<MudTd>
-			<MudChip T="string" Size="Size.Small" Color="@SeverityColor(context.Severity)">
-				@T.T($"payroll.issue.severity_{context.Severity}")
-			</MudChip>
-		</MudTd>
-		<MudTd>@context.DisplayMessage(T.Language == "en")</MudTd>
-		<MudTd>@(context.IsOverridden ? T.T("common.yes") : T.T("common.no"))</MudTd>
-		@if (OnOverride.HasDelegate)
-		{
-			<MudTd>
-				@if (!context.IsOverridden && PayrollRunWorkflow.IsBlocker(context.Severity))
-				{
-					<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Warning"
-					           OnClick="@(() => OnOverride.InvokeAsync(context.Id))">
-						@T.T("payroll.issue.override")
-					</MudButton>
-				}
-			</MudTd>
-		}
-	</RowTemplate>
-	<NoRecordsContent>
-		<MudText Class="pa-4">@T.T("payroll.issue.none")</MudText>
-	</NoRecordsContent>
-</MudTable>
+	</MudTabs>
+}
 
 @code {
 	[Parameter] public IReadOnlyList<PayrollRunIssue> Issues { get; set; } =
 		Array.Empty<PayrollRunIssue>();
+	/// <summary>تعليق حر على الملاحظة (يُحفظ عند الخروج من الخانة).</summary>
+	[Parameter] public EventCallback<(Guid IssueId, string? Comment)> OnComment { get; set; }
+	/// <summary>موافقة على الملاحظة أو إلغاؤها.</summary>
+	[Parameter] public EventCallback<(Guid IssueId, bool Approved)> OnApprove { get; set; }
+	/// <summary>تجاوز الملاحظة — بصلاحية وسبب كالسابق (يُطلب السبب في الشاشة الحاضنة).</summary>
 	[Parameter] public EventCallback<Guid> OnOverride { get; set; }
 
-	private static Color SeverityColor(string severity) =>
-		PayrollRunWorkflow.IsBlocker(severity) ? Color.Error
-			: severity == PayrollIssueSeverities.Warning ? Color.Warning
-			: Color.Info;
+	/// <summary>التجاوز لا يُلغى من الشاشة: التغيير الوحيد المسموح هو تعليمه.</summary>
+	private Task OverrideAsync(Guid issueId, bool value) =>
+		value && OnOverride.HasDelegate ? OnOverride.InvokeAsync(issueId) : Task.CompletedTask;
 }

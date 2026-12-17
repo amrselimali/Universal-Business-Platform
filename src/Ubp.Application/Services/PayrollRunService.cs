@@ -248,6 +248,36 @@ public sealed partial class PayrollRunService
                ?? throw new KeyNotFoundException("Payroll run was not found.");
     }
 
+    /// <summary>حفظ تعليق حر على ملاحظة الدورة (0311) بصلاحية التجاوز — بلا تغيير للحساب.</summary>
+    public async Task<PayrollRun> CommentIssueAsync(Guid runId, Guid issueId, string? comment,
+        ActorContext actor, CancellationToken ct = default)
+    {
+        if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollRuns, ActionCodes.Override, ct) &&
+            !await _permissions.HasAsync(actor, ScreenCodes.PayrollReviewApproval, ActionCodes.Override, ct))
+            throw new ForbiddenException();
+        if (!await _repository.SetIssueCommentAsync(issueId, comment, ct))
+            throw new ValidationAppException("validation.issue_not_found");
+        await _audit.WriteAsync(actor, "payroll_run_issues", issueId.ToString(), "COMMENT",
+            null, new { run_id = runId, comment }, ct);
+        return await _repository.GetAsync(runId, ct)
+               ?? throw new KeyNotFoundException("Payroll run was not found.");
+    }
+
+    /// <summary>موافقة على ملاحظة أو إلغاؤها (0311): الموافقة تُغلقها مثل التجاوز.</summary>
+    public async Task<PayrollRun> ApproveIssueAsync(Guid runId, Guid issueId, bool approved,
+        ActorContext actor, CancellationToken ct = default)
+    {
+        if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollRuns, ActionCodes.Override, ct) &&
+            !await _permissions.HasAsync(actor, ScreenCodes.PayrollReviewApproval, ActionCodes.Override, ct))
+            throw new ForbiddenException();
+        if (!await _repository.SetIssueApprovedAsync(issueId, approved, actor.UserId, ct))
+            throw new ValidationAppException("validation.issue_not_found");
+        await _audit.WriteAsync(actor, "payroll_run_issues", issueId.ToString(),
+            approved ? "APPROVE" : "UNAPPROVE", null, new { run_id = runId }, ct);
+        return await _repository.GetAsync(runId, ct)
+               ?? throw new KeyNotFoundException("Payroll run was not found.");
+    }
+
     /// <summary>إعادة فتح دورة مرحلة/مصروفة بصلاحية وسبب (PAY-042) — تعود للحساب لإنشاء تسوية موثقة.
     /// البند 2: تُمنع إعادة الفتح ما دامت توجد دفعات مسجلة للدورة (النقد خرج فعلاً)؛
     /// وإلا تُعكس قيود الاستحقاق والتسويات أولاً (ReopenPostingAsync — بتاريخ اليوم)

@@ -33,6 +33,8 @@ public partial class Runs
 	private PayrollRun? _selectedRun;
 	/// <summary>تاريخ قيد الاستحقاق المجمّع القابل للتعديل قبل الترحيل (0309).</summary>
 	private DateTime? _accrualDate;
+	/// <summary>سبب التجاوز المكتوب قبل تعليم أي ملاحظة متجاوزة (0311).</summary>
+	private string? _overrideReason;
 	private IReadOnlyList<PayrollPayment> _payments = Array.Empty<PayrollPayment>();
 	private IReadOnlyList<PayrollRunIssue> _issues = Array.Empty<PayrollRunIssue>();
 	private PayrollRunEmployeeStats? _stats;
@@ -243,6 +245,48 @@ public partial class Runs
 			await RefreshDraftPaymentFlagsAsync();
 			_payments = await PayrollRuns.ListPaymentsAsync(_selectedRun!.Id);
 			Snackbar.Add($"تم صرف {count} دفعة.", Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>حفظ تعليق ملاحظة (0311) وتحديث القائمة والإحصاء.</summary>
+	private async Task CommentIssueAsync((Guid IssueId, string? Comment) arg)
+	{
+		if (_selectedRun is null || Actor is null) return;
+		try
+		{
+			await PayrollRuns.CommentIssueAsync(_selectedRun.Id, arg.IssueId, arg.Comment, Actor);
+			_issues = await PayrollRuns.ListIssuesAsync(_selectedRun.Id);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>موافقة على ملاحظة أو إلغاؤها (0311) — تُغلقها مثل التجاوز.</summary>
+	private async Task ApproveIssueAsync((Guid IssueId, bool Approved) arg)
+	{
+		if (_selectedRun is null || Actor is null) return;
+		try
+		{
+			await PayrollRuns.ApproveIssueAsync(_selectedRun.Id, arg.IssueId, arg.Approved, Actor);
+			_issues = await PayrollRuns.ListIssuesAsync(_selectedRun.Id);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	/// <summary>تجاوز ملاحظة بسبب مكتوب في الشاشة (نفس قاعدة شاشة المراجعة).</summary>
+	private async Task OverrideIssueAsync(Guid issueId)
+	{
+		if (_selectedRun is null || Actor is null) return;
+		if (string.IsNullOrWhiteSpace(_overrideReason))
+		{
+			Snackbar.Add("أدخل سبب التجاوز أولاً — التجاوز بلا سبب مرفوض.", Severity.Warning);
+			return;
+		}
+		try
+		{
+			await PayrollRuns.OverrideIssueAsync(_selectedRun.Id, issueId, _overrideReason, Actor);
+			_issues = await PayrollRuns.ListIssuesAsync(_selectedRun.Id);
+			Snackbar.Add("تم تجاوز الملاحظة بسبب موثق.", Severity.Success);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
