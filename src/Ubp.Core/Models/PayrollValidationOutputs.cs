@@ -183,6 +183,8 @@ public sealed class PayrollPaymentPlanLine
     public string? EmployeeCode { get; set; }
     public string? EmployeeNameAr { get; set; }
     public string MethodCode { get; set; } = "";
+    /// <summary>معرّف طريقة الخزينة (0314) — يحلّ غموض الكود 'DEFAULT' بين الخزائن.</summary>
+    public Guid? TreasuryMethodId { get; set; }
     public decimal Amount { get; set; }
     public decimal TransferFee { get; set; }
     public string? Notes { get; set; }

@@ -55,6 +55,13 @@ public interface IPayrollPaymentPostingRepository
     Task<PayrollPaymentMethod?> GetBranchMethodAsync(Guid branchId, string methodCode,
         CancellationToken ct = default);
 
+    /// <summary>
+    /// طريقة الخزينة بمعرّفها (0314): يحلّ غموض الكود 'DEFAULT' المتكرر بين الخزائن —
+    /// يُستخدم أولاً في الصرف، والكود يبقى للمسار القديم فقط.
+    /// </summary>
+    Task<PayrollPaymentMethod?> GetBranchMethodAsync(Guid branchId, Guid methodId,
+        CancellationToken ct = default);
+
     /// <summary>الرصيد المتاح للخزينة — نفس معادلة المصروفات التشغيلية (الأستاذ + مسودات الشفت).</summary>
     Task<decimal> TreasuryAvailableBalanceAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid treasuryId, Guid branchId,
@@ -115,6 +122,26 @@ public sealed partial class PayrollPaymentPostingRepository : IPayrollPaymentPos
                 ORDER BY t.code, m.code
                 LIMIT 1
                 """, new { branchId, methodCode }, cancellationToken: ct));
+    }
+
+    public async Task<PayrollPaymentMethod?> GetBranchMethodAsync(Guid branchId,
+        Guid methodId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<PayrollPaymentMethod>(
+            new CommandDefinition("""
+                SELECT m.id AS MethodId, m.treasury_id AS TreasuryId, m.code AS Code,
+                       m.name_ar AS NameAr, m.method_type AS MethodType,
+                       m.clearing_account_id AS ClearingAccountId,
+                       t.account_id AS TreasuryAccountId, t.treasury_type AS TreasuryType,
+                       t.name_ar AS TreasuryName
+                FROM treasury_methods m
+                JOIN treasuries t ON t.id = m.treasury_id
+                WHERE m.id = @methodId AND m.is_active AND t.is_active
+                  AND (t.is_company_wide OR t.branch_id = @branchId
+                       OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                  WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId))
+                """, new { branchId, methodId }, cancellationToken: ct));
     }
 
     public Task<decimal> TreasuryAvailableBalanceAsync(NpgsqlConnection connection,

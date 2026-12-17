@@ -23,7 +23,7 @@ public partial class EmployeePaymentSettingsPanel
 	private IReadOnlyList<TreasuryMethod> _methods = Array.Empty<TreasuryMethod>();
 	private Guid _loadedEmployeeId;
 	private Guid? _editingId;
-	private string _methodCode = "";
+	private Guid? _methodId;
 	private string? _accountReference;
 	private decimal? _amount;
 	private decimal? _percentage;
@@ -51,14 +51,21 @@ public partial class EmployeePaymentSettingsPanel
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 
-	private string MethodLabel(string code) =>
-		_methods.FirstOrDefault(m => string.Equals(m.Code, code, StringComparison.OrdinalIgnoreCase))
-			is { } method ? $"{method.NameAr} — {method.TreasuryName}" : code;
+	/// <summary>اسم الطريقة — الخزينة بالمعرّف (0314)؛ والصف القديم بلا معرّف يُعلَّم
+	/// «غير محددة» لأن كوده 'DEFAULT' مشترك بين الخزائن فلا يمكن تمييزه.</summary>
+	private string MethodLabel(PayrollPaymentSetting row)
+	{
+		if (row.TreasuryMethodId is { } id)
+			return _methods.FirstOrDefault(m => m.Id == id) is { } method
+				? $"{method.NameAr} — {method.TreasuryName}"
+				: row.PaymentMethodCode;
+		return T.T("payroll.payment_settings.method_unspecified");
+	}
 
 	private void Edit(PayrollPaymentSetting row)
 	{
 		_editingId = row.Id;
-		_methodCode = row.PaymentMethodCode;
+		_methodId = row.TreasuryMethodId;
 		_accountReference = row.AccountReference;
 		_amount = row.Amount;
 		_percentage = row.Percentage;
@@ -69,7 +76,7 @@ public partial class EmployeePaymentSettingsPanel
 	private void ResetForm()
 	{
 		_editingId = null;
-		_methodCode = "";
+		_methodId = null;
 		_accountReference = null;
 		_amount = null;
 		_percentage = null;
@@ -80,14 +87,15 @@ public partial class EmployeePaymentSettingsPanel
 	private async Task SaveAsync()
 	{
 		if (Actor is null || _busy) return;
-		if (string.IsNullOrWhiteSpace(_methodCode) || _effectiveFrom is null)
+		if (_methodId is null || _effectiveFrom is null)
 		{ Snackbar.Add(T.T("validation.required_fields"), Severity.Warning); return; }
 		_busy = true;
 		try
 		{
 			await Settings.SaveAsync(Actor, new PayrollPaymentSetting
 			{
-				Id = _editingId ?? Guid.Empty, EmployeeId = EmployeeId, PaymentMethodCode = _methodCode,
+				Id = _editingId ?? Guid.Empty, EmployeeId = EmployeeId, TreasuryMethodId = _methodId,
+				PaymentMethodCode = _methods.FirstOrDefault(m => m.Id == _methodId)?.Code ?? "",
 				AccountReference = _accountReference, Amount = _amount, Percentage = _percentage,
 				EffectiveFrom = DateOnly.FromDateTime(_effectiveFrom.Value),
 				EffectiveTo = _effectiveTo is { } to ? DateOnly.FromDateTime(to) : null

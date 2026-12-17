@@ -151,6 +151,9 @@ public sealed class PayrollPaymentSetting
     public Guid Id { get; set; }
     public Guid EmployeeId { get; set; }
     public string PaymentMethodCode { get; set; } = "";
+    /// <summary>معرّف طريقة الخزينة (0314): الكود وحده لا يميّز الطرق الافتراضية
+    /// المكررة بكود 'DEFAULT' بين الخزائن. null في الصفوف القديمة غير المحددة.</summary>
+    public Guid? TreasuryMethodId { get; set; }
     public decimal? Amount { get; set; }
     public decimal? Percentage { get; set; }
     public string? AccountReference { get; set; }

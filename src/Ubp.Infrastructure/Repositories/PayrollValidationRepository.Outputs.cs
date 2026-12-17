@@ -52,7 +52,8 @@ public sealed partial class PayrollValidationRepository
         return (await connection.QueryAsync<PayrollPaymentPlanLine>(new CommandDefinition("""
             SELECT p.id AS Id, p.payroll_run_id AS PayrollRunId, p.employee_id AS EmployeeId,
                    e.code AS EmployeeCode, e.name_ar AS EmployeeNameAr,
-                   p.method_code AS MethodCode, p.amount AS Amount,
+                   p.method_code AS MethodCode, p.treasury_method_id AS TreasuryMethodId,
+                   p.amount AS Amount,
                    p.transfer_fee AS TransferFee, p.notes AS Notes
             FROM payroll_payment_plan_lines p
             JOIN employees e ON e.id = p.employee_id
@@ -68,17 +69,18 @@ public sealed partial class PayrollValidationRepository
         if (line.Id == Guid.Empty) line.Id = Guid.CreateVersion7();
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO payroll_payment_plan_lines
-                (id, payroll_run_id, employee_id, method_code, amount, transfer_fee,
-                 notes, created_by, updated_by)
-            VALUES (@Id, @PayrollRunId, @EmployeeId, @MethodCode, @Amount, @TransferFee,
-                    @Notes, @userId, @userId)
+                (id, payroll_run_id, employee_id, method_code, treasury_method_id, amount,
+                 transfer_fee, notes, created_by, updated_by)
+            VALUES (@Id, @PayrollRunId, @EmployeeId, @MethodCode, @TreasuryMethodId, @Amount,
+                    @TransferFee, @Notes, @userId, @userId)
             ON CONFLICT (id) DO UPDATE SET employee_id = EXCLUDED.employee_id,
-                method_code = EXCLUDED.method_code, amount = EXCLUDED.amount,
+                method_code = EXCLUDED.method_code,
+                treasury_method_id = EXCLUDED.treasury_method_id, amount = EXCLUDED.amount,
                 transfer_fee = EXCLUDED.transfer_fee, notes = EXCLUDED.notes,
                 updated_by = EXCLUDED.updated_by, updated_at = now()
             """, new
         {
-            line.Id, line.PayrollRunId, line.EmployeeId, line.MethodCode,
+            line.Id, line.PayrollRunId, line.EmployeeId, line.MethodCode, line.TreasuryMethodId,
             line.Amount, line.TransferFee, line.Notes, userId
         }, cancellationToken: ct));
         return line.Id;

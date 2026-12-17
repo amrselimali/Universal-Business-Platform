@@ -52,7 +52,7 @@ public sealed partial class PayrollRunService
     /// (ذري)، وإصلاح idempotent عند الاستدعاء: دورة مدفوعة بالكامل عالقة في Posted
     /// تُصلَّح حالتها أولاً بدل إرجاع 0 بصمت.</summary>
     public async Task<int> PayRunAsync(Guid runId, string paymentMethodCode, ActorContext? actor = null,
-        DateTime? payDate = null, CancellationToken ct = default)
+        DateTime? payDate = null, CancellationToken ct = default, Guid? methodId = null)
     {
         var run = await _repository.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
@@ -90,6 +90,7 @@ public sealed partial class PayrollRunService
                     CurrencyCode: currencyByEmployee.GetValueOrDefault(line.EmployeeId, ""),
                     IdempotencyKey: $"payroll:{runId:N}:plan:{line.Id:N}",
                     MethodCode: line.MethodCode,
+                    MethodId: line.TreasuryMethodId,
                     // العمولة تُحمَّل مرة واحدة مع أول تنفيذ للسطر.
                     TransferFee: paidByPlanLine.GetValueOrDefault(line.Id) > 0
                         ? 0m : line.TransferFee,
@@ -102,7 +103,8 @@ public sealed partial class PayrollRunService
                     Amount: x.NetAmount - paidByEmployee.GetValueOrDefault(x.EmployeeId),
                     CurrencyCode: x.CurrencyCode,
                     IdempotencyKey: $"payroll:{runId:N}:{x.EmployeeId:N}",
-                    MethodCode: paymentMethodCode.Trim(), TransferFee: 0m,
+                    MethodCode: paymentMethodCode.Trim(), MethodId: methodId,
+                    TransferFee: 0m,
                     PlanLineId: (Guid?)null))
                 .Where(x => x.Amount > 0)
                 .ToList();
@@ -181,7 +183,7 @@ public sealed partial class PayrollRunService
     /// (تعارض النسخة يتراجع بالمعاملة كاملة بدل ترك حالة قديمة بصمت).</summary>
     public async Task<decimal> PayEmployeeAsync(Guid runId, Guid employeeId, string paymentMethodCode,
         decimal amount, ActorContext? actor = null, DateTime? payDate = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, Guid? methodId = null)
     {
         if (string.IsNullOrWhiteSpace(paymentMethodCode))
             throw new ValidationAppException("validation.payment_method_required");
@@ -214,7 +216,8 @@ public sealed partial class PayrollRunService
         var (_, paidNow) = await PostPaymentsAsync(run,
             new[] { (EmployeeId: employeeId, Amount: toPay, CurrencyCode: result.CurrencyCode,
                 IdempotencyKey: $"payroll:{runId:N}:{employeeId:N}:{methodCode}:{toPay:0.##}",
-                MethodCode: methodCode, TransferFee: 0m, PlanLineId: (Guid?)null) },
+                MethodCode: methodCode, MethodId: methodId, TransferFee: 0m,
+                PlanLineId: (Guid?)null) },
             entryDate, userId, run.Version,
             now => priorPaid + now + 0.005m >= positiveTarget
                 ? PayrollRunStatuses.Paid

@@ -24,7 +24,7 @@ else
 				<MudTh></MudTh>
 			</HeaderContent>
 			<RowTemplate>
-				<MudTd>@MethodLabel(context.PaymentMethodCode)</MudTd>
+				<MudTd>@MethodLabel(context)</MudTd>
 				<MudTd><span class="ubp-code">@(context.AccountReference ?? "—")</span></MudTd>
 				<MudTd>
 					@(context.Amount is { } amount ? amount.ToString("N2")
@@ -43,10 +43,10 @@ else
 
 	<MudGrid Class="mt-2">
 		<MudItem xs="12" md="3">
-			<MudSelect T="string" Label="@T.T("payroll.payment_settings.method")" @bind-Value="_methodCode"
+			<MudSelect T="Guid?" Label="@T.T("payroll.payment_settings.method")" @bind-Value="_methodId"
 			           Variant="Variant.Outlined" Dense="true">
 				@foreach (var method in _methods)
-				{ <MudSelectItem T="string" Value="@method.Code">@method.NameAr — @method.TreasuryName</MudSelectItem> }
+				{ <MudSelectItem T="Guid?" Value="@((Guid?)method.Id)">@method.NameAr — @method.TreasuryName</MudSelectItem> }
 			</MudSelect>
 		</MudItem>
 		<MudItem xs="12" md="3">

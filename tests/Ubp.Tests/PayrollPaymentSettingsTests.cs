@@ -22,6 +22,38 @@ public sealed class PayrollPaymentSettingsTests : IClassFixture<TestDb>
     private IPayrollRunRepository Runs => new PayrollRunRepository(_db.Factory);
     private IPayrollValidationRepository Validation => new PayrollValidationRepository(_db.Factory);
 
+    /// <summary>طريقة خزينة حقيقية بكود معيّن (0314): الإعداد يُحفظ بمعرّف الطريقة لا
+    /// بالكود وحده — الكود 'DEFAULT' يتكرر بين الخزائن.</summary>
+    private async Task<Guid> EnsureMethodAsync(Guid branch, string code)
+    {
+        await using var connection = await _db.Factory.OpenAsync();
+        var existing = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+            "SELECT m.id FROM treasury_methods m JOIN treasuries t ON t.id = m.treasury_id " +
+            "WHERE m.code = @code AND t.is_active LIMIT 1", new { code }));
+        if (existing is { } found) return found;
+
+        var accountId = Guid.CreateVersion7();
+        var treasuryId = Guid.CreateVersion7();
+        await connection.ExecuteAsync("""
+            INSERT INTO accounts (id, code, name_ar, path, account_type)
+            VALUES (@accountId, @accountCode, 'حساب اختبار طرق السداد',
+                    '/' || @accountCode || '/', 'asset_current');
+            INSERT INTO treasuries (id, branch_id, code, name_ar, treasury_type, account_id)
+            VALUES (@treasuryId, @branch, @treasuryCode, 'خزينة اختبار طرق السداد',
+                    'cash', @accountId);
+            INSERT INTO treasury_methods (treasury_id, code, name_ar, method_type)
+            VALUES (@treasuryId, @code, 'طريقة اختبار', 'cash');
+            """, new
+        {
+            accountId, accountCode = "PSA-" + Guid.NewGuid().ToString("N")[..8],
+            treasuryId, treasuryCode = "PST-" + Guid.NewGuid().ToString("N")[..8],
+            branch, code
+        });
+        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
+            "SELECT id FROM treasury_methods WHERE treasury_id = @treasuryId AND code = @code",
+            new { treasuryId, code }));
+    }
+
     private async Task<PayrollPaymentSettingsService> SettingsServiceAsync()
     {
         var actor = await _db.AdminActorAsync();
@@ -78,24 +110,28 @@ public sealed class PayrollPaymentSettingsTests : IClassFixture<TestDb>
         var branch = await _db.CreateBranchAsync("PS-B-1", "فرع إعدادات السداد");
         var employeeId = await CreateEmployeeAsync("PS-E-1", branch);
         var service = await SettingsServiceAsync();
+        var cashMethod = await EnsureMethodAsync(branch, "CASH");
 
         var mixed = await Assert.ThrowsAsync<ValidationAppException>(() => service.SaveAsync(actor,
             new PayrollPaymentSetting
             {
-                EmployeeId = employeeId, PaymentMethodCode = "CASH", Amount = 100, Percentage = 50,
+                EmployeeId = employeeId, PaymentMethodCode = "CASH",
+                TreasuryMethodId = cashMethod, Amount = 100, Percentage = 50,
                 EffectiveFrom = DateOnly.FromDateTime(DateTime.Today)
             }));
         Assert.Equal("validation.payroll_payment_setting_value", mixed.Code);
 
         await service.SaveAsync(actor, new PayrollPaymentSetting
         {
-            EmployeeId = employeeId, PaymentMethodCode = "CASH", Amount = 100,
+            EmployeeId = employeeId, PaymentMethodCode = "CASH", TreasuryMethodId = cashMethod,
+            Amount = 100,
             AccountReference = "ACC-1", EffectiveFrom = DateOnly.FromDateTime(DateTime.Today)
         });
         var overlap = await Assert.ThrowsAsync<ValidationAppException>(() => service.SaveAsync(actor,
             new PayrollPaymentSetting
             {
-                EmployeeId = employeeId, PaymentMethodCode = "CASH", Amount = 50,
+                EmployeeId = employeeId, PaymentMethodCode = "CASH",
+                TreasuryMethodId = cashMethod, Amount = 50,
                 EffectiveFrom = DateOnly.FromDateTime(DateTime.Today)
             }));
         Assert.Equal("validation.payroll_payment_setting_overlap", overlap.Code);
@@ -118,11 +154,18 @@ public sealed class PayrollPaymentSettingsTests : IClassFixture<TestDb>
         var noSettings = await CreateEmployeeAsync("PS-E-2C", branch);
         var service = await SettingsServiceAsync();
         var today = DateOnly.FromDateTime(DateTime.Today);
+        var bankMethod = await EnsureMethodAsync(branch, "BANK");
 
         await service.SaveAsync(actor, new PayrollPaymentSetting
-        { EmployeeId = exact, PaymentMethodCode = "BANK", Amount = 1000, EffectiveFrom = today });
+        {
+            EmployeeId = exact, PaymentMethodCode = "BANK", TreasuryMethodId = bankMethod,
+            Amount = 1000, EffectiveFrom = today
+        });
         await service.SaveAsync(actor, new PayrollPaymentSetting
-        { EmployeeId = partial, PaymentMethodCode = "BANK", Amount = 400, EffectiveFrom = today });
+        {
+            EmployeeId = partial, PaymentMethodCode = "BANK", TreasuryMethodId = bankMethod,
+            Amount = 400, EffectiveFrom = today
+        });
         var runId = await CreateRunAsync(branch, 1000, exact, partial, noSettings);
 
         var result = await PlanService().AutoFillAsync(actor, runId);
@@ -153,9 +196,11 @@ public sealed class PayrollPaymentSettingsTests : IClassFixture<TestDb>
         var branch = await _db.CreateBranchAsync("PS-B-3", "فرع ملف البنك");
         var employeeId = await CreateEmployeeAsync("PS-E-3", branch);
         var service = await SettingsServiceAsync();
+        var bankMethod = await EnsureMethodAsync(branch, "BANK");
         await service.SaveAsync(actor, new PayrollPaymentSetting
         {
-            EmployeeId = employeeId, PaymentMethodCode = "BANK", Amount = 1500,
+            EmployeeId = employeeId, PaymentMethodCode = "BANK", TreasuryMethodId = bankMethod,
+            Amount = 1500,
             AccountReference = "EG-0012345", EffectiveFrom = DateOnly.FromDateTime(DateTime.Today)
         });
         var runId = await CreateRunAsync(branch, 1500, employeeId);
