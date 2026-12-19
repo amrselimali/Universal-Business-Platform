@@ -73,6 +73,9 @@ public sealed class BookingSettlementInput
     public decimal NewBookingQuantity { get; set; }
     public decimal NewBookingUnitPrice { get; set; }
     public string? NewBookingNotes { get; set; }
+    /// <summary>تأجيل الفرق المستحق على العميل عند شراء خدمة أخرى أكبر من مستحقه:
+    /// لا تحصيل خزينة وقت التسوية، ويبقى الفرق مستحقًا على الحجز الجديد.</summary>
+    public bool DeferDifference { get; set; }
     /// <summary>سطور عروض متعددة في الحجز الجديد — 0105.</summary>
     public List<NewBookingLineInput> NewBookingLines { get; set; } = new();
     public DateTime DocDate { get; set; } = DateTime.Today;

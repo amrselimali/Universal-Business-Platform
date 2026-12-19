@@ -70,7 +70,7 @@ public sealed class BookingSettlementService
             await _audit.WriteAsync(actor, "booking_settlements", settlementId.ToString(),
                 "INSERT", null, new
                 {
-                    input.CustomerId, input.TreasuryId, result.TotalRefund,
+                    input.CustomerId, input.TreasuryId, input.DeferDifference, result.TotalRefund,
                     result.TotalSettledQty, result.LinesCount, result.VoucherId,
                     result.NewBookingId, result.NewBookingNo
                 }, ct);

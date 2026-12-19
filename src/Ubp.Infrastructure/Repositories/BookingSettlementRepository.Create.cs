@@ -150,6 +150,21 @@ public sealed partial class BookingSettlementRepository
         var cashAmount = isNewBooking
             ? Math.Round(totalRefund - newBookingTotal, 2, MidpointRounding.AwayFromZero)
             : totalRefund;
+        // تأجيل الفرق: فقط عند شراء خدمة أخرى أكبر من مستحق العميل؛ يُلغى سطر
+        // التحصيل والإيصال وقيد الخزينة، ويبقى الفرق مستحقًا على الحجز الجديد
+        // (دفعته المقدمة = مستحق العميل فقط كما هي).
+        var deferredAmount = 0m;
+        if (input.DeferDifference)
+        {
+            if (!isNewBooking || cashAmount >= 0)
+                throw new ValidationAppException("validation.defer_difference_not_applicable");
+            deferredAmount = -cashAmount;
+            cashAmount = 0;
+        }
+        var settlementNotes = deferredAmount > 0
+            ? (string.IsNullOrWhiteSpace(input.Notes) ? "" : input.Notes.Trim() + " — ") +
+              $"تأجيل الفرق المستحق على العميل: {deferredAmount:N2}"
+            : input.Notes;
         if (cashAmount != 0 && input.TreasuryId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
 
@@ -189,11 +204,12 @@ public sealed partial class BookingSettlementRepository
             """, new
         {
             settlementId, branchId = input.BranchId, customerId = input.CustomerId,
-            treasuryId = input.TreasuryId == Guid.Empty ? (Guid?)null : input.TreasuryId,
+            treasuryId = deferredAmount > 0 || input.TreasuryId == Guid.Empty
+                    ? (Guid?)null : input.TreasuryId,
             voucherId = settlementVoucherId, newBookingId, docDate = input.DocDate.Date,
             settlementType = isNewBooking ? BookingSettlementTypes.NewBooking
                 : BookingSettlementTypes.Refund,
-            total = totalRefund, totalQty, notes = input.Notes, userId
+            total = totalRefund, totalQty, notes = settlementNotes, userId
         }, tx, cancellationToken: ct));
 
         if (cashAmount != 0)

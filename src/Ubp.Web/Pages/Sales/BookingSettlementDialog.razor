@@ -117,6 +117,14 @@
                             {
                                 <tr>
                                     <td style="min-width:240px">
+                                        @if (DeferActive)
+                                        {
+                                            <MudText Typo="Typo.body2">
+                                                @T.T("settlement.defer_difference")
+                                            </MudText>
+                                        }
+                                        else
+                                        {
                                         <MudSelect T="Guid" Value="_cashTreasuryId"
                                                    ValueChanged="@(v => _cashTreasuryId = v)"
                                                    ToStringFunc="@(id => TreasuryLabel(id))"
@@ -130,6 +138,7 @@
                                                 </MudSelectItem>
                                             }
                                         </MudSelect>
+                                        }
                                     </td>
                                     <td>@T.T("settlement.cash_line_qty")</td>
                                     <td>@T.T("settlement.cash_line_price")</td>
@@ -153,6 +162,16 @@
                 <MudText Typo="Typo.caption" Class="ubp-muted mb-3 mt-2">
                     @T.T("settlement.new_booking_hint")
                 </MudText>
+                @if (CashSettlement < 0)
+                {
+                    <div class="ubp-inline mb-2">
+                        <MudCheckBox T="bool" @bind-Value="_deferDifference" Dense="true"
+                                     Label="@T.T("settlement.defer_difference")" />
+                        <MudText Typo="Typo.caption" Class="ubp-muted">
+                            @T.T("settlement.defer_difference_hint")
+                        </MudText>
+                    </div>
+                }
 
                 <div class="ubp-inline mb-2">
                     <MudText Typo="Typo.body2">

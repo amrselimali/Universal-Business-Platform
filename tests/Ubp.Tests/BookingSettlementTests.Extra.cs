@@ -153,4 +153,148 @@ public sealed partial class BookingSettlementTests
         Assert.Equal(500, detail!.PaidAmount);
         Assert.Equal(0, detail.DueAmount);
     }
+
+    [Fact]
+    public async Task Deferring_the_difference_settles_without_collecting_it()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("DEFER", pay: 200);
+
+        // المستحق 100 والخدمة الجديدة 150 مع تأجيل الفرق وبدون خزينة.
+        var result = await _db.BookingSettlements().SettleAsync(actor, new BookingSettlementInput
+        {
+            BranchId = f.Branch, CustomerId = f.Customer.Id,
+            SettlementType = BookingSettlementTypes.NewBooking, DeferDifference = true,
+            NewBookingLines =
+            {
+                new NewBookingLineInput { ItemId = f.ServiceId, Quantity = 1, UnitPrice = 150 }
+            },
+            DocDate = DateTime.Today,
+            Lines =
+            {
+                new BookingSettlementLineInput
+                {
+                    BookingId = f.Booking.Id, BookingLineId = f.LineId, ExternalUnitPrice = 50
+                }
+            }
+        });
+
+        Assert.Equal(Guid.Empty, result.VoucherId);
+        Assert.NotEqual(Guid.Empty, result.NewBookingId);
+
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        var booking = await connection.QuerySingleAsync<(decimal Total, decimal Deposit)>(
+            "SELECT total_amount, deposit_amount FROM bookings WHERE id=@id",
+            new { id = result.NewBookingId });
+        Assert.Equal(150, booking.Total);
+        Assert.Equal(100, booking.Deposit);
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM customer_account_settlement_cash_lines WHERE settlement_id=@id",
+            new { id = result.SettlementId }));
+        var settlement = await connection.QuerySingleAsync<(Guid? Voucher, Guid? Treasury,
+            string? Notes, Guid? Journal)>(
+            "SELECT voucher_id, treasury_id, notes, journal_entry_id FROM customer_account_settlements WHERE id=@id",
+            new { id = result.SettlementId });
+        Assert.Null(settlement.Voucher);
+        Assert.Null(settlement.Treasury);
+        Assert.Contains("تأجيل الفرق", settlement.Notes);
+        if (settlement.Journal.HasValue)
+        {
+            // لا سطر خزينة في القيد: حساب الخزينة غير موجود بين سطوره.
+            var treasuryAccount = await connection.ExecuteScalarAsync<Guid>(
+                "SELECT account_id FROM treasuries WHERE id=@id", new { id = f.TreasuryId });
+            Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM journal_entry_lines WHERE entry_id=@entry AND account_id=@account",
+                new { entry = settlement.Journal.Value, account = treasuryAccount }));
+        }
+        // الفرق 50 باقٍ مستحقًا على الحجز الجديد.
+        var remaining = await connection.ExecuteScalarAsync<decimal>(
+            "SELECT remaining_amount FROM v_customer_booking_balances WHERE booking_id=@id",
+            new { id = result.NewBookingId });
+        Assert.Equal(50, remaining);
+    }
+
+    [Fact]
+    public async Task Without_deferring_the_difference_is_collected_from_the_treasury()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("NODEFER", pay: 200);
+
+        var result = await _db.BookingSettlements().SettleAsync(actor, new BookingSettlementInput
+        {
+            BranchId = f.Branch, CustomerId = f.Customer.Id, TreasuryId = f.TreasuryId,
+            SettlementType = BookingSettlementTypes.NewBooking,
+            NewBookingLines =
+            {
+                new NewBookingLineInput { ItemId = f.ServiceId, Quantity = 1, UnitPrice = 150 }
+            },
+            DocDate = DateTime.Today,
+            Lines =
+            {
+                new BookingSettlementLineInput
+                {
+                    BookingId = f.Booking.Id, BookingLineId = f.LineId, ExternalUnitPrice = 50
+                }
+            }
+        });
+
+        Assert.NotEqual(Guid.Empty, result.VoucherId);
+        var voucher = await _db.TreasuryRepo.GetVoucherAsync(result.VoucherId);
+        Assert.Equal(50, voucher!.TotalAmount);
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        var cash = await connection.QuerySingleAsync<(decimal Amount, string Direction)>(
+            "SELECT amount, direction FROM customer_account_settlement_cash_lines WHERE settlement_id=@id",
+            new { id = result.SettlementId });
+        Assert.Equal(50, cash.Amount);
+        Assert.Equal("collect", cash.Direction);
+    }
+
+    [Fact]
+    public async Task Deferring_is_rejected_outside_a_due_difference()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("DEFERX", pay: 200);
+
+        // تأجيل مع استرداد نقدي مرفوض.
+        var refund = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.BookingSettlements().SettleAsync(actor, new BookingSettlementInput
+            {
+                BranchId = f.Branch, CustomerId = f.Customer.Id, TreasuryId = f.TreasuryId,
+                SettlementType = BookingSettlementTypes.Refund, DeferDifference = true,
+                DocDate = DateTime.Today,
+                Lines =
+                {
+                    new BookingSettlementLineInput
+                    {
+                        BookingId = f.Booking.Id, BookingLineId = f.LineId,
+                        ExternalUnitPrice = 50
+                    }
+                }
+            }));
+        Assert.Equal("validation.defer_difference_not_applicable", refund.Code);
+
+        // تأجيل بدون فرق مستحق على العميل (الخدمة الجديدة أصغر) مرفوض.
+        var smaller = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.BookingSettlements().SettleAsync(actor, new BookingSettlementInput
+            {
+                BranchId = f.Branch, CustomerId = f.Customer.Id,
+                SettlementType = BookingSettlementTypes.NewBooking, DeferDifference = true,
+                NewBookingLines =
+                {
+                    new NewBookingLineInput { ItemId = f.ServiceId, Quantity = 1, UnitPrice = 50 }
+                },
+                DocDate = DateTime.Today,
+                Lines =
+                {
+                    new BookingSettlementLineInput
+                    {
+                        BookingId = f.Booking.Id, BookingLineId = f.LineId,
+                        ExternalUnitPrice = 50
+                    }
+                }
+            }));
+        Assert.Equal("validation.defer_difference_not_applicable", smaller.Code);
+    }
 }

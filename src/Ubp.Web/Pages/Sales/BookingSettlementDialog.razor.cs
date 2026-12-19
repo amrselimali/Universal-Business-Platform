@@ -32,6 +32,7 @@ public partial class BookingSettlementDialog
     private string _settlementType = BookingSettlementTypes.Refund;
     private List<NewOfferRow> _newOffers = new();
     private string? _notes;
+    private bool _deferDifference;
     private bool _loading = true;
     private bool _busy;
 
@@ -42,7 +43,8 @@ public partial class BookingSettlementDialog
                                  (_settlementType == BookingSettlementTypes.NewBooking &&
                                   (_newOffers.Count == 0 || _newOffers.Any(o =>
                                       o.Service is null || o.Quantity <= 0 || o.UnitPrice < 0) ||
-                                   (CashSettlement != 0 && _cashTreasuryId == Guid.Empty)));
+                                   (CashSettlement != 0 && !DeferActive &&
+                                    _cashTreasuryId == Guid.Empty)));
 
     private int SelectedCount => _rows.Count(r => r.Selected);
     private decimal SelectedTotal => Math.Round(_rows.Where(r => r.Selected).Sum(r => r.Due), 2,
@@ -52,6 +54,9 @@ public partial class BookingSettlementDialog
     /// <summary>سطر تسوية الخزينة = المستحق للعميل − إجمالي العروض الجديدة.</summary>
     private decimal CashSettlement => Math.Round(SelectedTotal - NewServicesTotal, 2,
         MidpointRounding.AwayFromZero);
+    /// <summary>تأجيل الفرق فعّال فقط عند شراء خدمة أخرى أكبر من مستحق العميل.</summary>
+    private bool DeferActive => _deferDifference &&
+        _settlementType == BookingSettlementTypes.NewBooking && CashSettlement < 0;
 
     protected override async Task OnInitializedAsync()
     {
@@ -182,7 +187,9 @@ public partial class BookingSettlementDialog
             {
                 BranchId = BranchId, CustomerId = CustomerId,
                 TreasuryId = _settlementType == BookingSettlementTypes.Refund
-                    ? _treasuryId : _cashTreasuryId,
+                    ? _treasuryId
+                    : DeferActive ? Guid.Empty : _cashTreasuryId,
+                DeferDifference = DeferActive,
                 SettlementType = _settlementType,
                 NewBookingLines = _settlementType == BookingSettlementTypes.NewBooking
                     ? _newOffers.Select(o => new NewBookingLineInput
