@@ -34,6 +34,15 @@ public sealed partial class BranchService
         CancellationToken ct = default) =>
         await _repository.ListOptionsAsync(actor.AllowedBranchIds, actor.IsSuperAdmin, ct);
 
+    /// <summary>كل فروع المستخدم المستحقة، لا فلتر العرض الحالي فقط.</summary>
+    public async Task<IReadOnlyList<Branch>> EntitledOptionsAsync(ActorContext actor,
+        CancellationToken ct = default)
+    {
+        var entitled = actor.AllBranchIds.Count > 0
+            ? actor.AllBranchIds : actor.AllowedBranchIds;
+        return await _repository.ListOptionsAsync(entitled, actor.IsSuperAdmin, ct);
+    }
+
     /// <summary>
     /// كل فروع الشركة النشطة (وليس فروع المستخدم فقط) لاختيار الفرع المحوَّل إليه
     /// في تحويل الأصناف بين الفروع — 0104.

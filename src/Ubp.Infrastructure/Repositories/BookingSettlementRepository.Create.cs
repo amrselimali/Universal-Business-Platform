@@ -71,10 +71,18 @@ public sealed partial class BookingSettlementRepository
                    b.booking_date AS BookingDate, b.branch_id AS BranchId,
                    b.customer_id AS CustomerId, b.status AS BookingStatus,
                    b.deposit_amount AS DepositAmount,
-                   -- المسدد النقدي القابل للاسترداد فقط: سطور التحميل غير النقدي
-                   -- (voucher_id IS NULL — 0283) لا تُسترد نقدًا للعميل.
+                   -- المسدد النقدي القابل للاسترداد فقط: التحميل غير النقدي لا يُسترد
+                   -- نقداً، والرصيد النقدي المنقول وارداً يخص المستلمة وصادراً يخرج
+                   -- من الأصلية حتى لا يُسترد مرتين — 0315.
                    (SELECT COALESCE(SUM(bp.amount), 0) FROM booking_payments bp
-                    WHERE bp.booking_id = b.id AND bp.voucher_id IS NOT NULL) AS PaidAmount,
+                    WHERE bp.booking_id = b.id AND bp.voucher_id IS NOT NULL)
+                   + COALESCE((SELECT SUM(cash_paid_amount)
+                               FROM service_transfer_paid_allocations
+                               WHERE target_booking_id = b.id AND status = 'active'), 0)
+                   - COALESCE((SELECT SUM(cash_paid_amount)
+                               FROM service_transfer_paid_allocations
+                               WHERE source_booking_id = b.id AND status = 'active'), 0)
+                       AS PaidAmount,
                    (SELECT COALESCE(SUM(sl.paid_amount), 0) FROM customer_account_settlement_lines sl
                     WHERE sl.booking_id = b.id) AS SettledPaidAmount,
                    b.total_amount AS BookingTotal

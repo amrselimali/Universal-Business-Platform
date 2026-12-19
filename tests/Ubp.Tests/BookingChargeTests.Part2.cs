@@ -61,8 +61,11 @@ public sealed partial class BookingChargeTests
         await Assert.ThrowsAsync<ValidationAppException>(() =>
             _db.BookingCharges().CancelAsync(actor, charge.Id));
 
-        // إعادة الاعتماد ثم إعادة الفتح والإغلاق والاعتماد: لا خصم ثانٍ.
-        await _db.TreasuryService().ReviewShiftAsync(actor, f.ShiftId);
+        // إعادة الاعتماد مقفلة بعد الاعتماد (قفل الشفت)، ثم إعادة الفتح
+        // والإغلاق والاعتماد: لا خصم ثانٍ في الحالتين.
+        var locked = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.TreasuryService().ReviewShiftAsync(actor, f.ShiftId));
+        Assert.Equal("validation.shift_review_locked", locked.Code);
         Assert.Equal(1, await PenaltyCountAsync(f));
         await _db.TreasuryRepo.ReopenShiftAsync(f.ShiftId, "إعادة فحص", actor.UserId);
         await CloseAndReviewAsync(f);

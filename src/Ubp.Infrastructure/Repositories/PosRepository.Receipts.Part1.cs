@@ -107,7 +107,11 @@ public sealed partial class PosRepository
                    b.total_amount AS BookingTotal,
                    (b.created_at >= @createdAt) AS IsSale,
                    -- المتبقي بعد هذا الإيصال: يخصم دفعات هذا الإيصال والإيصالات الأسبق في نفس العملية.
-                   GREATEST(b.total_amount - b.deposit_amount - COALESCE((
+                   GREATEST(b.total_amount - b.deposit_amount
+                       - COALESCE(bal.transferred_in_amount, 0)
+                       + COALESCE(bal.transferred_out_amount, 0)
+                       - b.settled_amount - COALESCE(bal.transfer_out_value, 0)
+                       - COALESCE((
                        SELECT SUM(bp2.amount)
                        FROM booking_payments bp2
                        JOIN vouchers w2 ON w2.id = bp2.voucher_id
@@ -117,7 +121,8 @@ public sealed partial class PosRepository
                                   AND COALESCE(w2.doc_no, '') <= @docNo))), 0), 0)
                      AS BookingRemaining,
                    -- المسدد سابقًا: دفعات الإيصالات الأسبق فقط (ترتيب إنشاء الإيصال/رقمه).
-                   b.deposit_amount + COALESCE((
+                   b.deposit_amount + COALESCE(bal.transferred_in_amount, 0)
+                       - COALESCE(bal.transferred_out_amount, 0) + COALESCE((
                        SELECT SUM(bp3.amount)
                        FROM booking_payments bp3
                        JOIN vouchers w3 ON w3.id = bp3.voucher_id
@@ -130,6 +135,7 @@ public sealed partial class PosRepository
             JOIN bookings b ON b.id = bp.booking_id
             JOIN booking_lines bl ON bl.booking_id = b.id
             JOIN items i ON i.id = bl.item_id
+            LEFT JOIN v_customer_booking_balances bal ON bal.booking_id = b.id
             WHERE bp.voucher_id = @id
             ORDER BY b.doc_no, bl.line_no
             """, new { id = voucherId, createdAt, docNo }, cancellationToken: ct))).ToList();

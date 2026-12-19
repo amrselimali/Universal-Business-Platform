@@ -35,16 +35,18 @@ public sealed partial class BookingChargeTests
     }
 
     [Fact]
-    public async Task Transferred_out_line_fully_consumed_unpaid_cap_equals_full_due()
+    public async Task Transferred_out_line_is_not_executed_value_and_legacy_due_remains_until_repair()
     {
-        // مستهلك بالتحويل الصادر وحده (delivered/invoiced صفر) ومستحق كامل.
+        // التحويل الصادر وحده ليس تنفيذًا — 0315؛ وبلا تخصيص إصلاح يبقى
+        // مستحق الأصلية القديم ظاهرًا حتى إصلاح التحويل، فلا يختفي بصمت.
         var f = await SetupAsync("TRF1");
         await UpdateLineAsync(f,
             "UPDATE booking_lines SET delivered_qty = 0, transferred_qty = 5 WHERE id = @id");
 
         var info = await _db.BookingCharges().GetChargeableAsync(
             await _db.AdminActorAsync(), f.Branch, f.BookingId);
-        Assert.Equal(500, info.ExecutedValue);
+        Assert.Equal(0, info.ExecutedValue);
+        Assert.Equal(500, info.RemainingDue);
         Assert.Equal(500, info.CapAmount);
 
         await Assert.ThrowsAsync<ValidationAppException>(() => ChargeAsync(f, 501));

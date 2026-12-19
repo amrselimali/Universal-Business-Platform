@@ -5,12 +5,11 @@ namespace Ubp.Infrastructure.Repositories;
 
 /// <summary>
 /// شاشة «تحصيلات مستحقة» — استعلام قراءة فقط، لا يغيّر أي منطق أو دورة عمل.
-/// المعيار على مستوى الحجز كله (نفس تقرير الشفت): قيمة المنفذ/المستهلك في
-/// كل سطور الحجز — بكمية «مستهلك» شاشة الخدمات المحجوزة حرفياً
-/// (GREATEST(delivered, invoiced) + transferred + settled) × سعر الوحدة،
-/// بسقف إجمالي الحجز — مقابل المدفوع (العربون + مدفوعات الحجز بما فيها
-/// التحميلات) + مبلغ التسوية settled_amount حتى لا تُحسب التسوية مرتين.
-/// متبقي الحجز = GREATEST(الإجمالي − المدفوع − التسوية, 0)، والمستحق للمنفذ
+/// المعيار على مستوى الحجز كله (نفس تقرير الشفت): قيمة المنفذ فعلياً في كل
+/// سطور الحجز دون التحويل الوارد/الصادر — 0315 — بسقف إجمالي الحجز، مقابل
+/// المدفوع الصافي (العربون + مدفوعات الحجز والتحميلات + رصيد مدفوع منقول
+/// وارد − صادر) + مبلغ التسوية حتى لا تُحسب التسوية مرتين.
+/// متبقي الحجز بالمعادلة الموحدة شاملاً قيمة التحويلات الصادرة، والمستحق للمنفذ
 /// = GREATEST(قيمة منفذ الحجز − المدفوع − التسوية, 0) وهو مبلغ على مستوى
 /// الحجز يظهر على سطوره دون أن يدخل أي إجمالي مكرراً (إجمالي الجدول لقيمة
 /// منفذ الفترة فقط). جلسات الفترة posted فقط، والملغاة/المعكوسة مستبعدة.
@@ -24,7 +23,18 @@ public sealed partial class SalesFinanceRepository
             SELECT b.id AS booking_id,
                    b.deposit_amount + COALESCE((
                        SELECT SUM(bp.amount) FROM booking_payments bp
-                       WHERE bp.booking_id = b.id), 0) AS paid_amount,
+                       WHERE bp.booking_id = b.id), 0)
+                   + COALESCE((SELECT SUM(paid_amount)
+                               FROM service_transfer_paid_allocations
+                               WHERE target_booking_id = b.id AND status = 'active'), 0)
+                   - COALESCE((SELECT SUM(paid_amount)
+                               FROM service_transfer_paid_allocations
+                               WHERE source_booking_id = b.id AND status = 'active'), 0)
+                       AS paid_amount,
+                   COALESCE((SELECT SUM(transfer_value)
+                             FROM service_transfer_paid_allocations
+                             WHERE source_booking_id = b.id AND status = 'active'), 0)
+                       AS transfer_out_value,
                    b.settled_amount
             FROM bookings b
         ),
@@ -32,7 +42,7 @@ public sealed partial class SalesFinanceRepository
             -- قيمة المنفذ/المستهلك للحجز كله بمعيار «مستهلك» الخدمات المحجوزة.
             SELECT l.booking_id,
                    LEAST(GREATEST(SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
-                                             + l.transferred_qty + l.settled_qty)
+                                             + l.settled_qty)
                                             * l.unit_price, 2)), 0),
                          MAX(b.total_amount)) AS executed_value
             FROM booking_lines l
@@ -88,7 +98,7 @@ public sealed partial class SalesFinanceRepository
     private const string DueCollectionsCriterion = """
         WHERE CASE WHEN @anyRemaining
                    THEN GREATEST(b.total_amount - paid.paid_amount
-                                 - paid.settled_amount, 0) > 0
+                                 - paid.settled_amount - paid.transfer_out_value, 0) > 0
                    ELSE bc.executed_value > paid.paid_amount + paid.settled_amount END
         """;
 
@@ -100,7 +110,7 @@ public sealed partial class SalesFinanceRepository
                GREATEST(bc.executed_value - paid.paid_amount
                         - paid.settled_amount, 0) AS DueForExecuted,
                GREATEST(b.total_amount - paid.paid_amount
-                        - paid.settled_amount, 0) AS RemainingDue
+                        - paid.settled_amount - paid.transfer_out_value, 0) AS RemainingDue
         """;
 
     /// <summary>
@@ -131,7 +141,7 @@ public sealed partial class SalesFinanceRepository
             GROUP BY l.id, b.id, b.doc_no, p.branch_id, br.name_ar, b.customer_id,
                      c.name_ar, i.name_ar, b.booking_date, l.unit_price,
                      bc.executed_value, cum.sessions_since_purchase,
-                     b.total_amount, paid.paid_amount, paid.settled_amount
+                     b.total_amount, paid.paid_amount, paid.settled_amount, paid.transfer_out_value
             ORDER BY ExecutionDate, CustomerName, BookingNo
             LIMIT 501
             """

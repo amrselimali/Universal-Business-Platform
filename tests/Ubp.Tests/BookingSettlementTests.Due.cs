@@ -44,7 +44,7 @@ public sealed partial class BookingSettlementTests
     public async Task Transfer_in_target_shows_zero_reserved_and_does_not_double_the_refund()
     {
         var actor = await _db.AdminActorAsync();
-        var f = await SetupAsync("TRIN", pay: 0);
+        var f = await SetupAsync("TRIN", pay: 400);
         var target = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
         {
             Code = "BS-TRIN", NameAr = "عميل محوَّل إليه", Phone = "01000000001"
@@ -68,9 +68,7 @@ public sealed partial class BookingSettlementTests
                 """, new { customerId = target.Id });
             bookingId = row.BookingId;
             targetLineId = row.LineId;
-            // دفعة مقدمة 100 على الحجز الوارد (قيمة السطر 200) لاختبار المسترد.
-            await connection.ExecuteAsync(
-                "UPDATE bookings SET deposit_amount = 100 WHERE id = @id", new { id = bookingId });
+            // الرصيد المدفوع المنقول 200 هو مدفوع الحجز الوارد، بلا عربون مكرر.
         }
 
         var sheet = await _db.BookingSettlements().GetSheetAsync(actor, f.Branch, target.Id);
@@ -80,7 +78,7 @@ public sealed partial class BookingSettlementTests
         Assert.Equal(-2, line.ConsumedQty);
         Assert.Equal(0, line.RefundableConsumedQty);
         Assert.Equal(2, line.RemainingQty);
-        Assert.Equal(100, line.PaidAmount);
+        Assert.Equal(200, line.PaidAmount);
 
         var result = await _db.BookingSettlements().SettleAsync(actor, new BookingSettlementInput
         {
@@ -94,7 +92,7 @@ public sealed partial class BookingSettlementTests
                 }
             }
         });
-        Assert.Equal(100, result.TotalRefund);
+        Assert.Equal(200, result.TotalRefund);
         Assert.Equal(2, result.TotalSettledQty);
 
         await using var verify = new NpgsqlConnection(TestDb.AdminConnection);

@@ -9,10 +9,9 @@ namespace Ubp.Infrastructure.Repositories;
 /// * أثناء فتح الشفت تُحسب حيًّا (آخر موقف عند كل تحميل).
 /// * عند الإغلاق المبدئي تُحفظ لقطة في <c>shift_service_status</c> ولا يُعاد حسابها بعد ذلك.
 /// المعيار على مستوى الحجز كله (نفس شاشة «تحصيلات مستحقة»): إجمالي قيمة
-/// المنفذ/المستهلك في كل سطور الحجز — بكمية «مستهلك» شاشة الخدمات المحجوزة
-/// حرفياً (GREATEST(delivered, invoiced) + transferred + settled) × سعر الوحدة،
-/// بسقف إجمالي الحجز — مقابل إجمالي المدفوع (العربون + مدفوعات الحجز بما فيها
-/// التحميلات) + مبلغ التسوية settled_amount حتى لا تُحسب التسوية مرتين.
+/// المنفذ فعلياً في كل سطور الحجز دون التحويل الوارد/الصادر — 0315 — بسقف
+/// إجمالي الحجز، مقابل المدفوع الصافي شاملاً الرصيد المدفوع المنقول وارداً
+/// وصادراً + مبلغ التسوية حتى لا تُحسب التسوية مرتين.
 /// المستحق للمنفذ = الفرق إن كان موجباً ⇒ «غير مسدد»، وإلا ⇒ «مسدد» لكل
 /// سطور الحجز. المستحق يُعرض مرة واحدة على أول سطر مستهلك من الحجز.
 /// </summary>
@@ -78,11 +77,18 @@ public sealed partial class TreasuryRepository
                 SELECT b.id AS booking_id,
                        b.deposit_amount + COALESCE((
                            SELECT SUM(bp2.amount) FROM booking_payments bp2
-                           WHERE bp2.booking_id = b.id), 0) AS paid_amount,
+                           WHERE bp2.booking_id = b.id), 0)
+                       + COALESCE((SELECT SUM(paid_amount)
+                                   FROM service_transfer_paid_allocations
+                                   WHERE target_booking_id = b.id AND status = 'active'), 0)
+                       - COALESCE((SELECT SUM(paid_amount)
+                                   FROM service_transfer_paid_allocations
+                                   WHERE source_booking_id = b.id AND status = 'active'), 0)
+                           AS paid_amount,
                        b.settled_amount,
                        LEAST(GREATEST(COALESCE((
                            SELECT SUM(ROUND((GREATEST(l2.delivered_qty, l2.invoiced_qty)
-                                             + l2.transferred_qty + l2.settled_qty)
+                                             + l2.settled_qty)
                                             * l2.unit_price, 2))
                            FROM booking_lines l2 WHERE l2.booking_id = b.id), 0), 0),
                            b.total_amount) AS executed_value
@@ -108,9 +114,9 @@ public sealed partial class TreasuryRepository
                    -- المستحق للمنفذ على مستوى الحجز، يُعرض مرة واحدة على أول
                    -- سطر مستهلك منه حتى لا يتكرر على كل سطر.
                    CASE WHEN (GREATEST(l.delivered_qty, l.invoiced_qty)
-                              + l.transferred_qty + l.settled_qty) > 0
+                              + l.settled_qty) > 0
                          AND SUM(CASE WHEN (GREATEST(l.delivered_qty, l.invoiced_qty)
-                                            + l.transferred_qty + l.settled_qty) > 0
+                                            + l.settled_qty) > 0
                                       THEN 1 ELSE 0 END)
                              OVER (PARTITION BY b.id ORDER BY l.line_no) = 1
                         THEN GREATEST(bt.executed_value - bt.paid_amount

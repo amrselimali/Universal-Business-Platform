@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Ubp.Tests;
 
-/// <summary>تحويل الخدمات بين العملاء: مسودة بلا أثر، وعند الترحيل نقل الكميات والقيد 0083.</summary>
+/// <summary>تحويل الخدمات نقل كمية ورصيد مدفوع: الكمية عند المسودة، وقيد دفعات مقدمة بلا إيراد أو خزينة — 0315.</summary>
 public sealed class ServiceTransferTests : IClassFixture<TestDb>
 {
     private readonly TestDb _db;
@@ -13,9 +13,9 @@ public sealed class ServiceTransferTests : IClassFixture<TestDb>
     public ServiceTransferTests(TestDb db) => _db = db;
 
     private sealed record Fixture(Guid Branch, Guid Warehouse, Item Service, Partner From,
-        Partner To, Guid BookingLineId, Guid ShiftId);
+        Partner To, Guid BookingId, Guid BookingLineId, Guid ShiftId);
 
-    private async Task<Fixture> SetupAsync(string suffix)
+    private async Task<Fixture> SetupAsync(string suffix, decimal deposit = 500m)
     {
         var actor = await _db.AdminActorAsync();
         await _db.SeedAccountingAsync();
@@ -47,12 +47,19 @@ public sealed class ServiceTransferTests : IClassFixture<TestDb>
             }
         });
         await _db.BookingRepo.ConfirmAsync(booking.Id, actor.UserId, reserveStock: false);
+        await using (var connection = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await connection.OpenAsync();
+            await connection.ExecuteAsync(
+                "UPDATE bookings SET deposit_amount = @deposit WHERE id = @id",
+                new { deposit, id = booking.Id });
+        }
         var line = (await _db.BookingService().GetAsync(actor, booking.Id)).Lines.Single();
 
         var shift = await _db.TreasuryService()
             .OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = branch });
 
-        return new Fixture(branch, warehouse, service, from, to, line.Id, shift.Id);
+        return new Fixture(branch, warehouse, service, from, to, booking.Id, line.Id, shift.Id);
     }
 
     private static async Task<decimal> ReservedQtyAsync(Guid bookingLineId)
@@ -119,7 +126,12 @@ public sealed class ServiceTransferTests : IClassFixture<TestDb>
         // وتظهر في كشف حساب العميل كحركة معلّقة (مسودة) — 0085.
         var stmt = await _db.AccountingReportRepo.PartyStatementAsync('C', f.To.Id,
             DateTime.Today.AddDays(-2), DateTime.Today.AddDays(2), Array.Empty<Guid>());
-        Assert.Contains(stmt.Rows, r => (r.Description ?? "").Contains("مسودة"));
+        Assert.Contains(stmt.Rows, r => (r.Description ?? "").Contains("مسودة")
+            && r.Credit == 200m && r.Debit == 0m);
+        var stmtFrom = await _db.AccountingReportRepo.PartyStatementAsync('C', f.From.Id,
+            DateTime.Today.AddDays(-2), DateTime.Today.AddDays(2), Array.Empty<Guid>());
+        Assert.Contains(stmtFrom.Rows, r => (r.Description ?? "").Contains("مسودة")
+            && r.Debit == 200m && r.Credit == 0m);
 
         var posted = await _db.ServiceTransferRepo.PostAsync(draft.Id, actor.UserId);
         Assert.Equal(ServiceTransferStatuses.Posted, posted.Status);
@@ -132,8 +144,9 @@ public sealed class ServiceTransferTests : IClassFixture<TestDb>
             new List<ShiftCashCountInput>());
         await _db.TreasuryService().ReviewShiftAsync(actor, f.ShiftId);
 
-        Assert.Equal(200m, await PartyBalanceAsync(f.To.Id));
-        Assert.Equal(-200m, await PartyBalanceAsync(f.From.Id));
+        // دفعات مقدمة: مدين الأصلية ودائن المستلمة؛ لا ذمة مدينة على المستلمة.
+        Assert.Equal(-200m, await PartyBalanceAsync(f.To.Id));
+        Assert.Equal(200m, await PartyBalanceAsync(f.From.Id));
     }
 
     [Fact]
@@ -151,11 +164,17 @@ public sealed class ServiceTransferTests : IClassFixture<TestDb>
         await _db.ServiceTransferRepo.PostAsync(draft.Id, actor.UserId);
 
         var report = await _db.TreasuryService().GetShiftReportAsync(actor, f.ShiftId);
-        // سطران متوازنان: المحوَّل منه (سالب) والمحوَّل إليه (موجب)، الصافي = صفر — 0085.
+        // سطران متوازنان: كمية وتحصيل منقول سالب عند الأصلية وموجب عند
+        // المستلمة بلا خزينة، وإيراد صفر عند التحويل نفسه — 0315.
         var transferLines = report.Lines.Where(l => l.ItemName == f.Service.NameAr).ToList();
-        Assert.Contains(transferLines, l => l.CustomerName == f.From.NameAr && l.Quantity == -1m);
-        Assert.Contains(transferLines, l => l.CustomerName == f.To.NameAr && l.Quantity == 1m);
+        Assert.Contains(transferLines, l => l.CustomerName == f.From.NameAr
+            && l.Quantity == -1m && l.Collected == -100m && l.Revenue == 0m
+            && l.TreasuryName is null);
+        Assert.Contains(transferLines, l => l.CustomerName == f.To.NameAr
+            && l.Quantity == 1m && l.Collected == 100m && l.Revenue == 0m
+            && l.TreasuryName is null);
         Assert.Equal(0m, transferLines.Sum(l => l.Revenue));
+        Assert.Equal(0m, transferLines.Sum(l => l.Collected));
         Assert.Equal(0m, transferLines.Sum(l => l.Quantity));
     }
 }

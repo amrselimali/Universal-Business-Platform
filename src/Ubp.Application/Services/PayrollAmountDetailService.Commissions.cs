@@ -48,9 +48,7 @@ public sealed partial class PayrollAmountDetailService
                     e.max_percent_of_revenue AS MaxPercentOfRevenue,
                     e.max_amount AS MaxAmount, e.uncapped_amount AS UncappedAmount,
                     e.amount AS Amount, e.status AS Status, e.rule_scope AS RuleScope,
-                    GREATEST(b.total_amount - b.deposit_amount
-                        - COALESCE(p.paid_amount, 0) - b.settled_amount, 0)
-                        AS BookingRemaining,
+                    COALESCE(bal.remaining_amount, 0) AS BookingRemaining,
                     (EXISTS (SELECT 1 FROM payroll_commission_employee_exceptions x
                              WHERE x.employee_id = e.employee_id
                                AND x.item_id = e.item_id AND x.is_active)
@@ -63,9 +61,7 @@ public sealed partial class PayrollAmountDetailService
                 JOIN items i ON i.id = e.item_id
                 LEFT JOIN item_categories c ON c.id = e.category_id
                 JOIN bookings b ON b.id = e.booking_id
-                LEFT JOIN (SELECT booking_id, SUM(amount) AS paid_amount
-                           FROM booking_payments GROUP BY booking_id) p
-                       ON p.booking_id = b.id
+                LEFT JOIN v_customer_booking_balances bal ON bal.booking_id = b.id
                 WHERE e.employee_id = @EmployeeId
                   AND COALESCE(e.payroll_item_id, @GeneralCommissionItemId) = @ItemId
                   AND (@BranchId::uuid IS NULL OR e.branch_id = @BranchId)

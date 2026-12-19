@@ -50,9 +50,11 @@
         {
             <MudTable Items="_rows" Dense="true" Hover="true" Elevation="0" Class="ubp-table">
                 <HeaderContent>
-                    <MudTh>الخدمة — الكمية — سعر الوحدة</MudTh>
-                    <MudTh Align="Right">الكمية المتاحة</MudTh>
-                    <MudTh Align="Right">الكمية المحوَّلة</MudTh>
+                    <MudTh>@T.T("pos.transfer_service_qty_price")</MudTh>
+                    <MudTh Align="Right">@T.T("pos.transfer_available_qty")</MudTh>
+                    <MudTh Align="Right">@T.T("pos.transfer_qty")</MudTh>
+                    <MudTh Align="Right">@T.T("pos.transfer_value")</MudTh>
+                    <MudTh Align="Right">@T.T("pos.transfer_available_paid")</MudTh>
                     <MudTh></MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -60,15 +62,23 @@
                     <MudTd Align="Right">@context.Service.RemainingQty.ToString("N2")</MudTd>
                     <MudTd Align="Right">
                         <MudNumericField T="decimal" @bind-Value="context.Qty" Min="0m"
-                                         Max="@context.Service.RemainingQty" Format="N2"
+                                         Max="@context.Service.RemainingQty" Format="0.####"
                                          Dense="true" Disabled="@(!context.Selected)" />
                     </MudTd>
+                    <MudTd Align="Right">@RowValue(context).ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.Service.AvailablePaidAmount.ToString("N2")</MudTd>
                     <MudTd>
                         <MudCheckBox T="bool" Value="@context.Selected" Dense="true"
                                      ValueChanged="@(v => Toggle(context, v))" />
                     </MudTd>
                 </RowTemplate>
             </MudTable>
+            @if (ExceedsPaidBalance)
+            {
+                <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">
+                    @T.T("pos.transfer_paid_balance_hint")
+                </MudAlert>
+            }
         }
     </DialogContent>
     <DialogActions>
@@ -124,7 +134,15 @@
 
     private bool CannotSave => _busy || _loading || _fromCustomerId == Guid.Empty ||
                                _toCustomerId == Guid.Empty || _fromCustomerId == _toCustomerId ||
-                               SelectedTotal <= 0;
+                               SelectedTotal <= 0 || ExceedsPaidBalance;
+
+    private static decimal RowValue(LineRow row) => row.Selected && row.Service.BookedQty > 0
+        ? Math.Round(row.Service.LineTotalAmount * row.Qty / row.Service.BookedQty, 2,
+            MidpointRounding.AwayFromZero) : 0m;
+
+    private bool ExceedsPaidBalance => _rows.Where(r => r.Selected)
+        .GroupBy(r => r.Service.BookingId)
+        .Any(g => g.Sum(RowValue) > g.First().Service.AvailablePaidAmount + 0.005m);
 
     private decimal SelectedTotal => _rows.Where(r => r.Selected).Sum(r => r.Qty);
 

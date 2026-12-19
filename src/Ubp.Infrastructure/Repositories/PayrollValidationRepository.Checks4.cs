@@ -69,25 +69,18 @@ public sealed partial class PayrollValidationRepository
                 SELECT ce.employee_id, ce.booking_id,
                        COUNT(*)::int AS lines,
                        SUM(ce.amount) AS commission,
-                       GREATEST(b.total_amount - b.deposit_amount
-                           - COALESCE(p.paid_amount, 0) - b.settled_amount, 0)
-                           AS remaining,
+                       COALESCE(MAX(bal.remaining_amount), 0) AS remaining,
                        b.doc_no
                 FROM payroll_commission_entries ce
                 JOIN bookings b ON b.id = ce.booking_id
                 JOIN employees e ON e.id = ce.employee_id
-                LEFT JOIN (SELECT booking_id, SUM(amount) AS paid_amount
-                           FROM booking_payments GROUP BY booking_id) p
-                       ON p.booking_id = b.id
+                LEFT JOIN v_customer_booking_balances bal ON bal.booking_id = b.id
                 WHERE ce.status = 'included' AND ce.payroll_run_id = @runId
                   AND ce.amount > 0
                   AND (@branchId::uuid IS NULL OR ce.branch_id = @branchId)
                   AND (NOT @executorsOnly OR e.is_service_executor)
-                GROUP BY ce.employee_id, ce.booking_id, b.total_amount,
-                         b.deposit_amount, b.settled_amount, p.paid_amount, b.doc_no
-                HAVING GREATEST(b.total_amount - b.deposit_amount
-                           - COALESCE(p.paid_amount, 0) - b.settled_amount, 0)
-                       > @tolerance)
+                GROUP BY ce.employee_id, ce.booking_id, b.doc_no
+                HAVING COALESCE(MAX(bal.remaining_amount), 0) > @tolerance)
             SELECT {EmpCols}, SUM(pb.lines)::int AS Count,
                    SUM(pb.commission) AS Amount, SUM(pb.remaining) AS Amount2,
                    string_agg(COALESCE(pb.doc_no, 'حجز') || ' (' ||

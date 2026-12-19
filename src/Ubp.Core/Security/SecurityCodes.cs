@@ -218,6 +218,8 @@ public static class ActionCodes
     public const string Collect = "COLLECT";
     public const string SendWhatsApp = "SEND_WHATSAPP";
     public const string TransferService = "TRANSFER_SERVICE";
+    /// <summary>إصلاح/عكس تحويلات خدمات قديمة بلا تخصيص رصيد مدفوع — 0315.</summary>
+    public const string RepairServiceTransfers = "REPAIR_SERVICE_TRANSFERS";
     /// <summary>إتمام تحصيل الخدمات المحجوزة من نقطة البيع (زر «اتمام» في نافذة التحصيل).</summary>
     public const string CompleteCollection = "COMPLETE_COLLECTION";
     /// <summary>تسوية حساب عميل للخدمات المحجوزة (استهلاك المتبقي وإيصال وقيد) — 0096.</summary>

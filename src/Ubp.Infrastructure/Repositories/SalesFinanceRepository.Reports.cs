@@ -109,7 +109,7 @@ public sealed partial class SalesFinanceRepository
             """, new { branchId, asOf, search }, cancellationToken: ct))).ToList();
     }
 
-    /// <summary>أعمار الحجوزات المفتوحة: قيمة الحجز ناقص ما فُوتر منه، حسب عمر الحجز.</summary>
+    /// <summary>أعمار الحجوزات المفتوحة بالمتبقي الموحد (شاملاً الرصيد المدفوع المنقول)، حسب عمر الحجز.</summary>
     public async Task<IReadOnlyList<AgingBucketRow>> BookingAgingAsync(Guid? branchId,
         DateTime asOf, string? search = null, CancellationToken ct = default)
     {
@@ -124,21 +124,16 @@ public sealed partial class SalesFinanceRepository
                    SUM(CASE WHEN @asOf::date - b.booking_date > 90 THEN open ELSE 0 END) AS Over90
             FROM bookings b
             JOIN customers c ON c.id = b.customer_id
+            LEFT JOIN v_customer_booking_balances bal ON bal.booking_id = b.id
             CROSS JOIN LATERAL (
-                SELECT GREATEST(b.total_amount - COALESCE((
-                    SELECT SUM(d.total) FROM commercial_documents d
-                    WHERE d.booking_id = b.id AND d.doc_type = 'sales_invoice'
-                      AND d.status = 'posted'), 0), 0) AS open
+                SELECT COALESCE(bal.remaining_amount, 0) AS open
             ) o
             WHERE b.status IN ('confirmed', 'partially_delivered')
               AND (@branchId::uuid IS NULL OR b.branch_id = @branchId::uuid)
               AND (@search IS NULL OR @search = ''
                    OR c.search_text LIKE '%' || normalize_search(@search) || '%')
             GROUP BY b.id, b.doc_no, b.booking_date, c.name_ar
-            HAVING GREATEST(b.total_amount - COALESCE((
-                SELECT SUM(d.total) FROM commercial_documents d
-                WHERE d.booking_id = b.id AND d.doc_type = 'sales_invoice'
-                  AND d.status = 'posted'), 0), 0) > 0
+            HAVING COALESCE(MAX(bal.remaining_amount), 0) > 0
             ORDER BY b.booking_date
             """, new { branchId, asOf, search }, cancellationToken: ct))).ToList();
     }

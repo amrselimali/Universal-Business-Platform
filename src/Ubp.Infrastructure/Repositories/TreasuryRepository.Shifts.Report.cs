@@ -22,7 +22,8 @@ public sealed partial class TreasuryRepository
             autoClosed = shift.AutoClosed,
             // يوم الشفت: تُربط به ملاحظات التقرير (عملاء بلا متابعة/حجوزات الغد/مواعيد الغد)
             // بدلًا من تاريخ فتح التقرير، فلا تتغير ملاحظات الشفتات المقفولة — 0220.
-            shiftDate = shift.OpenedAt.Date
+            shiftDate = shift.OpenedAt.Date,
+            reviewStatus = shift.ReviewStatus
         };
 
         var report = new ShiftReport { Shift = shift, Notes = shift.Notes };
@@ -101,10 +102,12 @@ public sealed partial class TreasuryRepository
                            AND (@until::timestamptz IS NULL
                                 OR be.created_at <= @until::timestamptz)))
             ), transfers AS (
-                -- المحوَّل منه: كمية وقيمة بالسالب (خصم) في سطر مستقل.
+                -- المحوَّل منه: كمية سالبة ورصيد مدفوع منقول سالب بلا خزينة؛
+                -- لا إيراد محاسبي عند التحويل نفسه (الإيراد عند التنفيذ فقط).
                 SELECT fc.name_ar AS CustomerName, NULL::varchar AS TreasuryType,
                        NULL::varchar AS TreasuryCode, NULL::varchar AS TreasuryName,
-                       0::numeric AS Collected, (-stl.amount) AS Revenue,
+                       (-COALESCE(alloc.paid_amount, 0)) AS Collected,
+                       0::numeric AS Revenue,
                        (-stl.quantity) AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, i.name_ar AS ItemName,
                        stl.unit_price AS UnitPrice, 'خدمات محولة'::varchar AS Source,
@@ -113,21 +116,78 @@ public sealed partial class TreasuryRepository
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
                 JOIN customers fc ON fc.id = st.from_customer_id
+                LEFT JOIN service_transfer_paid_allocations alloc
+                       ON alloc.transfer_line_id = stl.id AND alloc.status = 'active'
+                      -- إصلاح حالة قديمة لا يغيّر تقرير شفت مغلق/معتمد بأثر رجعي:
+                      -- يظهر التحصيل المنقول في شفت التحويل الأصلي فقط إن كان
+                      -- التخصيص موجوداً فيه أو صُحح قبل اعتماد مراجعته.
+                      AND (NOT alloc.is_repair
+                           OR alloc.repaired_at <= COALESCE(@until::timestamptz,
+                                                            alloc.repaired_at)
+                           OR (alloc.repaired_at >= @openedAt
+                               AND @reviewStatus <> 'reviewed')
+                           OR EXISTS (SELECT 1 FROM journal_entries ce
+                                      WHERE ce.id = alloc.correction_journal_entry_id
+                                        AND ce.shift_id = @shiftId))
                 WHERE st.branch_id = @branchId AND st.status IN ('draft', 'posted')
                   AND st.created_at >= @openedAt
                   AND (@until::timestamptz IS NULL OR st.created_at <= @until::timestamptz)
                 UNION ALL
-                -- المحوَّل إليه: كمية وقيمة بالموجب (إضافة) في سطر مستقل — الصافي = صفر.
-                SELECT tc.name_ar, NULL::varchar, NULL::varchar, NULL::varchar, 0::numeric, stl.amount,
+                -- المحوَّل إليه: كمية موجبة ورصيد مدفوع منقول موجب بلا خزينة؛
+                -- صافي الكمية والتحصيل المنقول صفر، ولا إيراد مزدوج.
+                SELECT tc.name_ar, NULL::varchar, NULL::varchar, NULL::varchar,
+                       COALESCE(alloc.paid_amount, 0), 0::numeric,
                        stl.quantity, 0::numeric, NULL::text, i.name_ar, stl.unit_price,
                        'خدمات محولة'::varchar, NULL::text, NULL::uuid
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
                 JOIN customers tc ON tc.id = st.to_customer_id
+                LEFT JOIN service_transfer_paid_allocations alloc
+                       ON alloc.transfer_line_id = stl.id AND alloc.status = 'active'
+                      -- إصلاح حالة قديمة لا يغيّر تقرير شفت مغلق/معتمد بأثر رجعي:
+                      -- يظهر التحصيل المنقول في شفت التحويل الأصلي فقط إن كان
+                      -- التخصيص موجوداً فيه أو صُحح قبل اعتماد مراجعته.
+                      AND (NOT alloc.is_repair
+                           OR alloc.repaired_at <= COALESCE(@until::timestamptz,
+                                                            alloc.repaired_at)
+                           OR (alloc.repaired_at >= @openedAt
+                               AND @reviewStatus <> 'reviewed')
+                           OR EXISTS (SELECT 1 FROM journal_entries ce
+                                      WHERE ce.id = alloc.correction_journal_entry_id
+                                        AND ce.shift_id = @shiftId))
                 WHERE st.branch_id = @branchId AND st.status IN ('draft', 'posted')
                   AND st.created_at >= @openedAt
                   AND (@until::timestamptz IS NULL OR st.created_at <= @until::timestamptz)
+            ), transfer_corrections AS (
+                -- إصلاح تحويل قديم شفته الأصلي مغلق/معتمد: يظهر في الشفت الحالي
+                -- سطر قيد تصحيح واحد باسمي العميلتين والمبلغ، بلا كمية أو إيراد
+                -- أو تحصيل نقدي أو خزينة، فلا يمس النقدية المتوقعة أو العدّ.
+                SELECT 'من ' || fc.name_ar || ' إلى ' || tc.name_ar AS CustomerName,
+                       NULL::varchar AS TreasuryType, NULL::varchar AS TreasuryCode,
+                       NULL::varchar AS TreasuryName, 0::numeric AS Collected,
+                       0::numeric AS Revenue, 0::numeric AS Quantity,
+                       0::numeric AS MeterUnits, NULL::text AS EmployeeName,
+                       'قيد تصحيح نقل رصيد مدفوع ' || COALESCE(st.doc_no, '') || ' — ' ||
+                       trim(to_char(COALESCE((
+                           SELECT SUM(a.paid_amount)
+                           FROM service_transfer_paid_allocations a
+                           JOIN service_transfer_lines tl ON tl.id = a.transfer_line_id
+                           WHERE tl.transfer_id = st.id), st.total_amount),
+                           'FM999999990.00')) || ' (بلا حركة خزينة)' AS ItemName,
+                       0::numeric AS UnitPrice,
+                       'تصحيح تحويل خدمات قديم'::varchar AS Source,
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
+                FROM journal_entries e
+                JOIN service_transfers st ON st.id = e.source_id
+                JOIN customers fc ON fc.id = st.from_customer_id
+                JOIN customers tc ON tc.id = st.to_customer_id
+                WHERE e.shift_id = @shiftId AND e.source_type IN ('service_transfer', 'service_transfer_correction',
+                                   'service_transfer_reversal')
+                  AND e.status IN ('draft', 'posted')
+                  AND ((st.status = 'posted' AND e.id <> st.journal_entry_id)
+                       OR (st.status = 'reversed'
+                           AND e.id = st.reversal_journal_entry_id))
             ), settlement_cash AS (
                 -- كل تسويات العميل في الشفت: صافي المبلغ (استرداد سالب/تحصيل موجب) مع خزينتها.
                 SELECT s.customer_id,
@@ -267,6 +327,7 @@ public sealed partial class TreasuryRepository
             UNION ALL SELECT * FROM revenues
             UNION ALL SELECT * FROM executions
             UNION ALL SELECT * FROM transfers
+            UNION ALL SELECT * FROM transfer_corrections
             UNION ALL SELECT * FROM settlements
             UNION ALL SELECT * FROM doctor_refunds
             UNION ALL SELECT * FROM employee_sessions_rows

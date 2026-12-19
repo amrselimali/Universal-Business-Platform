@@ -49,7 +49,7 @@ public sealed partial class AccountingReportRepository
             """, new { partyType = partyType.ToString(), partyId, from, to, branchIds },
             cancellationToken: ct))).ToList();
 
-        // حركات تحويل الخدمات (المسودة) تظهر في كشف حساب العميل كسطور معلّقة حتى تُعتمد وتُرحَّل.
+        // تحويل الرصيد المدفوع (مسودة): مدين المحوَّل منه ودائن المستلمة كحركة معلّقة — 0315.
         if (partyType == 'C')
         {
             var drafts = (await connection.QueryAsync<PartyStatementRow>(new CommandDefinition("""
@@ -57,17 +57,54 @@ public sealed partial class AccountingReportRepository
                        'تحويل خدمات (مسودة) ' || COALESCE(st.doc_no, '') AS Description,
                        st.doc_no AS Reference, NULL::varchar AS AccountCode,
                        'تحويل خدمات'::varchar AS AccountName,
-                       CASE WHEN st.to_customer_id = @partyId THEN st.total_amount ELSE 0 END AS Debit,
-                       CASE WHEN st.from_customer_id = @partyId THEN st.total_amount ELSE 0 END AS Credit,
+                       CASE WHEN st.from_customer_id = @partyId
+                            THEN COALESCE((SELECT SUM(a.paid_amount)
+                                           FROM service_transfer_paid_allocations a
+                                           JOIN service_transfer_lines tl
+                                             ON tl.id = a.transfer_line_id
+                                           WHERE tl.transfer_id = st.id
+                                             AND a.status = 'active'), st.total_amount)
+                            ELSE 0 END AS Debit,
+                       CASE WHEN st.to_customer_id = @partyId
+                            THEN COALESCE((SELECT SUM(a.paid_amount)
+                                           FROM service_transfer_paid_allocations a
+                                           JOIN service_transfer_lines tl
+                                             ON tl.id = a.transfer_line_id
+                                           WHERE tl.transfer_id = st.id
+                                             AND a.status = 'active'), st.total_amount)
+                            ELSE 0 END AS Credit,
                        0::numeric AS RunningBalance
                 FROM service_transfers st
-                WHERE st.status = 'draft'
+                LEFT JOIN journal_entries je ON je.id = st.journal_entry_id
+                WHERE (st.status = 'draft'
+                       OR (st.status = 'posted' AND je.status = 'draft'))
                   AND (st.from_customer_id = @partyId OR st.to_customer_id = @partyId)
                   AND st.doc_date BETWEEN @from::date AND @to::date
                   AND (cardinality(@branchIds) = 0 OR st.branch_id = ANY(@branchIds))
                 """, new { partyId, from, to, branchIds }, cancellationToken: ct))).ToList();
-            if (drafts.Count > 0)
-                rows = rows.Concat(drafts).OrderBy(r => r.EntryDate)
+            // قيود تصحيح/عكس تحويل مسودة على شفت مفتوح: تظهر معلقة باتجاهها الفعلي.
+            var draftEntries = (await connection.QueryAsync<PartyStatementRow>(
+                new CommandDefinition("""
+                SELECT e.id AS EntryId, e.entry_no AS EntryNo, l.entry_date AS EntryDate,
+                       COALESCE(l.description, e.description, '') || ' (مسودة)' AS Description,
+                       e.reference AS Reference, a.code AS AccountCode,
+                       a.name_ar AS AccountName, l.debit AS Debit, l.credit AS Credit,
+                       0::numeric AS RunningBalance
+                FROM journal_entry_lines l
+                JOIN journal_entries e ON e.id = l.entry_id AND e.status = 'draft'
+                JOIN accounts a ON a.id = l.account_id
+                JOIN service_transfers st ON st.id = e.source_id
+                WHERE e.source_type IN ('service_transfer', 'service_transfer_correction',
+                                   'service_transfer_reversal')
+                  AND l.customer_id = @partyId
+                  AND l.entry_date BETWEEN @from::date AND @to::date
+                  AND (cardinality(@branchIds) = 0 OR l.branch_id = ANY(@branchIds))
+                  AND ((st.status = 'posted' AND e.id <> st.journal_entry_id)
+                       OR (st.status = 'reversed'
+                           AND e.id = st.reversal_journal_entry_id))
+                """, new { partyId, from, to, branchIds }, cancellationToken: ct))).ToList();
+            if (drafts.Count > 0 || draftEntries.Count > 0)
+                rows = rows.Concat(drafts).Concat(draftEntries).OrderBy(r => r.EntryDate)
                     .ThenBy(r => r.EntryNo ?? "").ToList();
         }
 

@@ -77,6 +77,8 @@ public sealed partial class TreasuryRepository
                        WHEN 'purchase_return' THEN 'مرتجع مشتريات'
                        WHEN 'invoice' THEN 'فاتورة'
                        WHEN 'service_transfer' THEN 'تحويل خدمات'
+                       WHEN 'service_transfer_correction' THEN 'تصحيح تحويل خدمات قديم'
+                       WHEN 'service_transfer_reversal' THEN 'عكس تحويل خدمات'
                        WHEN 'stock_document' THEN 'حركة مخزون'
                        WHEN 'cash_shift' THEN 'فرق شفت'
                        WHEN 'employee_session' THEN 'جلسة موظف'

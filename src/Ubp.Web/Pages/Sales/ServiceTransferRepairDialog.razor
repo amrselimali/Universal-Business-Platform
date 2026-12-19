@@ -1,0 +1,197 @@
+@inject ServiceTransferService Transfers
+@inject BranchService BranchOptions
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("sales.transfer_repair")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+            @T.T("sales.transfer_repair_hint")
+        </MudAlert>
+        <MudSelect T="Guid?" Value="_branchId" Label="@T.T("common.branch")"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2"
+                   ValueChanged="OnBranchChangedAsync">
+            <MudSelectItem T="Guid?" Value="@((Guid?)null)">
+                @T.T("sales.transfer_all_authorized_branches")
+            </MudSelectItem>
+            @foreach (var branch in _branches)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+            }
+        </MudSelect>
+
+        @if (_loading)
+        {
+            <MudProgressCircular Indeterminate="true" />
+        }
+        else
+        {
+            <MudTable Items="_preview" Dense="true" Hover="true" Elevation="0" Class="ubp-table">
+                <HeaderContent>
+                    <MudTh></MudTh>
+                    <MudTh>@T.T("treasury.doc_no")</MudTh>
+                    <MudTh>@T.T("common.branch")</MudTh>
+                    <MudTh>@T.T("common.date")</MudTh>
+                    <MudTh>@T.T("sales.transfer_from")</MudTh>
+                    <MudTh>@T.T("sales.transfer_to")</MudTh>
+                    <MudTh>@T.T("sales.transfer_target_booking")</MudTh>
+                    <MudTh>@T.T("common.status")</MudTh>
+                    <MudTh>@T.T("sales.transfer_journal_status")</MudTh>
+                    <MudTh Align="Right">@T.T("pos.transfer_value")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.transfer_available_paid")</MudTh>
+                    <MudTh>@T.T("sales.transfer_reason")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        <MudCheckBox T="bool" Dense="true" Disabled="@(!context.IsEligible)"
+                                     Value="@_selected.Contains(context.TransferId)"
+                                     ValueChanged="@(v => Toggle(context, v))" />
+                    </MudTd>
+                    <MudTd><span class="ubp-code">@context.DocNo</span></MudTd>
+                    <MudTd>@context.BranchName</MudTd>
+                    <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd>@context.FromCustomerName</MudTd>
+                    <MudTd>@context.ToCustomerName</MudTd>
+                    <MudTd><span class="ubp-code">@context.TargetBookingNo</span></MudTd>
+                    <MudTd>@context.Status</MudTd>
+                    <MudTd>@(context.JournalStatus ?? "—")</MudTd>
+                    <MudTd Align="Right">@context.TransferValue.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.AvailablePaidAmount.ToString("N2")</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@(context.IsEligible ? Color.Success : Color.Warning)">
+                            @(context.IsEligible
+                                ? T.T("sales.transfer_repair_eligible")
+                                : T.T("sales.transfer_repair_exception"))
+                        </MudChip>
+                        @T.T("sales.transfer_reason_" + context.ReasonCode)
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+
+            <MudText Typo="Typo.subtitle1" Class="mt-4">@T.T("sales.transfer_reverse")</MudText>
+            <MudText Typo="Typo.body2" Class="mb-2">@T.T("sales.transfer_reverse_hint")</MudText>
+            <MudTable Items="_posted" Dense="true" Hover="true" Elevation="0" Class="ubp-table">
+                <HeaderContent>
+                    <MudTh>@T.T("treasury.doc_no")</MudTh>
+                    <MudTh>@T.T("common.branch")</MudTh>
+                    <MudTh>@T.T("sales.transfer_from")</MudTh>
+                    <MudTh>@T.T("sales.transfer_to")</MudTh>
+                    <MudTh>@T.T("sales.transfer_target_booking")</MudTh>
+                    <MudTh Align="Right">@T.T("pos.transfer_value")</MudTh>
+                    <MudTh>@T.T("sales.transfer_reason")</MudTh>
+                    <MudTh Align="Right">@T.T("common.actions")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd><span class="ubp-code">@context.DocNo</span></MudTd>
+                    <MudTd>@context.BranchName</MudTd>
+                    <MudTd>@context.FromCustomerName</MudTd>
+                    <MudTd>@context.ToCustomerName</MudTd>
+                    <MudTd><span class="ubp-code">@context.TargetBookingNo</span></MudTd>
+                    <MudTd Align="Right">@context.TransferValue.ToString("N2")</MudTd>
+                    <MudTd>@T.T("sales.transfer_reason_" + context.ReasonCode)</MudTd>
+                    <MudTd Align="Right">
+                        <MudButton Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined"
+                                   Disabled="@(!context.IsEligible || _busy)"
+                                   OnClick="@(() => ReverseAsync(context))">
+                            @T.T("sales.transfer_reverse")
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ApplyAsync"
+                   Disabled="@(_busy || _loading || _selected.Count == 0)">
+            @T.T("sales.transfer_repair_apply")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public IReadOnlyList<Branch> Branches { get; set; } = Array.Empty<Branch>();
+    [Parameter] public Guid? DefaultBranchId { get; set; }
+
+    private Guid? _branchId;
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+    private bool _loading;
+    private bool _busy;
+    private IReadOnlyList<ServiceTransferRepairRow> _preview =
+        Array.Empty<ServiceTransferRepairRow>();
+    private IReadOnlyList<ServiceTransferRepairRow> _posted =
+        Array.Empty<ServiceTransferRepairRow>();
+    private readonly HashSet<Guid> _selected = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _branchId = DefaultBranchId;
+        var actor = await UserContext.RequireAsync();
+        _branches = await BranchOptions.EntitledOptionsAsync(actor);
+        await ReloadAsync();
+    }
+
+    private async Task OnBranchChangedAsync(Guid? branchId)
+    {
+        _branchId = branchId;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _selected.Clear();
+        _loading = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _preview = await Transfers.PreviewRepairAsync(actor, _branchId);
+            _posted = await Transfers.ListPostedForReversalAsync(actor, _branchId);
+            foreach (var row in _preview.Where(r => r.IsEligible))
+                _selected.Add(row.TransferId);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void Toggle(ServiceTransferRepairRow row, bool selected)
+    {
+        if (selected) _selected.Add(row.TransferId);
+        else _selected.Remove(row.TransferId);
+    }
+
+    private async Task ApplyAsync()
+    {
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            await Transfers.ApplyRepairAsync(actor, _branchId, _selected.ToList());
+            Snackbar.Add(T.T("sales.transfer_repair_done"), Severity.Success);
+            await ReloadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task ReverseAsync(ServiceTransferRepairRow row)
+    {
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            await Transfers.ReverseAsync(actor, row.TransferId, null);
+            Snackbar.Add(T.T("sales.transfer_reverse_done"), Severity.Success);
+            await ReloadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

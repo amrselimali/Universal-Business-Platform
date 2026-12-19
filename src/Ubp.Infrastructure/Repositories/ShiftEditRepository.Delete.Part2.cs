@@ -53,7 +53,8 @@ public sealed partial class ShiftEditRepository
         var line = await connection.QuerySingleOrDefaultAsync<TransferLineDeleteRow>(
             new CommandDefinition("""
             SELECT l.transfer_id AS TransferId, l.line_no AS LineNo,
-                   l.from_booking_line_id AS FromBookingLineId, l.quantity AS Quantity,
+                   l.from_booking_line_id AS FromBookingLineId,
+                   l.target_booking_line_id AS TargetBookingLineId, l.quantity AS Quantity,
                    t.status AS Status, t.target_booking_id AS TargetBookingId
             FROM service_transfer_lines l
             JOIN service_transfers t ON t.id = l.transfer_id
@@ -64,7 +65,16 @@ public sealed partial class ShiftEditRepository
         if (line.Status != ServiceTransferStatuses.Draft)
             throw new ValidationAppException("validation.shift_delete_not_draft");
 
-        // 1) بند الحجز المنعكس لدى العميل المحوَّل إليه (أُنشئ مع المسودة) يُحذف بنفس القيود.
+        // 1) لا حذف إن استُخدم حجز المستلمة (تنفيذ/تحصيل/تحميل/تسوية/تحويل لغيرها).
+        if (line.TargetBookingId is { } usedTarget)
+            await ServiceTransferRepository.EnsureTargetUnusedAsync(connection, tx,
+                usedTarget, ct);
+        // التخصيص يُحذف أولاً لارتباطه بسطر المستلمة؛ حذفه يرد الرصيد للأصلية.
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM service_transfer_paid_allocations WHERE transfer_line_id = @id",
+            new { id = lineId }, tx, cancellationToken: ct));
+
+        // 2) بند الحجز المنعكس لدى العميل المحوَّل إليه (أُنشئ مع المسودة) يُحذف بنفس القيود.
         if (line.TargetBookingId is { } targetBooking)
         {
             var target = await connection.QuerySingleOrDefaultAsync<BookingLineDeleteRow>(
@@ -75,23 +85,26 @@ public sealed partial class ShiftEditRepository
                        l.settled_qty AS Settled, l.item_id AS ItemId,
                        l.warehouse_id AS WarehouseId
                 FROM booking_lines l JOIN bookings b ON b.id = l.booking_id
-                WHERE l.booking_id = @booking AND l.line_no = @lineNo
+                WHERE l.booking_id = @booking
+                  AND (@targetLineId::uuid IS NULL AND l.line_no = @lineNo
+                       OR l.id = @targetLineId::uuid)
                 FOR UPDATE OF l
-                """, new { booking = targetBooking, lineNo = line.LineNo }, tx,
+                """, new { booking = targetBooking, lineNo = line.LineNo,
+                    targetLineId = line.TargetBookingLineId }, tx,
                 cancellationToken: ct));
             if (target is not null)
                 await DeleteTransferredBookingLineAsync(connection, tx, targetBooking, target, ct);
         }
 
-        // 2) إرجاع الكمية إلى بند المصدر (عكس ما تم عند إنشاء المسودة).
+        // 3) إرجاع الكمية إلى بند المصدر (عكس ما تم عند إنشاء المسودة).
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE booking_lines
             SET reserved_qty = reserved_qty + @qty,
-                transferred_qty = GREATEST(transferred_qty - @qty, 0)
+                transferred_qty = transferred_qty - @qty
             WHERE id = @id
             """, new { qty = line.Quantity, id = line.FromBookingLineId }, tx, cancellationToken: ct));
 
-        // 3) حذف سطر التحويل وإعادة حساب إجمالياته (أو حذف التحويل لخلوّه).
+        // 4) حذف سطر التحويل وإعادة حساب إجمالياته (أو حذف التحويل لخلوّه).
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM service_transfer_lines WHERE id = @id AND transfer_id = @doc",
             new { id = lineId, doc = input.DocId }, tx, cancellationToken: ct));
@@ -122,6 +135,7 @@ public sealed partial class ShiftEditRepository
         public Guid TransferId { get; set; }
         public int LineNo { get; set; }
         public Guid FromBookingLineId { get; set; }
+        public Guid? TargetBookingLineId { get; set; }
         public decimal Quantity { get; set; }
         public string Status { get; set; } = "";
         public Guid? TargetBookingId { get; set; }

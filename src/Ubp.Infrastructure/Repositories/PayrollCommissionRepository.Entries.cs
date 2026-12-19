@@ -34,17 +34,13 @@ public sealed partial class PayrollCommissionRepository
                        be.execution_date AS ExecutionDate,
                        el.quantity AS Quantity, el.meter_units AS MeterUnits,
                        {revenue} AS Revenue,
-                       GREATEST(b.total_amount - b.deposit_amount
-                           - COALESCE(p.paid_amount, 0) - b.settled_amount, 0)
-                           AS BookingRemaining,
+                       COALESCE(bal.remaining_amount, 0) AS BookingRemaining,
                        e.status AS ExistingStatus, e.notes AS ExistingNotes
                 FROM booking_execution_lines el
                 JOIN booking_executions be ON be.id = el.execution_id
                 JOIN bookings b ON b.id = be.booking_id
                 JOIN items i ON i.id = el.item_id
-                LEFT JOIN (SELECT booking_id, SUM(amount) AS paid_amount
-                           FROM booking_payments GROUP BY booking_id) p
-                       ON p.booking_id = b.id
+                LEFT JOIN v_customer_booking_balances bal ON bal.booking_id = b.id
                 LEFT JOIN payroll_commission_entries e
                        ON e.execution_line_id = el.id
                 WHERE el.employee_id = @employeeId

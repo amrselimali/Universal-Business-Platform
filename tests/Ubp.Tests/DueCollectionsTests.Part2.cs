@@ -82,8 +82,9 @@ public sealed partial class DueCollectionsTests
     public async Task Transferred_and_settled_consumption_counts_without_double_settlement()
     {
         // جلسة منفذة 1 + محوَّل 2 + مسوّى 1 (تسوية 100) من 5 × 100:
-        // المستهلك 400، والمستحق للمنفذ 400 − 0 مدفوع − 100 تسوية = 300،
-        // ومتبقي الحجز 500 − 100 = 400 (التسوية لا تُحسب مرتين).
+        // المنفذ فعليًا 200 فقط (التحويل ليس تنفيذًا — 0315)، والمستحق
+        // للمنفذ 200 − 0 مدفوع − 100 تسوية = 100، ومتبقي الحجز
+        // 500 − 100 = 400 (التسوية لا تُحسب مرتين).
         var f = await SetupAsync("6", deposit: 0m);
         await ExecuteAsync(f, f.PurchaseDate, 1);
         await using (var connection = await _db.Factory.OpenAsync())
@@ -98,8 +99,8 @@ public sealed partial class DueCollectionsTests
         }
 
         var row = Assert.Single(await ListAsync(f));
-        Assert.Equal(400m, row.CumulativeExecutedValue);
-        Assert.Equal(300m, row.DueForExecuted);
+        Assert.Equal(200m, row.CumulativeExecutedValue);
+        Assert.Equal(100m, row.DueForExecuted);
         Assert.Equal(400m, row.RemainingDue);
     }
 

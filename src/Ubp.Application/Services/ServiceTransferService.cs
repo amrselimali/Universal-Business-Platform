@@ -6,8 +6,8 @@ using Ubp.Infrastructure.Repositories;
 namespace Ubp.Application.Services;
 
 /// <summary>
-/// تحويل خدمات/جلسات بين العملاء من نقطة البيع: الإنشاء مسودة (بلا أثر)، والترحيل من المراجعة
-/// ينقل الكميات والقيمة ويُنشئ القيد من حساب العميل المحوَّل إليه إلى حساب المحوَّل منه.
+/// تحويل خدمات/جلسات بين العملاء كنقل رصيد مدفوع: المسودة تنقل الكمية والرصيد،
+/// والترحيل يُنشئ قيد دفعات العملاء المقدمة بين العميلين — 0315.
 /// </summary>
 public sealed class ServiceTransferService
 {
@@ -66,10 +66,7 @@ public sealed class ServiceTransferService
         return transfer;
     }
 
-    /// <summary>
-    /// ترحيل التحويل: يفعّله يوزر المراجعة صاحب صلاحية الاعتماد على الشفتات ويُنشئ قيد
-    /// الفرق بين حسابَي العميلين عندما يُرحَّل التحويل.
-    /// </summary>
+    /// <summary>ترحيل التحويل وإنشاء قيد نقل دفعات العملاء المقدمة.</summary>
     public async Task<ServiceTransfer> PostAsync(ActorContext actor, Guid transferId,
         CancellationToken ct = default)
     {
@@ -82,5 +79,65 @@ public sealed class ServiceTransferService
             new { status = ServiceTransferStatuses.Draft },
             new { status = posted.Status, posted.JournalEntryId }, ct);
         return posted;
+    }
+    public async Task<IReadOnlyList<ServiceTransferRepairRow>> PreviewRepairAsync(
+        ActorContext actor, Guid? branchId = null, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.SalesSettlements,
+            ActionCodes.RepairServiceTransfers, ct: ct);
+        var (branchIds, allBranches) = RepairBranchScope(actor, branchId);
+        return await _repo.PreviewRepairAsync(branchIds, allBranches, ct);
+    }
+
+    public async Task<ServiceTransferRepairResult> ApplyRepairAsync(ActorContext actor,
+        Guid? branchId, IReadOnlyCollection<Guid> transferIds,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.SalesSettlements,
+            ActionCodes.RepairServiceTransfers, ct: ct);
+        var (branchIds, allBranches) = RepairBranchScope(actor, branchId);
+        var result = await _repo.ApplyRepairAsync(branchIds, allBranches, transferIds,
+            actor.UserId, ct);
+        await _audit.WriteAsync(actor, "service_transfers",
+            branchId?.ToString() ?? "all_authorized_branches", "UPDATE",
+            null, new { result.RepairedTransfers, result.RepairedAmount, transferIds }, ct);
+        return result;
+    }
+
+    public async Task<IReadOnlyList<ServiceTransferRepairRow>> ListPostedForReversalAsync(
+        ActorContext actor, Guid? branchId = null, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.SalesSettlements,
+            ActionCodes.RepairServiceTransfers, ct: ct);
+        var (branchIds, allBranches) = RepairBranchScope(actor, branchId);
+        return await _repo.ListPostedForReversalAsync(branchIds, allBranches, ct);
+    }
+
+    private static (IReadOnlyCollection<Guid> BranchIds, bool AllBranches) RepairBranchScope(
+        ActorContext actor, Guid? branchId)
+    {
+        if (branchId is { } id && id != Guid.Empty)
+        {
+            BranchScope.Ensure(actor, id);
+            return (new[] { id }, false);
+        }
+        if (actor.IsSuperAdmin) return (Array.Empty<Guid>(), true);
+        var entitled = actor.AllBranchIds.Count > 0
+            ? actor.AllBranchIds : actor.AllowedBranchIds;
+        return (entitled.Distinct().ToArray(), false);
+    }
+
+    public async Task<ServiceTransfer> ReverseAsync(ActorContext actor, Guid transferId,
+        string? reason, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.SalesSettlements,
+            ActionCodes.RepairServiceTransfers, ct: ct);
+        var transfer = await _repo.GetAsync(transferId, ct) ?? throw new NotFoundAppException();
+        BranchScope.Ensure(actor, transfer.BranchId);
+        var reversed = await _repo.ReverseAsync(transferId, reason, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "service_transfers", transferId.ToString(), "UPDATE",
+            new { status = transfer.Status },
+            new { status = reversed.Status, reason }, ct);
+        return reversed;
     }
 }

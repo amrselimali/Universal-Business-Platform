@@ -106,7 +106,11 @@ public sealed partial class ReservationRepository : IReservationRepository
         var head = await connection.QuerySingleOrDefaultAsync<PaymentDetail>(new CommandDefinition("""
             SELECT r.booking_no AS BookingNo, r.customer_name AS CustomerName,
                    r.item_name AS ItemName,
-                   (r.booked_qty * r.unit_price) AS ServiceValue,
+                   (r.booked_qty * r.unit_price - COALESCE((
+                       SELECT SUM(a.transfer_value)
+                       FROM service_transfer_paid_allocations a
+                       WHERE a.source_booking_line_id = r.booking_line_id
+                         AND a.status = 'active'), 0)) AS ServiceValue,
                    COALESCE(u.paid_amount, 0) AS PaidAmount
             FROM v_customer_reservations r
             LEFT JOIN v_customer_line_paid u ON u.booking_line_id = r.booking_line_id
@@ -160,6 +164,22 @@ public sealed partial class ReservationRepository : IReservationRepository
                 FROM bookings b
                 JOIN booking_lines l ON l.booking_id = b.id AND l.id = @bookingLineId
                 WHERE b.deposit_amount > 0
+                UNION ALL
+                -- رصيد مدفوع منقول وارد: موجب عند المستلمة بلا خزينة — 0315.
+                SELECT 'تحويل خدمات وارد'::varchar, st.doc_no, st.doc_date, NULL::text,
+                       a.paid_amount
+                FROM service_transfer_paid_allocations a
+                JOIN service_transfer_lines tl ON tl.id = a.transfer_line_id
+                JOIN service_transfers st ON st.id = tl.transfer_id
+                WHERE a.target_booking_line_id = @bookingLineId AND a.status = 'active'
+                UNION ALL
+                -- رصيد مدفوع منقول صادر: سالب عند الأصلية بلا خزينة — 0315.
+                SELECT 'تحويل خدمات صادر'::varchar, st.doc_no, st.doc_date, NULL::text,
+                       -a.paid_amount
+                FROM service_transfer_paid_allocations a
+                JOIN service_transfer_lines tl ON tl.id = a.transfer_line_id
+                JOIN service_transfers st ON st.id = tl.transfer_id
+                WHERE a.source_booking_line_id = @bookingLineId AND a.status = 'active'
             ) x
             ORDER BY doc_date, doc_no
             """, new { bookingLineId }, cancellationToken: ct));

@@ -12,6 +12,12 @@ else
 {
     <PageHeader Title="@T.T("screen.sales_settlements")" Subtitle="@T.T("sales.settlements_hint")">
         <Actions>
+            @if (Can(ActionCodes.RepairServiceTransfers))
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Build"
+                           OnClick="RepairTransfersAsync">@T.T("sales.transfer_repair")</MudButton>
+            }
             @if (Can(ActionCodes.Create))
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
@@ -102,6 +108,16 @@ else
             await RunAsync(ReloadAsync);
             ShowSuccess("common.saved");
         }
+    }
+
+    private async Task RepairTransfersAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<ServiceTransferRepairDialog>(
+            T.T("sales.transfer_repair"),
+            new DialogParameters { ["Branches"] = _branches, ["DefaultBranchId"] = _branchId },
+            new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true });
+        await dialog.Result;
+        await RunAsync(ReloadAsync);
     }
 
     private async Task ApproveAsync(Settlement settlement) => await RunAsync(async () =>

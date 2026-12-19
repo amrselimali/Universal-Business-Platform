@@ -48,6 +48,13 @@ public sealed partial class ShiftEditDeleteTests
         { Code = "SD-C2-9", NameAr = "عميل هدف 9" });
         // تثبيت الحجز حتى تصبح الكمية المتبقية قابلة للتحويل.
         await _db.BookingRepo.ConfirmAsync(f.BookingId, actor.UserId, reserveStock: false);
+        await using (var connection = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await connection.OpenAsync();
+            await connection.ExecuteAsync(
+                "UPDATE bookings SET deposit_amount = 200 WHERE id = @id",
+                new { id = f.BookingId });
+        }
         var draft = await _db.ServiceTransferRepo.CreateAsync(new ServiceTransferInput
         {
             BranchId = f.Branch, FromCustomerId = f.Customer.Id, ToCustomerId = to.Id,
@@ -79,6 +86,12 @@ public sealed partial class ShiftEditDeleteTests
         Assert.Equal(0, await ScalarAsync<int>(
             "SELECT count(*)::int FROM bookings WHERE id = @id",
             new { id = draft.TargetBookingId!.Value }));
+        Assert.Equal(0, await ScalarAsync<int>(
+            "SELECT count(*)::int FROM service_transfer_paid_allocations " +
+            "WHERE target_booking_id = @id", new { id = draft.TargetBookingId.Value }));
+        Assert.Equal(0m, await ScalarAsync<decimal>(
+            "SELECT remaining_amount FROM v_customer_booking_balances WHERE booking_id = @id",
+            new { id = f.BookingId }));
     }
 
     private static async Task<IReadOnlyList<Guid>> VoucherLineIdsAsync(Guid voucherId)

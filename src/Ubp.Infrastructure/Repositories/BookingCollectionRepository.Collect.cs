@@ -102,8 +102,20 @@ public sealed partial class BookingCollectionRepository
         var ids = lines.Select(l => l.BookingId).ToArray();
         var bookings = (await connection.QueryAsync<LockedBooking>(new CommandDefinition("""
             SELECT b.id AS Id, b.total_amount AS TotalAmount, b.deposit_amount AS DepositAmount,
+                   b.settled_amount AS SettledAmount,
                    COALESCE((SELECT SUM(bp.amount) FROM booking_payments bp
-                             WHERE bp.booking_id = b.id), 0) AS PaidAmount
+                             WHERE bp.booking_id = b.id), 0)
+                   + COALESCE((SELECT SUM(paid_amount)
+                               FROM service_transfer_paid_allocations
+                               WHERE target_booking_id = b.id AND status = 'active'), 0)
+                   - COALESCE((SELECT SUM(paid_amount)
+                               FROM service_transfer_paid_allocations
+                               WHERE source_booking_id = b.id AND status = 'active'), 0)
+                       AS PaidAmount,
+                   COALESCE((SELECT SUM(transfer_value)
+                             FROM service_transfer_paid_allocations
+                             WHERE source_booking_id = b.id AND status = 'active'), 0)
+                       AS TransferOutValue
             FROM bookings b
             WHERE b.id = ANY(@ids) AND b.customer_id = @customerId
               AND b.branch_id = @branchId
@@ -117,8 +129,10 @@ public sealed partial class BookingCollectionRepository
         foreach (var line in lines)
         {
             var booking = bookings[line.BookingId];
+            // معادلة المتبقي الموحدة — 0315 (PaidAmount هنا صافي شامل التحويلات).
             var remaining = Math.Max(booking.TotalAmount - booking.DepositAmount -
-                                     booking.PaidAmount, 0);
+                                     booking.PaidAmount - booking.SettledAmount -
+                                     booking.TransferOutValue, 0);
             if (line.Amount > remaining)
                 throw new ValidationAppException("validation.collection_exceeds_remaining",
                     new Dictionary<string, string> { ["amount"] = remaining.ToString("N2") });

@@ -51,6 +51,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         public decimal DepositAmount { get; set; }
         public decimal SettledAmount { get; set; }
         public decimal PaidLines { get; set; }
+        public decimal TransferOutValue { get; set; }
         public decimal ExecutedValue { get; set; }
     }
 
@@ -119,7 +120,8 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         var paid = Math.Round(booking.DepositAmount + booking.PaidLines, 2,
             MidpointRounding.AwayFromZero);
         var remaining = Math.Round(booking.TotalAmount - booking.DepositAmount
-                                   - booking.PaidLines - booking.SettledAmount, 2,
+                                   - booking.PaidLines - booking.SettledAmount
+                                   - booking.TransferOutValue, 2,
             MidpointRounding.AwayFromZero);
         var cap = Math.Max(remaining, 0);
         return new BookingChargeableInfo
@@ -132,9 +134,8 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
 
     /// <summary>
     /// قراءة الحجز مع مجاميع السقف. عند التعديل يُستبعد مبلغ التحميل نفسه من المسدد.
-    /// المنفذ/المستهلك بنفس معيار عمود «مستهلك» في شاشة الخدمات المحجوزة حرفيًا
-    /// (v_customer_reservations): GREATEST(delivered, invoiced) + transferred + settled،
-    /// بلا استبعاد لنوع عملية وبلا سقف كمية كما في الشاشة، × سعر الوحدة.
+    /// المنفذ فعلياً فقط دون التحويل الوارد/الصادر — 0315، والمدفوع صافي شامل
+    /// تخصيصات الرصيد المدفوع المنقول، والمتبقي بالمعادلة الموحدة.
     /// </summary>
     private static async Task<LockedBooking?> LoadBookingAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid branchId, Guid bookingId, Guid? excludeChargeId,
@@ -148,9 +149,19 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
                                AND (@excludeChargeId::uuid IS NULL
                                     OR bp.booking_charge_id IS NULL
                                     OR bp.booking_charge_id <> @excludeChargeId)), 0)
+                       + COALESCE((SELECT SUM(paid_amount)
+                                   FROM service_transfer_paid_allocations
+                                   WHERE target_booking_id = b.id AND status = 'active'), 0)
+                       - COALESCE((SELECT SUM(paid_amount)
+                                   FROM service_transfer_paid_allocations
+                                   WHERE source_booking_id = b.id AND status = 'active'), 0)
                        AS PaidLines,
+                   COALESCE((SELECT SUM(transfer_value)
+                             FROM service_transfer_paid_allocations
+                             WHERE source_booking_id = b.id AND status = 'active'), 0)
+                       AS TransferOutValue,
                    COALESCE((SELECT SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
-                                                + l.transferred_qty + l.settled_qty)
+                                                + l.settled_qty)
                                                * l.unit_price, 2))
                              FROM booking_lines l
                              WHERE l.booking_id = b.id), 0)
