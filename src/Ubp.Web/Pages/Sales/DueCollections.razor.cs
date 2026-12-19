@@ -110,17 +110,19 @@ public partial class DueCollections
             ? T.T("accounting.all_branches")
             : _branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
 
+    // الحالة بالمتبقي الموحد لا بمقارنة المدفوع الصافي بإجمالي الحجز:
+    // الأصلية بعد تحويل مدفوع والمستلمة المدفوعة بالتخصيص كلتاهما مسددة — 0315.
     private string StatusText(DueCollectionRow row) =>
-        row.PaidAmount <= 0
-            ? T.T("treasury.unpaid")
-            : row.PaidAmount < row.BookingTotal
-                ? T.T("sales.partially_paid")
-                : T.T("treasury.paid");
+        row.RemainingDue <= 0
+            ? T.T("treasury.paid")
+            : row.PaidAmount <= 0
+                ? T.T("treasury.unpaid")
+                : T.T("sales.partially_paid");
 
     private static Color StatusColor(DueCollectionRow row) =>
-        row.PaidAmount <= 0
-            ? Color.Error
-            : row.PaidAmount < row.BookingTotal
-                ? Color.Warning
-                : Color.Success;
+        row.RemainingDue <= 0
+            ? Color.Success
+            : row.PaidAmount <= 0
+                ? Color.Error
+                : Color.Warning;
 }

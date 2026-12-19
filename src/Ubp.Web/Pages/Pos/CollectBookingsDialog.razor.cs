@@ -258,7 +258,10 @@ public partial class CollectBookingsDialog
                 _savedPayments = _payments.Where(p => p.Total > 0)
                     .Select(p => new SavedPaymentLine(TreasuryName(p.TreasuryId),
                         p.Total)).ToList();
-                _savedDue = SelectedBookingTotal;
+                // المستحق الفعال قبل التحصيل: المتبقي الموحد + المدفوع الصافي،
+                // حتى لا يدخل المحوَّل صادرًا أو المسوّى في إجمالي الإيصال — 0315.
+                _savedDue = Math.Round(SelectedRemainingBefore + SelectedPaidBefore, 2,
+                    MidpointRounding.AwayFromZero);
                 _savedTax = 0m;
                 _savedPaidBefore = SelectedPaidBefore;
                 _savedFee = FeeTotal;

@@ -20,6 +20,7 @@ public sealed partial class PosRepository
         public decimal BookingTotal { get; set; }
         public decimal BookingRemaining { get; set; }
         public decimal PaidBefore { get; set; }
+        public decimal PaidThis { get; set; }
     }
 
     public async Task<IReadOnlyList<CommercialDocument>> ListReceiptsAsync(Guid? branchId,

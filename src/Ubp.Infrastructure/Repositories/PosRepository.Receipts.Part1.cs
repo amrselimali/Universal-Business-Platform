@@ -130,7 +130,10 @@ public sealed partial class PosRepository
                          AND (w3.created_at < @createdAt
                               OR (w3.created_at = @createdAt
                                   AND COALESCE(w3.doc_no, '') < @docNo))), 0)
-                     AS PaidBefore
+                     AS PaidBefore,
+                   COALESCE((SELECT SUM(bp4.amount) FROM booking_payments bp4
+                             WHERE bp4.booking_id = b.id AND bp4.voucher_id = @id), 0)
+                     AS PaidThis
             FROM booking_payments bp
             JOIN bookings b ON b.id = bp.booking_id
             JOIN booking_lines bl ON bl.booking_id = b.id
@@ -150,8 +153,6 @@ public sealed partial class PosRepository
                 Description = r.ItemName ?? "", ServiceName = r.ItemName,
                 Quantity = r.Quantity, UnitPrice = r.UnitPrice, Value = r.NetAmount
             }).ToList();
-            voucher.DueTotal = Math.Round(saleRows.Sum(r => r.NetAmount), 2,
-                MidpointRounding.AwayFromZero);
             voucher.TaxTotal = Math.Round(saleRows.Sum(r => r.TaxAmount), 2,
                 MidpointRounding.AwayFromZero);
             // المتبقي بعد هذا الإيصال = متبقي الحجوزات بعد خصم دفعات هذا الإيصال والأسبق منها.
@@ -159,6 +160,11 @@ public sealed partial class PosRepository
                 .Sum(g => g.First().BookingRemaining), 2, MidpointRounding.AwayFromZero);
             voucher.PaidBefore = Math.Round(rows.GroupBy(r => r.BookingId)
                 .Sum(g => g.First().PaidBefore), 2, MidpointRounding.AwayFromZero);
+            // المستحق الفعال: لا يدخل المحوَّل صادرًا أو المسوّى في إجمالي
+            // الإيصال، فيبقى GrandDue = المتبقي قبل هذا الإيصال — 0315.
+            voucher.DueTotal = Math.Round(voucher.PaidBefore + voucher.RemainingDue
+                + rows.GroupBy(r => r.BookingId).Sum(g => g.First().PaidThis)
+                - voucher.TaxTotal, 2, MidpointRounding.AwayFromZero);
         }
         else
         {
@@ -175,13 +181,15 @@ public sealed partial class PosRepository
                     UnitPrice = g.First().UnitPrice, Value = g.First().BookingTotal
                 };
             }).ToList();
-            voucher.DueTotal = Math.Round(voucher.DisplayLines.Sum(l => l.Value), 2,
-                MidpointRounding.AwayFromZero);
             voucher.TaxTotal = 0m;
             voucher.RemainingDue = Math.Round(rows.GroupBy(r => r.BookingId)
                 .Sum(g => g.First().BookingRemaining), 2, MidpointRounding.AwayFromZero);
             voucher.PaidBefore = Math.Round(rows.GroupBy(r => r.BookingId)
                 .Sum(g => g.First().PaidBefore), 2, MidpointRounding.AwayFromZero);
+            // المستحق الفعال كما في فرع البيع أعلاه — 0315.
+            voucher.DueTotal = Math.Round(voucher.PaidBefore + voucher.RemainingDue
+                + rows.GroupBy(r => r.BookingId).Sum(g => g.First().PaidThis), 2,
+                MidpointRounding.AwayFromZero);
         }
 
         return voucher;
