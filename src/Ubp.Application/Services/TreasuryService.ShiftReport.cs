@@ -17,6 +17,7 @@ public sealed partial class TreasuryService
         await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.View, ct: ct);
         var report = await _treasury.GetShiftReportAsync(shiftId, ct);
         BranchScope.Ensure(actor, report.Shift.BranchId);
+        await ApplyAuditVisibilityAsync(actor, report, ct);
         return report;
     }
 

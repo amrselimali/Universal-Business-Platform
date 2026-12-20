@@ -1,0 +1,209 @@
+using Dapper;
+using Ubp.Core.Models;
+using Ubp.Core.Results;
+using Ubp.Core.Security;
+using Xunit;
+
+namespace Ubp.Tests;
+
+/// <summary>
+/// علامات Audit في تقرير الشفت — 0317: صلاحية منفصلة، حفظ فوري وإلغاء في
+/// الشفت المغلق تحت المراجعة، هوية صف ثابتة في الأجزاء الثلاثة، وقفل بعد
+/// اعتماد المراجعة مع رفض السيرفر، ولا علامات في الشفت المفتوح.
+/// </summary>
+public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
+{
+    private readonly TestDb _db;
+    public ShiftAuditMarkTests(TestDb db) => _db = db;
+
+    private sealed record Fixture(Guid Branch, Guid TreasuryId, Guid ShiftId,
+        string LineKey, string ExpenseKey, string CashKey);
+
+    /// <summary>
+    /// شفت فيه صف تحصيل عميل وصف مصروف (تسوية وسيط) وصف عدّ خزينة،
+    /// ثم يُغلق فيصبح مغلقاً تحت المراجعة.
+    /// </summary>
+    private async Task<Fixture> ClosedShiftAsync(string suffix, bool close = true)
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await TreasuryFixtures.MapDefaultsAsync(_db, actor, chart);
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.CashClearing,
+            chart["1130"].Id);
+        var branch = await _db.CreateBranchAsync("AUD-B-" + suffix, "فرع Audit " + suffix);
+        var treasuryId = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateTreasuryAsync(treasuryId, new TreasuryInput
+        {
+            BranchId = branch, Code = "AUD-T-" + suffix, NameAr = "خزينة Audit " + suffix,
+            TreasuryType = TreasuryTypes.Cash, AccountId = chart["1101"].Id
+        }, actor.UserId);
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer, new PartnerInput
+        { Code = "AUD-C-" + suffix, NameAr = "عميل Audit " + suffix });
+
+        var treasury = _db.TreasuryService();
+        var shift = await treasury.OpenShiftAsync(actor, new ShiftInput
+        { NormalShift = true, BranchId = branch });
+        var methodId = (await _db.TreasuryRepo.ListMethodsAsync(treasuryId)).First().Id;
+        await treasury.CreateVoucherAsync(actor, new VoucherInput
+        {
+            VoucherType = VoucherTypes.Receipt, BranchId = branch, DocDate = DateTime.Today,
+            PartyType = "C", PartyId = customer.Id, PartyName = customer.NameAr,
+            TreasuryId = treasuryId,
+            Lines = { new VoucherLineInput { TreasuryMethodId = methodId, Amount = 100 } }
+        });
+        await treasury.SettleClearingAsync(actor, treasuryId, chart["1130"].Id, 40,
+            DateTime.Today, "AUD-" + suffix, branch, shift.Id);
+
+        var open = await treasury.GetShiftReportAsync(actor, shift.Id);
+        var lineKey = Assert.Single(open.Lines, l => l.CustomerId == customer.Id).AuditKey!;
+        var expenseKey = Assert.Single(open.Expenses,
+            e => e.Description!.Contains("تسوية حساب وسيط")).AuditKey!;
+        Assert.StartsWith("receipt:", lineKey);
+        Assert.StartsWith("clearing_settlement:", expenseKey);
+
+        if (close)
+            await treasury.CloseShiftAsync(actor, shift.Id, new List<ShiftCashCountInput>
+            { new() { TreasuryId = treasuryId, CountedCash = 140 } });
+        return new Fixture(branch, treasuryId, shift.Id, lineKey, expenseKey,
+            "treasury:" + treasuryId);
+    }
+
+    private async Task<ActorContext> UserWithAsync(string suffix, Guid branch,
+        params string[] actions)
+    {
+        var userId = await _db.CreateUserAsync("aud-user-" + suffix, "Test-User!2026",
+            new[] { branch });
+        await using var connection = await _db.Factory.OpenAsync();
+        var roleId = await connection.ExecuteScalarAsync<Guid>(
+            "INSERT INTO roles (code, name_ar) VALUES (@code, @code) RETURNING id",
+            new { code = "AUD-R-" + suffix });
+        await connection.ExecuteAsync(
+            "INSERT INTO user_roles (user_id, role_id) VALUES (@userId, @roleId)",
+            new { userId, roleId });
+        foreach (var action in actions)
+            await connection.ExecuteAsync("""
+                INSERT INTO role_permissions (role_id, screen_code, action_code,
+                    is_allowed, scope)
+                VALUES (@roleId, @screen, @action, true, 1)
+                """, new { roleId, screen = ScreenCodes.TreasuryShifts, action });
+        return new ActorContext
+        {
+            UserId = userId, Username = "aud-user-" + suffix, IsAdmin = false,
+            IsSuperAdmin = false, Language = "ar", CurrentBranchId = branch,
+            AllowedBranchIds = new[] { branch }, AllBranchIds = new[] { branch },
+            TraceId = "test-trace"
+        };
+    }
+
+    [Fact]
+    public async Task Marks_save_unmark_and_survive_reload_in_three_sections()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await ClosedShiftAsync("1");
+        var treasury = _db.TreasuryService();
+
+        var report = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.True(report.CanAudit);
+        Assert.Equal(ShiftStatuses.Closed, report.Shift.Status);
+        Assert.Equal(ShiftReviewStatuses.Pending, report.Shift.ReviewStatus);
+
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.Collections, f.LineKey, true);
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.Expenses, f.ExpenseKey, true);
+        var cash = await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.CashCounts, f.CashKey, true);
+        Assert.True(cash.IsMarked);
+        Assert.Equal(actor.Username, cash.MarkedByName);
+
+        // إعادة تحميل التقرير: العلامات باقية على نفس الصفوف بهوياتها.
+        var reloaded = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.True(reloaded.Lines.Single(l => l.AuditKey == f.LineKey).AuditMarked);
+        Assert.True(reloaded.Expenses.Single(e => e.AuditKey == f.ExpenseKey).AuditMarked);
+        var count = reloaded.CashCounts.Single(c => c.TreasuryId == f.TreasuryId);
+        Assert.True(count.AuditMarked);
+        Assert.Equal(actor.Username, count.AuditMarkedByName);
+        Assert.NotNull(count.AuditMarkedAt);
+
+        // الإلغاء قبل الاعتماد يحفظ فوراً ويبقى بعد إعادة التحميل.
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.Collections, f.LineKey, false);
+        var afterUnmark = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        var line = afterUnmark.Lines.Single(l => l.AuditKey == f.LineKey);
+        Assert.False(line.AuditMarked);
+        Assert.Equal(actor.Username, line.AuditMarkedByName);
+
+        // مفتاح مخترع أو من قسم آخر مرفوض.
+        await Assert.ThrowsAsync<ValidationAppException>(() =>
+            treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+                ShiftAuditSections.Collections, f.ExpenseKey, true));
+    }
+
+    [Fact]
+    public async Task Audit_permission_is_separate_and_enforced_on_server()
+    {
+        var f = await ClosedShiftAsync("2");
+        var treasury = _db.TreasuryService();
+        var admin = await _db.AdminActorAsync();
+        await treasury.SetShiftAuditMarkAsync(admin, f.ShiftId,
+            ShiftAuditSections.CashCounts, f.CashKey, true);
+
+        // عرض الشفتات فقط بلا Audit: لا يرى العلامة ولا يقدر يعلّم.
+        var viewer = await UserWithAsync("2V", f.Branch, ActionCodes.View);
+        var report = await treasury.GetShiftReportAsync(viewer, f.ShiftId);
+        Assert.False(report.CanAudit);
+        Assert.All(report.CashCounts, c => Assert.False(c.AuditMarked));
+        Assert.All(report.Lines, l => Assert.False(l.AuditMarked));
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            treasury.SetShiftAuditMarkAsync(viewer, f.ShiftId,
+                ShiftAuditSections.CashCounts, f.CashKey, false));
+
+        // عرض + Audit: يرى ويعلّم ويلغي.
+        var auditor = await UserWithAsync("2A", f.Branch,
+            ActionCodes.View, ActionCodes.Audit);
+        var auditReport = await treasury.GetShiftReportAsync(auditor, f.ShiftId);
+        Assert.True(auditReport.CanAudit);
+        Assert.True(auditReport.CashCounts
+            .Single(c => c.TreasuryId == f.TreasuryId).AuditMarked);
+        await treasury.SetShiftAuditMarkAsync(auditor, f.ShiftId,
+            ShiftAuditSections.CashCounts, f.CashKey, false);
+    }
+
+    [Fact]
+    public async Task Open_shift_rejects_and_reviewed_shift_locks_marks()
+    {
+        var actor = await _db.AdminActorAsync();
+        var treasury = _db.TreasuryService();
+
+        // شفت مفتوح: السيرفر يرفض العلامة.
+        var open = await ClosedShiftAsync("3O", close: false);
+        var ex = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            treasury.SetShiftAuditMarkAsync(actor, open.ShiftId,
+                ShiftAuditSections.CashCounts, open.CashKey, true));
+        Assert.Equal("validation.shift_audit_not_under_review", ex.Code);
+
+        // مغلق تحت المراجعة ثم اعتماد: العلامة تبقى ظاهرة والسيرفر يرفض التعديل.
+        var f = await ClosedShiftAsync("3");
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.Expenses, f.ExpenseKey, true);
+        await treasury.ReviewShiftAsync(actor, f.ShiftId);
+        var reviewed = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.Equal(ShiftReviewStatuses.Reviewed, reviewed.Shift.ReviewStatus);
+        Assert.True(reviewed.Expenses.Single(e => e.AuditKey == f.ExpenseKey).AuditMarked);
+        var locked = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+                ShiftAuditSections.Expenses, f.ExpenseKey, false));
+        Assert.Equal("validation.shift_audit_locked", locked.Code);
+
+        // إعادة الفتح ثم الإغلاق من جديد: عاد مغلقاً تحت المراجعة فتُعدَّل العلامة.
+        await treasury.ReopenShiftAsync(actor, f.ShiftId, "إعادة مراجعة Audit");
+        await Assert.ThrowsAsync<ValidationAppException>(() =>
+            treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+                ShiftAuditSections.Expenses, f.ExpenseKey, false));
+        await treasury.CloseShiftAsync(actor, f.ShiftId, new List<ShiftCashCountInput>
+        { new() { TreasuryId = f.TreasuryId, CountedCash = 140 } });
+        var unmarked = await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.Expenses, f.ExpenseKey, false);
+        Assert.False(unmarked.IsMarked);
+    }
+}

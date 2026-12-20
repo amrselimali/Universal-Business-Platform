@@ -33,6 +33,16 @@ public partial class ShiftReportView : IDisposable
     private string? _meterUnitsLabel;
     private readonly Dictionary<string, (CancellationTokenSource Cts, Func<Task> Save)> _debounce = new();
 
+    /// <summary>
+    /// علامات Audit (0317): تظهر فقط لمن له صلاحيتها وفي شفت مغلق تحت المراجعة
+    /// أو معتمد المراجعة (مقفلة)، ولا تظهر في الشفت المفتوح ولا الطباعة.
+    /// </summary>
+    private bool ShowAudit => Report.CanAudit && !PrintMode &&
+        Report.Shift.Status == ShiftStatuses.Closed &&
+        Report.Shift.ReviewStatus is ShiftReviewStatuses.Pending
+            or ShiftReviewStatuses.Reviewed;
+    private bool AuditEditable => Report.Shift.ReviewStatus == ShiftReviewStatuses.Pending;
+
     /// <summary>رابط صفحة الطباعة/التصدير (اسم الملف الافتراضي = تاريخ الإقفال ومستخدم الإقفال).</summary>
     private string PrintUrl => $"/treasury/shifts/{Report.Shift.Id}/print";
 

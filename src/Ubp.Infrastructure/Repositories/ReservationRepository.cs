@@ -16,6 +16,9 @@ public interface IReservationRepository
     Task<ConsumptionDetail?> GetConsumptionDetailAsync(Guid bookingLineId, CancellationToken ct = default);
     Task<IReadOnlyList<ReservationRow>> RemainingLinesAsync(Guid bookingId,
         CancellationToken ct = default);
+    /// <summary>رصيد عميل من الخدمات في فرع واحد بنفس منطق شاشة الخدمات المحجوزة.</summary>
+    Task<CustomerServiceBalance?> GetCustomerServiceBalanceAsync(Guid branchId, Guid customerId,
+        CancellationToken ct = default);
     Task<Guid?> InsertAdjustmentAsync(Guid bookingId, Guid? bookingLineId, string kind,
         decimal quantity, decimal amount, Guid? voucherId, Guid? journalEntryId, string? note,
         Guid userId, CancellationToken ct = default);

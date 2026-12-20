@@ -46,7 +46,9 @@ public sealed partial class TreasuryRepository
                        CASE WHEN v.is_shift_settlement THEN 'تسوية دكتور خارجى'::varchar
                             WHEN v.receipt_type = 'ADVANCE' THEN 'دفعة مقدمة'::varchar
                             ELSE 'تحصيل/قبض'::varchar END AS Source,
-                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
+                       CASE WHEN v.party_type = 'C' THEN v.party_id END AS CustomerId,
+                       'receipt:' || v.id AS AuditKey
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'receipt'
@@ -61,7 +63,8 @@ public sealed partial class TreasuryRepository
                        d.total AS Revenue, 0::numeric AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, NULL::text AS ItemName, 0::numeric AS UnitPrice,
                        'فاتورة بيع'::varchar AS Source, NULL::text AS ComplaintEmployeeName,
-                       NULL::uuid AS BookingLineId
+                       NULL::uuid AS BookingLineId, d.customer_id AS CustomerId,
+                       'sales_invoice:' || d.id AS AuditKey
                 FROM commercial_documents d
                 LEFT JOIN customers c ON c.id = d.customer_id
                 WHERE d.branch_id = @branchId AND d.doc_type = 'sales_invoice'
@@ -82,7 +85,8 @@ public sealed partial class TreasuryRepository
                             ELSE 'تنفيذ خدمة محجوزة' END AS Source,
                        CASE WHEN bl.operation_type = 'treatment' THEN cause.name_ar END
                            AS ComplaintEmployeeName,
-                       bl.id AS BookingLineId
+                       bl.id AS BookingLineId, b.customer_id AS CustomerId,
+                       'execution_line:' || el.id AS AuditKey
                 FROM booking_executions be
                 JOIN booking_execution_lines el ON el.execution_id = be.id
                 JOIN booking_lines bl ON bl.id = el.booking_line_id
@@ -111,7 +115,9 @@ public sealed partial class TreasuryRepository
                        (-stl.quantity) AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, i.name_ar AS ItemName,
                        stl.unit_price AS UnitPrice, 'خدمات محولة'::varchar AS Source,
-                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
+                       st.from_customer_id AS CustomerId,
+                       'transfer_line:' || stl.id || ':from' AS AuditKey
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
@@ -138,7 +144,8 @@ public sealed partial class TreasuryRepository
                 SELECT tc.name_ar, NULL::varchar, NULL::varchar, NULL::varchar,
                        COALESCE(alloc.paid_amount, 0), 0::numeric,
                        stl.quantity, 0::numeric, NULL::text, i.name_ar, stl.unit_price,
-                       'خدمات محولة'::varchar, NULL::text, NULL::uuid
+                       'خدمات محولة'::varchar, NULL::text, NULL::uuid, st.to_customer_id,
+                       'transfer_line:' || stl.id || ':to'
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
@@ -177,7 +184,9 @@ public sealed partial class TreasuryRepository
                            'FM999999990.00')) || ' (بلا حركة خزينة)' AS ItemName,
                        0::numeric AS UnitPrice,
                        'تصحيح تحويل خدمات قديم'::varchar AS Source,
-                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
+                       NULL::uuid AS CustomerId,
+                       'transfer_correction:' || e.id AS AuditKey
                 FROM journal_entries e
                 JOIN service_transfers st ON st.id = e.source_id
                 JOIN customers fc ON fc.id = st.from_customer_id
@@ -237,7 +246,9 @@ public sealed partial class TreasuryRepository
                        COALESCE(tot.quantity, 0) AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, items.item_name AS ItemName,
                        0::numeric AS UnitPrice, 'تسوية حساب عميل'::varchar AS Source,
-                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
+                       cash.customer_id AS CustomerId,
+                       'settlement_customer:' || cash.customer_id AS AuditKey
                 FROM settlement_cash cash
                 JOIN customers c ON c.id = cash.customer_id
                 LEFT JOIN settlement_totals tot ON tot.customer_id = cash.customer_id
@@ -250,7 +261,9 @@ public sealed partial class TreasuryRepository
                        0::numeric AS Quantity, 0::numeric AS MeterUnits,
                        NULL::text AS EmployeeName, NULL::text AS ItemName,
                        0::numeric AS UnitPrice, 'تسوية دكتور خارجى'::varchar AS Source,
-                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
+                       CASE WHEN v.party_type = 'C' THEN v.party_id END AS CustomerId,
+                       'doctor_refund:' || v.id AS AuditKey
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'payment'
@@ -267,7 +280,9 @@ public sealed partial class TreasuryRepository
                        es.quantity AS Quantity, 0::numeric AS MeterUnits,
                        es.employee_name AS EmployeeName, es.item_name AS ItemName,
                        es.unit_price AS UnitPrice, 'جلسة موظف — إيراد'::varchar AS Source,
-                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
+                       es.customer_id AS CustomerId,
+                       'employee_session:' || es.id || ':revenue' AS AuditKey
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
                 WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
@@ -279,7 +294,8 @@ public sealed partial class TreasuryRepository
                 SELECT COALESCE(c.name_ar, '—'), NULL::varchar, NULL::varchar, NULL::varchar,
                        es.total_amount, 0::numeric, es.quantity, 0::numeric,
                        es.employee_name, es.item_name, es.unit_price,
-                       'جلسة موظف — تحصيل'::varchar, NULL::text, NULL::uuid
+                       'جلسة موظف — تحصيل'::varchar, NULL::text, NULL::uuid, es.customer_id,
+                       'employee_session:' || es.id || ':collection'
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
                 WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
@@ -315,7 +331,8 @@ public sealed partial class TreasuryRepository
                              ELSE 'تحميل على حساب — ' || COALESCE(da.name_ar, '—')
                         END)::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName,
-                       bc.booking_line_id AS BookingLineId
+                       bc.booking_line_id AS BookingLineId, bc.customer_id AS CustomerId,
+                       'booking_charge:' || bc.id AS AuditKey
                 FROM booking_charges bc
                 JOIN customers c ON c.id = bc.customer_id
                 LEFT JOIN booking_lines bl ON bl.id = bc.booking_line_id
@@ -585,7 +602,7 @@ public sealed partial class TreasuryRepository
                        'الكمية: ' || trim(to_char(el.quantity, 'FM999999990.##')),
                        'سعر الوحدة: ' || trim(to_char(el.unit_price, 'FM999999990.00')),
                        s.name_ar) AS Description,
-                   o.status AS Status
+                   o.status AS Status, 'expense_line:' || el.id AS AuditKey
             FROM operating_expenses o
             JOIN operating_expense_lines el ON el.expense_id = o.id
             LEFT JOIN treasuries t ON t.id = o.treasury_id
@@ -608,7 +625,7 @@ public sealed partial class TreasuryRepository
                        'الكمية: ' || trim(to_char(prl.quantity, 'FM999999990.##')),
                        'سعر الوحدة: ' || trim(to_char(prl.unit_price, 'FM999999990.00')))
                        AS Description,
-                   pr.status AS Status
+                   pr.status AS Status, 'purchase_return_line:' || prl.id AS AuditKey
             FROM purchase_returns pr
             JOIN purchase_return_lines prl ON prl.return_id = pr.id
             LEFT JOIN treasuries t ON t.id = pr.treasury_id
@@ -626,7 +643,7 @@ public sealed partial class TreasuryRepository
                    -- عمود الملاحظات: اسم الزر (تسليم نقدية) + ملاحظات التسليم.
                    'تسليم نقدية' || COALESCE(' — ' || NULLIF(TRIM(h.notes), ''),
                                               ' إلى ' || a.name_ar) AS Description,
-                   'POSTED'::varchar AS Status
+                   'POSTED'::varchar AS Status, 'cash_handover:' || h.id AS AuditKey
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
             JOIN accounts a ON a.id = h.clearing_account_id
@@ -642,7 +659,7 @@ public sealed partial class TreasuryRepository
                    ROUND(SUM(v.provider_fee_total) - SUM(v.fee_total), 2) AS Amount,
                    NULL::text AS ItemName, 0::numeric AS Quantity, 0::numeric AS UnitPrice,
                    'عمولة التحصيل (عمولة العميل + عمولة مزود الخدمة)' AS Description,
-                   'POSTED'::varchar AS Status
+                   'POSTED'::varchar AS Status, 'collection_fee:' || t.id AS AuditKey
             FROM vouchers v
             JOIN treasuries t ON t.id = v.treasury_id
             WHERE v.branch_id = @branchId AND v.voucher_type = 'receipt'
@@ -661,7 +678,8 @@ public sealed partial class TreasuryRepository
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    h.commission_amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
                    0::numeric AS UnitPrice, 'عمولة تسليم نقدية' AS Description,
-                   'POSTED'::varchar AS Status
+                   'POSTED'::varchar AS Status,
+                   'cash_handover_commission:' || h.id AS AuditKey
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
             WHERE h.branch_id = @branchId AND h.commission_amount > 0
@@ -677,7 +695,7 @@ public sealed partial class TreasuryRepository
                    -- عمود الملاحظات: اسم الزر (صرف سلفة) + اسم الموظف + ملاحظات السلفة.
                    'صرف سلفة — ' || e.name_ar ||
                        COALESCE(' — ' || NULLIF(TRIM(a.notes), ''), '') AS Description,
-                   'POSTED'::varchar AS Status
+                   'POSTED'::varchar AS Status, 'employee_advance:' || a.id AS AuditKey
             FROM employee_advances a
             JOIN treasuries t ON t.id = a.treasury_id
             JOIN employees e ON e.id = a.employee_id
@@ -697,7 +715,9 @@ public sealed partial class TreasuryRepository
                    NULL::text AS ItemName, 0::numeric AS Quantity, 0::numeric AS UnitPrice,
                    'مرتبات مدفوعة — ' || COALESCE(m.name_ar, p.payment_method_code) AS Description,
                    CASE WHEN bool_and(pe.status = 'posted') THEN 'POSTED'::varchar
-                        ELSE 'DRAFT'::varchar END AS Status
+                        ELSE 'DRAFT'::varchar END AS Status,
+                   'payroll:' || t.id || ':' ||
+                   COALESCE(m.name_ar, p.payment_method_code) AS AuditKey
             FROM payroll_payments p
             JOIN journal_entries pe ON pe.id = p.journal_entry_id
             JOIN treasuries t ON t.id = p.treasury_id
@@ -770,7 +790,8 @@ public sealed partial class TreasuryRepository
                    0::numeric AS UnitPrice,
                    ('تسوية حساب وسيط — ' || a.name_ar ||
                     COALESCE(' (' || cs.reference || ')', '')) AS Description,
-                   CASE WHEN e.status = 'posted' THEN 'POSTED' ELSE 'DRAFT' END AS Status
+                   CASE WHEN e.status = 'posted' THEN 'POSTED' ELSE 'DRAFT' END AS Status,
+                   'clearing_settlement:' || cs.id AS AuditKey
             FROM treasury_clearing_settlements cs
             JOIN treasuries t ON t.id = cs.treasury_id
             JOIN accounts a ON a.id = cs.clearing_account_id
@@ -783,6 +804,9 @@ public sealed partial class TreasuryRepository
             ORDER BY cs.created_at
             """, args, cancellationToken: ct)));
 
+        // علامات Audit المحفوظة (0317) على صفوف الأجزاء الثلاثة بهوياتها الثابتة؛
+        // الخدمة تُخفيها عمّن لا يملك صلاحية Audit قبل وصول التقرير للواجهة.
+        await ApplyShiftAuditMarksAsync(report, ct);
         return report;
     }
 

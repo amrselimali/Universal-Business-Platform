@@ -1096,6 +1096,15 @@
   "reservations.remaining": "المتبقي",
   "reservations.remaining_value": "قيمة المتبقي",
   "reservations.reserved": "محجوز",
+  "customer_balance.title": "رصيد العميل من الخدمات",
+  "customer_balance.tooltip": "عرض رصيد العميل من الخدمات",
+  "customer_balance.service": "الخدمة",
+  "customer_balance.remaining_qty": "الكمية المتبقية",
+  "customer_balance.due_to": "ليه",
+  "customer_balance.due_from": "عليه",
+  "customer_balance.hint": "ليه: مدفوع مقدماً مقابل كمية متبقية أو زيادة مدفوعة. عليه: مبلغ غير محصل.",
+  "customer_balance.none": "لا يوجد رصيد خدمات لهذا العميل في هذا الفرع",
+  "customer_balance.load_error": "تعذر تحميل رصيد العميل",
   "role.admin": "مدير",
   "role.deactivated": "الدور مرتبط بمستخدمين، لذلك تم تعطيله",
   "role.deleted": "تم حذف الدور",
@@ -3641,5 +3650,11 @@
   "sales.transfer_reason_value_mismatch": "قيمة التحويل لا تطابق حجز المستلمة",
   "sales.transfer_reason_journal_missing": "قيد التحويل مفقود أو غير مطابق",
   "sales.transfer_reason_already_allocated": "يوجد تخصيص رصيد مدفوع بالفعل",
-  "sales.transfer_all_authorized_branches": "كل الفروع المصرّح بها"
+  "sales.transfer_all_authorized_branches": "كل الفروع المصرّح بها",
+  "action.audit": "Audit",
+  "treasury.audit_marked_by": "Audit: علّمها {0} في {1}",
+  "treasury.audit_unmarked_by": "Audit: ألغى علامتها {0} في {1}",
+  "validation.shift_audit_locked": "اعتمدت مراجعة الشفت، فعلامات Audit مقفلة ولا يمكن تعديلها.",
+  "validation.shift_audit_not_under_review": "علامات Audit متاحة فقط في تقرير شفت مغلق وما زال تحت المراجعة.",
+  "validation.shift_audit_row_unknown": "صف علامة Audit غير موجود في هذا القسم من تقرير الشفت."
 }

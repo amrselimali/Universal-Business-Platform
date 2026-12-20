@@ -1096,6 +1096,15 @@
   "reservations.remaining": "Remaining",
   "reservations.remaining_value": "Remaining value",
   "reservations.reserved": "Reserved",
+  "customer_balance.title": "Customer service balance",
+  "customer_balance.tooltip": "Show customer service balance",
+  "customer_balance.service": "Service",
+  "customer_balance.remaining_qty": "Remaining quantity",
+  "customer_balance.due_to": "In customer's favour",
+  "customer_balance.due_from": "Owed by customer",
+  "customer_balance.hint": "In customer's favour: prepaid for remaining quantity or overpaid. Owed by customer: uncollected amount.",
+  "customer_balance.none": "This customer has no service balance in this branch",
+  "customer_balance.load_error": "Could not load the customer balance",
   "role.admin": "Administrator",
   "role.deactivated": "Role is assigned to users and was deactivated",
   "role.deleted": "Role deleted",
@@ -3641,5 +3650,11 @@
   "sales.transfer_reason_value_mismatch": "Transfer value does not match the recipient booking",
   "sales.transfer_reason_journal_missing": "Transfer entry is missing or does not match",
   "sales.transfer_reason_already_allocated": "A paid-balance allocation already exists",
-  "sales.transfer_all_authorized_branches": "All authorized branches"
+  "sales.transfer_all_authorized_branches": "All authorized branches",
+  "action.audit": "Audit",
+  "treasury.audit_marked_by": "Audit: marked by {0} at {1}",
+  "treasury.audit_unmarked_by": "Audit: unmarked by {0} at {1}",
+  "validation.shift_audit_locked": "The shift review is approved, so Audit marks are locked and cannot be changed.",
+  "validation.shift_audit_not_under_review": "Audit marks are available only in a closed shift report still under review.",
+  "validation.shift_audit_row_unknown": "The Audit mark row does not exist in this section of the shift report."
 }

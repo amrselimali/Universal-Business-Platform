@@ -1,0 +1,79 @@
+@inherits ComponentBase
+@inject IDisplayFormatter Fmt
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("customer_balance.title")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+        }
+        else if (_balance is not null)
+        {
+            <div class="ubp-inline ubp-gap mb-2">
+                <MudText Typo="Typo.body2">
+                    @T.T("reservations.customer"): <b>@_balance.CustomerName</b>
+                </MudText>
+                <MudText Typo="Typo.body2">
+                    @T.T("common.branch"): <b>@_balance.BranchName</b>
+                </MudText>
+            </div>
+            <MudText Typo="Typo.caption" Class="ubp-muted d-block mb-3">
+                @T.T("customer_balance.hint")
+            </MudText>
+
+            @if (_balance.Rows.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true">
+                    @T.T("customer_balance.none")
+                </MudAlert>
+            }
+            else
+            {
+                <table class="ubp-table" style="width:100%">
+                    <thead>
+                        <tr>
+                            <th>@T.T("customer_balance.service")</th>
+                            <th class="num">@T.T("customer_balance.remaining_qty")</th>
+                            <th class="num">@T.T("customer_balance.due_to")</th>
+                            <th class="num">@T.T("customer_balance.due_from")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in _balance.Rows)
+                        {
+                            <tr>
+                                <td>
+                                    <span class="ubp-ellipsis" style="max-width:220px"
+                                          title="@($"{row.ItemCode} — {row.ItemName}")">
+                                        @row.ItemCode — @row.ItemName
+                                    </span>
+                                </td>
+                                <td class="num"><b>@Fmt.Decimal(row.RemainingQty)</b></td>
+                                <td class="num">@row.DueToCustomer.ToString("N2")</td>
+                                <td class="num">@row.DueFromCustomer.ToString("N2")</td>
+                            </tr>
+                        }
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td><b>@T.T("accounting.total")</b></td>
+                            <td class="num"></td>
+                            <td class="num"><b>@_balance.TotalDueToCustomer.ToString("N2")</b></td>
+                            <td class="num"><b>@_balance.TotalDueFromCustomer.ToString("N2")</b></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@T.T("common.close")</MudButton>
+    </DialogActions>
+</MudDialog>

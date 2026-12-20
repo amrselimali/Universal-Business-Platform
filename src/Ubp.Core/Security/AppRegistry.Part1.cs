@@ -208,7 +208,7 @@ public static partial class AppRegistry
             "screen.treasury_shifts", GroupSales,
             new[] { A(ActionCodes.View), A(ActionCodes.Edit), A(ActionCodes.Open),
                     A(ActionCodes.Close), A(ActionCodes.Reopen), A(ActionCodes.Approve),
-                    A(ActionCodes.CheckCashAvailability) },
+                    A(ActionCodes.CheckCashAvailability), A(ActionCodes.Audit) },
             "treasury.shifts"),
 
         new(ScreenCodes.TreasuryReconciliation, "/treasury/reconciliation", "SwapHoriz",

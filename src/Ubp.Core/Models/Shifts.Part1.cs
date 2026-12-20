@@ -3,6 +3,9 @@ namespace Ubp.Core.Models;
 public sealed class ShiftCollectionRow
 {
     public string CustomerName { get; set; } = "";
+    /// <summary>عميل السطر الحقيقي إن وجد — زر رصيد الخدمات في تقرير الشفت.
+    /// فارغ لصفوف بلا عميل ولصف تصحيح التحويل بين عميلتين.</summary>
+    public Guid? CustomerId { get; set; }
     public string? TreasuryType { get; set; }
     /// <summary>كود الخزينة واسمها بنفس صيغة جدول عدّ النقدية — 0220.</summary>
     public string? TreasuryCode { get; set; }
@@ -34,6 +37,13 @@ public sealed class ShiftCollectionRow
     /// <summary>تاريخ شراء الخدمة (تاريخ الحجز).</summary>
     public DateTime? PurchaseDate { get; set; }
     public bool IsUnpaid => PaymentStatus == ShiftPaymentStatuses.Unpaid;
+
+    // ---- علامة Audit (0317) ----
+    /// <summary>هوية الصف الثابتة داخل الشفت من مصدر حركته، لا ترتيب العرض.</summary>
+    public string? AuditKey { get; set; }
+    public bool AuditMarked { get; set; }
+    public string? AuditMarkedByName { get; set; }
+    public DateTimeOffset? AuditMarkedAt { get; set; }
 }
 
 /// <summary>حالات سداد الخدمة في تقرير الشفت — 0281.</summary>
@@ -72,6 +82,13 @@ public sealed class ShiftExpenseRow
     public decimal UnitPrice { get; set; }
     public string? Description { get; set; }
     public string Status { get; set; } = "DRAFT";
+
+    // ---- علامة Audit (0317) ----
+    /// <summary>هوية الصف الثابتة داخل الشفت من مستنده/مصدره المجمع.</summary>
+    public string? AuditKey { get; set; }
+    public bool AuditMarked { get; set; }
+    public string? AuditMarkedByName { get; set; }
+    public DateTimeOffset? AuditMarkedAt { get; set; }
 }
 
 public sealed class ShiftMeterMovementRow

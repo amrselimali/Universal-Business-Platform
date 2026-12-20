@@ -182,6 +182,10 @@ public sealed class ShiftCashCount
     public decimal? CountedCash { get; set; }
     public decimal? Variance { get; set; }
     public string Status { get; set; } = ShiftCashCountStatuses.Open;
+    // ---- علامة Audit (0317): الهوية خزينة+فرع+شفت ----
+    public bool AuditMarked { get; set; }
+    public string? AuditMarkedByName { get; set; }
+    public DateTimeOffset? AuditMarkedAt { get; set; }
 }
 
 public static class ShiftCashCountStatuses
@@ -214,6 +218,8 @@ public sealed class ShiftDenomination
 public sealed partial class ShiftReport
 {
     public Shift Shift { get; set; } = new();
+    /// <summary>المستخدم الحالي له صلاحية Audit على شاشة الشفتات — 0317.</summary>
+    public bool CanAudit { get; set; }
     /// <summary>التحصيلات والإيرادات في جدول واحد مرتب بالعميل (0077).</summary>
     public List<ShiftCollectionRow> Lines { get; set; } = new();
     /// <summary>

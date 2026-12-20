@@ -262,4 +262,6 @@ public static class ActionCodes
     public const string FieldsManage = "FIELDS_MANAGE";
     /// <summary>فحص النقدية المتاحة في شاشة الشفتات — صلاحية منفصلة تمنح لمن يفحص.</summary>
     public const string CheckCashAvailability = "CHECK_CASH_AVAILABILITY";
+    /// <summary>علامات Audit على صفوف تقرير الشفت المغلق تحت المراجعة — 0317.</summary>
+    public const string Audit = "AUDIT";
 }
