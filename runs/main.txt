@@ -1,2 +1,155 @@
-branch: main  sha: 46deb38  run: 221
-build: skipped  test: skipped
+branch: main  sha: 8ca2682  run: 222
+build: success  test: failure
+
+tests: total=1372 passed=1349 failed=23
+
+FAILED Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes
+  Assert.DoesNotContain() Failure: Item found in set
+  Set:   ["SEC_SSL", "SEC_SENSITIVE_COLUMNS", "FK_WITHOUT_INDEX", "WORKFLOW_OPEN", "ACC_CHECK_FAILED", ···]
+  Found: "FK_WITHOUT_INDEX"
+  at at Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 56
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(file: "CommissionExceptionsPanel.razor", expected: 2)
+  Assert.Equal() Failure: Values differ
+  Expected: 2
+  Actual:   3
+  at at Ubp.Tests.PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(String file, Int32 expected) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollAdminRateInputTests.cs:line 60
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.ShiftServicePaymentStatusTests.Transferred_and_settled_consumption_counts_without_double_settlement
+  Assert.Single() Failure: The collection did not contain any matching items
+  Expected:   (predicate expression)
+  Collection: []
+  at at Ubp.Tests.ShiftServicePaymentStatusTests.UnpaidRow(ShiftReport report, Guid lineId) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ShiftServicePaymentStatusTests.cs:line 85
+  at at Ubp.Tests.ShiftServicePaymentStatusTests.Transferred_and_settled_consumption_counts_without_double_settlement() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ShiftServicePaymentStatusTests.Part2.cs:line 96
+
+FAILED Ubp.Tests.AttendanceScreensLayoutTests.Shifts_panel_edits_a_registered_shift_in_place
+  Assert.Contains() Failure: Sub-string not found
+  String:    "using Microsoft.AspNetCore.Components;\nus"···
+  Not found: "Id = _editingId ?? Guid.NewGuid()"
+  at at Ubp.Tests.AttendanceScreensLayoutTests.Shifts_panel_edits_a_registered_shift_in_place() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AttendanceScreensLayoutTests.cs:line 118
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(file: "CommissionRulesPanel.razor", expected: 4)
+  Assert.Equal() Failure: Values differ
+  Expected: 4
+  Actual:   5
+  at at Ubp.Tests.PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(String file, Int32 expected) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollAdminRateInputTests.cs:line 60
+  at at InvokeStub_PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(Object, Span`1)
+
+FAILED Ubp.Tests.AssetMeterStatementTests.Shift_difference_can_be_settled_as_device_maintenance
+  Assert.Equal() Failure: Values differ
+  Expected: 01a292bf-dc88-7f95-84db-1894b3504244
+  Actual:   01a292bf-dc84-7a82-b2f6-6c431db0f336
+  at at Ubp.Tests.AssetMeterStatementTests.Shift_difference_can_be_settled_as_device_maintenance() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part3.cs:line 99
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollPhase1FixesDbTests.AttendanceRowMergesFingerprintAndShiftFields
+  Assert.Equal() Failure: Strings differ
+             ↓ (pos 0)
+  Expected: "processed"
+  Actual:   "raw"
+             ↑ (pos 0)
+  at at Ubp.Tests.PayrollPhase1FixesDbTests.AttendanceRowMergesFingerprintAndShiftFields() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollPhase1FixesDbTests.cs:line 173
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PermissionAliasTests.EveryPayrollScreenActionHasASpecAlias
+  Assert.Empty() Failure: Collection was not empty
+  Collection: ["PAYROLL_ATTENDANCE/DELETE", "PAYROLL_LOANS/ADVANCE_SOURCE_CONTROL", "PAYROLL_ADJUSTMENTS/DELETE", "PAYROLL_FINAL_SETTLEMENT/CANCEL"]
+  at at Ubp.Tests.PermissionAliasTests.EveryPayrollScreenActionHasASpecAlias() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PermissionAliasTests.cs:line 34
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.SimulationAppliesProrationAndAbsenceRuleLikeTheRun
+  Assert.Equal() Failure: Values differ
+  Expected: 16000
+  Actual:   0.00
+  at at Ubp.Tests.PayrollEngineFixesDbTests.SimulationAppliesProrationAndAbsenceRuleLikeTheRun() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.cs:line 201
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.GroupPolicyVariableReachesTheRunCalculationOnlyForItsMembers
+  Assert.Single() Failure: The collection did not contain any matching items
+  Expected:   (predicate expression)
+  Collection: [PayrollResultDetail { Amount = 0.0000, FormulaReference = "gross+employer_insurance+employer_health+borne", Id = eb6863ce-8c7f-4652-ac36-c69123ccd658, ItemAffectsNetSalary = null, ItemCode = "EMPLOYER_COST", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "OVERTIME_F;item:OVERTIME;version:1;formula:OVERTIM"···, Id = c6960ba0-eead-4a88-baa2-dc4f51b9cd16, ItemAffectsNetSalary = True, ItemCode = "OVERTIME", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:LATE_DEDUCTION;version:1;input:0.00", Id = 0e6a6e6b-9e19-4ec0-9575-6d309146d5da, ItemAffectsNetSalary = True, ItemCode = "LATE_DEDUCTION", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:PENALTY_DEDUCTION;version:1;input:0.00", Id = c661e9b4-fbef-4a77-ab43-a65ebfd5e2ba, ItemAffectsNetSalary = True, ItemCode = "PENALTY_DEDUCTION", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:ABSENCE_DEDUCTION;version:1;input:0.00", Id = 8d188079-6c81-46b8-b1c3-b3edfffc87a9, ItemAffectsNetSalary = True, ItemCode = "ABSENCE_DEDUCTION", ··· }, ···]
+  at at Ubp.Tests.PayrollEngineFixesDbTests.<>c__DisplayClass21_0.<<GroupPolicyBodyAsync>g__BonusOfAsync|0>d.MoveNext() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.Part1.cs:line 76
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.FinalSettlementUsesProratedNetAndPeriodDaysDenominator
+  Assert.Equal() Failure: Values differ
+  Expected: 15000
+  Actual:   0.00
+  at at Ubp.Tests.PayrollEngineFixesDbTests.FinalSettlementUsesProratedNetAndPeriodDaysDenominator() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.Part1.cs:line 94
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollBulkPayslipPhase3Tests.Bulk_payslip_matches_individual_payslip_exactly
+  System.ArgumentException : The base type 'Ubp.Tests.PayrollBulkPayslipPhase3Tests+FakeProxy' cannot be sealed. (Parameter 'TProxy')
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GenerateProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GetProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+
+FAILED Ubp.Tests.PayrollBulkPayslipPhase3Tests.Bulk_payslips_respect_selected_grouping
+  System.ArgumentException : The base type 'Ubp.Tests.PayrollBulkPayslipPhase3Tests+FakeProxy' cannot be sealed. (Parameter 'TProxy')
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GenerateProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GetProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+
+FAILED Ubp.Tests.ArchitectureTests.Pages_do_not_depend_on_the_infrastructure_layer
+  UI files must not import Ubp.Infrastructure: src/Ubp.Web/Pages/Payroll/Adjustments.razor.cs
+  at at Ubp.Tests.ArchitectureTests.Pages_do_not_depend_on_the_infrastructure_layer() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 32
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.PayrollBulkPayslipPhase3Tests.Bulk_payslips_keep_register_order_and_total_net
+  System.ArgumentException : The base type 'Ubp.Tests.PayrollBulkPayslipPhase3Tests+FakeProxy' cannot be sealed. (Parameter 'TProxy')
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GenerateProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GetProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+
+FAILED Ubp.Tests.AssetMeterStatementTests.Device_maintenance_adjustment_posts_to_meter_revenue_default_account
+  Assert.Equal() Failure: Values differ
+  Expected: 01a292bf-dc88-7f95-84db-1894b3504244
+  Actual:   01a292bf-dc84-7a82-b2f6-6c431db0f336
+  at at Ubp.Tests.AssetMeterStatementTests.Device_maintenance_adjustment_posts_to_meter_revenue_default_account() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part3.cs:line 25
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting
+  Assert.Null() Failure: Value is not null
+  Expected: null
+  Actual:   "RCV-2026-000001"
+  at at Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PosDraftTests.cs:line 57
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.TerminatedEmployeeIsRecordedAsSkippedWithTerminatedReason
+  Assert.DoesNotContain() Failure: Filter matched in collection
+                                                                                                                                                                       ↓ (pos 1)
+  Collection: [Employee { BookingsCount = 0, BranchId = 171091c2-19e0-436c-a548-667155855f0b, BranchName = "فرع اختبار الدورة", Code = "ENG-R1A", Email = null, ··· }, Employee { BookingsCount = 0, BranchId = 171091c2-19e0-436c-a548-667155855f0b, BranchName = "فرع اختبار الدورة", Code = "ENG-R1I", Email = null, ··· }, Employee { BookingsCount = 0, BranchId = 171091c2-19e0-436c-a548-667155855f0b, BranchName = "فرع اختبار الدورة", Code = "ENG-R1T", Email = null, ··· }]
+  at at Ubp.Tests.PayrollEngineFixesDbTests.TerminatedEmployeeIsRecordedAsSkippedWithTerminatedReason() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.cs:line 141
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollMenuLinkTests.Payroll_settings_screens_unchanged
+  Assert.Equal() Failure: Collections differ
+             ↓ (pos 0)
+  Expected: ["PAYROLL_ITEMS", "PAYROLL_ITEM_POLICIES", "PAYROLL_GROUPS", "PAYROLL_ATTENDANCE_DEVICES", "PAYROLL_FORMULA_RULES", ···]
+  Actual:   ["PAYROLL_SETUP", "PAYROLL_ITEMS", "PAYROLL_ITEM_POLICIES", "PAYROLL_GROUPS", "PAYROLL_ATTENDANCE_DEVICES", ···]
+             ↑ (pos 0)
+  at at Ubp.Tests.PayrollMenuLinkTests.Payroll_settings_screens_unchanged() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollMenuLinkTests.cs:line 69
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.PayrollBulkPayslipPhase3Tests.Receipts_show_recorded_payments_and_blank_for_unpaid
+  System.ArgumentException : The base type 'Ubp.Tests.PayrollBulkPayslipPhase3Tests+FakeProxy' cannot be sealed. (Parameter 'TProxy')
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GenerateProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GetProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+
+FAILED Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap
+  Files over 300 lines: src/Ubp.Core/Models/Shifts.cs (323), src/Ubp.Core/Models/PayrollEngineModels.cs (350), src/Ubp.Infrastructure/Repositories/PayrollFoundationRepository.cs (305), src/Ubp.Infrastructure/Repositories/PayrollRunRepository.cs (342), src/Ubp.Infrastructure/Repositories/PayrollStatutoryRepository.cs (543), src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.CashAvailabilityDetail.Movement.cs (309), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Report.cs (821), src/Ubp.Application/Services/PayrollRunCalculationService.cs (312), src/Ubp.Application/Services/PayrollReportingService.cs (337), src/Ubp.Application/Services/PayrollManualItems.cs (303), src/Ubp.Application/Services/EmployeeAdvanceService.Settlements.cs (302), src/Ubp.Application/Services/PayrollRunService.cs (334), src/Ubp.Application/Services/PayrollRunCalculationService.Employee.cs (306), src/Ubp.Application/Services/PayrollAmountDetailService.cs (317), src/Ubp.Application/Services/PayrollCalculationEngines.cs (468), src/Ubp.Application/Services/PayrollEmployeeCalculator.cs (309), src/Ubp.Web/Pages/Treasury/ShiftReportView.razor (327), src/Ubp.Web/Pages/Pos/Terminal.razor (334), src/Ubp.Web/Pages/Pos/CollectBookingsDialog.razor.cs (301), src/Ubp.Web/Pages/Payroll/Items.razor (366), src/Ubp.Web/Pages/Payroll/Loans.razor (386), src/Ubp.Web/Pages/Payroll/Runs.razor.cs (345), src/Ubp.Web/Pages/Payroll/TaxConfiguration.razor (569), tests/Ubp.Tests/TreasuryShiftTests.cs (310), tests/Ubp.Tests/PayrollValidationPhase3DbTests.cs (303), tests/Ubp.Tests/ShiftAuditMarkTests.cs (376)
+  at at Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 82
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources
+  Assert.Contains() Failure: Filter not matched in collection
+  Collection: [QaTestRunRow { Category = "Security", Code = "SEC_LOG_CONNECTIONS", Criticality = "low", DurationMs = 0, Message = "القيمة المقاسة: off", ··· }, QaTestRunRow { Category = "Security", Code = "SEC_SSL", Criticality = "high", DurationMs = 0, Message = "القيمة المقاسة: off", ··· }, QaTestRunRow { Category = "Accounting", Code = "ACC_ALL_POSTED_HAVE_JOURNAL", Criticality = "critical", DurationMs = 0, Message = "تم فحص 14 جدولًا", ··· }, QaTestRunRow { Category = "Accounting", Code = "ACC_CATEGORY_ACCOUNTS", Criticality = "medium", DurationMs = 0, Message = "عدد الحالات: 0", ··· }, QaTestRunRow { Category = "Accounting", Code = "ACC_DRAFT_PERIODS", Criticality = "high", DurationMs = 0, Message = "عدد الحالات: 0", ··· }, ···]
+  at at Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 76
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollPayslipPhase1Tests.Grouping_pickers_use_selection_text_in_register_and_payslip
+  Assert.Contains() Failure: Sub-string not found
+  String:    "@inject PayrollRunService PayrollRuns\n@in"···
+  Not found: "MultiSelectionTextFunc="GroupedSelectionT"···
+  at at Ubp.Tests.PayrollPayslipPhase1Tests.Grouping_pickers_use_selection_text_in_register_and_payslip() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollPayslipPhase1Tests.cs:line 99
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
