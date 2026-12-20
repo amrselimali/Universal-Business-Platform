@@ -41,7 +41,8 @@ public partial class ShiftReportView : IDisposable
         Report.Shift.Status == ShiftStatuses.Closed &&
         Report.Shift.ReviewStatus is ShiftReviewStatuses.Pending
             or ShiftReviewStatuses.Reviewed;
-    private bool AuditEditable => Report.Shift.ReviewStatus == ShiftReviewStatuses.Pending;
+    private bool AuditEditable => Report.Shift.Status == ShiftStatuses.Closed &&
+        Report.Shift.ReviewStatus == ShiftReviewStatuses.Pending;
 
     /// <summary>رابط صفحة الطباعة/التصدير (اسم الملف الافتراضي = تاريخ الإقفال ومستخدم الإقفال).</summary>
     private string PrintUrl => $"/treasury/shifts/{Report.Shift.Id}/print";

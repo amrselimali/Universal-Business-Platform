@@ -54,16 +54,24 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
         await treasury.SettleClearingAsync(actor, treasuryId, chart["1130"].Id, 40,
             DateTime.Today, "AUD-" + suffix, branch, shift.Id);
 
-        var open = await treasury.GetShiftReportAsync(actor, shift.Id);
-        var lineKey = Assert.Single(open.Lines, l => l.CustomerId == customer.Id).AuditKey!;
-        var expenseKey = Assert.Single(open.Expenses,
-            e => e.Description!.Contains("تسوية حساب وسيط")).AuditKey!;
-        Assert.StartsWith("receipt:", lineKey);
-        Assert.StartsWith("clearing_settlement:", expenseKey);
-
         if (close)
             await treasury.CloseShiftAsync(actor, shift.Id, new List<ShiftCashCountInput>
             { new() { TreasuryId = treasuryId, CountedCash = 140 } });
+
+        // مفاتيح Audit لا تُرسل في تقرير الشفت المفتوح أصلاً؛ تُقرأ بعد الإغلاق.
+        var report = await treasury.GetShiftReportAsync(actor, shift.Id);
+        var lineKey = close
+            ? Assert.Single(report.Lines, l => l.CustomerId == customer.Id).AuditKey!
+            : "receipt:open";
+        var expenseKey = close
+            ? Assert.Single(report.Expenses,
+                e => e.Description!.Contains("تسوية حساب وسيط")).AuditKey!
+            : "clearing_settlement:open";
+        if (close)
+        {
+            Assert.StartsWith("receipt:", lineKey);
+            Assert.StartsWith("clearing_settlement:", expenseKey);
+        }
         return new Fixture(branch, treasuryId, shift.Id, lineKey, expenseKey,
             "treasury:" + treasuryId);
     }
@@ -153,7 +161,12 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
         var report = await treasury.GetShiftReportAsync(viewer, f.ShiftId);
         Assert.False(report.CanAudit);
         Assert.All(report.CashCounts, c => Assert.False(c.AuditMarked));
-        Assert.All(report.Lines, l => Assert.False(l.AuditMarked));
+        Assert.All(report.Lines, l =>
+        {
+            Assert.Null(l.AuditKey);
+            Assert.False(l.AuditMarked);
+        });
+        Assert.All(report.Expenses, e => Assert.Null(e.AuditKey));
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             treasury.SetShiftAuditMarkAsync(viewer, f.ShiftId,
                 ShiftAuditSections.CashCounts, f.CashKey, false));
@@ -175,8 +188,31 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
         var actor = await _db.AdminActorAsync();
         var treasury = _db.TreasuryService();
 
-        // شفت مفتوح: السيرفر يرفض العلامة.
+        // شفت مفتوح: لا علامات ولا مفاتيح ولا CanAudit في بيانات التقرير
+        // حتى لمن له الصلاحية، والسيرفر يرفض حفظ أي علامة.
         var open = await ClosedShiftAsync("3O", close: false);
+        var openReport = await treasury.GetShiftReportAsync(actor, open.ShiftId);
+        Assert.False(openReport.CanAudit);
+        Assert.All(openReport.Lines, l =>
+        {
+            Assert.Null(l.AuditKey);
+            Assert.False(l.AuditMarked);
+            Assert.Null(l.AuditMarkedByName);
+            Assert.Null(l.AuditMarkedAt);
+        });
+        Assert.All(openReport.Expenses, e =>
+        {
+            Assert.Null(e.AuditKey);
+            Assert.False(e.AuditMarked);
+            Assert.Null(e.AuditMarkedByName);
+            Assert.Null(e.AuditMarkedAt);
+        });
+        Assert.All(openReport.CashCounts, c =>
+        {
+            Assert.False(c.AuditMarked);
+            Assert.Null(c.AuditMarkedByName);
+            Assert.Null(c.AuditMarkedAt);
+        });
         var ex = await Assert.ThrowsAsync<ValidationAppException>(() =>
             treasury.SetShiftAuditMarkAsync(actor, open.ShiftId,
                 ShiftAuditSections.CashCounts, open.CashKey, true));
@@ -188,6 +224,7 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
             ShiftAuditSections.Expenses, f.ExpenseKey, true);
         await treasury.ReviewShiftAsync(actor, f.ShiftId);
         var reviewed = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.True(reviewed.CanAudit);
         Assert.Equal(ShiftReviewStatuses.Reviewed, reviewed.Shift.ReviewStatus);
         Assert.True(reviewed.Expenses.Single(e => e.AuditKey == f.ExpenseKey).AuditMarked);
         var locked = await Assert.ThrowsAsync<ValidationAppException>(() =>
@@ -195,8 +232,19 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
                 ShiftAuditSections.Expenses, f.ExpenseKey, false));
         Assert.Equal("validation.shift_audit_locked", locked.Code);
 
-        // إعادة الفتح ثم الإغلاق من جديد: عاد مغلقاً تحت المراجعة فتُعدَّل العلامة.
+        // إعادة الفتح: تختفي العلامات من بيانات التقرير تماماً ويرفض السيرفر
+        // التعديل، ثم الإغلاق من جديد يعيدها مغلقاً تحت المراجعة فتُعدَّل.
         await treasury.ReopenShiftAsync(actor, f.ShiftId, "إعادة مراجعة Audit");
+        var reopened = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.False(reopened.CanAudit);
+        Assert.All(reopened.Lines, l => Assert.Null(l.AuditKey));
+        Assert.All(reopened.Expenses, e =>
+        {
+            Assert.Null(e.AuditKey);
+            Assert.False(e.AuditMarked);
+            Assert.Null(e.AuditMarkedByName);
+        });
+        Assert.All(reopened.CashCounts, c => Assert.False(c.AuditMarked));
         await Assert.ThrowsAsync<ValidationAppException>(() =>
             treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
                 ShiftAuditSections.Expenses, f.ExpenseKey, false));

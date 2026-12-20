@@ -78,9 +78,16 @@ public sealed partial class TreasuryRepository
         return mark;
     }
 
-    /// <summary>توزيع علامات Audit المحفوظة على صفوف التقرير الثلاثة بهوياتها الثابتة.</summary>
+    /// <summary>
+    /// توزيع علامات Audit المحفوظة على صفوف التقرير الثلاثة بهوياتها الثابتة —
+    /// لشفت مغلق تحت المراجعة أو معتمدها فقط؛ المفتوح لا تُحمَّل علاماته أصلاً.
+    /// </summary>
     private async Task ApplyShiftAuditMarksAsync(ShiftReport report, CancellationToken ct)
     {
+        if (report.Shift.Status != ShiftStatuses.Closed ||
+            report.Shift.ReviewStatus is not (ShiftReviewStatuses.Pending
+                or ShiftReviewStatuses.Reviewed))
+            return;
         var marks = await ListShiftAuditMarksAsync(report.Shift.Id, ct);
         if (marks.Count == 0) return;
         var byKey = marks.ToDictionary(m => (m.Section, m.RowKey));
