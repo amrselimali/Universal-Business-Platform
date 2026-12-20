@@ -33,7 +33,8 @@ internal static class CustomerBalanceSql
                    GREATEST(r.booked_qty * r.unit_price
                             - COALESCE(t.value, 0), 0) AS retained_value,
                    bb.paid_amount AS booking_paid,
-                   bb.settled_amount AS booking_settled
+                   bb.settled_amount AS booking_settled,
+                   bb.non_due_amount AS booking_non_due
             FROM v_customer_reservations r
             LEFT JOIN v_customer_line_paid u
                    ON u.booking_line_id = r.booking_line_id
@@ -45,7 +46,7 @@ internal static class CustomerBalanceSql
         ), booking_excess AS (
             SELECT booking_id,
                    GREATEST(MAX(booking_paid) - SUM(retained_value)
-                            - MAX(booking_settled), 0) AS excess,
+                            - MAX(booking_settled) - MAX(booking_non_due), 0) AS excess,
                    SUM(retained_value) AS retained_total,
                    COUNT(*) AS line_count
             FROM lines

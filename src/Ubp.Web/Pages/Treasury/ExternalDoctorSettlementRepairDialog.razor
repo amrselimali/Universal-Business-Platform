@@ -41,6 +41,7 @@
                     <MudTh Align="Right">@T.T("treasury.doctor_repair_settlement")</MudTh>
                     <MudTh Align="Right">@T.T("treasury.doctor_repair_due")</MudTh>
                     <MudTh Align="Right">@T.T("treasury.doctor_repair_allocatable")</MudTh>
+                    <MudTh Align="Right">@T.T("treasury.doctor_repair_closure")</MudTh>
                     <MudTh>@T.T("treasury.doctor_repair_status")</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -57,6 +58,7 @@
                     <MudTd Align="Right">@context.SettlementUnallocated.ToString("N2")</MudTd>
                     <MudTd Align="Right">@context.ExecutedDue.ToString("N2")</MudTd>
                     <MudTd Align="Right">@context.AllocatableAmount.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.ClosureAmount.ToString("N2")</MudTd>
                     <MudTd>
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                  Color="@(context.IsEligible ? Color.Success : Color.Warning)">
@@ -64,6 +66,40 @@
                         </MudChip>
                     </MudTd>
                 </RowTemplate>
+                <ChildRowContent>
+                    @if (context.Details.Count > 0)
+                    {
+                        <MudTr>
+                            <td colspan="11">
+                                <MudTable Items="context.Details" Dense="true" Hover="true"
+                                          Elevation="0" Class="ubp-table">
+                                    <HeaderContent>
+                                        <MudTh>@T.T("treasury.doctor_repair_booking")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.doctor_repair_gross")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.doctor_repair_effective")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.doctor_repair_paid_before")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.doctor_repair_due")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.doctor_repair_allocatable")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.doctor_repair_closure")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.doctor_repair_due_after")</MudTh>
+                                        <MudTh>@T.T("treasury.doctor_repair_status")</MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate Context="detail">
+                                        <MudTd><span class="ubp-code">@detail.BookingNo</span></MudTd>
+                                        <MudTd Align="Right">@detail.GrossExecutedValue.ToString("N2")</MudTd>
+                                        <MudTd Align="Right">@detail.EffectiveNetAmount.ToString("N2")</MudTd>
+                                        <MudTd Align="Right">@detail.PaidBefore.ToString("N2")</MudTd>
+                                        <MudTd Align="Right">@detail.DueBefore.ToString("N2")</MudTd>
+                                        <MudTd Align="Right">@detail.AllocatableAmount.ToString("N2")</MudTd>
+                                        <MudTd Align="Right">@detail.ClosureAmount.ToString("N2")</MudTd>
+                                        <MudTd Align="Right">@detail.DueAfter.ToString("N2")</MudTd>
+                                        <MudTd>@T.T("treasury.doctor_repair_reason_" + detail.ReasonCode)</MudTd>
+                                    </RowTemplate>
+                                </MudTable>
+                            </td>
+                        </MudTr>
+                    }
+                </ChildRowContent>
             </MudTable>
         }
     </DialogContent>

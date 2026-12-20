@@ -85,7 +85,12 @@ public sealed partial class TreasuryRepository
                             ELSE 'تنفيذ خدمة محجوزة' END AS Source,
                        CASE WHEN bl.operation_type = 'treatment' THEN cause.name_ar END
                            AS ComplaintEmployeeName,
-                       bl.id AS BookingLineId, b.customer_id AS CustomerId,
+                       -- حالة السداد على التنفيذ الفعّال المعدّل فقط؛ الأصل المعكوس
+                       -- والعكسي سطرا أثر تاريخي بلا وصف مسدد/غير مسدد — 0324.
+                       CASE WHEN be.execution_type = 'REVERSAL'
+                                 OR COALESCE(be.is_reversed, false)
+                            THEN NULL::uuid ELSE bl.id END AS BookingLineId,
+                       b.customer_id AS CustomerId,
                        'execution_line:' || el.id AS AuditKey
                 FROM booking_executions be
                 JOIN booking_execution_lines el ON el.execution_id = be.id

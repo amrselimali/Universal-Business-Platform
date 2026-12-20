@@ -12,7 +12,8 @@ namespace Ubp.Infrastructure.Repositories;
 /// متبقي الحجز بالمعادلة الموحدة شاملاً قيمة التحويلات الصادرة، والمستحق للمنفذ
 /// = GREATEST(قيمة منفذ الحجز − المدفوع − التسوية, 0) وهو مبلغ على مستوى
 /// الحجز يظهر على سطوره دون أن يدخل أي إجمالي مكرراً (إجمالي الجدول لقيمة
-/// منفذ الفترة فقط). جلسات الفترة posted فقط، والملغاة/المعكوسة مستبعدة.
+/// منفذ الفترة فقط). جلسات الفترة posted فقط، والملغاة/المعكوسة والعكسية REVERSAL مستبعدة،
+/// وحصة الدكتور الخارجي غير المستحقة (0324) تُغلق من المستحق دون أن تكون دفعة.
 /// النتائج تُقرأ 501 سطراً للكشف عن القص عند 500 دون تغيير الترتيب.
 /// </summary>
 public sealed partial class SalesFinanceRepository
@@ -35,7 +36,10 @@ public sealed partial class SalesFinanceRepository
                              FROM service_transfer_paid_allocations
                              WHERE source_booking_id = b.id AND status = 'active'), 0)
                        AS transfer_out_value,
-                   b.settled_amount
+                   b.settled_amount,
+                   COALESCE((SELECT SUM(amount)
+                             FROM external_doctor_booking_closures
+                             WHERE booking_id = b.id), 0) AS non_due_amount
             FROM bookings b
         ),
         booking_consumed AS (
@@ -62,6 +66,7 @@ public sealed partial class SalesFinanceRepository
             JOIN booking_lines l ON l.id = el.booking_line_id
             JOIN bookings b ON b.id = l.booking_id
             WHERE e.status = 'posted' AND NOT COALESCE(e.is_reversed, false)
+              AND e.execution_type <> 'REVERSAL'
               AND e.execution_date <= @asOf::date
             GROUP BY el.booking_line_id
         ),
@@ -74,6 +79,7 @@ public sealed partial class SalesFinanceRepository
             JOIN booking_lines l ON l.id = el.booking_line_id
             JOIN bookings b ON b.id = l.booking_id
             WHERE e.status = 'posted' AND NOT COALESCE(e.is_reversed, false)
+              AND e.execution_type <> 'REVERSAL'
               AND b.status NOT IN ('draft', 'cancelled', 'reversed')
               AND b.source <> 'appointment'
               AND (@allBranches OR e.branch_id = ANY(@branchIds))
@@ -99,8 +105,10 @@ public sealed partial class SalesFinanceRepository
     private const string DueCollectionsCriterion = """
         WHERE CASE WHEN @anyRemaining
                    THEN GREATEST(b.total_amount - paid.paid_amount
-                                 - paid.settled_amount - paid.transfer_out_value, 0) > 0
-                   ELSE bc.executed_value > paid.paid_amount + paid.settled_amount END
+                                 - paid.settled_amount - paid.non_due_amount
+                                 - paid.transfer_out_value, 0) > 0
+                   ELSE bc.executed_value > paid.paid_amount + paid.settled_amount
+                        + paid.non_due_amount END
         """;
 
     private const string DueCollectionsAmounts = """
@@ -109,9 +117,10 @@ public sealed partial class SalesFinanceRepository
                b.total_amount AS BookingTotal,
                paid.paid_amount AS PaidAmount,
                GREATEST(bc.executed_value - paid.paid_amount
-                        - paid.settled_amount, 0) AS DueForExecuted,
+                        - paid.settled_amount - paid.non_due_amount, 0) AS DueForExecuted,
                GREATEST(b.total_amount - paid.paid_amount
-                        - paid.settled_amount - paid.transfer_out_value, 0) AS RemainingDue
+                        - paid.settled_amount - paid.non_due_amount
+                        - paid.transfer_out_value, 0) AS RemainingDue
         """;
 
     /// <summary>
@@ -142,7 +151,8 @@ public sealed partial class SalesFinanceRepository
             GROUP BY l.id, b.id, b.doc_no, p.branch_id, br.name_ar, b.customer_id,
                      c.name_ar, i.name_ar, b.booking_date, l.unit_price,
                      bc.executed_value, cum.sessions_since_purchase,
-                     b.total_amount, paid.paid_amount, paid.settled_amount, paid.transfer_out_value
+                     b.total_amount, paid.paid_amount, paid.settled_amount, paid.non_due_amount,
+                     paid.transfer_out_value
             ORDER BY ExecutionDate, CustomerName, BookingNo
             LIMIT 501
             """

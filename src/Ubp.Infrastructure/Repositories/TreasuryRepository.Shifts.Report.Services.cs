@@ -86,6 +86,9 @@ public sealed partial class TreasuryRepository
                                    WHERE source_booking_id = b.id AND status = 'active'), 0)
                            AS paid_amount,
                        b.settled_amount,
+                       COALESCE((SELECT SUM(amount)
+                                 FROM external_doctor_booking_closures
+                                 WHERE booking_id = b.id), 0) AS non_due_amount,
                        LEAST(GREATEST(COALESCE((
                            SELECT SUM(ROUND((GREATEST(l2.delivered_qty, l2.invoiced_qty)
                                              + l2.settled_qty)
@@ -120,9 +123,10 @@ public sealed partial class TreasuryRepository
                                       THEN 1 ELSE 0 END)
                              OVER (PARTITION BY b.id ORDER BY l.line_no) = 1
                         THEN GREATEST(bt.executed_value - bt.paid_amount
-                                      - bt.settled_amount, 0)
+                                      - bt.settled_amount - bt.non_due_amount, 0)
                         ELSE 0 END AS DueAmount,
-                   bt.executed_value <= bt.paid_amount + bt.settled_amount AS IsPaid
+                   bt.executed_value <= bt.paid_amount + bt.settled_amount
+                                        + bt.non_due_amount AS IsPaid
             FROM shift_bookings sb
             JOIN bookings b ON b.id = sb.id
             JOIN booking_totals bt ON bt.booking_id = b.id

@@ -24,7 +24,8 @@ public sealed partial class TreasuryRepository
         foreach (var shift in shifts)
         {
             var row = await DoctorRepairRowAsync(connection, null, shift, ct);
-            if (row.AllocatableAmount > 0 || row.ExecutedDue > 0 ||
+            if (row.AllocatableAmount > 0 || row.ClosureAmount > 0 ||
+                row.ExecutedDue > 0 ||
                 row.AdvanceUnallocated > 0 || row.SettlementUnallocated > 0)
                 rows.Add(row);
         }
@@ -51,7 +52,8 @@ public sealed partial class TreasuryRepository
             }
             var plan = await BuildDoctorAllocationPlanAsync(connection, tx, shift,
                 customerId, ct);
-            if (plan.SettlementVoucherInvalid || plan.Allocatable <= 0)
+            if (plan.SettlementVoucherInvalid ||
+                (plan.Allocatable <= 0 && plan.ClosureAdjustment == 0))
             {
                 result.Exceptions++;
                 continue;
@@ -62,6 +64,7 @@ public sealed partial class TreasuryRepository
             result.ShiftsApplied++;
             result.AllocationsCreated += applied.Count;
             result.AllocatedAmount += applied.Amount;
+            result.ClosedAmount += plan.ClosureAmount;
         }
         await tx.CommitAsync(ct);
         return result;
@@ -96,9 +99,13 @@ public sealed partial class TreasuryRepository
         var customerId = shift.ExternalDoctorCustomerId ?? Guid.Empty;
         var plan = await BuildDoctorAllocationPlanAsync(connection, tx, shift,
             customerId, ct);
+        var dueAfter = plan.Targets.Sum(t => t.DueAfter);
         var reason = plan.SettlementVoucherInvalid ? "settlement_voucher_invalid"
             : plan.Allocatable > 0 && plan.InvoiceRevenues > 0 ? "invoice_revenue_partial"
+            : plan.Allocatable > 0 && plan.ClosureAmount > 0 ? "eligible_with_share_closure"
             : plan.Allocatable > 0 ? "eligible"
+            : plan.ClosureAmount > 0 && dueAfter > 0 ? "share_closure_remaining_due"
+            : plan.ClosureAmount > 0 ? "doctor_share_closure"
             : plan.ExecutedDue > 0 ? "no_unallocated_source"
             : "no_executed_due";
         return new ExternalDoctorSettlementRepairRow
@@ -113,8 +120,29 @@ public sealed partial class TreasuryRepository
             SettlementUnallocated = plan.SettlementUnallocated,
             ExecutedDue = plan.ExecutedDue,
             AllocatableAmount = plan.Allocatable,
-            IsEligible = !plan.SettlementVoucherInvalid && plan.Allocatable > 0,
-            ReasonCode = reason
+            ClosureAmount = plan.ClosureAmount,
+            IsEligible = !plan.SettlementVoucherInvalid &&
+                (plan.Allocatable > 0 || plan.ClosureAdjustment != 0),
+            ReasonCode = reason,
+            Details = plan.Targets.Select(t =>
+                new ExternalDoctorSettlementRepairDetail
+                {
+                    BookingId = t.BookingId, BookingNo = t.BookingNo,
+                    GrossExecutedValue = t.GrossExecutedValue,
+                    EffectiveNetAmount = t.EffectiveNetAmount,
+                    PaidBefore = t.PaidAmount,
+                    DoctorAllocatedBefore = t.DoctorAllocatedBefore,
+                    SettledAmount = t.SettledAmount,
+                    ExistingClosureAmount = t.ExistingClosureAmount,
+                    DueBefore = t.ExecutedDue,
+                    AllocatableAmount = t.AllocatedAmount,
+                    ClosureAmount = Math.Max(t.ClosureToAdd, 0),
+                    DueAfter = t.DueAfter,
+                    ReasonCode = t.DueAfter > 0 ? "remaining_due_no_source"
+                        : t.ClosureToAdd > 0 ? "doctor_share_closure"
+                        : t.AllocatedAmount > 0 ? "eligible"
+                        : "no_executed_due"
+                }).ToList()
         };
     }
 

@@ -5,10 +5,11 @@ using Ubp.Core.Models;
 namespace Ubp.Infrastructure.Repositories;
 
 /// <summary>
-/// تخصيص دفعة/تسوية الدكتور الخارجي على حجوزاته — 0321. السندات كانت تسوّي
-/// حساب الشفت محاسبياً دون booking_payments، فبقي الحجز غير مسدد في
-/// تحصيلات مستحقة وتقرير الشفت والخدمات المحجوزة. التخصيص لا ينشئ تحصيلاً
-/// ولا إيراداً ولا يغير الخزينة/حساب الدكتور؛ يربط السند القائم بالحجز فقط.
+/// تخصيص دفعة/تسوية الدكتور الخارجي على حجوزاته — 0321، وإغلاق حصته غير
+/// المستحقة — 0324. قيمة الحجز إجمالية والتنفيذ الفعّال هو إيراد المركز
+/// الصحيح (350 مقابل 122.50)؛ الفرق حصة غير مستحقة على الدكتور تُغلق بسجل
+/// مستقل، لا دفعة ولا مصدر ناقص. التخصيص والإغلاق لا ينشئان تحصيلاً ولا
+/// إيراداً ولا يغيران الخزينة/حساب الدكتور.
 /// </summary>
 public sealed partial class TreasuryRepository
 {
@@ -23,8 +24,21 @@ public sealed partial class TreasuryRepository
     private sealed class DoctorAllocationTarget
     {
         public Guid BookingId { get; set; }
+        public string BookingNo { get; set; } = "";
         public decimal ExecutedDue { get; set; }
         public decimal RemainingDue { get; set; }
+        public decimal GrossExecutedValue { get; set; }
+        public decimal EffectiveNetAmount { get; set; }
+        public decimal PaidAmount { get; set; }
+        public decimal DoctorAllocatedBefore { get; set; }
+        public decimal SettledAmount { get; set; }
+        public decimal ExistingClosureAmount { get; set; }
+        public decimal ExistingShiftClosureAmount { get; set; }
+        public decimal ShareAmount { get; set; }
+        public decimal ClosureTarget { get; set; }
+        public decimal ClosureToAdd { get; set; }
+        public decimal AllocatedAmount { get; set; }
+        public decimal DueAfter { get; set; }
     }
 
     private sealed class DoctorAllocationPlan
@@ -37,7 +51,10 @@ public sealed partial class TreasuryRepository
         public bool SettlementVoucherInvalid { get; set; }
         public List<(DoctorAllocationSource Source, Guid BookingId, decimal Amount)>
             Lines { get; } = new();
+        public List<DoctorAllocationTarget> Targets { get; set; } = new();
         public decimal Allocatable => Lines.Sum(l => l.Amount);
+        public decimal ClosureAdjustment => Targets.Sum(t => t.ClosureToAdd);
+        public decimal ClosureAmount => Targets.Sum(t => Math.Max(t.ClosureToAdd, 0));
     }
 
     private static async Task<DoctorAllocationPlan> BuildDoctorAllocationPlanAsync(
@@ -124,7 +141,7 @@ public sealed partial class TreasuryRepository
 
         var executedTargets = (await connection.QueryAsync<DoctorAllocationTarget>(
             new CommandDefinition(DoctorTargetsSql + "\n" + """
-                WHERE b.id IN (SELECT booking_id FROM executed)
+                WHERE b.id IN (SELECT booking_id FROM effective)
                 ORDER BY e.first_at, b.booking_date, b.doc_no, b.id
                 """, DoctorTargetParams(shift, customerId), tx,
                 cancellationToken: ct))).ToList();
@@ -170,6 +187,27 @@ public sealed partial class TreasuryRepository
                     allocatedByBooking.GetValueOrDefault(target.BookingId),
                     advanceOnly: true);
         }
+
+        // إغلاق حصة الدكتور غير المستحقة — 0324: إجمالي المنفذ بسعر الحجز
+        // ناقص التنفيذ الفعّال (إيراد المركز الصحيح). لا يُغلق أكثر من
+        // المستحق الباقي بعد التخصيص، ولا يُستخدم فائض شفت آخر.
+        plan.Targets = executedTargets;
+        foreach (var target in executedTargets)
+        {
+            target.AllocatedAmount = plan.Lines
+                .Where(l => l.BookingId == target.BookingId).Sum(l => l.Amount);
+            var dueAfterAllocation = Math.Max(
+                target.ExecutedDue - target.AllocatedAmount, 0);
+            target.ShareAmount = Math.Max(
+                target.GrossExecutedValue - target.EffectiveNetAmount, 0);
+            target.ClosureTarget = Math.Min(target.ShareAmount,
+                target.ExistingShiftClosureAmount + dueAfterAllocation);
+            target.ClosureToAdd = Math.Round(
+                target.ClosureTarget - target.ExistingShiftClosureAmount, 2,
+                MidpointRounding.AwayFromZero);
+            target.DueAfter = Math.Max(
+                dueAfterAllocation - target.ClosureToAdd, 0);
+        }
         return plan;
     }
 
@@ -179,40 +217,6 @@ public sealed partial class TreasuryRepository
         openedAt = shift.OpenedAt, until = shift.ClosedAt
     };
 
-    private const string DoctorTargetsSql = """
-        WITH executed AS (
-            SELECT be.booking_id, MIN(be.created_at) AS first_at
-            FROM booking_executions be
-            JOIN bookings b ON b.id = be.booking_id
-            WHERE b.customer_id = @customerId AND be.branch_id = @branchId
-              AND be.status IN ('draft', 'posted')
-              AND (be.shift_id = @shiftId
-                   OR (be.shift_id IS NULL AND be.created_at >= @openedAt
-                       AND (@until::timestamptz IS NULL
-                            OR be.created_at <= @until::timestamptz)))
-            GROUP BY be.booking_id
-        ), totals AS (
-            SELECT b.id AS booking_id,
-                   LEAST(GREATEST(COALESCE((
-                       SELECT SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
-                                         + l.settled_qty) * l.unit_price, 2))
-                       FROM booking_lines l WHERE l.booking_id = b.id), 0), 0),
-                       b.total_amount) AS executed_value,
-                   bb.paid_amount, b.settled_amount, bb.remaining_amount
-            FROM bookings b
-            JOIN v_customer_booking_balances bb ON bb.booking_id = b.id
-            WHERE b.branch_id = @branchId AND b.customer_id = @customerId
-              AND b.status NOT IN ('cancelled', 'reversed')
-        )
-        SELECT b.id AS BookingId,
-               GREATEST(t.executed_value - t.paid_amount - t.settled_amount, 0)
-                   AS ExecutedDue,
-               t.remaining_amount AS RemainingDue
-        FROM bookings b
-        JOIN totals t ON t.booking_id = b.id
-        JOIN v_customer_booking_balances bb ON bb.booking_id = b.id
-        LEFT JOIN executed e ON e.booking_id = b.id
-        """;
 
     private static async Task<(int Count, decimal Amount)> ApplyDoctorAllocationPlanAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, ShiftRow shift,
@@ -253,6 +257,20 @@ public sealed partial class TreasuryRepository
                 bookingId = line.BookingId, voucherId = line.Source.VoucherId,
                 amount = line.Amount, userId, notes, shiftId = shift.Id,
                 kind = line.Source.Kind
+            }, tx, cancellationToken: ct));
+        }
+        foreach (var target in plan.Targets.Where(t => t.ClosureToAdd != 0))
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO external_doctor_booking_closures
+                    (id, shift_id, booking_id, amount, created_by)
+                VALUES (@id, @shiftId, @bookingId, @amount, @userId)
+                ON CONFLICT (shift_id, booking_id) DO UPDATE
+                SET amount = EXCLUDED.amount, updated_at = now()
+                """, new
+            {
+                id = Guid.CreateVersion7(), shiftId = shift.Id,
+                bookingId = target.BookingId, amount = target.ClosureTarget, userId
             }, tx, cancellationToken: ct));
         }
         return (plan.Lines.Count, plan.Allocatable);

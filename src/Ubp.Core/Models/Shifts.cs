@@ -137,8 +137,32 @@ public sealed class ExternalDoctorSettlementRepairRow
     public decimal SettlementUnallocated { get; set; }
     public decimal ExecutedDue { get; set; }
     public decimal AllocatableAmount { get; set; }
+    /// <summary>حصة الدكتور غير المستحقة التي ستُغلق (لا دفعة ولا مصدر ناقص) — 0324.</summary>
+    public decimal ClosureAmount { get; set; }
     public bool IsEligible { get; set; }
     /// <summary>مفتاح سبب الاستثناء/الحالة لترجمته في الشاشة.</summary>
+    public string ReasonCode { get; set; } = "";
+    public List<ExternalDoctorSettlementRepairDetail> Details { get; set; } = new();
+}
+
+/// <summary>تفصيل حجز واحد في معاينة إصلاح تسوية الدكتور الخارجي — 0324.</summary>
+public sealed class ExternalDoctorSettlementRepairDetail
+{
+    public Guid BookingId { get; set; }
+    public string BookingNo { get; set; } = "";
+    /// <summary>قيمة المنفذ الإجمالية بسعر الحجز (350 في حالة BK-2026-000034).</summary>
+    public decimal GrossExecutedValue { get; set; }
+    /// <summary>التنفيذ الفعّال/إيراد المركز الصحيح (122.50 في الحالة نفسها).</summary>
+    public decimal EffectiveNetAmount { get; set; }
+    public decimal PaidBefore { get; set; }
+    public decimal DoctorAllocatedBefore { get; set; }
+    public decimal SettledAmount { get; set; }
+    public decimal ExistingClosureAmount { get; set; }
+    public decimal DueBefore { get; set; }
+    public decimal AllocatableAmount { get; set; }
+    /// <summary>باقي قيمة الحجز غير المستحق على الدكتور ويُغلق كحصة — 0324.</summary>
+    public decimal ClosureAmount { get; set; }
+    public decimal DueAfter { get; set; }
     public string ReasonCode { get; set; } = "";
 }
 
@@ -147,6 +171,7 @@ public sealed class ExternalDoctorSettlementRepairResult
     public int ShiftsApplied { get; set; }
     public int AllocationsCreated { get; set; }
     public decimal AllocatedAmount { get; set; }
+    public decimal ClosedAmount { get; set; }
     public int Exceptions { get; set; }
 }
 
