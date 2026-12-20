@@ -2,6 +2,7 @@ using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
+using Ubp.Core.Security;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -67,6 +68,15 @@ public sealed partial class ExternalDoctorShiftTests
             r => r.BookingLineId == booking.LineId);
         Assert.Equal(122.50m, row.PaidAmount);
         Assert.Equal(0m, row.UncollectedValue);
+        // قيمة الجلسة نفسها بحسب آخر تنفيذ فعّال، لا قيمة الحجز الأصلية.
+        Assert.Equal(350m, row.UnitPrice);
+        Assert.Equal(122.50m, row.EffectiveUnitPrice);
+        Assert.Equal(122.50m, row.EffectiveBookingValue);
+        Assert.Equal(122.50m, row.EffectiveExecutedValue);
+        var paymentDetail = await _db.Reservations()
+            .GetPaymentDetailAsync(actor, booking.LineId);
+        Assert.Equal(122.50m, paymentDetail!.ServiceValue);
+        Assert.Equal(0m, paymentDetail.DueAmount);
         var report = await _db.TreasuryService().GetShiftReportAsync(actor, shift.Id);
         Assert.Equal(122.50m, report.RevenuesTotal);
         Assert.Equal(122.50m, report.CollectionsTotal);
@@ -227,4 +237,5 @@ public sealed partial class ExternalDoctorShiftTests
         Assert.Equal(122.50m, await AllocatedAsync(booking.BookingId));
         Assert.Equal(227.50m, await ClosedShareAsync(booking.BookingId));
     }
+
 }

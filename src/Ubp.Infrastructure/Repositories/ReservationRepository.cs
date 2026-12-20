@@ -40,7 +40,13 @@ public sealed partial class ReservationRepository : IReservationRepository
         r.warehouse_id AS WarehouseId, r.warehouse_name AS WarehouseName, r.booked_qty AS BookedQty,
         r.reserved_qty AS ReservedQty, r.consumed_qty AS ConsumedQty, r.settled_qty AS SettledQty,
         r.remaining_qty AS RemainingQty, r.unit_price AS UnitPrice,
-        r.remaining_value AS RemainingValue
+        r.remaining_value AS RemainingValue,
+        r.effective_executed_qty AS EffectiveExecutedQty,
+        r.effective_executed_value AS EffectiveExecutedValue,
+        r.executed_unit_price AS ExecutedUnitPrice,
+        r.effective_booking_value AS EffectiveBookingValue,
+        r.effective_unit_price AS EffectiveUnitPrice,
+        r.has_effective_price_variance AS HasEffectivePriceVariance
         """;
 
     private const string Filter = """
@@ -109,7 +115,7 @@ public sealed partial class ReservationRepository : IReservationRepository
         var head = await connection.QuerySingleOrDefaultAsync<PaymentDetail>(new CommandDefinition("""
             SELECT r.booking_no AS BookingNo, r.customer_name AS CustomerName,
                    r.item_name AS ItemName,
-                   (r.booked_qty * r.unit_price - COALESCE((
+                   (r.effective_booking_value - COALESCE((
                        SELECT SUM(a.transfer_value)
                        FROM service_transfer_paid_allocations a
                        WHERE a.source_booking_line_id = r.booking_line_id

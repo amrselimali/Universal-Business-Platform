@@ -2502,6 +2502,8 @@
   "qa.live_findings": "findings",
   "reservations.unit_price": "Unit price",
   "reservations.booking_value": "Booking value",
+  "reservations.executed_unit_price": "Executed price",
+  "reservations.remaining_unit_price": "Remaining price",
   "consumption.title": "Consumed quantity details",
   "consumption.total": "Total consumed",
   "consumption.source": "Source",

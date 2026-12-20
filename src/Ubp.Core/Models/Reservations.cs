@@ -33,8 +33,21 @@ public sealed class ReservationRow
     public decimal ConsumedQty { get; set; }
     public decimal SettledQty { get; set; }
     public decimal RemainingQty { get; set; }
+    /// <summary>سعر وحدة الحجز الأصلي، وهو سعر المتبقي غير المنفذ.</summary>
     public decimal UnitPrice { get; set; }
     public decimal RemainingValue { get; set; }
+    /// <summary>كمية التنفيذ الفعّال بعد استبعاد الأصل المعكوس والعكسي.</summary>
+    public decimal EffectiveExecutedQty { get; set; }
+    /// <summary>قيمة المنفذ بآخر تعديل فعّال، والمفوتر/المسوّى بالسعر الأصلي.</summary>
+    public decimal EffectiveExecutedValue { get; set; }
+    /// <summary>متوسط سعر وحدة التنفيذ الفعّال عند وجود تنفيذ.</summary>
+    public decimal? ExecutedUnitPrice { get; set; }
+    /// <summary>قيمة الحجز المعروضة: متبقٍ بالسعر الأصلي + منفذ فعّال.</summary>
+    public decimal EffectiveBookingValue { get; set; }
+    /// <summary>متوسط سعر الوحدة المتسق مع قيمة الحجز الفعّالة.</summary>
+    public decimal EffectiveUnitPrice { get; set; }
+    /// <summary>سعر التنفيذ يختلف عن سعر المتبقي أو بين التنفيذات.</summary>
+    public bool HasEffectivePriceVariance { get; set; }
     public decimal PaidAmount { get; set; }
     /// <summary>المتبقي غير المحصل من قيمة الخدمة = قيمة الحجز − المسدد للخدمة.</summary>
     public decimal UncollectedValue { get; set; }

@@ -85,8 +85,17 @@ else
                                Disabled="@(context.ConsumedQty == 0)"
                                OnClick="@(() => ShowConsumptionAsync(context))">@Fmt.Decimal(context.ConsumedQty)</MudButton></MudTd>
                 <MudTd><strong>@Fmt.Decimal(context.RemainingQty)</strong></MudTd>
-                <MudTd Class="d-none d-lg-table-cell" Align="Right">@Fmt.Decimal(context.UnitPrice)</MudTd>
-                <MudTd Align="Right">@Fmt.Decimal(context.BookedQty * context.UnitPrice)</MudTd>
+                <MudTd Class="d-none d-lg-table-cell" Align="Right">
+                    <div>@Fmt.Decimal(context.EffectiveUnitPrice)</div>
+                    @if (context.HasEffectivePriceVariance && context.RemainingQty > 0)
+                    {
+                        <div class="ubp-cell-sub">
+                            @T.T("reservations.executed_unit_price") @Fmt.Decimal(context.ExecutedUnitPrice)
+                            • @T.T("reservations.remaining_unit_price") @Fmt.Decimal(context.UnitPrice)
+                        </div>
+                    }
+                </MudTd>
+                <MudTd Align="Right">@Fmt.Decimal(context.EffectiveBookingValue)</MudTd>
                 <MudTd Align="Right">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.ReceiptLong"

@@ -2524,6 +2524,8 @@
   "qa.live_seq_scan": "مسح متسلسل / بالفهرس",
   "reservations.unit_price": "سعر الوحدة",
   "reservations.booking_value": "قيمة الحجز",
+  "reservations.executed_unit_price": "سعر المنفذ",
+  "reservations.remaining_unit_price": "سعر المتبقي",
   "consumption.title": "تفاصيل الكمية المستهلكة",
   "consumption.total": "إجمالي المستهلك",
   "consumption.source": "المصدر",
