@@ -240,6 +240,24 @@ a { color: inherit; text-decoration: none; }
 .ubp-shift-report .ubp-legend-treatment { background: #D97706; }
 /* صفوف أقصر: بادنج عمودي 2px لخلايا كل جداول التقرير (الطباعة عندها 1px بـ !important فمبتتأثرش). */
 .ubp-shift-report .mud-table .mud-table-cell { padding-top: 2px; padding-bottom: 2px; }
+/* Audit checkbox: fixed to the box itself (20px glyph + 2px press padding each side),
+   never stretching with its table column in RTL or LTR. The saving spinner overlays
+   the box instead of widening the row while a mark is being saved. */
+.ubp-shift-audit-checkbox {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    flex: 0 0 24px; width: 24px; min-width: 24px; max-width: 24px; height: 24px;
+    margin-inline-end: 2px; vertical-align: middle;
+}
+.ubp-shift-audit-checkbox .mud-checkbox { margin: 0; width: 24px; height: 24px; }
+.ubp-shift-audit-checkbox .mud-checkbox > .mud-icon-button {
+    width: 24px; height: 24px; padding: 2px; flex: 0 0 24px;
+}
+.ubp-shift-audit-checkbox .mud-checkbox .mud-icon-root { width: 20px; height: 20px; font-size: 20px; }
+.ubp-shift-audit-checkbox .mud-checkbox-span { display: none; }
+.ubp-shift-audit-checkbox .ubp-shift-audit-saving {
+    position: absolute; inset: 4px; width: 16px !important; height: 16px !important;
+    pointer-events: none;
+}
 
 /* طھظ‚ط±ظٹط± ط§ظ„ط´ظپطھ: ظƒظ„ ط®ظ„ظٹط© ظپظٹ ط³ط·ط± ظˆط§ط­ط¯ ط¨ظ„ط§ ط§ظ„طھظپط§ظپطŒ ظˆط§ظ„ط£ط¹ظ…ط¯ط© ط¨ط¹ط±ط¶ ظ…ط­طھظˆط§ظ‡ط§ â€” 0104 */
 .ubp-shift-report .mud-table-container { overflow-x: auto; }

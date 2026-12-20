@@ -1,6 +1,6 @@
 @inherits ComponentBase
 
-<span class="d-inline-flex align-center ubp-print-hide" style="gap:1px">
+<span class="ubp-shift-audit-checkbox ubp-print-hide">
     <MudTooltip Text="@TooltipText">
         <MudCheckBox T="bool" Value="@_marked" Dense="true" Size="Size.Small"
                      Color="Color.Primary" aria-label="@TooltipText"
@@ -9,6 +9,6 @@
     </MudTooltip>
     @if (_saving)
     {
-        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+        <MudProgressCircular Class="ubp-shift-audit-saving" Size="Size.Small" Indeterminate="true" />
     }
 </span>
