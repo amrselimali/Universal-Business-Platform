@@ -109,6 +109,10 @@ public sealed class ShiftMeterMovementRow
     public decimal AdjustmentTotal { get; set; }
     /// <summary>draft إذا كان أي قيد تسوية مسودة، وإلا posted — 0233.</summary>
     public string? AdjustmentEntryStatus { get; set; }
+    // ---- علامة Audit (0319): الهوية عداد+فرع+شفت ----
+    public bool AuditMarked { get; set; }
+    public string? AuditMarkedByName { get; set; }
+    public DateTimeOffset? AuditMarkedAt { get; set; }
 }
 
 public sealed class ShiftReviewItem

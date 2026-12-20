@@ -9,6 +9,8 @@ public static class ShiftAuditSections
     public const string Expenses = "expenses";
     /// <summary>جزء أرصدة/عدّ الخزائن.</summary>
     public const string CashCounts = "cash_counts";
+    /// <summary>جزء رصيد عدادات الأجهزة.</summary>
+    public const string Meters = "meters";
 }
 
 /// <summary>

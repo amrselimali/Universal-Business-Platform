@@ -145,11 +145,13 @@
     <MudDivider Class="my-2" />
 
     <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-meters">@T.T("treasury.meter_balance")</MudText>
-    <MudTable Items="Report.Meters" Dense="true" Elevation="0" Class="ubp-table ubp-shift-meters">
+    <MudTable Items="Report.Meters" Dense="true" Elevation="0" Class="@($"ubp-table ubp-shift-meters{(ShowAudit ? " ubp-has-audit" : "")}")">
         <ColGroup>
+            @if (ShowAudit) { <col class="ubp-audit-col" /> }
             <col /><col /><col /><col /><col /><col /><col />
         </ColGroup>
         <HeaderContent>
+            @if (ShowAudit) { <MudTh Class="ubp-shift-audit-cell" Style="width:24px"></MudTh> }
             <MudTh Style="width:24%">@T.T("assets.meter")</MudTh>
             <MudTh Style="width:12%" Align="Right">@T.T("treasury.meter_opening")</MudTh>
             <MudTh Style="width:12%" Align="Right">@T.T("treasury.meter_consumed")</MudTh>
@@ -159,7 +161,11 @@
             <MudTh Style="width:14%" Align="Right">@T.T("treasury.meter_adjust")</MudTh>
         </HeaderContent>
         <RowTemplate>
-            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.Code — @context.NameAr">@context.Code — @context.NameAr</span></MudTd>
+            @if (ShowAudit)
+            {
+                <MudTd Class="ubp-shift-audit-cell"><ShiftAuditCheckbox ShiftId="Report.Shift.Id" Section="@ShiftAuditSections.Meters" RowKey="@("meter:" + context.AssetId)" Marked="context.AuditMarked" MarkedByName="@context.AuditMarkedByName" MarkedAt="context.AuditMarkedAt" Disabled="@(!AuditEditable)" /></MudTd>
+            }
+            <MudTd Class="ubp-shift-name-cell"><span class="ubp-shift-name-flex"><span class="ubp-ellipsis" title="@context.Code — @context.NameAr">@context.Code — @context.NameAr</span></span></MudTd>
             <MudTd Align="Right">@context.Opening.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.Consumed.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.Closing.ToString("N2")</MudTd>

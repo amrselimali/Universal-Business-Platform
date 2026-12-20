@@ -404,11 +404,13 @@ a { color: inherit; text-decoration: none; }
     .ubp-shift-report .ubp-has-audit.ubp-shift-collections tbody td:nth-child(2),
     .ubp-shift-report .ubp-has-audit.ubp-shift-collections tbody td:nth-child(8),
     .ubp-shift-report .ubp-has-audit.ubp-shift-cash tbody td:nth-child(2),
-    .ubp-shift-report .ubp-has-audit.ubp-shift-expenses tbody td:nth-child(2) { white-space: nowrap !important; }
+    .ubp-shift-report .ubp-has-audit.ubp-shift-expenses tbody td:nth-child(2),
+    .ubp-shift-report .ubp-has-audit.ubp-shift-meters tbody td:nth-child(2) { white-space: nowrap !important; }
     .ubp-shift-report .ubp-has-audit.ubp-shift-collections tbody td:nth-child(2) .ubp-ellipsis,
     .ubp-shift-report .ubp-has-audit.ubp-shift-collections tbody td:nth-child(8) .ubp-ellipsis,
     .ubp-shift-report .ubp-has-audit.ubp-shift-cash tbody td:nth-child(2) .ubp-ellipsis,
-    .ubp-shift-report .ubp-has-audit.ubp-shift-expenses tbody td:nth-child(2) .ubp-ellipsis {
+    .ubp-shift-report .ubp-has-audit.ubp-shift-expenses tbody td:nth-child(2) .ubp-ellipsis,
+    .ubp-shift-report .ubp-has-audit.ubp-shift-meters tbody td:nth-child(2) .ubp-ellipsis {
         display: block; white-space: nowrap !important;
         overflow: hidden; text-overflow: ellipsis;
     }

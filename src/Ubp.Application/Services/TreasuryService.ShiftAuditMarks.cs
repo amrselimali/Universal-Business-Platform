@@ -37,6 +37,8 @@ public sealed partial class TreasuryService
                 report.Expenses.Any(e => e.AuditKey == rowKey),
             ShiftAuditSections.CashCounts =>
                 report.CashCounts.Any(c => "treasury:" + c.TreasuryId == rowKey),
+            ShiftAuditSections.Meters =>
+                report.Meters.Any(m => "meter:" + m.AssetId == rowKey),
             _ => false
         };
         if (!known)
@@ -85,6 +87,12 @@ public sealed partial class TreasuryService
             count.AuditMarked = false;
             count.AuditMarkedByName = null;
             count.AuditMarkedAt = null;
+        }
+        foreach (var meter in report.Meters)
+        {
+            meter.AuditMarked = false;
+            meter.AuditMarkedByName = null;
+            meter.AuditMarkedAt = null;
         }
     }
 }

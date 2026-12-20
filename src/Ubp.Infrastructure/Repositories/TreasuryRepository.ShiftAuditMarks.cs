@@ -79,7 +79,7 @@ public sealed partial class TreasuryRepository
     }
 
     /// <summary>
-    /// توزيع علامات Audit المحفوظة على صفوف التقرير الثلاثة بهوياتها الثابتة —
+    /// توزيع علامات Audit المحفوظة على صفوف التقرير الأربعة بهوياتها الثابتة —
     /// لشفت مغلق تحت المراجعة أو معتمدها فقط؛ المفتوح لا تُحمَّل علاماته أصلاً.
     /// </summary>
     private async Task ApplyShiftAuditMarksAsync(ShiftReport report, CancellationToken ct)
@@ -115,6 +115,14 @@ public sealed partial class TreasuryRepository
                 count.AuditMarked = mark.IsMarked;
                 count.AuditMarkedByName = mark.MarkedByName;
                 count.AuditMarkedAt = mark.MarkedAt;
+            }
+        foreach (var meter in report.Meters)
+            if (byKey.TryGetValue((ShiftAuditSections.Meters,
+                    "meter:" + meter.AssetId), out var mark))
+            {
+                meter.AuditMarked = mark.IsMarked;
+                meter.AuditMarkedByName = mark.MarkedByName;
+                meter.AuditMarkedAt = mark.MarkedAt;
             }
     }
 }
