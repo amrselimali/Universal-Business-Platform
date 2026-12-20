@@ -103,6 +103,12 @@ public partial interface ITreasuryRepository : IShiftGate
     Task<ShiftOpeningBalances> GetShiftOpeningBalancesAsync(Guid branchId,
         CancellationToken ct = default);
     Task<ShiftReport> GetShiftReportAsync(Guid shiftId, CancellationToken ct = default);
+    /// <summary>حفظ لقطة الرصيد الحالي لشفت قديم مغلق بلا لقطة عند أول فتح لتقريره — 0318.</summary>
+    Task EnsureLegacyShiftBalanceSnapshotAsync(Guid shiftId, Guid userId,
+        CancellationToken ct = default);
+    /// <summary>رصيد عميل من تقرير شفت: حي للمفتوح ولقطة محفوظة للمغلق — 0318.</summary>
+    Task<CustomerServiceBalance?> GetShiftCustomerBalanceAsync(Guid shiftId,
+        Guid customerId, Guid userId, CancellationToken ct = default);
     Task<IReadOnlyList<ShiftReviewItem>> ListReviewItemsAsync(Guid shiftId,
         CancellationToken ct = default);
     /// <summary>الحركات المسودة المعلّقة على الشفت والتي تُرحَّل عند اعتماد المراجعة — 0220.</summary>

@@ -24,6 +24,9 @@
                     @T.T("common.branch"): <b>@_balance.BranchName</b>
                 </MudText>
             </div>
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                @SourceBanner()
+            </MudAlert>
             <MudText Typo="Typo.caption" Class="ubp-muted d-block mb-3">
                 @T.T("customer_balance.hint")
             </MudText>

@@ -99,6 +99,18 @@ public sealed partial class TreasuryRepository
         // 0281: لقطة حالة سداد الخدمات المحجوزة عند الإغلاق المبدئي (لا تتغير بعدها).
         await SnapshotServiceStatusAsync(connection, tx, shiftId, userId, ct);
 
+        // 0318: لقطة رصيد عملاء التقرير لحظة الإغلاق، داخل معاملة الإغلاق
+        // نفسها — إما يغلق الشفت ولقطته معاً أو يتراجعان معاً.
+        var closedAtUtc = await connection.ExecuteScalarAsync<DateTime>(
+            new CommandDefinition(
+                "SELECT closed_at FROM cashier_shifts WHERE id = @shiftId",
+                new { shiftId }, tx, cancellationToken: ct));
+        var closedAt = new DateTimeOffset(
+            DateTime.SpecifyKind(closedAtUtc, DateTimeKind.Utc));
+        await CaptureShiftBalanceSnapshotAsync(connection, tx, shiftId,
+            shift.BranchId, shift.OpenedAt, closedAt, closedAt, userId,
+            "close", ct);
+
         await tx.CommitAsync(ct);
         return (await GetShiftAsync(shiftId, ct))!;
     }

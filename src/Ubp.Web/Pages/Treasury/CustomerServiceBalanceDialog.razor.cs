@@ -8,16 +8,17 @@ using Ubp.Web.Services;
 namespace Ubp.Web.Pages.Treasury;
 
 /// <summary>
-/// رصيد عميل من الخدمات في فرع الشفت — يُجلب من السيرفر عند فتح الحوار فقط
-/// (زر الرصيد في تقرير الشفت)، بلا تحميل مسبق لأرصدة كل العملاء وبلا كاش بيانات.
+/// رصيد عميل من تقرير شفت — يُجلب من السيرفر عند فتح الحوار فقط: حي لحظة
+/// الضغط إن كان الشفت مفتوحاً، ولقطة محفوظة عند إغلاقه إن كان مغلقاً،
+/// بلا تحميل مسبق لأرصدة كل العملاء وبلا كاش بيانات.
 /// </summary>
 public partial class CustomerServiceBalanceDialog
 {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
-    [Parameter] public Guid BranchId { get; set; }
+    [Parameter] public Guid ShiftId { get; set; }
     [Parameter] public Guid CustomerId { get; set; }
 
-    [Inject] private ReservationService Reservations { get; set; } = default!;
+    [Inject] private TreasuryService Treasury { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
 
@@ -30,13 +31,27 @@ public partial class CustomerServiceBalanceDialog
         try
         {
             var actor = await UserContext.RequireAsync();
-            _balance = await Reservations.GetCustomerServiceBalanceAsync(
-                actor, BranchId, CustomerId);
+            _balance = await Treasury.GetShiftCustomerBalanceAsync(
+                actor, ShiftId, CustomerId);
         }
         catch (AppException ex) { _error = T.T(ex.Code); }
         catch (Exception) { _error = T.T("customer_balance.load_error"); }
         finally { _loading = false; }
     }
+
+    /// <summary>بيان مصدر الرصيد وتاريخه حتى لا يُظن الحي لقطة ولا العكس.</summary>
+    private string SourceBanner() => _balance?.Source switch
+    {
+        CustomerBalanceSources.CloseSnapshot => T.T(
+            "customer_balance.saved_at_close",
+            _balance.CapturedAt is { } at ? Fmt.DateTime(at) : "—"),
+        CustomerBalanceSources.LegacySnapshot => T.T(
+            "customer_balance.saved_legacy",
+            _balance.CapturedAt is { } at ? Fmt.DateTime(at) : "—"),
+        CustomerBalanceSources.LiveNotInSnapshot =>
+            T.T("customer_balance.not_in_snapshot"),
+        _ => T.T("customer_balance.live_now")
+    };
 
     private void Close() => MudDialog.Close();
 }

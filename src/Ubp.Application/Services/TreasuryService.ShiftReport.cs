@@ -17,8 +17,33 @@ public sealed partial class TreasuryService
         await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.View, ct: ct);
         var report = await _treasury.GetShiftReportAsync(shiftId, ct);
         BranchScope.Ensure(actor, report.Shift.BranchId);
+        // 0318: شفت قديم مغلق بلا لقطة رصيد عملاء تُحفظ له لقطة الرصيد
+        // الحالي عند أول فتح لتقريره ثم تثبت — إضافة فقط، بلا تغيير حساب
+        // أو اعتماد، وذرياً بلا تكرار عند فتح متزامن.
+        if (report.Shift.Status == ShiftStatuses.Closed)
+            await _treasury.EnsureLegacyShiftBalanceSnapshotAsync(
+                shiftId, actor.UserId, ct);
         await ApplyAuditVisibilityAsync(actor, report, ct);
         return report;
+    }
+
+    /// <summary>
+    /// رصيد عميل من تقرير شفت بعينه: المفتوح حي لحظة الضغط، والمغلق لقطته
+    /// المحفوظة عند إغلاقه فقط. نفس صلاحية عرض الشفتات ونطاق فرع الشفت،
+    /// بلا صلاحية جديدة.
+    /// </summary>
+    public async Task<CustomerServiceBalance> GetShiftCustomerBalanceAsync(
+        ActorContext actor, Guid shiftId, Guid customerId,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+            ActionCodes.View, ct: ct);
+        var shift = await _treasury.GetShiftAsync(shiftId, ct)
+                    ?? throw new NotFoundAppException();
+        BranchScope.Ensure(actor, shift.BranchId);
+        return await _treasury.GetShiftCustomerBalanceAsync(
+                   shiftId, customerId, actor.UserId, ct)
+               ?? throw new NotFoundAppException();
     }
 
     public async Task<IReadOnlyList<ShiftReviewItem>> ListReviewItemsAsync(ActorContext actor,

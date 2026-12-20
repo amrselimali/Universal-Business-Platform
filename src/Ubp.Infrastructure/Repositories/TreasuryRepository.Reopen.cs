@@ -56,6 +56,13 @@ public sealed partial class TreasuryRepository
             throw new ValidationAppException("validation.shift_already_open");
         }
 
+        // 0318: إعادة الفتح تجعل لقطة رصيد العملاء جيلاً سابقاً غير حالي
+        // بلا حذف — العرض حي أثناء الفتح، وإعادة الإغلاق جيل جديد.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE shift_customer_balance_snapshots SET is_current = false
+            WHERE shift_id = @shiftId AND is_current
+            """, new { shiftId }, tx, cancellationToken: ct));
+
         // 0281: إعادة الفتح تُلغي لقطة حالة سداد الخدمات — تُعاد عند الإغلاق التالي.
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM shift_service_status WHERE shift_id = @shiftId", new { shiftId }, tx,

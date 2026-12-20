@@ -13,6 +13,8 @@ public partial class ShiftReportCustomerCell
 {
     [Parameter] public ShiftCollectionRow Row { get; set; } = new();
     [Parameter] public Guid BranchId { get; set; }
+    /// <summary>الشفت صاحب التقرير: رصيده حي إن مفتوحاً ولقطة إغلاقه إن مغلقاً.</summary>
+    [Parameter] public Guid ShiftId { get; set; }
     [Parameter] public bool PrintMode { get; set; }
     [Inject] private IDialogService Dialogs { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
@@ -23,7 +25,7 @@ public partial class ShiftReportCustomerCell
         await Dialogs.ShowAsync<CustomerServiceBalanceDialog>(
             T.T("customer_balance.title"), new DialogParameters
             {
-                ["BranchId"] = BranchId,
+                ["ShiftId"] = ShiftId,
                 ["CustomerId"] = customerId
             }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
     }
