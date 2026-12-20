@@ -2,11 +2,12 @@
 @inject UiCulture T
 
 <MudThemeProvider />
-<MudPopoverProvider />
-<MudDialogProvider CloseButton="true" />
 <MudSnackbarProvider />
 
+@* Dialog/Popover providers inside RTL so dialogs get mud-dialog-rtl in Arabic. *@
 <MudRTLProvider RightToLeft="@T.IsRtl">
+    <MudPopoverProvider />
+    <MudDialogProvider CloseButton="true" />
     <div class="ubp-empty-layout">
         @Body
     </div>

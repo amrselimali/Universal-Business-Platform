@@ -9,11 +9,14 @@
 
 <MudThemeProvider Theme="_theme" />
 <style>:root { --ubp-primary: @_primaryColor; --ubp-primary-dark: @_primaryColor; }</style>
-<MudPopoverProvider />
-<MudDialogProvider MaxWidth="MaxWidth.Medium" CloseButton="true" />
 <MudSnackbarProvider />
 
+@* Popover/Dialog providers inside the RTL provider: outside it, dialogs never
+   got the mud-dialog-rtl class, so in Arabic the close button stayed on the
+   right under the long shift-report title and clipped its first line. *@
 <MudRTLProvider RightToLeft="@T.IsRtl">
+    <MudPopoverProvider />
+    <MudDialogProvider MaxWidth="MaxWidth.Medium" CloseButton="true" />
     <MudLayout>
         @if (_actor is not null)
         {

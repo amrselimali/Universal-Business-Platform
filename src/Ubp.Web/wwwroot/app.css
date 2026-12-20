@@ -166,6 +166,10 @@ a { color: inherit; text-decoration: none; }
 
 /* طھطµط¯ظٹط±/ط·ط¨ط§ط¹ط© طھظ‚ط±ظٹط± ط§ظ„ط´ظپطھ (PDF ظ…ظ† ظ†ط§ظپط°ط© ط§ظ„ط·ط¨ط§ط¹ط©) â€” 0094 */
 .ubp-print-page { padding: 16px; background: #fff; }
+/* Report content inset from the dialog edge so right-aligned Arabic section
+   titles/totals never sit flush against (or clip at) the dialog boundary.
+   Print overrides this with its own mm padding. */
+.ubp-shift-report { box-sizing: border-box; width: 100%; min-width: 0; padding-inline: 2px; }
 .ubp-shift-report-head {
     margin-bottom: 10px; padding-bottom: 6px;
     border-bottom: 2px solid var(--ubp-primary);
@@ -268,6 +272,16 @@ a { color: inherit; text-decoration: none; }
 }
 .ubp-shift-report .ubp-shift-name-flex > .mud-tooltip-root,
 .ubp-shift-report .ubp-shift-name-flex > .mud-icon-button { flex: 0 0 auto; }
+/* The generic 96px width for numeric inputs in report cells
+   (.ubp-shift-report .mud-table-cell .mud-input-control below) must not apply to
+   the Audit checkbox: it made the inner control 96px wide inside the 24px column
+   and RTL flex pushed the glyph past the table/dialog edge while its tooltip
+   still showed — the box looked clipped at the far right of the dialog. */
+.ubp-shift-audit-checkbox .mud-tooltip-root,
+.ubp-shift-audit-checkbox .mud-input-control,
+.ubp-shift-audit-checkbox .mud-input-control-input-container {
+    width: 24px !important; min-width: 24px; max-width: 24px; flex: 0 0 24px;
+}
 .ubp-shift-audit-checkbox .mud-checkbox { margin: 0; width: 24px; height: 24px; }
 .ubp-shift-audit-checkbox .mud-checkbox > .mud-icon-button {
     width: 24px; height: 24px; padding: 2px; flex: 0 0 24px;
