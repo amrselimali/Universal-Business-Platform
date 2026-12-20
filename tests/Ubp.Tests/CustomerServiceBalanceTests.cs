@@ -10,8 +10,8 @@ namespace Ubp.Tests;
 
 /// <summary>
 /// زر رصيد العميل في تقرير الشفت: رصيد الخدمات في فرع الشفت بنفس منطق شاشة
-/// الخدمات المحجوزة — كمية متبقية، و«ليه» مدفوع مقدماً/زيادة، و«عليه» غير محصل،
-/// باتجاهين منفصلين لا يُخصم أحدهما من الآخر.
+/// الخدمات المحجوزة — كمية متبقية وعمود «مبالغ غير مسددة» موقّع: موجب لغير
+/// المسدد، وصفر للمسدد حتى مع كمية متبقية مدفوعة، وسالب للزيادة المدفوعة فقط.
 /// </summary>
 public sealed class CustomerServiceBalanceTests : IClassFixture<TestDb>
 {
@@ -119,22 +119,31 @@ public sealed class CustomerServiceBalanceTests : IClassFixture<TestDb>
         Assert.Equal("فرع رصيد عميل MAIN", balance.BranchName);
         Assert.Equal(4, balance.Rows.Count);
 
+        // مسدد كاملاً وله كمية متبقية مدفوعة 100: «مبالغ غير مسددة» صفر لا سالب.
         var rowA = Assert.Single(balance.Rows, r => r.ItemId == prepaid.Id);
-        Assert.Equal((10m, 100m, 0m),
-            (rowA.RemainingQty, rowA.DueToCustomer, rowA.DueFromCustomer));
+        Assert.Equal((10m, 100m, 0m, 0m, 0m),
+            (rowA.RemainingQty, rowA.DueToCustomer, rowA.DueFromCustomer,
+             rowA.OverpaidAmount, rowA.UnpaidAmount));
+        // غير مسدد: موجب بقيمة غير المحصل.
         var rowB = Assert.Single(balance.Rows, r => r.ItemId == due.Id);
-        Assert.Equal((5m, 0m, 100m),
-            (rowB.RemainingQty, rowB.DueToCustomer, rowB.DueFromCustomer));
-        // مدفوع 80، منفذ 60، متبقٍ 4 بقيمة 40: ليه 20 مدفوعة من المتبقي وعليه 20.
+        Assert.Equal((5m, 0m, 100m, 0m, 100m),
+            (rowB.RemainingQty, rowB.DueToCustomer, rowB.DueFromCustomer,
+             rowB.OverpaidAmount, rowB.UnpaidAmount));
+        // مدفوع 80 من قيمة 100 ومنفذ 60 ومتبقٍ 4: غير المسدد 20 موجباً،
+        // ولا تُخصم قيمة الكمية المتبقية المدفوعة جزئياً منه.
         var rowC = Assert.Single(balance.Rows, r => r.ItemId == both.Id);
-        Assert.Equal((4m, 20m, 20m),
-            (rowC.RemainingQty, rowC.DueToCustomer, rowC.DueFromCustomer));
-        // زيادة مدفوعة 20 فوق قيمة الحجز تضاف لما له.
+        Assert.Equal((4m, 20m, 20m, 0m, 20m),
+            (rowC.RemainingQty, rowC.DueToCustomer, rowC.DueFromCustomer,
+             rowC.OverpaidAmount, rowC.UnpaidAmount));
+        // زيادة مدفوعة 20 فوق قيمة الحجز وحدها تظهر سالبة، لا قيمة المتبقي كله.
         var rowD = Assert.Single(balance.Rows, r => r.ItemId == overpaid.Id);
-        Assert.Equal((2m, 120m, 0m),
-            (rowD.RemainingQty, rowD.DueToCustomer, rowD.DueFromCustomer));
+        Assert.Equal((2m, 120m, 0m, 20m, -20m),
+            (rowD.RemainingQty, rowD.DueToCustomer, rowD.DueFromCustomer,
+             rowD.OverpaidAmount, rowD.UnpaidAmount));
         Assert.Equal(240m, balance.TotalDueToCustomer);
         Assert.Equal(120m, balance.TotalDueFromCustomer);
+        // الإجمالي الموقّع: 0 + 100 + 20 - 20، بلا خصم كميات متبقية مدفوعة.
+        Assert.Equal(100m, balance.TotalUnpaidAmount);
 
         // تطابق مع شاشة الخدمات المحجوزة لنفس العميل والفرع: الكمية المتبقية
         // وغير المحصل («عليه») لكل خدمة.
@@ -146,13 +155,17 @@ public sealed class CustomerServiceBalanceTests : IClassFixture<TestDb>
             var lines = screen.Items.Where(r => r.ItemId == row.ItemId).ToList();
             Assert.Equal(row.RemainingQty, lines.Sum(r => r.RemainingQty));
             Assert.Equal(row.DueFromCustomer, lines.Sum(r => r.UncollectedValue));
+            // المبلغ الموقّع = غير محصل الشاشة ناقص الزيادة المدفوعة فقط.
+            Assert.Equal(lines.Sum(r => r.UncollectedValue) - row.OverpaidAmount,
+                row.UnpaidAmount);
         }
 
         var other = await _db.Reservations().GetCustomerServiceBalanceAsync(
             actor, otherBranch, f.Customer.Id);
         var otherRow = Assert.Single(other.Rows);
-        Assert.Equal((1m, 0m, 10m),
-            (otherRow.RemainingQty, otherRow.DueToCustomer, otherRow.DueFromCustomer));
+        Assert.Equal((1m, 0m, 10m, 10m),
+            (otherRow.RemainingQty, otherRow.DueToCustomer,
+             otherRow.DueFromCustomer, otherRow.UnpaidAmount));
     }
 
     [Fact]
@@ -168,6 +181,7 @@ public sealed class CustomerServiceBalanceTests : IClassFixture<TestDb>
         Assert.Empty(balance.Rows);
         Assert.Equal(0m, balance.TotalDueToCustomer);
         Assert.Equal(0m, balance.TotalDueFromCustomer);
+        Assert.Equal(0m, balance.TotalUnpaidAmount);
 
         var otherBranch = await _db.CreateBranchAsync("CB-B-NONE2", "فرع ممنوع");
         var restricted = new ActorContext
@@ -214,14 +228,16 @@ public sealed class CustomerServiceBalanceTests : IClassFixture<TestDb>
         var source = await _db.Reservations().GetCustomerServiceBalanceAsync(
             actor, f.Branch, f.Customer.Id);
         var sourceRow = Assert.Single(source.Rows);
-        Assert.Equal((3m, 300m, 0m), (sourceRow.RemainingQty,
-            sourceRow.DueToCustomer, sourceRow.DueFromCustomer));
+        Assert.Equal((3m, 300m, 0m, 0m), (sourceRow.RemainingQty,
+            sourceRow.DueToCustomer, sourceRow.DueFromCustomer,
+            sourceRow.UnpaidAmount));
 
         var target = await _db.Reservations().GetCustomerServiceBalanceAsync(
             actor, f.Branch, recipient.Id);
         var targetRow = Assert.Single(target.Rows);
-        Assert.Equal((2m, 200m, 0m), (targetRow.RemainingQty,
-            targetRow.DueToCustomer, targetRow.DueFromCustomer));
+        Assert.Equal((2m, 200m, 0m, 0m), (targetRow.RemainingQty,
+            targetRow.DueToCustomer, targetRow.DueFromCustomer,
+            targetRow.UnpaidAmount));
 
         // صف بلا عميل: جلسة موظف بلا عميل لا تحمل معرّف عميل فلا زر لها.
         var employee = await _db.MasterData().SaveEmployeeAsync(actor, null, 0,

@@ -41,8 +41,7 @@
                         <tr>
                             <th>@T.T("customer_balance.service")</th>
                             <th class="num">@T.T("customer_balance.remaining_qty")</th>
-                            <th class="num">@T.T("customer_balance.due_to")</th>
-                            <th class="num">@T.T("customer_balance.due_from")</th>
+                            <th class="num">@T.T("customer_balance.unpaid_amounts")</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -56,8 +55,7 @@
                                     </span>
                                 </td>
                                 <td class="num"><b>@Fmt.Decimal(row.RemainingQty)</b></td>
-                                <td class="num">@row.DueToCustomer.ToString("N2")</td>
-                                <td class="num">@row.DueFromCustomer.ToString("N2")</td>
+                                <td class="num">@row.UnpaidAmount.ToString("N2")</td>
                             </tr>
                         }
                     </tbody>
@@ -65,8 +63,7 @@
                         <tr>
                             <td><b>@T.T("accounting.total")</b></td>
                             <td class="num"></td>
-                            <td class="num"><b>@_balance.TotalDueToCustomer.ToString("N2")</b></td>
-                            <td class="num"><b>@_balance.TotalDueFromCustomer.ToString("N2")</b></td>
+                            <td class="num"><b>@_balance.TotalUnpaidAmount.ToString("N2")</b></td>
                         </tr>
                     </tfoot>
                 </table>

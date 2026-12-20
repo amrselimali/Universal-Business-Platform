@@ -14,8 +14,10 @@ public sealed partial class ReservationRepository
     /// والتحميلات على موظف/حساب ضمن مدفوعات الحجز).
     /// «ليه» لكل سطر = الجزء المدفوع الذي يغطي كمية متبقية لم تُنفذ بعد
     /// (المدفوع ناقص قيمة المنفذ/المسوّى، بحد قيمة المتبقي) + نصيب السطر من أي زيادة
-    /// مدفوعة فوق القيمة المحتفظ بها بعد التحويلات الصادرة والتسوية.
-    /// الاتجاهان يُجمعان منفصلين لكل خدمة ولا يُخصم أحدهما من الآخر.
+    /// مدفوعة فوق القيمة المحتفظ بها بعد التحويلات الصادرة والتسوية. وتُرجع الزيادة
+    /// المدفوعة وحدها منفصلة لأن عمود «مبالغ غير مسددة» الموقّع في الحوار
+    /// = غير المحصل ناقص الزيادة فقط؛ فالمسدد مع كمية متبقية يظهر صفراً لا سالباً
+    /// بقيمة الكمية المتبقية المدفوعة.
     /// </summary>
     public async Task<CustomerServiceBalance?> GetCustomerServiceBalanceAsync(
         Guid branchId, Guid customerId, CancellationToken ct = default)
@@ -74,14 +76,20 @@ public sealed partial class ReservationRepository
                                   THEN ROUND(e.excess * l.retained_value
                                              / e.retained_total, 2)
                                   ELSE ROUND(e.excess / e.line_count, 2)
-                             END AS due_to_customer
+                             END AS due_to_customer,
+                           CASE WHEN e.retained_total > 0
+                                THEN ROUND(e.excess * l.retained_value
+                                           / e.retained_total, 2)
+                                ELSE ROUND(e.excess / e.line_count, 2)
+                           END AS overpaid_amount
                     FROM lines l
                     JOIN booking_excess e ON e.booking_id = l.booking_id
                 )
                 SELECT item_id AS ItemId, item_code AS ItemCode, item_name AS ItemName,
                        SUM(remaining_qty) AS RemainingQty,
                        ROUND(SUM(due_to_customer), 2) AS DueToCustomer,
-                       ROUND(SUM(uncollected_value), 2) AS DueFromCustomer
+                       ROUND(SUM(uncollected_value), 2) AS DueFromCustomer,
+                       ROUND(SUM(overpaid_amount), 2) AS OverpaidAmount
                 FROM calc
                 -- نفس «خدمات ما زالت مفتوحة» في الشاشة، مضافاً إليها الزيادة المدفوعة
                 -- وحدها (كمية صفر وغير محصل صفر لكن للعميل مبلغ).

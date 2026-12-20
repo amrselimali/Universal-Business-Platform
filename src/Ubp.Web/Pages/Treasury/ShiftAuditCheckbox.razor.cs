@@ -43,7 +43,7 @@ public partial class ShiftAuditCheckbox
     private string TooltipText => _byName is not null && _at is not null
         ? T.T(_marked ? "treasury.audit_marked_by" : "treasury.audit_unmarked_by",
             _byName, _at.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm"))
-        : "Audit";
+        : T.T("action.audit");
 
     private async Task OnChangedAsync(bool value)
     {
