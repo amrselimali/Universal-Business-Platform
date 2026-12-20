@@ -31,7 +31,8 @@ public sealed partial class BookingRepository
             INSERT INTO bookings (id, branch_id, booking_date, status, customer_id, source, due_date,
                 starts_at, ends_at, assigned_employee_id, related_booking_id, expires_at,
                 total_amount, notes, created_by)
-            VALUES (@id, @BranchId, @BookingDate, 'draft', @CustomerId, 'manual', @DueDate,
+            VALUES (@id, @BranchId, @BookingDate, 'draft', @CustomerId,
+                    CASE WHEN @StartsAt IS NULL THEN 'manual' ELSE 'appointment' END, @DueDate,
                     @StartsAt, @EndsAt, @AssignedEmployeeId, @RelatedBookingId, @ExpiresAt,
                     @total, @Notes, @userId)
             """, new
@@ -76,7 +77,7 @@ public sealed partial class BookingRepository
             INSERT INTO bookings (id, branch_id, booking_date, status, customer_id, source, due_date,
                 starts_at, ends_at, assigned_employee_id, related_booking_id, expires_at,
                 total_amount, notes, created_by)
-            VALUES (@id, @BranchId, @BookingDate, 'draft', @CustomerId, 'manual', @BookingDate,
+            VALUES (@id, @BranchId, @BookingDate, 'draft', @CustomerId, 'appointment', @BookingDate,
                     @StartsAt, @EndsAt, @AssignedEmployeeId, NULL, @ExpiresAt, 0, @Notes, @userId)
             """, new
         {
@@ -118,6 +119,7 @@ public sealed partial class BookingRepository
 
         var updated = await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE bookings SET booking_date = @BookingDate, customer_id = @CustomerId,
+                source = CASE WHEN @StartsAt IS NULL THEN source ELSE 'appointment' END,
                 due_date = @DueDate, starts_at = @StartsAt, ends_at = @EndsAt,
                 expires_at = @ExpiresAt, assigned_employee_id = @AssignedEmployeeId,
                 notes = @Notes,

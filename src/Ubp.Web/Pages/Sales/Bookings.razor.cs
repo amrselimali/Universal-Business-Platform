@@ -23,8 +23,7 @@ public partial class Bookings
     {
         BookingStatuses.Draft, BookingStatuses.Confirmed
     };
-    // شاشة الحجوزات = مواعيد عملاء فقط؛ لا مصدر لنقطة البيع ولا فلتر مصدر.
-    private const string ScreenSource = BookingSources.Manual;
+    // شاشة الحجوزات = مواعيد عملاء فقط، منفصلة تماماً عن حجوزات الخدمات للتنفيذ.
     private DateTime? _from;
     private DateTime? _to;
 
@@ -44,7 +43,7 @@ public partial class Bookings
     {
         var result = await BookingApi.ListAsync(Actor!, new BookingFilter
         {
-            BranchIds = _branchIds.ToList(), Statuses = _statuses.ToList(), Source = ScreenSource,
+            BranchIds = _branchIds.ToList(), Statuses = _statuses.ToList(), AppointmentOnly = true,
             // الأرصدة الافتتاحية حجوزات خدمات وليست مواعيد: لا تظهر في شاشة حجز موعد.
             ExcludeOpeningBalances = true,
             Search = _search, From = _from, To = _to

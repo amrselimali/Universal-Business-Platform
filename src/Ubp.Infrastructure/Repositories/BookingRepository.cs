@@ -150,6 +150,8 @@ public sealed partial class BookingRepository : IBookingRepository
         if (filter.From.HasValue) where.Add("b.booking_date >= @from");
         if (filter.To.HasValue) where.Add("b.booking_date <= @to");
         if (!string.IsNullOrWhiteSpace(filter.Source)) where.Add("b.source = @source");
+        if (filter.AppointmentOnly)
+            where.Add("(b.source = 'appointment' OR (b.source = 'manual' AND b.starts_at IS NOT NULL))");
         if (filter.ExcludeOpeningBalances) where.Add("NOT b.is_opening_balance");
         if (!string.IsNullOrWhiteSpace(filter.Search))
             where.Add("(b.doc_no ILIKE '%' || @search || '%' OR " +

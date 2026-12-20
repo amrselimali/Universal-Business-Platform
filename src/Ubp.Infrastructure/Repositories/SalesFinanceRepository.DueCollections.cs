@@ -74,7 +74,8 @@ public sealed partial class SalesFinanceRepository
             JOIN booking_lines l ON l.id = el.booking_line_id
             JOIN bookings b ON b.id = l.booking_id
             WHERE e.status = 'posted' AND NOT COALESCE(e.is_reversed, false)
-              AND b.status NOT IN ('cancelled', 'reversed')
+              AND b.status NOT IN ('draft', 'cancelled', 'reversed')
+              AND b.source <> 'appointment'
               AND (@allBranches OR e.branch_id = ANY(@branchIds))
               AND (@from::date IS NULL OR e.execution_date >= @from::date)
               AND (@to::date IS NULL OR e.execution_date <= @to::date)

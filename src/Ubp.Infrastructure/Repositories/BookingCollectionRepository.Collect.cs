@@ -120,6 +120,7 @@ public sealed partial class BookingCollectionRepository
             WHERE b.id = ANY(@ids) AND b.customer_id = @customerId
               AND b.branch_id = @branchId
               AND b.status IN ('confirmed', 'partially_delivered', 'completed')
+              AND b.source <> 'appointment'
             FOR UPDATE
             """, new { ids, customerId = input.CustomerId, branchId = input.BranchId }, tx,
             cancellationToken: ct))).ToDictionary(b => b.Id);

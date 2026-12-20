@@ -170,6 +170,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
             JOIN customers c ON c.id = b.customer_id
             WHERE b.id = @bookingId AND b.branch_id = @branchId
               AND b.status IN ('confirmed', 'partially_delivered', 'completed')
+              AND b.source <> 'appointment'
             {(forUpdate ? "FOR UPDATE OF b" : "")}
             """, new { branchId, bookingId, excludeChargeId }, tx, cancellationToken: ct));
 

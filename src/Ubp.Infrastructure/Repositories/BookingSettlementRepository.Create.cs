@@ -69,7 +69,7 @@ public sealed partial class BookingSettlementRepository
                    l.invoiced_qty AS InvoicedQty, l.transferred_qty AS TransferredQty,
                    l.settled_qty AS SettledQty,
                    b.booking_date AS BookingDate, b.branch_id AS BranchId,
-                   b.customer_id AS CustomerId, b.status AS BookingStatus,
+                   b.customer_id AS CustomerId, b.status AS BookingStatus, b.source AS BookingSource,
                    b.deposit_amount AS DepositAmount,
                    -- المسدد النقدي القابل للاسترداد فقط: التحميل غير النقدي لا يُسترد
                    -- نقداً، والرصيد النقدي المنقول وارداً يخص المستلمة وصادراً يخرج
@@ -100,7 +100,8 @@ public sealed partial class BookingSettlementRepository
                 throw new ValidationAppException("validation.booking_not_found");
             if (row.BookingId != line.BookingId || row.CustomerId != input.CustomerId ||
                 row.BranchId != input.BranchId ||
-                row.BookingStatus is "cancelled" or "reversed")
+                row.BookingSource == BookingSources.Appointment ||
+                row.BookingStatus is "draft" or "cancelled" or "reversed")
                 throw new ValidationAppException("validation.booking_not_found");
             if (line.ExternalUnitPrice < 0)
                 throw new ValidationAppException("validation.price_invalid");

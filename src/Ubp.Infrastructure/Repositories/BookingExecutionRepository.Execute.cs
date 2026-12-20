@@ -13,6 +13,7 @@ public sealed partial class BookingExecutionRepository
         public Guid BranchId { get; set; }
         public Guid CustomerId { get; set; }
         public string BookingStatus { get; set; } = "";
+        public string BookingSource { get; set; } = "";
         public Guid ItemId { get; set; }
         public Guid? CategoryId { get; set; }
         public string ItemType { get; set; } = "GOODS";
@@ -51,7 +52,8 @@ public sealed partial class BookingExecutionRepository
 
         var line = await connection.QuerySingleOrDefaultAsync<ExecutionLine>(new CommandDefinition("""
             SELECT l.booking_id AS BookingId, b.branch_id AS BranchId, b.customer_id AS CustomerId,
-                   b.status AS BookingStatus, l.item_id AS ItemId, i.category_id AS CategoryId,
+                   b.status AS BookingStatus, b.source AS BookingSource,
+                   l.item_id AS ItemId, i.category_id AS CategoryId,
                    i.item_type AS ItemType, l.unit_id AS UnitId,
                    l.warehouse_id AS WarehouseId, l.quantity AS Quantity,
                    l.delivered_qty AS DeliveredQty, l.cancelled_qty AS CancelledQty,
@@ -93,8 +95,10 @@ public sealed partial class BookingExecutionRepository
             if (!BookingExecutionRules.EmployeeBelongsToBranch(executorBranch, line.BranchId))
                 throw new ValidationAppException(BookingExecutionRules.BranchMismatchCode);
         }
-        // جلسة علاجية: يمكن تنفيذها حتى لو الحجز مسودة (مسجّلة كعلاجية مسبقًا).
-        if (!direct && line.OperationType != ServiceOperationTypes.Treatment &&
+        // حجز الموعد لا يُنفذ من رصيد الخدمات ولو تأكد، ومسودة حجز الخدمة
+        // لا تُنفذ قبل تأكيدها، علاجياً كانت أو مباشرة. التنفيذ المباشر داخل
+        // معاملة POS له مساره الداخلي وحجزه مؤكد أصلاً.
+        if (line.BookingSource == BookingSources.Appointment ||
             line.BookingStatus is not (BookingStatuses.Confirmed or BookingStatuses.PartiallyDelivered))
             throw new ValidationAppException("validation.booking_not_confirmed");
 

@@ -90,7 +90,8 @@ public sealed partial class ServiceTransferRepository : IServiceTransferReposito
             JOIN bookings b ON b.id = l.booking_id
             JOIN items i ON i.id = l.item_id
             WHERE b.branch_id = @branchId AND b.customer_id = @customerId
-              AND b.status NOT IN ('cancelled', 'reversed')
+              AND b.status NOT IN ('draft', 'cancelled', 'reversed')
+              AND b.source <> 'appointment'
               AND l.reserved_qty > 0
             ORDER BY i.name_ar, l.line_no
             """, new { branchId, customerId }, cancellationToken: ct))).ToList();
@@ -138,7 +139,8 @@ public sealed partial class ServiceTransferRepository : IServiceTransferReposito
                        b.branch_id AS BranchId, b.expires_at AS ExpiresAt
                 FROM booking_lines l
                 JOIN bookings b ON b.id = l.booking_id
-                WHERE l.id = @id AND b.status NOT IN ('cancelled', 'reversed')
+                WHERE l.id = @id AND b.status NOT IN ('draft', 'cancelled', 'reversed')
+                  AND b.source <> 'appointment'
                 FOR UPDATE OF l
                 """, new { id = line.FromBookingLineId }, tx, cancellationToken: ct));
             if (src is null || src.Id == Guid.Empty)

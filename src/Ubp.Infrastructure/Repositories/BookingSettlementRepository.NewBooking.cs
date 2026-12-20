@@ -57,7 +57,7 @@ public sealed partial class BookingSettlementRepository
                 (id, branch_id, doc_no, booking_date, status, notes, customer_id, source,
                  total_amount, deposit_amount, expires_at, created_by)
             VALUES (@bookingId, @branchId, @docNo, @docDate, 'confirmed', @notes, @customerId,
-                    'manual', @total, @deposit, now() + interval '6 months', @userId)
+                    'settlement', @total, @deposit, now() + interval '6 months', @userId)
             """, new
         {
             bookingId, branchId = input.BranchId, docNo, docDate = input.DocDate.Date,

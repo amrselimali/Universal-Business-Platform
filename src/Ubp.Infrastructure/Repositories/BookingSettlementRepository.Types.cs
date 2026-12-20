@@ -31,6 +31,7 @@ public sealed partial class BookingSettlementRepository
         public Guid BranchId { get; set; }
         public Guid CustomerId { get; set; }
         public string BookingStatus { get; set; } = "";
+        public string BookingSource { get; set; } = "";
         public decimal DepositAmount { get; set; }
         public decimal PaidAmount { get; set; }
         public decimal SettledPaidAmount { get; set; }

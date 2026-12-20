@@ -117,7 +117,7 @@ else
 
         var result = await BookingApi.ListAsync(Actor!, new BookingFilter
         {
-            BranchIds = ids, Statuses = _statuses, Source = BookingSources.Manual,
+            BranchIds = ids, Statuses = _statuses, AppointmentOnly = true,
             // طبع «حجز موعد» يستبعد أرصدة التكويد (حجوزات خدمات) مثل الشاشة نفسها.
             ExcludeOpeningBalances = true,
             Search = Search, From = _from, To = _to

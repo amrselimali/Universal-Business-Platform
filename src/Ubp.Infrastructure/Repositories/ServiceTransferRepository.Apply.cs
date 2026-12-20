@@ -15,6 +15,8 @@ public sealed partial class ServiceTransferRepository
         public Guid FromBookingLineId { get; set; }
         public Guid SourceBookingId { get; set; }
         public string? SourceBookingNo { get; set; }
+        public string SourceBookingStatus { get; set; } = "";
+        public string SourceBookingSource { get; set; } = "";
         public Guid ItemId { get; set; }
         public Guid UnitId { get; set; }
         public Guid WarehouseId { get; set; }
@@ -61,6 +63,7 @@ public sealed partial class ServiceTransferRepository
             SELECT l.id AS Id, l.line_no AS LineNo,
                    l.from_booking_line_id AS FromBookingLineId,
                    b.id AS SourceBookingId, b.doc_no AS SourceBookingNo,
+                   b.status AS SourceBookingStatus, b.source AS SourceBookingSource,
                    l.item_id AS ItemId, l.unit_id AS UnitId,
                    l.warehouse_id AS WarehouseId, l.quantity AS Quantity,
                    l.unit_price AS UnitPrice, l.amount AS Amount,
@@ -78,6 +81,9 @@ public sealed partial class ServiceTransferRepository
             """, new { transferId }, tx, cancellationToken: ct))).ToList();
         if (lines.Count == 0)
             throw new ValidationAppException("validation.document_has_no_lines");
+        if (lines.Any(l => l.SourceBookingSource == BookingSources.Appointment ||
+                           l.SourceBookingStatus is "draft" or "cancelled" or "reversed"))
+            throw new ValidationAppException("validation.transfer_source_not_found");
 
         // مسودة قديمة (قبل 0315): paid_amount صفر رغم قيمة موجبة — نعيد حساب
         // القيمة بنسبة المصدر ونتحقق من الرصيد المدفوع قبل نقل أي كمية.

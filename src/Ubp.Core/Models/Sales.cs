@@ -16,6 +16,10 @@ public static class BookingStatuses
 public static class BookingSources
 {
     public const string Manual = "manual";
+    /// <summary>حجز موعد فقط: يظهر في شاشة حجز موعد ولا يدخل رصيد الخدمات للتنفيذ.</summary>
+    public const string Appointment = "appointment";
+    /// <summary>حجز خدمة ناتج من تسوية حساب عميل بشراء خدمة أخرى.</summary>
+    public const string Settlement = "settlement";
     public const string Pos = "pos";
 
     /// <summary>
@@ -138,8 +142,14 @@ public sealed class BookingFilter
     /// <summary>بحث باسم العميل أو كوده أو رقم هاتفه أو رقم الحجز.</summary>
     public string? Search { get; set; }
 
-    /// <summary>مصدر الحجز: manual للحجوزات/المواعيد، pos لمبيعات نقطة البيع.</summary>
+    /// <summary>مصدر الحجز: appointment للمواعيد، وmanual/pos/opening/transfer/settlement لحجوزات الخدمات.</summary>
     public string? Source { get; set; }
+
+    /// <summary>
+    /// شاشة حجز موعد فقط: مصدر appointment، ومعه المواعيد القديمة manual ذات وقت
+    /// بداية قبل فصل المصدر. حجوزات الخدمات لا تظهر هنا حتى لو مصدرها manual.
+    /// </summary>
+    public bool AppointmentOnly { get; set; }
 
     /// <summary>
     /// استبعاد حجوزات الأرصدة الافتتاحية: هي حجوزات خدمات (تُدار من شاشة العملاء
