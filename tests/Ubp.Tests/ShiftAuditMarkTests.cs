@@ -8,8 +8,8 @@ namespace Ubp.Tests;
 
 /// <summary>
 /// علامات Audit في تقرير الشفت — 0317: صلاحية منفصلة، حفظ فوري وإلغاء في
-/// الشفت المغلق تحت المراجعة، هوية صف ثابتة في الأجزاء الأربعة، وقفل بعد
-/// اعتماد المراجعة مع رفض السيرفر، ولا علامات في الشفت المفتوح.
+/// أي شفت مغلق لم تُعتمد مراجعته (حتى بقيمة قديمة none)، هوية صف ثابتة في
+/// الأجزاء الأربعة، وقفل بعد الاعتماد مع رفض السيرفر، ولا علامات في المفتوح.
 /// </summary>
 public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
 {
@@ -321,5 +321,56 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
         var unmarked = await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
             ShiftAuditSections.Expenses, f.ExpenseKey, false);
         Assert.False(unmarked.IsMarked);
+    }
+
+    [Fact]
+    public async Task Closed_shift_with_legacy_none_review_status_shows_and_edits_marks()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await ClosedShiftAsync("4");
+        var treasury = _db.TreasuryService();
+
+        // شفت مغلق فعلياً بقيمة مراجعة قديمة (none) — كما في SHIFT-2026-0001:
+        // لا يختفي المربع بسببها، ويبقى قابلاً للتعديل ما لم تُعتمد المراجعة.
+        await using (var connection = await _db.Factory.OpenAsync())
+            await connection.ExecuteAsync(
+                "UPDATE cashier_shifts SET review_status = 'none' WHERE id = @id",
+                new { id = f.ShiftId });
+
+        var report = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.Equal(ShiftStatuses.Closed, report.Shift.Status);
+        Assert.Equal(ShiftReviewStatuses.None, report.Shift.ReviewStatus);
+        Assert.True(report.CanAudit);
+        Assert.Equal(f.LineKey,
+            report.Lines.Single(l => l.AuditKey == f.LineKey).AuditKey);
+        Assert.Equal(f.ExpenseKey,
+            report.Expenses.Single(e => e.AuditKey == f.ExpenseKey).AuditKey);
+
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.Collections, f.LineKey, true);
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.Expenses, f.ExpenseKey, true);
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.CashCounts, f.CashKey, true);
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.Meters, f.MeterKey, true);
+
+        var reloaded = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.True(reloaded.CanAudit);
+        Assert.True(reloaded.Lines.Single(l => l.AuditKey == f.LineKey).AuditMarked);
+        Assert.True(reloaded.Expenses
+            .Single(e => e.AuditKey == f.ExpenseKey).AuditMarked);
+        Assert.True(reloaded.CashCounts
+            .Single(c => c.TreasuryId == f.TreasuryId).AuditMarked);
+        Assert.True(reloaded.Meters.Single(m => m.AssetId == f.AssetId).AuditMarked);
+
+        // بلا صلاحية Audit لا تصله العلامات ولا المفاتيح حتى في هذه الحالة.
+        var viewer = await UserWithAsync("4V", f.Branch, ActionCodes.View);
+        var viewerReport = await treasury.GetShiftReportAsync(viewer, f.ShiftId);
+        Assert.False(viewerReport.CanAudit);
+        Assert.All(viewerReport.Lines, l => Assert.Null(l.AuditKey));
+        Assert.All(viewerReport.Expenses, e => Assert.Null(e.AuditKey));
+        Assert.All(viewerReport.CashCounts, c => Assert.False(c.AuditMarked));
+        Assert.All(viewerReport.Meters, m => Assert.False(m.AuditMarked));
     }
 }

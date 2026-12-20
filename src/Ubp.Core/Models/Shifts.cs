@@ -5,6 +5,21 @@ public static class ShiftReviewStatuses
     public const string None = "none";
     public const string Pending = "pending";
     public const string Reviewed = "reviewed";
+
+    /// <summary>
+    /// علامات Audit تظهر في أي شفت مغلق فعلياً لمن له صلاحيتها، حتى لو
+    /// كانت قيمة مراجعته قديمة/فارغة (none) من قبل دورة المراجعة الحالية؛
+    /// المفتوح — ومنه المعاد فتحه — لا تظهر فيه أبداً.
+    /// </summary>
+    public static bool IsAuditVisible(string? status, string? reviewStatus) =>
+        status == ShiftStatuses.Closed;
+
+    /// <summary>
+    /// التعديل مسموح في المغلق ما لم تُعتمد مراجعته؛ الاعتماد وحده يقفل
+    /// العلامات مع بقائها ظاهرة بحالتها.
+    /// </summary>
+    public static bool IsAuditEditable(string? status, string? reviewStatus) =>
+        status == ShiftStatuses.Closed && reviewStatus != Reviewed;
 }
 
 public static class ShiftTypes

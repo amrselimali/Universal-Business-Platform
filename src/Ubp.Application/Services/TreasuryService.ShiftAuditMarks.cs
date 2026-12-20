@@ -54,16 +54,15 @@ public sealed partial class TreasuryService
 
     /// <summary>
     /// علامات Audit لا تُرسل أصلاً في بيانات التقرير إلا لمن يملك صلاحيتها
-    /// وفي شفت مغلق تحت المراجعة أو معتمد المراجعة. الشفت المفتوح — ومنه
-    /// المعاد فتحه — لا تصله علامة ولا مفتاح ولا CanAudit، فلا يظهر فيه
-    /// مربع ولا تلميح مراجعة بأي صورة.
+    /// وفي أي شفت مغلق فعلياً — تحت المراجعة أو معتمدها أو بقيمة مراجعة
+    /// قديمة (none). الشفت المفتوح — ومنه المعاد فتحه — لا تصله علامة ولا
+    /// مفتاح ولا CanAudit، فلا يظهر فيه مربع ولا تلميح مراجعة بأي صورة.
     /// </summary>
     private async Task ApplyAuditVisibilityAsync(ActorContext actor, ShiftReport report,
         CancellationToken ct)
     {
-        var auditVisible = report.Shift.Status == ShiftStatuses.Closed &&
-            report.Shift.ReviewStatus is ShiftReviewStatuses.Pending
-                or ShiftReviewStatuses.Reviewed;
+        var auditVisible = ShiftReviewStatuses.IsAuditVisible(
+            report.Shift.Status, report.Shift.ReviewStatus);
         report.CanAudit = auditVisible &&
             await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts,
                 ActionCodes.Audit, ct);

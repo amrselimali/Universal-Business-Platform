@@ -10,8 +10,8 @@ public partial interface ITreasuryRepository
     Task<IReadOnlyList<ShiftAuditMark>> ListShiftAuditMarksAsync(Guid shiftId,
         CancellationToken ct = default);
     /// <summary>
-    /// حفظ/إلغاء علامة Audit فوراً؛ لا يُقبل إلا لشفت مغلق تحت المراجعة
-    /// (closed + pending)، وبعد اعتماد المراجعة تُرفض أي محاولة تعديل.
+    /// حفظ/إلغاء علامة Audit فوراً؛ يُقبل لأي شفت مغلق لم تُعتمد مراجعته
+    /// بعد (pending أو قيمة قديمة none)، وبعد الاعتماد تُرفض أي محاولة تعديل.
     /// </summary>
     Task<ShiftAuditMark> SetShiftAuditMarkAsync(Guid shiftId, string section, string rowKey,
         bool isMarked, Guid userId, CancellationToken ct = default);
@@ -53,8 +53,7 @@ public sealed partial class TreasuryRepository
         if (shift.Status == ShiftStatuses.Closed &&
             shift.ReviewStatus == ShiftReviewStatuses.Reviewed)
             throw new ValidationAppException("validation.shift_audit_locked");
-        if (shift.Status != ShiftStatuses.Closed ||
-            shift.ReviewStatus != ShiftReviewStatuses.Pending)
+        if (!ShiftReviewStatuses.IsAuditEditable(shift.Status, shift.ReviewStatus))
             throw new ValidationAppException("validation.shift_audit_not_under_review");
 
         var mark = await connection.QuerySingleAsync<ShiftAuditMark>(new CommandDefinition("""
@@ -80,13 +79,12 @@ public sealed partial class TreasuryRepository
 
     /// <summary>
     /// توزيع علامات Audit المحفوظة على صفوف التقرير الأربعة بهوياتها الثابتة —
-    /// لشفت مغلق تحت المراجعة أو معتمدها فقط؛ المفتوح لا تُحمَّل علاماته أصلاً.
+    /// لأي شفت مغلق فعلياً؛ المفتوح لا تُحمَّل علاماته أصلاً.
     /// </summary>
     private async Task ApplyShiftAuditMarksAsync(ShiftReport report, CancellationToken ct)
     {
-        if (report.Shift.Status != ShiftStatuses.Closed ||
-            report.Shift.ReviewStatus is not (ShiftReviewStatuses.Pending
-                or ShiftReviewStatuses.Reviewed))
+        if (!ShiftReviewStatuses.IsAuditVisible(
+                report.Shift.Status, report.Shift.ReviewStatus))
             return;
         var marks = await ListShiftAuditMarksAsync(report.Shift.Id, ct);
         if (marks.Count == 0) return;
