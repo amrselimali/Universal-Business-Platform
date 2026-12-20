@@ -78,4 +78,46 @@ public sealed class BookingSettlementService
         }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
     }
+
+    /// <summary>معاينة إصلاح تخصيص فرق تسويات شراء خدمة أخرى القديمة — 0323.</summary>
+    public async Task<IReadOnlyList<SettlementDifferenceRepairRow>>
+        PreviewDifferenceRepairAsync(ActorContext actor, Guid? branchId,
+            CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.SalesSettlements,
+            ActionCodes.RepairSettlementDifference, ct: ct);
+        var (branchIds, allBranches) = DifferenceRepairBranchScope(actor, branchId);
+        return await _treasuries.PreviewSettlementDifferenceRepairAsync(
+            branchIds, allBranches, branchId, ct);
+    }
+
+    public async Task<SettlementDifferenceRepairResult> ApplyDifferenceRepairAsync(
+        ActorContext actor, Guid? branchId,
+        IReadOnlyCollection<Guid> settlementIds, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.SalesSettlements,
+            ActionCodes.RepairSettlementDifference, ct: ct);
+        var (branchIds, allBranches) = DifferenceRepairBranchScope(actor, branchId);
+        var result = await _treasuries.ApplySettlementDifferenceRepairAsync(
+            branchIds, allBranches, branchId, settlementIds, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "customer_account_settlements",
+            branchId?.ToString() ?? "all_authorized_branches", "UPDATE", null,
+            new { result.SettlementsApplied, result.AllocatedAmount,
+                  result.Exceptions, settlementIds }, ct);
+        return result;
+    }
+
+    private static (IReadOnlyCollection<Guid> BranchIds, bool AllBranches)
+        DifferenceRepairBranchScope(ActorContext actor, Guid? branchId)
+    {
+        if (branchId is { } id && id != Guid.Empty)
+        {
+            BranchScope.Ensure(actor, id);
+            return (new[] { id }, false);
+        }
+        if (actor.IsSuperAdmin) return (Array.Empty<Guid>(), true);
+        var entitled = actor.AllBranchIds.Count > 0
+            ? actor.AllBranchIds : actor.AllowedBranchIds;
+        return (entitled.Distinct().ToArray(), false);
+    }
 }

@@ -3689,5 +3689,22 @@
   "treasury.doctor_repair_reason_invoice_revenue_partial": "Invoice revenue: safe partial allocation",
   "treasury.doctor_repair_reason_settlement_voucher_invalid": "Settlement voucher missing or cancelled",
   "treasury.doctor_repair_reason_no_unallocated_source": "No unallocated source",
-  "treasury.doctor_repair_reason_no_executed_due": "No executed due"
+  "treasury.doctor_repair_reason_no_executed_due": "No executed due",
+  "action.repair_settlement_difference": "Repair settlement-difference allocation",
+  "sales.difference_repair": "Repair old settlement-difference allocations",
+  "sales.difference_repair_hint": "Preview first: a previously collected difference for buying another service is allocated to the new booking using the existing collection receipt, with no new receipt, treasury movement or journal and no deletion. Exceptions show their reason and are not repaired automatically.",
+  "sales.difference_offer_total": "Offer value",
+  "sales.difference_deposit": "Deposit",
+  "sales.difference_collected": "Collected difference",
+  "sales.difference_due_before": "Due before",
+  "sales.difference_due_after": "Due after",
+  "sales.difference_repair_apply": "Apply allocation to selected",
+  "sales.difference_repair_done": "Selected settlement differences allocated",
+  "sales.difference_repair_reason_eligible": "Eligible",
+  "sales.difference_repair_reason_already_allocated": "Already allocated",
+  "sales.difference_repair_reason_voucher_invalid": "Receipt missing or cancelled",
+  "sales.difference_repair_reason_booking_invalid": "New booking invalid",
+  "sales.difference_repair_reason_later_settled": "Booking settled later",
+  "sales.difference_repair_reason_amount_mismatch": "Amounts do not match",
+  "sales.difference_repair_reason_due_less_than_difference": "Due is less than the difference"
 }

@@ -73,6 +73,16 @@ public partial interface ITreasuryRepository : IShiftGate
             IReadOnlyCollection<Guid> branchIds, bool allBranches, Guid? branchId,
             IReadOnlyCollection<Guid> shiftIds, Guid userId,
             CancellationToken ct = default);
+    /// <summary>معاينة إصلاح تخصيص فرق تسويات شراء خدمة أخرى القديمة — 0323.</summary>
+    Task<IReadOnlyList<SettlementDifferenceRepairRow>>
+        PreviewSettlementDifferenceRepairAsync(
+            IReadOnlyCollection<Guid> branchIds, bool allBranches, Guid? branchId,
+            CancellationToken ct = default);
+    Task<SettlementDifferenceRepairResult>
+        ApplySettlementDifferenceRepairAsync(
+            IReadOnlyCollection<Guid> branchIds, bool allBranches, Guid? branchId,
+            IReadOnlyCollection<Guid> settlementIds, Guid userId,
+            CancellationToken ct = default);
     /// <summary>عدّ النقدية المسجّل لكل خزينة في الشفت — 0076.</summary>
     Task<IReadOnlyList<ShiftCashCount>> ListCashCountsAsync(Guid shiftId,
         CancellationToken ct = default);

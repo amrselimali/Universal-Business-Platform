@@ -1,0 +1,145 @@
+@inject BookingSettlementService Settlements
+@inject BranchService BranchOptions
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("sales.difference_repair")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+            @T.T("sales.difference_repair_hint")
+        </MudAlert>
+        <MudSelect T="Guid?" Value="_branchId" Label="@T.T("common.branch")"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2"
+                   ValueChanged="OnBranchChangedAsync">
+            <MudSelectItem T="Guid?" Value="@((Guid?)null)">
+                @T.T("sales.transfer_all_authorized_branches")
+            </MudSelectItem>
+            @foreach (var branch in _branches)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+            }
+        </MudSelect>
+        @if (_loading)
+        {
+            <MudProgressCircular Indeterminate="true" />
+        }
+        else
+        {
+            <MudTable Items="_preview" Dense="true" Hover="true" Elevation="0"
+                      Class="ubp-table">
+                <HeaderContent>
+                    <MudTh></MudTh>
+                    <MudTh>@T.T("common.date")</MudTh>
+                    <MudTh>@T.T("common.branch")</MudTh>
+                    <MudTh>@T.T("common.customer")</MudTh>
+                    <MudTh>@T.T("sales.booking_no")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.difference_offer_total")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.difference_deposit")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.difference_collected")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.difference_due_before")</MudTh>
+                    <MudTh Align="Right">@T.T("sales.difference_due_after")</MudTh>
+                    <MudTh>@T.T("common.status")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        <MudCheckBox T="bool" Dense="true" Disabled="@(!context.IsEligible)"
+                                     Value="@_selected.Contains(context.SettlementId)"
+                                     ValueChanged="@(v => Toggle(context, v))" />
+                    </MudTd>
+                    <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd>@context.BranchName</MudTd>
+                    <MudTd>@context.CustomerName</MudTd>
+                    <MudTd><span class="ubp-code">@context.NewBookingNo</span></MudTd>
+                    <MudTd Align="Right">@context.OfferTotal.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.DepositAmount.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.CollectedDifference.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.DueBefore.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.DueAfter.ToString("N2")</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@(context.IsEligible ? Color.Success : Color.Warning)">
+                            @T.T("sales.difference_repair_reason_" + context.ReasonCode)
+                        </MudChip>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ApplyAsync"
+                   Disabled="@(_busy || _loading || _selected.Count == 0)">
+            @T.T("sales.difference_repair_apply")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public IReadOnlyList<Branch> Branches { get; set; } = Array.Empty<Branch>();
+    [Parameter] public Guid? DefaultBranchId { get; set; }
+
+    private Guid? _branchId;
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+    private IReadOnlyList<SettlementDifferenceRepairRow> _preview =
+        Array.Empty<SettlementDifferenceRepairRow>();
+    private readonly HashSet<Guid> _selected = new();
+    private bool _loading;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _branchId = DefaultBranchId;
+        var actor = await UserContext.RequireAsync();
+        _branches = await BranchOptions.EntitledOptionsAsync(actor);
+        await ReloadAsync();
+    }
+
+    private async Task OnBranchChangedAsync(Guid? branchId)
+    {
+        _branchId = branchId;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _selected.Clear();
+        _loading = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _preview = await Settlements.PreviewDifferenceRepairAsync(actor, _branchId);
+            foreach (var row in _preview.Where(r => r.IsEligible))
+                _selected.Add(row.SettlementId);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void Toggle(SettlementDifferenceRepairRow row, bool selected)
+    {
+        if (selected) _selected.Add(row.SettlementId);
+        else _selected.Remove(row.SettlementId);
+    }
+
+    private async Task ApplyAsync()
+    {
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            await Settlements.ApplyDifferenceRepairAsync(
+                actor, _branchId, _selected.ToList());
+            Snackbar.Add(T.T("sales.difference_repair_done"), Severity.Success);
+            await ReloadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

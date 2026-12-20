@@ -119,3 +119,33 @@ public sealed class BookingSettlementReceiptLine
     public decimal ExternalUnitPrice { get; set; }
     public decimal RefundAmount { get; set; }
 }
+
+/// <summary>حالة قديمة لفرق تسوية محصّل غير مخصص على الحجز الجديد — 0323.</summary>
+public class SettlementDifferenceRepairRow
+{
+    public Guid SettlementId { get; set; }
+    public DateTime DocDate { get; set; }
+    public Guid BranchId { get; set; }
+    public string BranchName { get; set; } = "";
+    public Guid CustomerId { get; set; }
+    public string CustomerName { get; set; } = "";
+    public Guid NewBookingId { get; set; }
+    public string? NewBookingNo { get; set; }
+    public Guid? VoucherId { get; set; }
+    public string? VoucherNo { get; set; }
+    public decimal OfferTotal { get; set; }
+    public decimal DepositAmount { get; set; }
+    public decimal CollectedDifference { get; set; }
+    public decimal DueBefore { get; set; }
+    public decimal DueAfter { get; set; }
+    public bool IsEligible { get; set; }
+    public string ReasonCode { get; set; } = "";
+}
+
+public sealed class SettlementDifferenceRepairResult
+{
+    public int SettlementsApplied { get; set; }
+    public int AllocationsCreated { get; set; }
+    public decimal AllocatedAmount { get; set; }
+    public int Exceptions { get; set; }
+}

@@ -3689,5 +3689,22 @@
   "treasury.doctor_repair_reason_invoice_revenue_partial": "إيراد فاتورة: تخصيص جزئي آمن",
   "treasury.doctor_repair_reason_settlement_voucher_invalid": "سند التسوية مفقود أو ملغي",
   "treasury.doctor_repair_reason_no_unallocated_source": "لا مصدر غير مخصص",
-  "treasury.doctor_repair_reason_no_executed_due": "لا مستحق منفذ"
+  "treasury.doctor_repair_reason_no_executed_due": "لا مستحق منفذ",
+  "action.repair_settlement_difference": "إصلاح تخصيص فرق التسوية",
+  "sales.difference_repair": "إصلاح تخصيص فرق التسويات القديمة",
+  "sales.difference_repair_hint": "معاينة أولاً: فرق شراء خدمة أخرى المحصّل سابقاً يُخصَّص على الحجز الجديد بنفس إيصال التحصيل القائم، دون إيصال أو حركة خزينة أو قيد جديد ودون حذف. الاستثناءات تظهر بسببها ولا تُصلح تلقائياً.",
+  "sales.difference_offer_total": "قيمة العرض",
+  "sales.difference_deposit": "العربون",
+  "sales.difference_collected": "الفرق المحصّل",
+  "sales.difference_due_before": "المستحق قبل",
+  "sales.difference_due_after": "المستحق بعد",
+  "sales.difference_repair_apply": "تطبيق التخصيص على المختار",
+  "sales.difference_repair_done": "تم تخصيص فروق التسويات المحددة",
+  "sales.difference_repair_reason_eligible": "قابل للإصلاح",
+  "sales.difference_repair_reason_already_allocated": "مخصص قبلاً",
+  "sales.difference_repair_reason_voucher_invalid": "الإيصال مفقود أو ملغي",
+  "sales.difference_repair_reason_booking_invalid": "الحجز الجديد غير صالح",
+  "sales.difference_repair_reason_later_settled": "سُوّي الحجز لاحقاً",
+  "sales.difference_repair_reason_amount_mismatch": "المبالغ غير متطابقة",
+  "sales.difference_repair_reason_due_less_than_difference": "المستحق أقل من الفرق"
 }

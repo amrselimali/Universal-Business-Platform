@@ -226,6 +226,27 @@ public sealed partial class BookingSettlementRepository
             }, tx, cancellationToken: ct));
         }
 
+        // فرق شراء خدمة أخرى محصّل فعلاً (ليس تأجيلاً): تخصيصه على الحجز
+        // الجديد بنفس إيصال التحصيل داخل المعاملة نفسها، بلا تحصيل أو قيد أو
+        // حركة خزينة جديدة — 0323. عند التأجيل cashAmount صفر فلا تخصيص،
+        // وعند التساوي/الأصغر cashAmount غير سالب فلا تخصيص أيضاً.
+        if (isNewBooking && cashAmount < 0 && newBookingId.HasValue &&
+            settlementVoucherId.HasValue)
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO booking_payments
+                    (booking_id, voucher_id, amount, created_by, notes,
+                     allocation_kind, source_settlement_id)
+                VALUES (@bookingId, @voucherId, @amount, @userId,
+                        'فرق تسوية شراء خدمة أخرى', 'settlement_difference',
+                        @settlementId)
+                """, new
+            {
+                bookingId = newBookingId.Value, voucherId = settlementVoucherId.Value,
+                amount = -cashAmount, userId, settlementId
+            }, tx, cancellationToken: ct));
+        }
+
         var lineNo = 0;
         foreach (var calc in calcs)
         {

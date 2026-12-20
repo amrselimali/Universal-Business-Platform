@@ -267,4 +267,7 @@ public static class ActionCodes
     /// <summary>إصلاح تخصيص تسويات شفتات الدكتور الخارجي القديمة — 0321.</summary>
     public const string RepairExternalDoctorSettlements =
         "REPAIR_EXTERNAL_DOCTOR_SETTLEMENTS";
+    /// <summary>إصلاح تخصيص فرق تسويات شراء خدمة أخرى القديمة — 0323.</summary>
+    public const string RepairSettlementDifference =
+        "REPAIR_SETTLEMENT_DIFFERENCE";
 }
