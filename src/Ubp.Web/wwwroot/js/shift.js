@@ -74,14 +74,24 @@ window.ubpOpenPrint = function (url) {
         var measured = measureBases(table);
         var bases = measured.bases, floors = measured.floors;
         var n = ths.length;
+        /* عمود Audit الأول (col.ubp-audit-col) ثابت 24px: محجوز من العرض المتاح
+           ومستبعد من التوزيع المئوي، عشان المربع يفضل كامل جوّه حدود الجدول
+           ومفيش عمود تاني يزاحمه أو يقصّه. */
+        var AUDIT_W = 24;
+        var fixed = {};
+        for (var f = 0; f < n; f++) {
+            if (cols[f].classList && cols[f].classList.contains('ubp-audit-col')) fixed[f] = AUDIT_W;
+        }
         /* الأعمدة المخفية بالـ responsive (زي «متسبب الشكوى» تحت 960px) بتفضل من غير
            عرض مضبوط — في الطباعة بتظهر وبتاخد الباقي تلقائياً، وعلى الشاشة مخفية أصلاً. */
         var visible = [];
         for (var i = 0; i < n; i++) {
-            if (getComputedStyle(ths[i]).display !== 'none') visible.push(i);
+            if (!(i in fixed) && getComputedStyle(ths[i]).display !== 'none') visible.push(i);
         }
         if (!visible.length) return;
         var avail = container.clientWidth;
+        Object.keys(fixed).forEach(function (k) { avail -= fixed[k]; });
+        if (avail <= 0) return;
         var total = 0;
         visible.forEach(function (i) { total += bases[i]; });
         var widths = {};
@@ -120,8 +130,12 @@ window.ubpOpenPrint = function (url) {
         visible.forEach(function (i) { sum += widths[i]; });
         if (sum <= 0) return;
         for (var j = 0; j < n; j++) {
-            if (visible.indexOf(j) >= 0) {
-                cols[j].style.width = (widths[j] / sum * 100).toFixed(2) + '%';
+            if (j in fixed) {
+                cols[j].style.width = fixed[j] + 'px';
+            } else if (visible.indexOf(j) >= 0) {
+                /* النسبة من العرض المتاح بعد حجز عمود Audit الثابت، فمجموع
+                   النسب + الـ24px = عرض الحاوية بالظبط. */
+                cols[j].style.width = (widths[j] / (sum + AUDIT_W * Object.keys(fixed).length) * 100).toFixed(2) + '%';
             } else {
                 cols[j].style.width = '';
             }

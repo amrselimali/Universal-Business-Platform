@@ -14,11 +14,6 @@ public partial class ShiftReportCustomerCell
     [Parameter] public ShiftCollectionRow Row { get; set; } = new();
     [Parameter] public Guid BranchId { get; set; }
     [Parameter] public bool PrintMode { get; set; }
-    /// <summary>علامة Audit قبل زر الرصيد — شفت مغلق تحت المراجعة/معتمد ولمن له صلاحيتها فقط.</summary>
-    [Parameter] public Guid ShiftId { get; set; }
-    [Parameter] public bool ShowAudit { get; set; }
-    [Parameter] public bool AuditEditable { get; set; }
-
     [Inject] private IDialogService Dialogs { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
 

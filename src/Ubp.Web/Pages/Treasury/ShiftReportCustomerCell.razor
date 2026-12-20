@@ -1,13 +1,6 @@
 @inherits ComponentBase
 
-<span class="d-inline-flex align-center" style="gap:2px;max-width:100%">
-    @if (ShowAudit && Row.AuditKey is { } auditKey)
-    {
-        <ShiftAuditCheckbox ShiftId="ShiftId" Section="@ShiftAuditSections.Collections"
-                            RowKey="@auditKey" Marked="Row.AuditMarked"
-                            MarkedByName="@Row.AuditMarkedByName" MarkedAt="Row.AuditMarkedAt"
-                            Disabled="@(!AuditEditable)" />
-    }
+<span class="ubp-shift-name-flex" style="gap:2px">
     @if (!PrintMode && Row.CustomerId is { } customerId && customerId != Guid.Empty)
     {
         <MudTooltip Text="@T.T("customer_balance.tooltip")">
@@ -17,6 +10,5 @@
                            OnClick="@(() => ShowCustomerBalanceAsync(customerId))" />
         </MudTooltip>
     }
-    <span class="ubp-ellipsis" style="max-width:100%"
-          title="@Row.CustomerName">@Row.CustomerName</span>
+    <span class="ubp-ellipsis" title="@Row.CustomerName">@Row.CustomerName</span>
 </span>
