@@ -32,6 +32,9 @@ public sealed partial class TreasuryRepository
         // إنشاء تسوية الدكتور قبل حساب النقد المتوقع حتى يدخل الجزء المسدد من الخزينة في الحركة.
         await CreateExternalDoctorSettlementAsync(connection, tx, shift, settlement, userId,
             autoClosed, ct);
+        // 0321: ربط الدفعة المقدمة وسند التسوية بالحجوزات المنفذة قبل لقطتي
+        // حالة السداد ورصيد العملاء، فلا يظهر المسدد «غير مسدد».
+        await AllocateExternalDoctorSettlementAsync(connection, tx, shift, userId, ct);
 
         var rows = (await QueryCashCountsAsync(connection, shiftId, tx, ct)).ToList();
         decimal totalExpected = 0, totalCounted = 0, totalVariance = 0;

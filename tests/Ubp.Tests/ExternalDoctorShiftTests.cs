@@ -7,7 +7,7 @@ using Xunit;
 namespace Ubp.Tests;
 
 /// <summary>شفت الدكتور الخارجي: النوع، العميل المربوط، الدفعة المقدمة، والتسوية الآلية.</summary>
-public sealed class ExternalDoctorShiftTests : IClassFixture<TestDb>
+public sealed partial class ExternalDoctorShiftTests : IClassFixture<TestDb>
 {
     private readonly TestDb _db;
     public ExternalDoctorShiftTests(TestDb db) => _db = db;

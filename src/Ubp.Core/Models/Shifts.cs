@@ -120,6 +120,36 @@ public sealed class ExternalDoctorSettlementPreview
     public bool RequiresDecision => Amount != 0;
 }
 
+/// <summary>صف معاينة إصلاح تخصيص تسوية شفت دكتور خارجي قديم — 0321.</summary>
+public sealed class ExternalDoctorSettlementRepairRow
+{
+    public Guid ShiftId { get; set; }
+    public string ShiftCode { get; set; } = "";
+    public Guid BranchId { get; set; }
+    public string BranchName { get; set; } = "";
+    public Guid CustomerId { get; set; }
+    public string CustomerName { get; set; } = "";
+    public DateTimeOffset OpenedAt { get; set; }
+    public DateTimeOffset? ClosedAt { get; set; }
+    public decimal Revenues { get; set; }
+    public decimal AdvanceUnallocated { get; set; }
+    public decimal SettlementAmount { get; set; }
+    public decimal SettlementUnallocated { get; set; }
+    public decimal ExecutedDue { get; set; }
+    public decimal AllocatableAmount { get; set; }
+    public bool IsEligible { get; set; }
+    /// <summary>مفتاح سبب الاستثناء/الحالة لترجمته في الشاشة.</summary>
+    public string ReasonCode { get; set; } = "";
+}
+
+public sealed class ExternalDoctorSettlementRepairResult
+{
+    public int ShiftsApplied { get; set; }
+    public int AllocationsCreated { get; set; }
+    public decimal AllocatedAmount { get; set; }
+    public int Exceptions { get; set; }
+}
+
 public sealed class ShiftOpeningBalances
 {
     public Guid BranchId { get; set; }

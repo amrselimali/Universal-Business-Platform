@@ -264,4 +264,7 @@ public static class ActionCodes
     public const string CheckCashAvailability = "CHECK_CASH_AVAILABILITY";
     /// <summary>علامات Audit على صفوف تقرير الشفت المغلق تحت المراجعة — 0317.</summary>
     public const string Audit = "AUDIT";
+    /// <summary>إصلاح تخصيص تسويات شفتات الدكتور الخارجي القديمة — 0321.</summary>
+    public const string RepairExternalDoctorSettlements =
+        "REPAIR_EXTERNAL_DOCTOR_SETTLEMENTS";
 }

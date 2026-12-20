@@ -195,7 +195,9 @@ public sealed partial class TreasuryRepository
                 SELECT h.customer_id AS CustomerId, h.customer_name AS CustomerName,
                        h.branch_id AS BranchId, h.branch_name AS BranchName,
                        CASE WHEN h.source = 'legacy_first_open'
-                            THEN 'legacy_snapshot' ELSE 'close_snapshot' END AS Source,
+                            THEN 'legacy_snapshot'
+                            WHEN h.source = 'repair' THEN 'repair_snapshot'
+                            ELSE 'close_snapshot' END AS Source,
                        h.generation AS Generation,
                        h.shift_closed_at AS ShiftClosedAt,
                        h.captured_at AS CapturedAt,

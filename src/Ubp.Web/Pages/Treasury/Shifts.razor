@@ -29,6 +29,14 @@ else
                     @T.T("treasury.check_cash_availability")
                 </MudButton>
             }
+            @if (Can(ActionCodes.RepairExternalDoctorSettlements))
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                           StartIcon="@Icons.Material.Filled.Build"
+                           OnClick="RepairExternalDoctorAsync">
+                    @T.T("treasury.doctor_repair")
+                </MudButton>
+            }
             @if (Can(ActionCodes.Open))
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
@@ -246,6 +254,15 @@ else
             new DialogParameters { ["Branches"] = branches, ["Actor"] = Actor },
             new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
     });
+
+    private async Task RepairExternalDoctorAsync()
+    {
+        await Dialogs.ShowAsync<ExternalDoctorSettlementRepairDialog>(
+            T.T("treasury.doctor_repair"),
+            new DialogParameters { ["DefaultBranchId"] = _branchId },
+            new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true });
+        await RunAsync(ReloadAsync);
+    }
 
     private async Task PostLeftoverDraftsAsync()
     {

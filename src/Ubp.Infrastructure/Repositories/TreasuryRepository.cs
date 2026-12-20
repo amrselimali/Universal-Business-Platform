@@ -63,6 +63,16 @@ public partial interface ITreasuryRepository : IShiftGate
     /// <summary>معاينة تسوية شفت الدكتور الخارجي (إيرادات − تحصيلات).</summary>
     Task<ExternalDoctorSettlementPreview> GetExternalDoctorSettlementAsync(Guid shiftId,
         CancellationToken ct = default);
+    /// <summary>معاينة إصلاح تخصيص تسويات الدكتور الخارجي القديمة — 0321.</summary>
+    Task<IReadOnlyList<ExternalDoctorSettlementRepairRow>>
+        PreviewExternalDoctorSettlementRepairAsync(
+            IReadOnlyCollection<Guid> branchIds, bool allBranches, Guid? branchId,
+            CancellationToken ct = default);
+    Task<ExternalDoctorSettlementRepairResult>
+        ApplyExternalDoctorSettlementRepairAsync(
+            IReadOnlyCollection<Guid> branchIds, bool allBranches, Guid? branchId,
+            IReadOnlyCollection<Guid> shiftIds, Guid userId,
+            CancellationToken ct = default);
     /// <summary>عدّ النقدية المسجّل لكل خزينة في الشفت — 0076.</summary>
     Task<IReadOnlyList<ShiftCashCount>> ListCashCountsAsync(Guid shiftId,
         CancellationToken ct = default);
