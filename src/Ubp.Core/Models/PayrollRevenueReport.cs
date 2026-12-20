@@ -13,7 +13,7 @@ public sealed class PayrollRevenueCell
     public Guid? EmployeeId { get; set; }
     public string? EmployeeCode { get; set; }
     public string? EmployeeNameAr { get; set; }
-    public int? ManualSortCode { get; set; }
+    public string? ManualSortCode { get; set; }
     public Guid? CategoryId { get; set; }
     public string? CategoryCode { get; set; }
     public string? CategoryNameAr { get; set; }
@@ -60,7 +60,7 @@ public sealed class PayrollRevenueRow
     public bool IsSelfie => EmployeeId is null;
     public string Code { get; init; } = "";
     public string NameAr { get; init; } = "";
-    public int? ManualSortCode { get; init; }
+    public string? ManualSortCode { get; init; }
     public IReadOnlyDictionary<Guid, decimal> Values { get; init; } =
         new Dictionary<Guid, decimal>();
     public decimal Uncategorized { get; init; }
@@ -127,7 +127,7 @@ public sealed class PayrollRevenueReport
             })
             .OrderBy(r => r.IsSelfie)
             .ThenBy(r => r.ManualSortCode is null)
-            .ThenBy(r => r.ManualSortCode)
+            .ThenBy(r => r.ManualSortCode, NaturalStringComparer.Instance)
             .ThenBy(r => r.Code, StringComparer.OrdinalIgnoreCase)
             .ToList();
         return new PayrollRevenueReport

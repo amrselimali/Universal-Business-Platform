@@ -5,6 +5,10 @@
         <MudText Typo="Typo.h6">@(Model is null ? T.T("common.add") : T.T("common.edit"))</MudText>
     </TitleContent>
     <DialogContent>
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@_error</MudAlert>
+        }
         <MudForm @ref="_form">
             <div class="ubp-form-grid">
                 @if (Model is null)
@@ -19,10 +23,10 @@
                                   ReadOnly="true" Variant="Variant.Outlined" MaxLength="30"
                                   HelperText="@T.T("common.auto_generated")" />
                 }
-                <MudNumericField T="int?" @bind-Value="_input.ManualSortCode"
-                                 Label="@T.T("settings.employee_manual_sort_code")"
-                                 Variant="Variant.Outlined" Clearable="true"
-                                 HelperText="@T.T("settings.employee_manual_sort_code_hint")" />
+                <MudTextField @bind-Value="_input.ManualSortCode"
+                              Label="@T.T("settings.employee_manual_sort_code")"
+                              Variant="Variant.Outlined" Clearable="true" MaxLength="50"
+                              HelperText="@T.T("settings.employee_manual_sort_code_hint")" />
                 <MudTextField @bind-Value="_input.NameAr" Label="@T.T("common.name_ar")"
                               Variant="Variant.Outlined" />
                 <MudTextField @bind-Value="_input.NameEn" Label="@T.T("common.name_en")"
@@ -53,7 +57,11 @@
                     }
                 </MudSelect>
                 <MudDatePicker @bind-Date="_hireDate" Label="@T.T("settings.hire_date")"
-                               Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
+                               Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true"
+                               Converter="FlexibleDateConverter.Instance"
+                               Culture="@DateCulture"
+                               ConversionErrorMessage="@T.T("validation.hire_date_invalid")"
+                               HelperText="@T.T("settings.hire_date_hint")" />
                 <div style="grid-column: 1 / -1;">
                     <MudSwitch @bind-Value="_input.IsBookingReceiver" Color="Color.Primary"
                                Label="@T.T("settings.role_receiver")" />
@@ -94,6 +102,12 @@
     private DateTime? _hireDate;
     private bool _busy;
     private string? _nextCode;
+    private string? _error;
+
+    // تقويم ميلادي دائماً بصرف النظر عن ثقافة خادم التشغيل، حتى لا
+    // تُرفض صيغة سنة-شهر-يوم الميلادية على خادم بتقويم آخر.
+    private System.Globalization.CultureInfo DateCulture =>
+        new(T.Language == "en" ? "en-US" : "ar-EG");
 
     protected override async Task OnInitializedAsync()
     {
@@ -145,8 +159,15 @@
 
     private async Task SaveAsync()
     {
+        _error = null;
         await _form.Validate();
-        if (!_form.IsValid) return;
+        if (!_form.IsValid)
+        {
+            // ممنوع الصمت: حقل بصيغة خاطئة (تاريخ/كود) يوقف الحفظ،
+            // فيجب أن يرى المستخدم السبب داخل الفورم نفسه لا أن يصمت الزر.
+            ShowError(T.T("validation.employee_form_invalid"));
+            return;
+        }
 
         _busy = true;
         try
@@ -157,7 +178,14 @@
                 Model?.Version ?? 0, _input);
             MudDialog.Close(DialogResult.Ok(saved));
         }
-        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        catch (AppException ex) { ShowError(T.T(ex.Code)); }
+        catch (Exception) { ShowError(T.T("error.generic")); }
         finally { _busy = false; }
+    }
+
+    private void ShowError(string message)
+    {
+        _error = message;
+        Snackbar.Add(message, Severity.Error);
     }
 }

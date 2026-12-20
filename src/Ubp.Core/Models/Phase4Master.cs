@@ -56,7 +56,7 @@ public sealed class Employee
     /// <summary>حالة ملف المرتبات (draft = تسجيل مبدئي) — للعرض فقط.</summary>
     public string? PayrollProfileStatus { get; set; }
     /// <summary>كود يدوي اختياري لترتيب الموظف في الكشوف (0289) — فارغ = بعد المرقّمين.</summary>
-    public int? ManualSortCode { get; set; }
+    public string? ManualSortCode { get; set; }
 
 
     public string DisplayName(bool english) =>
@@ -93,7 +93,7 @@ public sealed class EmployeeInput
     public Guid? BranchId { get; set; }
     public string? BranchName { get; set; }
     /// <summary>كود يدوي اختياري لترتيب الموظف في الكشوف (0289) — فارغ = بعد المرقّمين.</summary>
-    public int? ManualSortCode { get; set; }
+    public string? ManualSortCode { get; set; }
 }
 
 public sealed class Tax

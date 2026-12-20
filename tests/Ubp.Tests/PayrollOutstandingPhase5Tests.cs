@@ -37,7 +37,7 @@ public sealed class PayrollOutstandingPhase5Tests
         decimal overdueInstallments = 0m) => new()
     {
         Id = Guid.NewGuid(), EmployeeId = employee, EmployeeCode = code,
-        EmployeeNameAr = "موظف " + code, ManualSortCode = manual,
+        EmployeeNameAr = "موظف " + code, ManualSortCode = manual?.ToString(),
         BranchId = branch, BranchName = branch == Branch1 ? "فرع أول" : "فرع ثانٍ",
         Kind = kind, DocNo = docNo, DocDate = docDate, RawStatus = rawStatus,
         TotalAmount = total, PaidAmount = paid, HasPlan = hasPlan,

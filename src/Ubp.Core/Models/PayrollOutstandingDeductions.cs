@@ -76,7 +76,7 @@ public sealed class PayrollOutstandingRow
     public Guid EmployeeId { get; set; }
     public string EmployeeCode { get; set; } = "";
     public string EmployeeNameAr { get; set; } = "";
-    public int? ManualSortCode { get; set; }
+    public string? ManualSortCode { get; set; }
     public Guid BranchId { get; set; }
     public string? BranchName { get; set; }
     /// <summary>loan | penalty.</summary>
@@ -145,7 +145,7 @@ public sealed class PayrollOutstandingReport
             .Select(r => Derive(r, asOf))
             .Where(r => PayrollOutstandingStatuses.Matches(statusFilter, r.Status))
             .OrderBy(r => r.ManualSortCode is null)
-            .ThenBy(r => r.ManualSortCode)
+            .ThenBy(r => r.ManualSortCode, NaturalStringComparer.Instance)
             .ThenBy(r => r.EmployeeCode, StringComparer.OrdinalIgnoreCase)
             .ThenBy(r => r.DocDate)
             .ThenBy(r => r.DocNo, StringComparer.OrdinalIgnoreCase)

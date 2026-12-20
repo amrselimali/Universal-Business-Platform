@@ -86,6 +86,12 @@ public sealed class PayrollEmployeeProfileService
             throw new ValidationAppException("validation.payroll_employee_use_approve");
         input.Status = nextStatus;
 
+        // الكود اليدوي نصي (0320): حروف وأرقام مثل E16، والفارغ = بلا كود.
+        input.ManualSortCode = string.IsNullOrWhiteSpace(input.ManualSortCode)
+            ? null : input.ManualSortCode.Trim();
+        if (input.ManualSortCode is { Length: > 50 })
+            throw new ValidationAppException("validation.manual_sort_code_too_long");
+
         await ValidateClassificationCodesAsync(input, ct);
 
         // تاريخ سريان المعاملة: عند تغيير المعاملة يُسجَّل (اليوم إن لم يُدخل تاريخ)؛

@@ -28,7 +28,7 @@ public sealed partial class PayrollRunRepository
             LEFT JOIN treasury_methods m
                 ON m.treasury_id = p.treasury_id AND m.code = p.payment_method_code
             WHERE p.payroll_run_id = @payrollRunId
-            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, p.paid_at NULLS LAST, p.id
+            ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code, p.paid_at NULLS LAST, p.id
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -106,7 +106,7 @@ public sealed partial class PayrollRunRepository
             FROM payroll_results r
             LEFT JOIN employees e ON e.id = r.employee_id
             WHERE r.payroll_run_id = @payrollRunId
-            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code
+            ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }

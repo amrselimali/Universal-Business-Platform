@@ -61,7 +61,7 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
     private static readonly IReadOnlyDictionary<string, string> SortMap =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         { ["code"] = "e.code", ["name_ar"] = "e.name_ar",
-          ["manual_sort_code"] = "(e.manual_sort_code IS NULL), e.manual_sort_code" };
+          ["manual_sort_code"] = "(e.manual_sort_code IS NULL), ubp_natural_sort_key(e.manual_sort_code)" };
 
     private readonly IDbConnectionFactory _factory;
     public EmployeeRepository(IDbConnectionFactory factory) => _factory = factory;

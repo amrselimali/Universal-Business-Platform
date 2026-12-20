@@ -112,7 +112,7 @@ public sealed partial class PayrollReportingRepository
         public Guid EmployeeId { get; set; }
         public string EmployeeCode { get; set; } = "";
         public string EmployeeNameAr { get; set; } = "";
-        public int? ManualSortCode { get; set; }
+        public string? ManualSortCode { get; set; }
         public Guid BranchId { get; set; }
         public string? BranchName { get; set; }
         public string? DocNo { get; set; }

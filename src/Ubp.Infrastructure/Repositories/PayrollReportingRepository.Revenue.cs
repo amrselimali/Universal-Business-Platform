@@ -118,7 +118,7 @@ public sealed partial class PayrollReportingRepository
                 GROUP BY c.employee_id, emp.code, emp.name_ar,
                          emp.manual_sort_code, i.category_id, cat.code,
                          cat.name_ar, cat.name_en
-                ORDER BY emp.manual_sort_code ASC NULLS LAST, emp.code, cat.code
+                ORDER BY ubp_natural_sort_key(emp.manual_sort_code) ASC NULLS LAST, emp.code, cat.code
                 """, new { branchId, from, to }, cancellationToken: ct))).ToList();
     }
 

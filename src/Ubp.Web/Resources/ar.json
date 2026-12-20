@@ -1364,7 +1364,7 @@
   "settings.discount_percent": "نسبة الخصم %",
   "settings.email": "البريد الإلكتروني",
   "settings.employee_manual_sort_code": "الكود اليدوي (ترتيب الكشوف)",
-  "settings.employee_manual_sort_code_hint": "رقم اختياري: الكشوف تظهر بترتيبه تصاعدياً، والفارغ يظهر بعد المرقّمين. التكرار مسموح.",
+  "settings.employee_manual_sort_code_hint": "كود اختياري يقبل حروفاً وأرقاماً مثل E16: الكشوف تظهر بترتيبه تصاعدياً، والفارغ يظهر بعد المرقّمين. التكرار مسموح.",
   "settings.employee_roles": "الأدوار",
   "settings.employees_hint": "الموظفون وعلامات الأدوار (حجز/بيع/تنفيذ)",
   "settings.employee_delete_confirm": "حذف الموظف «{0}» نهائياً؟ إن كانت له سجلات مرتبطة سيُرفض الحذف ويبقى كما هو.",
@@ -3659,5 +3659,17 @@
   "treasury.audit_unmarked_by": "Audit: ألغى علامتها {0} في {1}",
   "validation.shift_audit_locked": "اعتمدت مراجعة الشفت، فعلامات Audit مقفلة ولا يمكن تعديلها.",
   "validation.shift_audit_not_under_review": "علامات Audit متاحة فقط في تقرير شفت مغلق وما زال تحت المراجعة.",
-  "validation.shift_audit_row_unknown": "صف علامة Audit غير موجود في هذا القسم من تقرير الشفت."
+  "validation.shift_audit_row_unknown": "صف علامة Audit غير موجود في هذا القسم من تقرير الشفت.",
+  "settings.hire_date_hint": "اكتبه يوم/شهر/سنة مثل 01/01/2025 أو سنة-شهر-يوم، أو اختره من التقويم. الفارغ مسموح.",
+  "validation.hire_date_invalid": "تاريخ التعيين غير صحيح. اكتبه مثل 01/01/2025 أو 2025-01-01.",
+  "validation.employee_form_invalid": "لم يُحفظ الموظف: راجع الحقول المعلّمة بالأحمر وصحّح صيغتها ثم احفظ مرة أخرى.",
+  "validation.manual_sort_code_too_long": "الكود اليدوي أطول من الحد المسموح (50 حرفاً).",
+  "Converter_InvalidDateTime": "تاريخ غير صحيح. اكتبه مثل 01/01/2025 أو 2025-01-01.",
+  "Converter_InvalidNumber": "قيمة غير صحيحة: هذا الحقل يقبل أرقاماً فقط.",
+  "Converter_InvalidBoolean": "قيمة غير صحيحة.",
+  "Converter_InvalidGUID": "قيمة غير صحيحة.",
+  "Converter_InvalidTimeSpan": "مدة غير صحيحة.",
+  "Converter_ConversionError": "قيمة غير صحيحة.",
+  "Converter_ConversionFailed": "قيمة غير صحيحة.",
+  "Converter_UnableToConvert": "قيمة غير صحيحة."
 }

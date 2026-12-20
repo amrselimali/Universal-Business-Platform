@@ -1,4 +1,5 @@
 using System.Text;
+using Ubp.Core;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
@@ -244,7 +245,7 @@ public sealed partial class PayrollReportingService
             // ترتيب الكود اليدوي (0289): المرقّم أولاً تصاعدياً، وغير المرقّم
             // أخيراً، والثانوي عند التساوي بالكود الحالي.
             .OrderBy(pair => pair.Result.ManualSortCode is null)
-            .ThenBy(pair => pair.Result.ManualSortCode)
+            .ThenBy(pair => pair.Result.ManualSortCode, NaturalStringComparer.Instance)
             .ThenBy(pair => pair.Result.EmployeeCode, StringComparer.OrdinalIgnoreCase)
             .Select(pair =>
             {

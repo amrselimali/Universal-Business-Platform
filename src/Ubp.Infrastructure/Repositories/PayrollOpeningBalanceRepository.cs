@@ -50,7 +50,7 @@ public sealed class PayrollOpeningBalanceRepository : IPayrollOpeningBalanceRepo
             WHERE (@companyId IS NULL OR ob.company_id = @companyId)
               AND (@taxYearCode IS NULL OR ob.tax_year_code = @taxYearCode)
             ORDER BY ob.tax_year_code DESC,
-                     e.manual_sort_code ASC NULLS LAST, e.code
+                     ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
             LIMIT 1000
             """, new { companyId, taxYearCode }, cancellationToken: ct));
         return rows.ToList();

@@ -24,9 +24,9 @@ public sealed class PayrollManualSortCodeTests : IClassFixture<TestDb>
         var branch = await _db.CreateBranchAsync("MS1", "فرع الترتيب اليدوي");
         var actor = await _db.AdminActorAsync();
         // A/E بلا كود يدوي، C=1، B/D=2 (تكرار مقصود لاختبار الترتيب الثانوي).
-        var manual = new Dictionary<string, int?>
+        var manual = new Dictionary<string, string?>
         {
-            ["MS-A"] = null, ["MS-B"] = 2, ["MS-C"] = 1, ["MS-D"] = 2, ["MS-E"] = null
+            ["MS-A"] = null, ["MS-B"] = "2", ["MS-C"] = "1", ["MS-D"] = "2", ["MS-E"] = null
         };
         var ids = new Dictionary<string, Guid>();
         foreach (var (code, sort) in manual)
@@ -84,7 +84,7 @@ public sealed class PayrollManualSortCodeTests : IClassFixture<TestDb>
 
         var results = await runs.ListResultsAsync(runId);
         Assert.Equal(Expected, results.Select(r => r.EmployeeCode).ToArray());
-        Assert.Equal(new int?[] { 1, 2, 2, null, null },
+        Assert.Equal(new string?[] { "1", "2", "2", null, null },
             results.Select(r => r.ManualSortCode).ToArray());
 
         var register = await reports.RegisterAsync(runId);
@@ -117,9 +117,9 @@ public sealed class PayrollManualSortCodeTests : IClassFixture<TestDb>
         await _db.EmployeeRepo.CreateAsync(id, new EmployeeInput
         {
             Code = "MS-SAVE", NameAr = "موظف حفظ الكود", BranchId = branch,
-            IsActive = true, ManualSortCode = 7
+            IsActive = true, ManualSortCode = "7"
         }, actor.UserId);
-        Assert.Equal(7, (await _db.EmployeeRepo.GetAsync(id))!.ManualSortCode);
+        Assert.Equal("7", (await _db.EmployeeRepo.GetAsync(id))!.ManualSortCode);
 
         // المسح من مسار ملف المرتبات (نفس ما تفعله شاشة موظفي المرتبات).
         var foundation = new PayrollFoundationRepository(_db.Factory);
@@ -128,9 +128,9 @@ public sealed class PayrollManualSortCodeTests : IClassFixture<TestDb>
         Assert.Null((await foundation.GetProfileRowAsync(id))!.ManualSortCode);
 
         // إعادة الترقيم ثم المسح من مسار تعديل الموظف العام.
-        await foundation.UpdateManualSortCodeAsync(id, 3);
+        await foundation.UpdateManualSortCodeAsync(id, "3");
         var current = await _db.EmployeeRepo.GetAsync(id);
-        Assert.Equal(3, current!.ManualSortCode);
+        Assert.Equal("3", current!.ManualSortCode);
         var updated = await _db.EmployeeRepo.UpdateAsync(id, current.Version, new EmployeeInput
         {
             Code = current.Code, NameAr = current.NameAr, BranchId = branch,

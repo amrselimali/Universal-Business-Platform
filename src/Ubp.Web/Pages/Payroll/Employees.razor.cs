@@ -29,7 +29,7 @@ public partial class Employees
 	private int? _workingHours;
 	private decimal? _hourlyRate;
 	private int? _latenessGrace;
-	private int? _manualSortCode;
+	private string? _manualSortCode;
 	private int _dependents, _wives;
 	private bool _salarySuspended, _timeManagement;
 	private bool _subjectToTax = true, _subjectToInsurance = true, _subjectToHealth = true;

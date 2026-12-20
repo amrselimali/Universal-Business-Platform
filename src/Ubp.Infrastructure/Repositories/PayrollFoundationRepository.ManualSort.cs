@@ -10,7 +10,7 @@ public sealed partial class PayrollFoundationRepository
     /// التكرار مسموح (لا قيد تفرد) والترتيب الثانوي عند التساوي بالكود
     /// الحالي؛ والفارغ يعني ظهور الموظف بعد المرقّمين.
     /// </summary>
-    public async Task UpdateManualSortCodeAsync(Guid employeeId, int? manualSortCode,
+    public async Task UpdateManualSortCodeAsync(Guid employeeId, string? manualSortCode,
         CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);

@@ -83,7 +83,7 @@ public sealed partial class PayrollCommissionRepository
                 JOIN employees e ON e.id = x.employee_id
                 JOIN item_categories c ON c.id = x.category_id
                 LEFT JOIN payroll_items p ON p.id = x.payroll_item_id
-                ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, c.code
+                ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code, c.code
                 """, cancellationToken: ct))).ToList();
     }
 

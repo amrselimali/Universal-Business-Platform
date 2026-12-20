@@ -1364,7 +1364,7 @@
   "settings.discount_percent": "Discount %",
   "settings.email": "Email",
   "settings.employee_manual_sort_code": "Manual code (statement order)",
-  "settings.employee_manual_sort_code_hint": "Optional number: statements are ordered by it ascending; blank appears after numbered employees. Duplicates allowed.",
+  "settings.employee_manual_sort_code_hint": "Optional code accepting letters and numbers such as E16: statements are ordered by it ascending; blank appears after numbered employees. Duplicates allowed.",
   "settings.employee_roles": "Roles",
   "settings.employees_hint": "Employees and role flags",
   "settings.employee_delete_confirm": "Delete employee '{0}' permanently? If the employee has related records the deletion will be refused and nothing changes.",
@@ -3659,5 +3659,17 @@
   "treasury.audit_unmarked_by": "Audit: unmarked by {0} at {1}",
   "validation.shift_audit_locked": "The shift review is approved, so Audit marks are locked and cannot be changed.",
   "validation.shift_audit_not_under_review": "Audit marks are available only in a closed shift report still under review.",
-  "validation.shift_audit_row_unknown": "The Audit mark row does not exist in this section of the shift report."
+  "validation.shift_audit_row_unknown": "The Audit mark row does not exist in this section of the shift report.",
+  "settings.hire_date_hint": "Type day/month/year such as 01/01/2025 or year-month-day, or pick from the calendar. Blank is allowed.",
+  "validation.hire_date_invalid": "Hire date is not valid. Type it as 01/01/2025 or 2025-01-01.",
+  "validation.employee_form_invalid": "Employee was not saved: check the fields marked in red, fix their format, then save again.",
+  "validation.manual_sort_code_too_long": "Manual code exceeds the 50 character limit.",
+  "Converter_InvalidDateTime": "Not a valid date. Type it as 01/01/2025 or 2025-01-01.",
+  "Converter_InvalidNumber": "Not a valid number.",
+  "Converter_InvalidBoolean": "Not a valid value.",
+  "Converter_InvalidGUID": "Not a valid value.",
+  "Converter_InvalidTimeSpan": "Not a valid duration.",
+  "Converter_ConversionError": "Not a valid value.",
+  "Converter_ConversionFailed": "Not a valid value.",
+  "Converter_UnableToConvert": "Not a valid value."
 }

@@ -65,7 +65,7 @@ public sealed class PayrollEmployeeProfileInput
     public int Dependents { get; set; }
     /// <summary>كود يدوي لترتيب الموظف في الكشوف (0289) — يُحفظ على employees
     /// من خدمة ملف المرتبات فقط، فلا يمسحه نسخ الإعدادات.</summary>
-    public int? ManualSortCode { get; set; }
+    public string? ManualSortCode { get; set; }
 }
 
 /// <summary>صف موظف مرتبات: البيانات الأساسية من جدول employees + حالة ملف المرتب والبيانات الموسعة.</summary>
@@ -106,7 +106,7 @@ public sealed class PayrollEmployeeProfileRow
     public int Version { get; set; }
     public bool HasProfile { get; set; }
     /// <summary>كود يدوي لترتيب الموظف في الكشوف (0289) — من employees.</summary>
-    public int? ManualSortCode { get; set; }
+    public string? ManualSortCode { get; set; }
 }
 
 /// <summary>إعداد ظهور/إلزام حقل موظف لكل شركة (يُمنع «مخفي ومطلوب»).</summary>

@@ -23,7 +23,7 @@ public sealed partial class PayrollCommissionRepository
                 FROM payroll_branch_admin_rates r
                 JOIN employees e ON e.id = r.employee_id
                 JOIN branches b ON b.id = r.branch_id
-                ORDER BY b.code, e.manual_sort_code ASC NULLS LAST, e.code
+                ORDER BY b.code, ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
                 """, cancellationToken: ct))).ToList();
     }
 

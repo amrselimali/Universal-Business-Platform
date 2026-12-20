@@ -58,7 +58,7 @@ public sealed partial class PayrollValidationRepository
             FROM payroll_payment_plan_lines p
             JOIN employees e ON e.id = p.employee_id
             WHERE p.payroll_run_id = @runId
-            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, p.created_at
+            ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code, p.created_at
             """, new { runId }, cancellationToken: ct))).ToList();
     }
 

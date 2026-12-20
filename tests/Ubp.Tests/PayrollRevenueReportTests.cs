@@ -21,7 +21,7 @@ public sealed class PayrollRevenueReportTests : IClassFixture<TestDb>
         string? categoryCode, decimal revenue) => new()
     {
         EmployeeId = Guid.NewGuid(), EmployeeCode = code,
-        EmployeeNameAr = "موظف " + code, ManualSortCode = sort,
+        EmployeeNameAr = "موظف " + code, ManualSortCode = sort?.ToString(),
         CategoryId = category, CategoryCode = categoryCode,
         CategoryNameAr = categoryCode, Revenue = revenue
     };
@@ -37,7 +37,7 @@ public sealed class PayrollRevenueReportTests : IClassFixture<TestDb>
             string? catCode, decimal revenue) => new()
         {
             EmployeeId = emp, EmployeeCode = code, EmployeeNameAr = code,
-            ManualSortCode = sort, CategoryId = cat, CategoryCode = catCode,
+            ManualSortCode = sort?.ToString(), CategoryId = cat, CategoryCode = catCode,
             CategoryNameAr = catCode, Revenue = revenue
         };
         var report = PayrollRevenueReport.Build(null, null,

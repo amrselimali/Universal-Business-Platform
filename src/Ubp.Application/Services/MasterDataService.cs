@@ -163,9 +163,14 @@ public sealed partial class MasterDataService
         input.NameEn = string.IsNullOrWhiteSpace(input.NameEn) ? null : input.NameEn.Trim();
         input.Phone = string.IsNullOrWhiteSpace(input.Phone) ? null : input.Phone.Trim();
         input.JobTitle = string.IsNullOrWhiteSpace(input.JobTitle) ? null : input.JobTitle.Trim();
+        // الكود اليدوي نصي (0320): حروف وأرقام مثل E16، والفارغ = بلا كود.
+        input.ManualSortCode = string.IsNullOrWhiteSpace(input.ManualSortCode)
+            ? null : input.ManualSortCode.Trim();
         // لا قيود إلزامية على التسجيل (اسم/هاتف/تاريخ تعيين فقط ويجوز تركها) — تُفرض حدود طول فقط.
         if (input.NameAr.Length > 200) throw new ValidationAppException("validation.name_too_long");
         if (input.Phone is { Length: > 50 }) throw new ValidationAppException("validation.phone_too_long");
+        if (input.ManualSortCode is { Length: > 50 })
+            throw new ValidationAppException("validation.manual_sort_code_too_long");
         if (input.JobTitle is { Length: > 200 }) throw new ValidationAppException("validation.job_title_too_long");
         // الإضافة/التعديل الكامل يشترط دوراً واحداً على الأقل (استقبال/مبيعات/منفذ خدمة أو دور صلاحيات)؛
         // التسجيل المبدئي (REGISTER_BASIC) مستثنى ويُستكمل الدور لاحقاً من الشاشة الكاملة.

@@ -86,7 +86,7 @@ public sealed partial class PayrollRunRepository
             LEFT JOIN employees e ON e.id = re.employee_id
             LEFT JOIN branches b ON b.id = COALESCE(e.branch_id, re.branch_id)
             WHERE re.run_id = @payrollRunId
-            ORDER BY e.manual_sort_code ASC NULLS LAST, e.code, re.run_segment
+            ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code, re.run_segment
             """, new { payrollRunId }, cancellationToken: ct));
         return rows.ToList();
     }

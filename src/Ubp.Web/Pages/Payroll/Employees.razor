@@ -42,7 +42,7 @@ else
 			</HeaderContent>
 			<RowTemplate>
 				<MudTd><span class="ubp-code">@context.Code</span></MudTd>
-				<MudTd>@(context.ManualSortCode?.ToString() ?? "—")</MudTd>
+				<MudTd>@(context.ManualSortCode ?? "—")</MudTd>
 				<MudTd>@context.NameAr</MudTd>
 				<MudTd>@context.Phone</MudTd>
 				<MudTd>@(context.HireDate?.ToString("yyyy-MM-dd") ?? "—")</MudTd>
@@ -138,7 +138,7 @@ else
 				<MudItem xs="12" md="3"><MudNumericField T="decimal?" @bind-Value="_hourlyRate" Label="سعر ساعة صريح (فارغ = مشتق من الراتب)" Min="0" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3"><MudNumericField T="int?" @bind-Value="_latenessGrace" Label="سماح تأخير الموظف/دقيقة (فارغ = سماح الوردية)" Min="0" Variant="Variant.Outlined" /></MudItem>
 				<MudItem xs="12" md="3">
-					<MudNumericField T="int?" @bind-Value="_manualSortCode"
+					<MudTextField @bind-Value="_manualSortCode" MaxLength="50"
 					                 Label="@T.T("settings.employee_manual_sort_code")"
 					                 Variant="Variant.Outlined" Clearable="true"
 					                 HelperText="@T.T("settings.employee_manual_sort_code_hint")" />
