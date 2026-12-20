@@ -48,18 +48,17 @@
            الـ th لسه عليها العروض النسبية كبديل للطباعة لو الـ JS مشتغلش. *@
         <ColGroup>
             @if (ShowAudit) { <col class="ubp-audit-col" /> }
-            <col /><col /><col /><col /><col /><col /><col /><col />
+            <col /><col /><col /><col /><col /><col /><col />
         </ColGroup>
         <HeaderContent>
             @if (ShowAudit) { <MudTh Class="ubp-shift-audit-cell" Style="width:24px"></MudTh> }
-            <MudTh Style="width:12%">العميل</MudTh>
-            <MudTh Style="width:22%">الصنف / الخدمة</MudTh>
+            <MudTh Style="width:13%">العميل</MudTh>
+            <MudTh Style="width:26%">الصنف / الخدمة</MudTh>
             <MudTh Style="width:13%" Align="Right">المبلغ المحصّل</MudTh>
             <MudTh Style="width:11%" Align="Right">قيمة الإيراد</MudTh>
             <MudTh Style="width:7%" Align="Right">الكمية</MudTh>
             <MudTh Style="width:8%" Align="Right">@MeterUnitsLabel</MudTh>
-            <MudTh Style="width:13%">منفذ الخدمة</MudTh>
-            <MudTh Style="width:14%" Class="ubp-hide-sm">متسبب الشكوى</MudTh>
+            <MudTh Style="width:22%">منفذ الخدمة</MudTh>
         </HeaderContent>
         <RowTemplate>
             @if (ShowAudit)
@@ -104,8 +103,13 @@
             </MudTd>
             <MudTd Align="Right">@context.Quantity.ToString("N2")</MudTd>
             <MudTd Align="Right">@context.MeterUnits.ToString("N2")</MudTd>
-            <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.EmployeeName">@context.EmployeeName</span></MudTd>
-            <MudTd Class="ubp-hide-sm"><span class="ubp-ellipsis" style="max-width:100%" title="@context.ComplaintEmployeeName">@context.ComplaintEmployeeName</span></MudTd>
+            <MudTd>
+                <span class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:100%" title="@context.EmployeeName">@context.EmployeeName</span></span>
+                @if (!string.IsNullOrWhiteSpace(context.ComplaintEmployeeName))
+                {
+                    <span class="ubp-cell-sub ubp-ellipsis" style="max-width:100%" title="متسبب الشكوى: @context.ComplaintEmployeeName">متسبب الشكوى: @context.ComplaintEmployeeName</span>
+                }
+            </MudTd>
         </RowTemplate>
     </MudTable>
     <MudText Typo="Typo.body2" Class="mt-1">
