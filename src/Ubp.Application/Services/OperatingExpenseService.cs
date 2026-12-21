@@ -10,7 +10,7 @@ namespace Ubp.Application.Services;
 /// مصروفات تشغيلية (غير مرتبطة بدورة الحجز): مستند حر السطور — مدين أي حساب من الشجرة،
 /// بنود مخزنية اختيارية، وسداد فوري من خزينة/طريقة دفع أو آجل على حساب المورد.
 /// </summary>
-public sealed class OperatingExpenseService
+public sealed partial class OperatingExpenseService
 {
     private readonly IOperatingExpenseRepository _expenses;
     private readonly ISettingsService _settings;

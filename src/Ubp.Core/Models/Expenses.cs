@@ -94,4 +94,60 @@ public sealed class OperatingExpense
     public bool IsDraft => Status == OperatingExpenseStatuses.Draft;
     /// <summary>مسدد من الشاشة (خزينة) أو آجل على حساب المورد.</summary>
     public bool IsPaid => TreasuryId is not null;
+    /// <summary>المسدد لاحقاً من سدادات المصروف الآجل (0340).</summary>
+    public decimal PaidAmount { get; set; }
+    /// <summary>المستحق من مصروف آجل مرحّل بعد سداداته اللاحقة.</summary>
+    public decimal DueAmount => TreasuryId is null && !IsDraft
+        ? Math.Max(0, Math.Round(TotalAmount - PaidAmount, 2,
+            MidpointRounding.AwayFromZero))
+        : 0;
+}
+
+/// <summary>مصروف آجل غير مسدد للاختيار في سطر سداد المصروفات الآجلة.</summary>
+public sealed class DeferredExpenseOption
+{
+    public Guid Id { get; set; }
+    public Guid BranchId { get; set; }
+    public string? BranchName { get; set; }
+    public string? DocNo { get; set; }
+    public DateTime DocDate { get; set; }
+    public Guid SupplierId { get; set; }
+    public string SupplierName { get; set; } = "";
+    public string? Description { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal PaidAmount { get; set; }
+    public decimal DueAmount { get; set; }
+    public IReadOnlyList<OperatingExpensePayment> Payments { get; set; } =
+        Array.Empty<OperatingExpensePayment>();
+}
+
+public sealed class OperatingExpensePaymentInput
+{
+    public Guid ExpenseId { get; set; }
+    public Guid TreasuryId { get; set; }
+    public Guid? TreasuryMethodId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime DocDate { get; set; } = DateTime.Today;
+    public string? Notes { get; set; }
+}
+
+/// <summary>سجل سداد مصروف آجل مرتبط بسند صرفه وقيده (0340).</summary>
+public sealed class OperatingExpensePayment
+{
+    public Guid Id { get; set; }
+    public Guid ExpenseId { get; set; }
+    public Guid BranchId { get; set; }
+    public Guid SupplierId { get; set; }
+    public Guid TreasuryId { get; set; }
+    public string? TreasuryName { get; set; }
+    public Guid? TreasuryMethodId { get; set; }
+    public Guid VoucherId { get; set; }
+    public string? VoucherNo { get; set; }
+    public Guid? JournalEntryId { get; set; }
+    public Guid? ShiftId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime DocDate { get; set; }
+    public string? Notes { get; set; }
+    public string Status { get; set; } = "posted";
+    public DateTimeOffset CreatedAt { get; set; }
 }

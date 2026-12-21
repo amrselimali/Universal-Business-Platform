@@ -25,7 +25,7 @@ public partial class OperatingExpenses
     [Inject] private PermissionService PermissionsApi { get; set; } = default!;
     [Inject] private BuiltinExpenseButtonService BuiltinButtons { get; set; } = default!;
 
-    private enum InlineKind { None, Expense, Handover, Advance, Transfer, Return }
+    private enum InlineKind { None, Expense, Handover, Advance, Transfer, Return, Deferred }
 
     private InlineKind _inlineKind = InlineKind.None;
     private AppSettings _screenSettings = new();
@@ -162,6 +162,16 @@ public partial class OperatingExpenses
         _rtTreasuryId = CellDefaultGuid(BuiltinExpenseButtons.PurchaseReturn, "treasury")
                         ?? _inTreasuries.FirstOrDefault()?.Id;
         _rtNotes = CellDefault(BuiltinExpenseButtons.PurchaseReturn, "notes");
+        _dpExpense = null;
+        _dpAmount = CellDefaultDecimal(BuiltinExpenseButtons.DeferredPayment,
+            "amount") ?? 0;
+        _dpTreasuryId = CellDefaultGuid(BuiltinExpenseButtons.DeferredPayment,
+                            "treasury")
+                        ?? _inTreasuries.FirstOrDefault()?.Id;
+        _dpDate = DateTime.TryParse(
+            CellDefault(BuiltinExpenseButtons.DeferredPayment, "date"),
+            out var dpDate) ? dpDate : DateTime.Today;
+        _dpNotes = CellDefault(BuiltinExpenseButtons.DeferredPayment, "notes");
         _ = kind;
     }
 
@@ -588,4 +598,82 @@ public partial class OperatingExpenses
             }).ToList()
         });
     });
+
+    // ---------- سداد مصروف آجل ----------
+    private DeferredExpenseOption? _dpExpense;
+    private decimal _dpAmount;
+    private Guid? _dpTreasuryId;
+    private DateTime? _dpDate = DateTime.Today;
+    private string? _dpNotes;
+
+    private static string DeferredLabel(DeferredExpenseOption? option) =>
+        option is null ? ""
+        : $"{option.DocNo} — {option.DocDate:yyyy-MM-dd} — {option.SupplierName}"
+          + $" — {option.TotalAmount:N2} — مستحق: {option.DueAmount:N2}";
+
+    private Task<IEnumerable<DeferredExpenseOption>> SearchDeferred(
+        string? search, CancellationToken ct) =>
+        SearchAsync(() => Expenses.ListDeferredAsync(Actor!, search, 50, ct));
+
+    private async Task OnDeferredChanged(DeferredExpenseOption? option)
+    {
+        _dpExpense = option is null
+            ? null
+            : await Expenses.GetDeferredAsync(Actor!, option.Id);
+        if (_dpExpense is null) return;
+        _dpAmount = CellDefaultDecimal(BuiltinExpenseButtons.DeferredPayment,
+                        "amount") ?? _dpExpense.DueAmount;
+        _inTreasuries = await Lookup.TreasuriesAsync(Actor!, _dpExpense.BranchId);
+        if (_dpTreasuryId is null
+            || _inTreasuries.All(t => t.Id != _dpTreasuryId))
+            _dpTreasuryId = CellDefaultGuid(BuiltinExpenseButtons.DeferredPayment,
+                                "treasury")
+                            ?? _inTreasuries.FirstOrDefault()?.Id;
+    }
+
+    private async Task AddDeferredInlineAsync()
+    {
+        if (_busy) return;
+        if (_dpExpense is null || _dpTreasuryId is null || _dpAmount <= 0
+            || _dpDate is null)
+        {
+            InlineError("validation.deferred_payment_amount");
+            return;
+        }
+        _busy = true;
+        _inlineError = null;
+        try
+        {
+            await Expenses.PayDeferredAsync(Actor!, new OperatingExpensePaymentInput
+            {
+                ExpenseId = _dpExpense.Id, TreasuryId = _dpTreasuryId.Value,
+                Amount = _dpAmount, DocDate = _dpDate.Value, Notes = _dpNotes
+            });
+            var expenseId = _dpExpense.Id;
+            await LoadRowsAsync();
+            var refreshed = await Expenses.GetDeferredAsync(Actor!, expenseId);
+            if (refreshed.DueAmount > 0)
+            {
+                _dpExpense = refreshed;
+                _dpAmount = refreshed.DueAmount;
+                _dpDate = DateTime.Today;
+                _dpNotes = CellDefault(BuiltinExpenseButtons.DeferredPayment,
+                    "notes");
+            }
+            else
+            {
+                ResetInline(InlineKind.Deferred);
+            }
+            ShowSuccess("expenses.saved");
+        }
+        catch (AppException ex)
+        {
+            _inlineError = ErrorText.Of(T, ex);
+        }
+        finally
+        {
+            _busy = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
 }

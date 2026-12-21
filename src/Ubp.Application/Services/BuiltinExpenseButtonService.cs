@@ -47,7 +47,9 @@ public sealed class BuiltinExpenseButtonService
                     BuiltinExpenseButtons.CashHandover => settings.ShowCashHandoverButton,
                     BuiltinExpenseButtons.EmployeeAdvance => settings.ShowEmployeeAdvanceButton,
                     BuiltinExpenseButtons.ItemTransfer => settings.ShowItemTransferButton,
-                    _ => settings.ShowPurchaseReturnButton
+                    BuiltinExpenseButtons.PurchaseReturn =>
+                        settings.ShowPurchaseReturnButton,
+                    _ => true
                 };
             definition.Cells = BuiltinExpenseButtons.Cells(key).Select(catalog =>
             {
@@ -111,6 +113,15 @@ public sealed class BuiltinExpenseButtonService
             .FirstOrDefault(d => d.ButtonKey == button);
         var found = definition?.Cells.FirstOrDefault(c => c.CellKey == cell);
         return found is { Show: false } ? found : null;
+    }
+
+    /// <summary>هل الخلية مخفية عن هذا المستخدم وما قيمتها الافتراضية
+    /// المضبوطة إن وُجدت — لاستعمال السيرفر وحده، لا تُعرض القيمة.</summary>
+    public async Task<(bool Hidden, string? DefaultValue)> HiddenDefaultAsync(
+        ActorContext actor, string button, string cell, CancellationToken ct = default)
+    {
+        var hidden = await HiddenCellAsync(actor, button, cell, ct);
+        return hidden is null ? (false, null) : (true, hidden.DefaultValue);
     }
 
     /// <summary>قيمة خلية غير معلّمة من التعريف لمن بلا صلاحية الافتراضيات.</summary>

@@ -652,6 +652,31 @@ public sealed partial class TreasuryRepository
             ORDER BY o.doc_date, o.doc_no, el.line_no
             """, args, cancellationToken: ct))).ToList();
 
+        // سدادات المصروفات الآجلة (0340): تظهر في مصروفات الشفت بسند صرفها،
+        // وحركتها النقدية محسوبة أصلاً من سندات الصرف في TreasuryMovementAsync.
+        report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
+            SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
+                   p.amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
+                   0::numeric AS UnitPrice,
+                   concat_ws(' — ', 'سداد مصروف آجل', o.doc_no, s.name_ar,
+                             NULLIF(TRIM(p.notes), '')) AS Description,
+                   'POSTED'::varchar AS Status,
+                   'deferred_expense_payment:' || p.id AS AuditKey
+            FROM operating_expense_payments p
+            JOIN operating_expenses o ON o.id = p.expense_id
+            JOIN suppliers s ON s.id = p.supplier_id
+            JOIN treasuries t ON t.id = p.treasury_id
+            WHERE p.branch_id = @branchId AND p.status = 'posted'
+              AND p.created_at >= @openedAt
+              AND (@until::timestamptz IS NULL OR p.created_at <= @until::timestamptz)
+              -- مصروف أُنشئ في الشفت نفسه ظاهر بسطوره أصلاً، فسداده لا
+              -- يُضاف ثانية حتى لا تتضاعف قيمته في إجمالي مصروفات الشفت.
+              AND NOT (o.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL
+                            OR o.created_at <= @until::timestamptz))
+            ORDER BY p.created_at
+            """, args, cancellationToken: ct)));
+
         // مرتجعات المشتريات: تُطرح من مصروفات الشفت (قيمة سالبة) وتظهر مسودة/مرحّلة.
         report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,

@@ -71,7 +71,7 @@ public sealed class BuiltinExpenseButtonTests : IClassFixture<TestDb>
 
         // الافتراضي عند التحديث: كل زر ظاهر وكل خلية معلّمة وبلا اسم مخصص.
         var defaults = await _db.BuiltinButtons().ListAsync(actor);
-        Assert.Equal(5, defaults.Count);
+        Assert.Equal(6, defaults.Count);
         Assert.All(defaults, d =>
         {
             Assert.True(d.ShowInScreen);

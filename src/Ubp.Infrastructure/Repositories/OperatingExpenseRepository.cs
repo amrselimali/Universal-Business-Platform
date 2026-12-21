@@ -18,6 +18,13 @@ public interface IOperatingExpenseRepository
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
     Task<OperatingExpense> PostAsync(Guid id, Guid userId, bool allowNegative,
         CancellationToken ct = default);
+    Task<IReadOnlyList<DeferredExpenseOption>> ListDeferredAsync(
+        IReadOnlyCollection<Guid> branchIds, string? search, int limit,
+        CancellationToken ct = default);
+    Task<DeferredExpenseOption?> GetDeferredAsync(Guid id,
+        CancellationToken ct = default);
+    Task<OperatingExpensePayment> PayDeferredAsync(OperatingExpensePaymentInput input,
+        Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -38,7 +45,9 @@ public sealed partial class OperatingExpenseRepository : IOperatingExpenseReposi
         e.custom_button_id AS CustomButtonId, btn.name AS CustomButtonName,
         e.notes AS Notes, e.total_amount AS TotalAmount, e.status AS Status,
         e.journal_entry_id AS JournalEntryId, e.stock_document_id AS StockDocumentId,
-        e.voucher_id AS VoucherId, e.created_at AS CreatedAt, e.posted_at AS PostedAt
+        e.voucher_id AS VoucherId, e.created_at AS CreatedAt, e.posted_at AS PostedAt,
+        COALESCE((SELECT SUM(p.amount) FROM operating_expense_payments p
+                  WHERE p.expense_id = e.id AND p.status = 'posted'), 0) AS PaidAmount
         """;
 
     private const string HeaderJoins = """

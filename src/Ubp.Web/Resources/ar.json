@@ -3807,5 +3807,21 @@
   "settings.builtin_custom_name": "اسم الزر المخصص (اختياري)",
   "settings.builtin_show_in_screen": "يظهر في شاشة مصروفات تشغيلية",
   "settings.builtin_default_value": "القيمة الافتراضية",
-  "settings.builtin_save": "حفظ التعريف"
+  "settings.builtin_save": "حفظ التعريف",
+  "expenses.deferred_payment": "سداد مصروف آجل",
+  "expenses.deferred_expense": "المصروف الآجل",
+  "expenses.payment_amount": "قيمة السداد",
+  "expenses.payment_treasury": "الخزينة المسدد منها",
+  "expenses.deferred_total": "قيمة الفاتورة",
+  "expenses.deferred_paid": "المسدد منها",
+  "expenses.deferred_due": "المستحق",
+  "expenses.deferred_history": "سدادات سابقة",
+  "expenses.deferred_no_history": "لا سدادات سابقة",
+  "expenses.deferred_paid_full": "مسدد",
+  "expenses.deferred_paid_partial": "مسدد جزئياً",
+  "expenses.deferred_search_hint": "ابحث برقم المستند أو المورد أو البيان",
+  "validation.deferred_payment_amount": "اختر المصروف الآجل والخزينة وقيمة سداد أكبر من صفر",
+  "validation.deferred_payment_not_deferred": "هذا المصروف ليس آجلاً مرحّلاً على المورد",
+  "validation.deferred_payment_settled": "هذا المصروف مسدد بالكامل",
+  "validation.deferred_payment_exceeds_due": "قيمة السداد {amount} أكبر من المستحق {due} على هذا المصروف"
 }

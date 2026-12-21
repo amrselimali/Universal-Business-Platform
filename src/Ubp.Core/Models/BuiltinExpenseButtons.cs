@@ -40,9 +40,11 @@ public static class BuiltinExpenseButtons
     public const string EmployeeAdvance = "employee_advance";
     public const string ItemTransfer = "item_transfer";
     public const string PurchaseReturn = "purchase_return";
+    public const string DeferredPayment = "deferred_payment";
 
     public static readonly string[] Keys =
-        { Expense, CashHandover, EmployeeAdvance, ItemTransfer, PurchaseReturn };
+        { Expense, CashHandover, EmployeeAdvance, ItemTransfer, PurchaseReturn,
+          DeferredPayment };
 
     public static string NameKey(string button) => button switch
     {
@@ -50,7 +52,8 @@ public static class BuiltinExpenseButtons
         CashHandover => "expenses.cash_handover",
         EmployeeAdvance => "expenses.employee_advance",
         ItemTransfer => "expenses.item_transfer",
-        _ => "expenses.purchase_return"
+        PurchaseReturn => "expenses.purchase_return",
+        _ => "expenses.deferred_payment"
     };
 
     public static IReadOnlyList<BuiltinCellCatalog> Cells(string button) => button switch
@@ -94,7 +97,7 @@ public static class BuiltinExpenseButtons
             new("quantity", "common.quantity", "decimal"),
             new("to_branch", "expenses.transfer_to_branch", "branch")
         },
-        _ => new BuiltinCellCatalog[]
+        PurchaseReturn => new BuiltinCellCatalog[]
         {
             new("source_type", "expenses.return_source_type", "choice"),
             new("supplier", "expenses.supplier", "supplier"),
@@ -104,6 +107,14 @@ public static class BuiltinExpenseButtons
             new("treasury", "treasury.treasury", "treasury"),
             new("notes", "common.notes", "text"),
             new("return_quantity", "expenses.return_quantity", "decimal")
+        },
+        _ => new BuiltinCellCatalog[]
+        {
+            new("expense", "expenses.deferred_expense", "deferred_expense"),
+            new("amount", "expenses.payment_amount", "decimal"),
+            new("treasury", "expenses.payment_treasury", "treasury"),
+            new("date", "common.date", "date"),
+            new("notes", "expenses.line_description", "text")
         }
     };
 }

@@ -3807,5 +3807,21 @@
   "settings.builtin_custom_name": "Custom button name (optional)",
   "settings.builtin_show_in_screen": "Show on the operating-expenses screen",
   "settings.builtin_default_value": "Default value",
-  "settings.builtin_save": "Save definition"
+  "settings.builtin_save": "Save definition",
+  "expenses.deferred_payment": "Pay deferred expense",
+  "expenses.deferred_expense": "Deferred expense",
+  "expenses.payment_amount": "Payment amount",
+  "expenses.payment_treasury": "Paid from treasury",
+  "expenses.deferred_total": "Invoice total",
+  "expenses.deferred_paid": "Paid so far",
+  "expenses.deferred_due": "Due",
+  "expenses.deferred_history": "Previous payments",
+  "expenses.deferred_no_history": "No previous payments",
+  "expenses.deferred_paid_full": "Paid",
+  "expenses.deferred_paid_partial": "Partially paid",
+  "expenses.deferred_search_hint": "Search by document number, supplier or description",
+  "validation.deferred_payment_amount": "Choose the deferred expense, treasury and a payment amount above zero",
+  "validation.deferred_payment_not_deferred": "This expense is not a posted deferred supplier expense",
+  "validation.deferred_payment_settled": "This expense is fully paid",
+  "validation.deferred_payment_exceeds_due": "Payment {amount} exceeds the due amount {due} on this expense"
 }
