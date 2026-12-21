@@ -1,0 +1,133 @@
+@inherits ComponentBase
+@inject ExpenseButtonService Buttons
+@inject LookupService Lookup
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <DialogContent>
+        <div class="ubp-form-grid">
+            <MudTextField @bind-Value="_model.Name" Label="@T.T("expenses.custom_button_name")"
+                          Variant="Variant.Outlined" Required="true" MaxLength="100" />
+            <MudAutocomplete T="Account" @bind-Value="_account"
+                             Label="@T.T("expenses.custom_button_account")"
+                             SearchFunc="SearchAccounts" ToStringFunc="@AccountLabel"
+                             Variant="Variant.Outlined" Required="true" Dense="true"
+                             CoerceText="true" CoerceValue="true" />
+            <MudNumericField T="int" @bind-Value="_model.SortOrder"
+                             Label="@T.T("expenses.custom_button_order")"
+                             Variant="Variant.Outlined" />
+            <MudSwitch T="bool" @bind-Value="_model.IsActive" Color="Color.Primary"
+                       Label="@T.T("expenses.custom_button_active")" />
+        </div>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("expenses.custom_button_cells")</MudText>
+        <div class="ubp-form-grid">
+            <MudCheckBox @bind-Value="_model.ShowDate" Label="@T.T("expenses.cell_date")" />
+            <MudCheckBox @bind-Value="_model.ShowDescription" Label="@T.T("expenses.cell_description")" />
+            <MudCheckBox @bind-Value="_model.ShowAmount" Label="@T.T("expenses.cell_amount")" />
+            <MudCheckBox @bind-Value="_model.ShowTreasury" Label="@T.T("expenses.cell_treasury")" />
+            <MudCheckBox @bind-Value="_model.ShowSupplier" Label="@T.T("expenses.cell_supplier")" />
+            <MudCheckBox @bind-Value="_model.ShowEmployee" Label="@T.T("expenses.cell_employee")" />
+            <MudCheckBox @bind-Value="_model.ShowItem" Label="@T.T("expenses.cell_item")" />
+            <MudCheckBox @bind-Value="_model.ShowQuantity" Label="@T.T("expenses.cell_quantity")" />
+            <MudCheckBox @bind-Value="_model.ShowUnitPrice" Label="@T.T("expenses.cell_unit_price")" />
+            <MudCheckBox @bind-Value="_model.ShowCostCenter" Label="@T.T("expenses.cell_cost_center")" />
+            <MudCheckBox @bind-Value="_model.ShowNotes" Label="@T.T("expenses.cell_notes")" />
+        </div>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("expenses.custom_button_defaults")</MudText>
+        <div class="ubp-form-grid">
+            <MudAutocomplete T="Partner" @bind-Value="_defaultSupplier"
+                             Label="@T.T("expenses.custom_button_default_supplier")"
+                             SearchFunc="SearchSuppliers" ToStringFunc="@SupplierLabel"
+                             Variant="Variant.Outlined" Dense="true" Clearable="true"
+                             CoerceText="true" CoerceValue="true" />
+            <MudSelect T="Guid?" @bind-Value="_model.DefaultTreasuryId"
+                       Label="@T.T("expenses.custom_button_default_treasury")"
+                       Variant="Variant.Outlined" Clearable="true">
+                @foreach (var treasury in _treasuries)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)treasury.Id)">@treasury.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudTextField @bind-Value="_model.DefaultDescription"
+                          Label="@T.T("expenses.custom_button_default_description")"
+                          Variant="Variant.Outlined" MaxLength="300" />
+            <MudSwitch T="bool" @bind-Value="_model.DefaultOnCredit" Color="Color.Warning"
+                       Label="@T.T("expenses.on_credit")" />
+        </div>
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_error</MudAlert>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="_busy">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public ExpenseButtonDefinition? Definition { get; set; }
+
+    private ExpenseButtonDefinition _model = new();
+    private Account? _account;
+    private Partner? _defaultSupplier;
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+    private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _model = Definition?.Clone() ?? new ExpenseButtonDefinition();
+        var actor = await UserContext.RequireAsync();
+        _accounts = await Lookup.PostableAccountsAsync(actor);
+        _account = _accounts.FirstOrDefault(a => a.Id == _model.AccountId);
+        _treasuries = await Lookup.TreasuriesAsync(actor, null);
+        if (_model.DefaultSupplierId is { } supplierId)
+            _defaultSupplier = await Lookup.PartnerAsync(actor, PartnerKind.Supplier, supplierId);
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            _model.AccountId = _account?.Id ?? Guid.Empty;
+            _model.DefaultSupplierId = _defaultSupplier?.Id;
+            var saved = await Buttons.SaveAsync(await UserContext.RequireAsync(), _model);
+            MudDialog.Close(DialogResult.Ok(saved));
+        }
+        catch (AppException ex)
+        {
+            _error = ErrorText.Of(T, ex);
+        }
+        finally { _busy = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private Task<IEnumerable<Account>> SearchAccounts(string? search, CancellationToken ct) =>
+        Task.FromResult<IEnumerable<Account>>(string.IsNullOrWhiteSpace(search)
+            ? _accounts.Take(50).ToList()
+            : _accounts.Where(a => a.NameAr.Contains(search.Trim(),
+                    StringComparison.OrdinalIgnoreCase)
+                || a.Code.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Take(50).ToList());
+
+    private async Task<IEnumerable<Partner>> SearchSuppliers(string? search, CancellationToken ct) =>
+        await Lookup.PartnersAsync(await UserContext.RequireAsync(),
+            PartnerKind.Supplier, search, ct);
+
+    private static string AccountLabel(Account? account) =>
+        account is null ? string.Empty : $"{account.Code} — {account.NameAr}";
+
+    private static string SupplierLabel(Partner? partner) =>
+        partner is null ? string.Empty : $"{partner.Code} — {partner.NameAr}";
+}

@@ -205,6 +205,7 @@ public static partial class ServiceRegistration
         services.AddScoped<IWhatsAppInboundRepository, WhatsAppInboundRepository>();
         services.AddScoped<IFollowUpRepository, FollowUpRepository>();
         services.AddScoped<IOperatingExpenseRepository, OperatingExpenseRepository>();
+        services.AddScoped<IExpenseButtonRepository, ExpenseButtonRepository>();
         services.AddScoped<IServiceTransferRepository, ServiceTransferRepository>();
         services.AddScoped<IEmployeeAdvanceRepository, EmployeeAdvanceRepository>();
         services.AddScoped<IReviewAdjustmentRepository, ReviewAdjustmentRepository>();

@@ -106,6 +106,10 @@ public sealed partial class TestDb
     public OperatingExpenseService OperatingExpenses() => new(
         OperatingExpensesRepo, Settings(), Permissions(), new AuditService(AuditRepo));
 
+    public ExpenseButtonService ExpenseButtons() => new(
+        new ExpenseButtonRepository(Factory), OperatingExpenses(), Permissions(),
+        new AuditService(AuditRepo));
+
     public PurchaseReturnRepository PurchaseReturnsRepo => new(Factory);
     public PurchaseReturnService PurchaseReturns() => new(
         PurchaseReturnsRepo, TreasuryRepo, Settings(), Permissions(), new AuditService(AuditRepo));

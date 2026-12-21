@@ -26,6 +26,7 @@ public partial class OperatingExpenses
     {
         _branches = await BranchApi.OptionsAsync(Actor!);
         _branchId = Actor!.CurrentBranchId ?? _branches.FirstOrDefault()?.Id;
+        await LoadCustomButtonsAsync();
         await LoadRowsAsync();
     }
 
@@ -64,6 +65,7 @@ public partial class OperatingExpenses
     private async Task OnBranchChanged(Guid? branchId)
     {
         _branchId = branchId;
+        CloseCustomButton();
         await ReloadAsync();
     }
 

@@ -1,0 +1,58 @@
+namespace Ubp.Core.Models;
+
+/// <summary>
+/// تعريف زر مصروف مخصص يعرّفه صاحب المشروع من الإعدادات (0334):
+/// اسم الزر وحساب المصروف وترتيب الظهور والخلايا التي تظهر في سطر
+/// التسجيل عند ضغطه في شاشة «مصروفات تشغيلية» والقيم الافتراضية.
+/// </summary>
+public sealed class ExpenseButtonDefinition
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public Guid AccountId { get; set; }
+    public string AccountCode { get; set; } = "";
+    public string AccountName { get; set; } = "";
+    public int SortOrder { get; set; }
+    public bool IsActive { get; set; } = true;
+
+    // الخلايا التي تظهر في سطر التسجيل عند ضغط الزر.
+    public bool ShowDate { get; set; } = true;
+    public bool ShowDescription { get; set; } = true;
+    public bool ShowAmount { get; set; } = true;
+    public bool ShowTreasury { get; set; } = true;
+    public bool ShowSupplier { get; set; }
+    public bool ShowEmployee { get; set; }
+    public bool ShowItem { get; set; }
+    public bool ShowQuantity { get; set; }
+    public bool ShowUnitPrice { get; set; }
+    public bool ShowCostCenter { get; set; }
+    public bool ShowNotes { get; set; }
+
+    // قيم افتراضية تُعبَّأ في سطر التسجيل.
+    public Guid? DefaultTreasuryId { get; set; }
+    public string? DefaultTreasuryName { get; set; }
+    public Guid? DefaultSupplierId { get; set; }
+    public string? DefaultSupplierName { get; set; }
+    public bool DefaultOnCredit { get; set; }
+    public string? DefaultDescription { get; set; }
+
+    public ExpenseButtonDefinition Clone() => (ExpenseButtonDefinition)MemberwiseClone();
+}
+
+/// <summary>قيم سطر تسجيل زر مصروف مخصص كما أدخلها المستخدم في الشاشة.</summary>
+public sealed class CustomExpenseInput
+{
+    public Guid BranchId { get; set; }
+    public DateTime? DocDate { get; set; }
+    public string? Description { get; set; }
+    public decimal? Amount { get; set; }
+    public Guid? TreasuryId { get; set; }
+    public bool? OnCredit { get; set; }
+    public Guid? SupplierId { get; set; }
+    public Guid? EmployeeId { get; set; }
+    public Guid? ItemId { get; set; }
+    public decimal? Quantity { get; set; }
+    public decimal? UnitPrice { get; set; }
+    public Guid? CostCenterId { get; set; }
+    public string? Notes { get; set; }
+}

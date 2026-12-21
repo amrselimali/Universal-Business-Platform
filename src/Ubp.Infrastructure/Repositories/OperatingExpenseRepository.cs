@@ -34,6 +34,8 @@ public sealed partial class OperatingExpenseRepository : IOperatingExpenseReposi
         e.doc_date AS DocDate, e.supplier_id AS SupplierId, s.name_ar AS SupplierName,
         e.treasury_id AS TreasuryId, t.name_ar AS TreasuryName,
         e.treasury_method_id AS TreasuryMethodId, m.name_ar AS MethodName,
+        e.employee_id AS EmployeeId, emp.name_ar AS EmployeeName,
+        e.custom_button_id AS CustomButtonId, btn.name AS CustomButtonName,
         e.notes AS Notes, e.total_amount AS TotalAmount, e.status AS Status,
         e.journal_entry_id AS JournalEntryId, e.stock_document_id AS StockDocumentId,
         e.voucher_id AS VoucherId, e.created_at AS CreatedAt, e.posted_at AS PostedAt
@@ -45,6 +47,8 @@ public sealed partial class OperatingExpenseRepository : IOperatingExpenseReposi
         JOIN suppliers s ON s.id = e.supplier_id
         LEFT JOIN treasuries t ON t.id = e.treasury_id
         LEFT JOIN treasury_methods m ON m.id = e.treasury_method_id
+        LEFT JOIN employees emp ON emp.id = e.employee_id
+        LEFT JOIN expense_button_definitions btn ON btn.id = e.custom_button_id
         """;
 
     public async Task<IReadOnlyList<OperatingExpense>> ListAsync(Guid? branchId,

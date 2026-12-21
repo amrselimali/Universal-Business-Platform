@@ -1,0 +1,95 @@
+@inherits ComponentBase
+@inject ExpenseButtonService Buttons
+@inject IDialogService Dialogs
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+@* أزرار مصروفات مخصصة يعرّفها صاحب المشروع من الإعدادات (0334). *@
+<MudPaper Elevation="0" Class="ubp-card mt-4">
+    <div class="d-flex flex-wrap align-center justify-space-between gap-2">
+        <MudText Typo="Typo.h6">@T.T("expenses.custom_buttons")</MudText>
+        @if (CanEdit)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Disabled="@_busy"
+                       StartIcon="@Icons.Material.Filled.Add"
+                       OnClick="@(() => EditAsync(null))">@T.T("expenses.custom_button_add")</MudButton>
+        }
+    </div>
+    <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("expenses.custom_buttons_hint")</MudText>
+
+    @if (_buttons is null)
+    {
+        <MudProgressLinear Indeterminate="true" Class="mt-2" />
+    }
+    else if (_buttons.Count == 0)
+    {
+        <MudText Class="ubp-muted pa-4">@T.T("common.no_records")</MudText>
+    }
+    else
+    {
+        <MudTable Items="_buttons" Dense="true" Hover="true" Elevation="0" Class="ubp-table mt-2">
+            <HeaderContent>
+                <MudTh>@T.T("expenses.custom_button_name")</MudTh>
+                <MudTh>@T.T("expenses.custom_button_account")</MudTh>
+                <MudTh>@T.T("expenses.custom_button_order")</MudTh>
+                <MudTh>@T.T("common.status")</MudTh>
+                <MudTh Align="Right">@T.T("common.actions")</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Name</MudTd>
+                <MudTd><span class="ubp-code">@context.AccountCode</span> — @context.AccountName</MudTd>
+                <MudTd>@context.SortOrder</MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                             Color="@(context.IsActive ? Color.Success : Color.Default)">
+                        @T.T(context.IsActive ? "common.active" : "common.inactive")
+                    </MudChip>
+                </MudTd>
+                <MudTd Align="Right">
+                    @if (CanEdit)
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
+                                   Disabled="@_busy" OnClick="@(() => EditAsync(context))">
+                            @T.T("common.edit")
+                        </MudButton>
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public bool CanEdit { get; set; }
+
+    private IReadOnlyList<ExpenseButtonDefinition>? _buttons;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        try { _buttons = await Buttons.ListAllAsync(await UserContext.RequireAsync()); }
+        catch (AppException ex) { Snackbar.Add(ErrorText.Of(T, ex), Severity.Error); }
+    }
+
+    private async Task EditAsync(ExpenseButtonDefinition? definition)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var dialog = await Dialogs.ShowAsync<ExpenseButtonDialog>(
+                definition?.Name ?? T.T("expenses.custom_button_add"),
+                new DialogParameters { ["Definition"] = definition },
+                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+            if ((await dialog.Result) is { Canceled: false })
+            {
+                await LoadAsync();
+                Snackbar.Add(T.T("common.saved"), Severity.Success);
+            }
+        }
+        finally { _busy = false; }
+    }
+}

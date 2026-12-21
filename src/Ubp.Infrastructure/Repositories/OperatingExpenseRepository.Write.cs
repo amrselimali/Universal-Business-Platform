@@ -25,13 +25,16 @@ public sealed partial class OperatingExpenseRepository
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO operating_expenses
                 (id, branch_id, doc_date, supplier_id, treasury_id, treasury_method_id, notes,
-                 total_amount, status, created_by)
+                 employee_id, custom_button_id, total_amount, status, created_by)
             VALUES (@id, @branchId, @docDate, @supplierId, @treasuryId, @treasuryMethodId, @notes,
-                    @total, 'DRAFT', @userId)
+                    @employeeId, @customButtonId, @total, 'DRAFT', @userId)
             """, new
         {
             id, branchId = input.BranchId, docDate = input.DocDate.Date, input.SupplierId,
-            input.TreasuryId, input.TreasuryMethodId, Notes = Clean(input.Notes), total, userId
+            input.TreasuryId, input.TreasuryMethodId, Notes = Clean(input.Notes),
+            employeeId = input.EmployeeId == Guid.Empty ? null : input.EmployeeId,
+            customButtonId = input.CustomButtonId == Guid.Empty ? null : input.CustomButtonId,
+            total, userId
         }, tx, cancellationToken: ct));
 
         var lineNo = 0;

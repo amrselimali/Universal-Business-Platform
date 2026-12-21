@@ -32,6 +32,10 @@ public sealed class OperatingExpenseInput
     /// <summary>اختياري: تُستخدم طريقة الخزينة الافتراضية تلقائياً — 0093.</summary>
     public Guid? TreasuryMethodId { get; set; }
     public string? Notes { get; set; }
+    /// <summary>الموظف المختار في سطر تسجيل زر مصروف مخصص إن وُجد (0334).</summary>
+    public Guid? EmployeeId { get; set; }
+    /// <summary>زر المصروف المخصص الذي أنشأ المستند إن وُجد (0334).</summary>
+    public Guid? CustomButtonId { get; set; }
     public List<OperatingExpenseLineInput> Lines { get; set; } = new();
 }
 
@@ -72,6 +76,10 @@ public sealed class OperatingExpense
     public string? TreasuryName { get; set; }
     public Guid? TreasuryMethodId { get; set; }
     public string? MethodName { get; set; }
+    public Guid? EmployeeId { get; set; }
+    public string? EmployeeName { get; set; }
+    public Guid? CustomButtonId { get; set; }
+    public string? CustomButtonName { get; set; }
     public string? Notes { get; set; }
     public decimal TotalAmount { get; set; }
     public string Status { get; set; } = OperatingExpenseStatuses.Draft;

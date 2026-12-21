@@ -27,9 +27,112 @@ else
                 <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
                            StartIcon="@Icons.Material.Filled.Undo" Disabled="@_busy"
                            OnClick="AddReturnAsync">مرتجعات مشتريات</MudButton>
+                @foreach (var customButton in _customButtons)
+                {
+                    <MudButton Variant="@(_activeButton?.Id == customButton.Id
+                                             ? Variant.Filled : Variant.Outlined)"
+                               Color="Color.Primary" Disabled="@_busy"
+                               OnClick="@(() => OpenCustomButtonAsync(customButton))">
+                        @customButton.Name
+                    </MudButton>
+                }
             }
         </Actions>
     </PageHeader>
+
+    @if (_activeButton is { } activeButton)
+    {
+        <MudPaper Elevation="0" Class="ubp-card mb-3">
+            <div class="ubp-toolbar ubp-custom-expense-row">
+                @if (activeButton.ShowDate)
+                {
+                    <MudDatePicker @bind-Date="_cbDate" Label="@T.T("common.date")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   DateFormat="yyyy-MM-dd" Editable="true" />
+                }
+                @if (activeButton.ShowDescription)
+                {
+                    <MudTextField @bind-Value="_cbDescription" Label="@T.T("expenses.line_description")"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                }
+                @if (activeButton.ShowSupplier)
+                {
+                    <MudAutocomplete T="Partner" @bind-Value="_cbSupplier" Label="@T.T("expenses.supplier")"
+                                     SearchFunc="SearchCustomSuppliers" ToStringFunc="@CustomSupplierLabel"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                                     CoerceText="true" CoerceValue="true" />
+                }
+                @if (activeButton.ShowEmployee)
+                {
+                    <MudAutocomplete T="Employee" @bind-Value="_cbEmployee" Label="@T.T("expenses.employee")"
+                                     SearchFunc="SearchCustomEmployees" ToStringFunc="@CustomEmployeeLabel"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                                     CoerceText="true" CoerceValue="true" />
+                }
+                @if (activeButton.ShowItem)
+                {
+                    <MudAutocomplete T="ItemOption" @bind-Value="_cbItem" Label="@T.T("expenses.cell_item")"
+                                     SearchFunc="SearchCustomItems" ToStringFunc="@CustomItemLabel"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                                     CoerceText="true" CoerceValue="true" />
+                }
+                @if (activeButton.ShowQuantity)
+                {
+                    <MudNumericField T="decimal?" @bind-Value="_cbQuantity" Label="@T.T("expenses.quantity")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
+                }
+                @if (activeButton.ShowUnitPrice)
+                {
+                    <MudNumericField T="decimal?" @bind-Value="_cbUnitPrice" Label="@T.T("expenses.unit_price")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
+                }
+                @if (activeButton.ShowAmount)
+                {
+                    <MudNumericField T="decimal?" @bind-Value="_cbAmount" Label="@T.T("expenses.amount")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
+                }
+                @if (activeButton.ShowTreasury)
+                {
+                    <MudSwitch T="bool" @bind-Value="_cbOnCredit" Color="Color.Warning"
+                               Label="@T.T("expenses.on_credit")" />
+                    @if (!_cbOnCredit)
+                    {
+                        <MudSelect T="Guid?" @bind-Value="_cbTreasuryId" Label="@T.T("treasury.treasury")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var treasury in _cbTreasuries)
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)treasury.Id)">@treasury.NameAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                }
+                @if (activeButton.ShowCostCenter)
+                {
+                    <MudSelect T="Guid?" @bind-Value="_cbCostCenterId" Label="@T.T("expenses.cost_center")"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                        @foreach (var center in _cbCostCenters)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)center.Id)">@center.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                @if (activeButton.ShowNotes)
+                {
+                    <MudTextField @bind-Value="_cbNotes" Label="@T.T("expenses.notes")"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                }
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="AddCustomExpenseAsync">@T.T("common.add")</MudButton>
+                <MudButton Variant="Variant.Text" Disabled="@_busy"
+                           OnClick="CloseCustomButton">@T.T("common.cancel")</MudButton>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(_customError))
+            {
+                <MudAlert Severity="Severity.Error" Dense="true" Class="mt-2">@_customError</MudAlert>
+            }
+        </MudPaper>
+    }
 
     <MudPaper Elevation="0" Class="ubp-card">
         <div class="ubp-toolbar">
@@ -71,11 +174,18 @@ else
                 <MudTd>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                              Color="@(context.IsReturn ? Color.Secondary : Color.Primary)">
-                        @T.T(context.IsReturn ? "expenses.type_purchase_return" : "expenses.type_expense")
+                        @(context.Expense?.CustomButtonName
+                          ?? T.T(context.IsReturn ? "expenses.type_purchase_return" : "expenses.type_expense"))
                     </MudChip>
                 </MudTd>
                 <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
-                <MudTd>@context.SupplierName</MudTd>
+                <MudTd>
+                    <div>@context.SupplierName</div>
+                    @if (!string.IsNullOrWhiteSpace(context.Expense?.EmployeeName))
+                    {
+                        <div class="ubp-muted">@T.T("expenses.employee"): @context.Expense.EmployeeName</div>
+                    }
+                </MudTd>
                 <MudTd>
                     @if (context.Return is { } purchaseReturn)
                     {
