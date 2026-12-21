@@ -36,7 +36,7 @@ public interface IEmployeeRepository
     /// <summary>موظفو الإدارة العليا المحجوبون — لتقنيع الأسماء التاريخية — 0326.</summary>
     Task<IReadOnlyList<Employee>> ListSeniorManagementAsync(CancellationToken ct = default);
     Task<Employee?> GetByCodeAsync(string code, CancellationToken ct = default);
-    /// <summary>الكود التسلسلي التالي للموظف داخل فرعه (بدءًا من 1) — 0094.</summary>
+    /// <summary>الكود التسلسلي التالي على مستوى الشركة كلها (بدءًا من 1) — 0328.</summary>
     Task<string> NextCodeAsync(Guid? branchId, CancellationToken ct = default);
     Task<Guid> CreateAsync(Guid id, EmployeeInput input, Guid userId, CancellationToken ct = default);
     Task<Employee?> UpdateAsync(Guid id, int version, EmployeeInput input, Guid userId, CancellationToken ct = default);
@@ -216,12 +216,12 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
 
     public async Task<string> NextCodeAsync(Guid? branchId, CancellationToken ct = default)
     {
+        _ = branchId; // الترقيم على مستوى الشركة لا الفرع — 0328.
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
             SELECT (COALESCE(MAX(NULLIF(regexp_replace(code, '[^0-9]', '', 'g'), '')::bigint), 0) + 1)::text
             FROM employees
-            WHERE branch_id IS NOT DISTINCT FROM @branchId
-            """, new { branchId }, cancellationToken: ct)) ?? "1";
+            """, cancellationToken: ct)) ?? "1";
     }
 
     public async Task<Guid> CreateAsync(Guid id, EmployeeInput i, Guid userId, CancellationToken ct = default)

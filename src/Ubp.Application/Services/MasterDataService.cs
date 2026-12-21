@@ -227,7 +227,22 @@ public sealed partial class MasterDataService
             if (id is null)
             {
                 var newId = Guid.CreateVersion7();
-                await _employees.CreateAsync(newId, input, actor.UserId, ct);
+                // تزامن إنشاءين قد يولّد الرقم نفسه؛ إعادة توليد عند الاصطدام
+                // بدل رسالة «الكود مستخدم بالفعل» — 0328.
+                for (var attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        await _employees.CreateAsync(newId, input, actor.UserId, ct);
+                        break;
+                    }
+                    catch (PostgresException ex)
+                        when (ex.SqlState == PostgresErrorCodes.UniqueViolation
+                              && attempt < 4)
+                    {
+                        input.Code = await _employees.NextCodeAsync(input.BranchId, ct);
+                    }
+                }
                 // فتح ملف مرتبات بحالة «تسجيل مبدئي» حتى يظهر الموظف في شاشة مرتبات الموظفين.
                 if (_payrollFoundation is not null)
                     await _payrollFoundation.EnsureProfileAsync(newId, ct);
