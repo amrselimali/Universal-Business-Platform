@@ -166,8 +166,8 @@ public sealed partial class BookingRepository
         await using var tx = await connection.BeginTransactionAsync(ct);
 
         var head = await connection.QuerySingleOrDefaultAsync<(Guid Id, Guid BranchId,
-            DateTime BookingDate, string Status)>(new CommandDefinition(
-            "SELECT id, branch_id, booking_date, status FROM bookings WHERE id = @id FOR UPDATE",
+            DateTime BookingDate, string Status, string Source)>(new CommandDefinition(
+            "SELECT id, branch_id, booking_date, status, source FROM bookings WHERE id = @id FOR UPDATE",
             new { id }, tx, cancellationToken: ct));
         if (head.Id == Guid.Empty) throw new NotFoundAppException();
         if (head.Status != BookingStatuses.Draft)
@@ -184,7 +184,8 @@ public sealed partial class BookingRepository
             FROM booking_lines l JOIN items i ON i.id = l.item_id
             WHERE l.booking_id = @id ORDER BY l.line_no
             """, new { id }, tx, cancellationToken: ct))).ToList();
-        if (lines.Count == 0)
+        // موعد بلا صنف يُؤكَّد عادياً؛ اشتراط البنود لحجز الخدمة فقط.
+        if (lines.Count == 0 && head.Source != BookingSources.Appointment)
             throw new ValidationAppException("validation.document_has_no_lines");
 
         foreach (var line in lines)

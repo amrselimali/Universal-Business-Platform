@@ -153,7 +153,7 @@
                     Id = _input.CustomerId, Code = "",
                     NameAr = Model?.CustomerName ?? ""
                 };
-        if (_lines.Count == 0) AddLine();
+        // الصنف اختياري في حجز الموعد: لا بند افتراضياً، والإضافة بزر «إضافة بند».
     }
 
     private async Task<IEnumerable<Partner>> SearchCustomers(string? search,
@@ -216,8 +216,9 @@
     {
         await _form.Validate();
         var warehouseId = _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
-        if (!_form.IsValid || _input.CustomerId == Guid.Empty || _lines.Count == 0 ||
-            warehouseId == Guid.Empty || _lines.Any(l => l.ItemId == Guid.Empty) ||
+        if (!_form.IsValid || _input.CustomerId == Guid.Empty ||
+            (_lines.Count > 0 && warehouseId == Guid.Empty) ||
+            _lines.Any(l => l.ItemId == Guid.Empty) ||
             _date is null || _startTime is null || _endTime is null)
         {
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);

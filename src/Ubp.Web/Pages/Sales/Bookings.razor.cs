@@ -37,6 +37,7 @@ public partial class Bookings
         _branches = await Branches.OptionsAsync(Actor!);
         // الافتراضي = كل فروع المستخدم (حد أدنى فرع واحد كما يفرضه الخادم).
         _branchIds = _branches.Select(b => b.Id).ToHashSet();
+        await LoadAddOptionsAsync();
     }
 
     private async Task<TableData<Booking>> LoadServerData(TableState state, CancellationToken ct)
@@ -112,18 +113,6 @@ public partial class Bookings
         if (phone is not null && (whatsApp is null || whatsApp == phone)) return phone;
         if (phone is null) return $"واتساب: {whatsApp}";
         return $"{phone} • واتساب: {whatsApp}";
-    }
-
-    private async Task AddAsync()
-    {
-        var dialog = await Dialogs.ShowAsync<BookingDialog>(T.T("sales.new_booking"),
-            new DialogParameters { ["Branches"] = _branches,
-                ["DefaultBranchId"] = (_branchIds.Count == 1 ? _branchIds.First() : (Guid?)null) });
-        if ((await dialog.Result) is { Canceled: false })
-        {
-            await _table.ReloadServerData();
-            ShowSuccess("common.saved");
-        }
     }
 
     private async Task ConfirmAsync(Booking booking) => await RunAsync(async () =>

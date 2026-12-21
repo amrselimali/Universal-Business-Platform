@@ -3,6 +3,8 @@
 @inherits SecurePageBase
 @inject BookingService BookingApi
 @inject BranchService Branches
+@inject LookupService Lookup
+@inject MasterDataService MasterData
 @inject IDialogService Dialogs
 @inject IDisplayFormatter Fmt
 @inject IJSRuntime JS
@@ -17,13 +19,63 @@ else
             <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
                        StartIcon="@Icons.Material.Filled.PictureAsPdf"
                        OnClick="ExportPdfAsync">@T.T("treasury.export_pdf")</MudButton>
-            @if (Can(ActionCodes.Create))
-            {
-                <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">@T.T("common.add")</MudButton>
-            }
         </Actions>
     </PageHeader>
+
+    @if (Can(ActionCodes.Create))
+    {
+        @* إضافة حجز الموعد ظاهرة في الشاشة بنفس منطق إضافة متابعة، والصنف اختياري. *@
+        <MudPaper Elevation="0" Class="ubp-card mb-4">
+            <div class="ubp-form-grid ubp-booking-add-grid">
+                <MudSelect T="Guid" @bind-Value="_addBranchId" Label="@T.T("common.branch")"
+                           Variant="Variant.Outlined">
+                    @foreach (var branch in _branches)
+                    {
+                        <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudAutocomplete T="Partner" @bind-Value="_addCustomer"
+                                 SearchFunc="SearchAddCustomers" ToStringFunc="AddCustomerLabel"
+                                 Label="@T.T("sales.customer")"
+                                 Placeholder="@T.T("pos.search_customer")" Adornment="Adornment.Start"
+                                 AdornmentIcon="@Icons.Material.Filled.Search"
+                                 Variant="Variant.Outlined" DebounceInterval="350"
+                                 MinCharacters="1" ResetValueOnEmptyText="true" CoerceValue="true" />
+                <MudDatePicker @bind-Date="_addDate" Label="@T.T("sales.booking_date")"
+                               Variant="Variant.Outlined" />
+                <MudTimePicker @bind-Time="_addFrom" Label="@T.T("sales.from")"
+                               Variant="Variant.Outlined" />
+                <MudTimePicker @bind-Time="_addTo" Label="@T.T("sales.to")"
+                               Variant="Variant.Outlined" />
+                <MudSelect T="Guid?" @bind-Value="_addEmployeeId"
+                           Label="@T.T("sales.assigned_employee")" Variant="Variant.Outlined"
+                           Clearable="true">
+                    @foreach (var employee in _addEmployees)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                            @employee.Code — @employee.NameAr
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="Guid?" @bind-Value="_addItemId"
+                           Label="@T.T("sales.item_optional")" Variant="Variant.Outlined"
+                           Clearable="true">
+                    @foreach (var item in _addItems)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">
+                            @item.Code — @item.NameAr
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_addNotes" Label="@T.T("common.notes")"
+                              Variant="Variant.Outlined" MaxLength="500" />
+                <div style="display:flex;align-items:center">
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="AddAsync"
+                               Disabled="_addBusy">@T.T("common.add")</MudButton>
+                </div>
+            </div>
+        </MudPaper>
+    }
 
     <MudPaper Elevation="0" Class="ubp-card">
         <div class="ubp-toolbar ubp-filters-row">

@@ -104,6 +104,59 @@ public sealed class AppointmentServiceSeparationTests : IClassFixture<TestDb>
         Assert.Equal(0m, balanceRow.UnpaidAmount);
     }
 
+    /// <summary>الصنف ليس من متطلبات حجز الموعد: يُحفظ ويُؤكَّد بلا بنود،
+    /// ويظهر في حجز موعد فقط دون الخدمات المحجوزة أو رصيد العميلة.</summary>
+    [Fact]
+    public async Task Appointment_without_item_saves_and_confirms_outside_service_balance()
+    {
+        var actor = await _db.AdminActorAsync();
+        await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("NOIT-B", "فرع موعد بلا صنف");
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer,
+            new PartnerInput { Code = "NOIT-C", NameAr = "عميلة موعد بلا صنف" });
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        {
+            Code = "NOIT-E", NameAr = "موظفة موعد بلا صنف", IsServiceExecutor = true
+        }, actor.UserId);
+
+        var date = new DateTime(2027, 1, 3);
+        var start = new DateTimeOffset(date.AddHours(10), TimeSpan.Zero);
+        await _db.AppointmentRepo.CreateAsync(Guid.CreateVersion7(), new AppointmentInput
+        {
+            BranchId = branch, EmployeeId = employeeId,
+            StartsAt = start.AddHours(-1), EndsAt = start.AddHours(2)
+        }, actor.UserId);
+
+        // مسار الإضافة الظاهرة في الشاشة بلا صنف.
+        var appointment = await _db.BookingService().CreateSessionAsync(actor, new BookingInput
+        {
+            BranchId = branch, BookingDate = date, CustomerId = customer.Id,
+            AssignedEmployeeId = employeeId, StartsAt = start, EndsAt = start.AddMinutes(30)
+        });
+        Assert.Equal(BookingSources.Appointment, appointment.Source);
+        Assert.Empty(appointment.Lines);
+        await AssertAppointmentOnlyAsync(appointment.Id, branch, customer.Id);
+
+        var confirmed = await _db.BookingService().ConfirmAsync(actor, appointment.Id);
+        Assert.Equal(BookingStatuses.Confirmed, confirmed.Status);
+        Assert.Empty(confirmed.Lines);
+        await AssertAppointmentOnlyAsync(appointment.Id, branch, customer.Id);
+
+        // ومسار الإنشاء العام بوقت موعد وبلا بنود لا يرفضه غياب الصنف.
+        var nextDay = date.AddDays(1);
+        var nextStart = new DateTimeOffset(nextDay.AddHours(10), TimeSpan.Zero);
+        var second = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = branch, BookingDate = nextDay, CustomerId = customer.Id,
+            AssignedEmployeeId = employeeId, StartsAt = nextStart,
+            EndsAt = nextStart.AddMinutes(30)
+        });
+        Assert.Equal(BookingSources.Appointment, second.Source);
+        Assert.Empty(second.Lines);
+        await AssertAppointmentOnlyAsync(second.Id, branch, customer.Id);
+    }
+
     private async Task<PagedResult<ReservationRow>> ReservationsAsync(Guid branch, Guid customerId)
     {
         var actor = await _db.AdminActorAsync();

@@ -29,7 +29,9 @@ public sealed partial class BookingRepository
     {
         if (input.BranchId == Guid.Empty || input.CustomerId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
-        if (input.Lines.Count == 0)
+        // الصنف ليس من متطلبات حجز الموعد: موعد بوقت بداية يُحفظ بلا بنود.
+        // حجز الخدمة اليدوي بلا وقت ما زال يشترط بنداً واحداً على الأقل.
+        if (input.Lines.Count == 0 && input.StartsAt is null)
             throw new ValidationAppException("validation.document_has_no_lines");
 
         var taxIds = input.Lines.Where(l => l.TaxId.HasValue).Select(l => l.TaxId!.Value)
