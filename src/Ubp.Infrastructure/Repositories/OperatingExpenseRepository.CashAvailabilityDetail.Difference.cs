@@ -57,7 +57,7 @@ public sealed partial class OperatingExpenseRepository
         CountedDifferenceDetailAsync(NpgsqlConnection connection,
             Guid treasuryId, Guid branchId, string componentKey,
             TreasuryCashAvailability breakdown, CashAvailabilityDetail detail,
-            CancellationToken ct)
+            CancellationToken ct, bool canViewSenior = false)
     {
         var count = await LastCountedCashAsync(connection, treasuryId,
             branchId, ct);
@@ -97,7 +97,7 @@ public sealed partial class OperatingExpenseRepository
         detail.TitleKey = CashAvailabilityKeys.CountedDifference;
         detail.ExpectedAmount = difference;
         detail.Lines = await DifferenceLinesAsync(connection, treasuryId,
-            branchId, breakdown, count, difference, ct);
+            branchId, breakdown, count, difference, ct, canViewSenior);
         return detail;
     }
 
@@ -105,7 +105,8 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         DifferenceLinesAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, TreasuryCashAvailability breakdown,
-            LastCashCount count, decimal difference, CancellationToken ct)
+            LastCashCount count, decimal difference, CancellationToken ct,
+            bool canViewSenior = false)
     {
         // شفت مفتوح أول مدته هذا العد نفسه: الفرق حركة ما بعد العد
         // وحدها (ما بين الشفتات والشفت وقيوده والمسودات الحاجزة).
@@ -126,7 +127,7 @@ public sealed partial class OperatingExpenseRepository
                      })
                 if (breakdown.Lines.Any(l => l.LabelKey == key))
                     rows.AddRange(await ComponentDocumentsAsync(connection,
-                        treasuryId, branchId, key, breakdown, ct));
+                        treasuryId, branchId, key, breakdown, ct, canViewSenior));
             return Sorted(rows);
         }
 
@@ -170,7 +171,7 @@ public sealed partial class OperatingExpenseRepository
         };
         foreach (var line in breakdown.Lines)
             all.AddRange(await ComponentDocumentsAsync(connection, treasuryId,
-                branchId, line.LabelKey, breakdown, ct));
+                branchId, line.LabelKey, breakdown, ct, canViewSenior));
         return all;
     }
 

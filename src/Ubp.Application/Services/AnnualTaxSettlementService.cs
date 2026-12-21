@@ -86,16 +86,21 @@ public sealed class AnnualTaxSettlementService
     private readonly PayrollAuditWriter _auditWriter;
     private readonly IAuditRepository _auditRepository;
     private readonly PermissionService _permissions;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly SeniorVisibilityContext? _seniorContext;
 
     public AnnualTaxSettlementService(IPayrollStatutoryRepository statutory,
         PayrollEmployeeProfileService profiles, PayrollAuditWriter auditWriter,
-        IAuditRepository auditRepository, PermissionService permissions)
+        IAuditRepository auditRepository, PermissionService permissions,
+        SeniorVisibilityGuard? seniorGuard = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _statutory = statutory;
         _profiles = profiles;
         _auditWriter = auditWriter;
         _auditRepository = auditRepository;
         _permissions = permissions;
+        _seniorGuard = seniorGuard; _seniorContext = seniorContext;
     }
 
     /// <summary>
@@ -113,7 +118,8 @@ public sealed class AnnualTaxSettlementService
         if (taxYear <= 0)
             throw new ArgumentOutOfRangeException(nameof(taxYear), "Tax year must be a positive year.");
         if (actor is null) throw new ArgumentNullException(nameof(actor));
-
+        // صفوف المحجوبين غائبة وإجماليات الملخص من المعروض (0326).
+        await PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
         var periodId = AnnualTaxPeriodId(taxYear);
         var balances = await _statutory.ListTaxBalancesForPeriodAsync(periodId, branchId, ct);
         var profiles = (await _profiles.ListAsync(null, null, ct))

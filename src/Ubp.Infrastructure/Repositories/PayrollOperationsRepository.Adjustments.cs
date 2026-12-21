@@ -65,7 +65,9 @@ public sealed partial class PayrollOperationsRepository
     {
         var conditions = new List<string>
         {
-            "a.effective_date >= @from", "a.effective_date <= @to"
+            "a.effective_date >= @from", "a.effective_date <= @to",
+            // سجل الشاشة يحجب موظفي الإدارة العليا بلا صلاحية — 0326.
+            "(@canViewSenior OR NOT e.is_senior_management)"
         };
         if (filter.EmployeeId is not null) conditions.Add("a.employee_id = @employeeId");
         if (filter.PayrollItemId is not null) conditions.Add("a.payroll_item_id = @itemId");
@@ -77,7 +79,8 @@ public sealed partial class PayrollOperationsRepository
         {
             from = filter.From ?? DateOnly.MinValue, to = filter.To ?? DateOnly.MaxValue,
             employeeId = filter.EmployeeId, itemId = filter.PayrollItemId, status = filter.Status,
-            limit = filter.Limit <= 0 ? 500 : Math.Min(filter.Limit, 2000)
+            limit = filter.Limit <= 0 ? 500 : Math.Min(filter.Limit, 2000),
+            canViewSenior = CanViewSenior
         }, cancellationToken: ct));
         return rows.ToList();
     }

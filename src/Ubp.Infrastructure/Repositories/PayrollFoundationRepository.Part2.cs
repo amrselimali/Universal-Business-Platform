@@ -198,8 +198,10 @@ public sealed partial class PayrollFoundationRepository
                    effective_from AS EffectiveFrom, effective_to AS EffectiveTo
             FROM employee_payment_settings
             WHERE employee_id = @employeeId
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = @employeeId AND se.is_senior_management))
             ORDER BY effective_from DESC, payment_method_code
-            """, new { employeeId }, cancellationToken: ct));
+            """, new { employeeId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 

@@ -37,7 +37,8 @@ public partial class GrossUp
 	{
 		var s = await CompanySettings.GetAsync();
 		_subjectToTax = s.SubjectToPayrollTax;
-		_employees = await Employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true);
+		_employees = await Employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true,
+			includeSeniorManagement: Actor?.CanViewSeniorManagement ?? false);
 		_treatments = await Statutory.ListTaxTreatmentsAsync();
 		await ReloadPolicyAsync();
 	}
@@ -117,7 +118,7 @@ public partial class GrossUp
 				TaxTreatmentCodeOverride = string.IsNullOrWhiteSpace(_treatmentCode)
 					? null
 					: _treatmentCode.Trim()
-			});
+			}, actor: Actor);
 			if (!_result.Solution.Converged)
 				Snackbar.Add($"لم يتقارب الحل ({_result.Solution.Reason}).", Severity.Warning);
 		}

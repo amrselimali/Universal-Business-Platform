@@ -197,7 +197,7 @@ else
 		_lines = Array.Empty<PayrollPayslipRow>();
 		_detailGroup = null;
 		_loading = true;
-		try { _rows = await Reporting.RegisterAsync(Run.Id); }
+		try { _rows = await Reporting.RegisterAsync(Run.Id, actor: await UserContext.GetAsync()); }
 		catch (Exception ex)
 		{
 			Snackbar.Add(ex.Message, Severity.Error);
@@ -249,7 +249,7 @@ else
 		_lines = Array.Empty<PayrollPayslipRow>();
 		if (Run is null || employeeId is not { } id) return;
 		_loading = true;
-		try { _lines = await Reporting.PayslipAsync(Run.Id, id); }
+		try { _lines = await Reporting.PayslipAsync(Run.Id, id, actor: await UserContext.GetAsync()); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _loading = false; }
 	}

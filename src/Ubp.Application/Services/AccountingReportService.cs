@@ -9,11 +9,12 @@ public sealed class AccountingReportService
 {
     private readonly IAccountingReportRepository _repository;
     private readonly PermissionService _permissions;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public AccountingReportService(IAccountingReportRepository repository,
-        PermissionService permissions)
+        PermissionService permissions, SeniorVisibilityGuard? seniorGuard = null)
     {
-        _repository = repository; _permissions = permissions;
+        _repository = repository; _permissions = permissions; _seniorGuard = seniorGuard;
     }
 
     public async Task<TrialBalanceReport> TrialBalanceAsync(ActorContext actor, DateTime from,
@@ -58,6 +59,9 @@ public sealed class AccountingReportService
 
         // الأستاذ شهري: الرصيد الافتتاحي وإجماليات الفترة من الأرصدة الشهرية المجمّعة،
         // والحركات تُعرض داخل حدود الشهر نفسه حتى تتطابق الأرقام مع البنود.
+        request.CanViewSeniorManagement = _seniorGuard is null
+            ? actor.CanViewSeniorManagement
+            : await _seniorGuard.ResolveAsync(actor, ct);
         request.From = new DateTime(request.From.Year, request.From.Month, 1);
         request.To = new DateTime(request.To.Year, request.To.Month,
             DateTime.DaysInMonth(request.To.Year, request.To.Month));

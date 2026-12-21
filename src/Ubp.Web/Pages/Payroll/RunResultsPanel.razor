@@ -90,6 +90,12 @@
 	}
 	.ubp-amount-detail tr.ubp-detail-info td { color: var(--mud-palette-text-secondary); }
 </style>
+@if (IncludesHidden)
+{
+	<MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+		@T.T("payroll.register_includes_hidden")
+	</MudAlert>
+}
 <div class="ubp-run-results">
 	<MudSimpleTable Dense="true" Hover="true">
 		<thead>
@@ -147,7 +153,7 @@
 				</tr>
 			}
 		</tbody>
-		@if (Results.Count > 0)
+		@if (Results.Count > 0 || IncludesHidden)
 		{
 			<tfoot>
 				<tr>
@@ -159,7 +165,7 @@
 						</td>
 					}
 					<td class="ubp-amount ubp-net">
-						<button type="button" @onclick="ShowNetTotalDetail">@Results.Sum(DisplayedNet).ToString("N2")</button>
+						<button type="button" @onclick="ShowNetTotalDetail">@NetTotal().ToString("N2")</button>
 					</td>
 					<td class="ubp-actions"></td>
 				</tr>

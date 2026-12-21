@@ -2,6 +2,7 @@ using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -41,7 +42,15 @@ public interface IBookingRepository
 public sealed partial class BookingRepository : IBookingRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public BookingRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+    public BookingRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     private sealed class BookingRow
     {
@@ -107,7 +116,9 @@ public sealed partial class BookingRepository : IBookingRepository
                 WHERE l.booking_id = b.id) AS ItemsSummary,
                b.source AS Source, b.due_date AS DueDate, b.starts_at AS StartsAt,
                b.ends_at AS EndsAt, b.expires_at AS ExpiresAt,
-               b.assigned_employee_id AS AssignedEmployeeId, e.name_ar AS EmployeeName,
+               b.assigned_employee_id AS AssignedEmployeeId,
+               CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                    THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
                b.related_booking_id AS RelatedBookingId, b.created_by AS CreatedBy,
                u.username AS CreatedByName, b.total_amount AS TotalAmount,
                b.deposit_amount AS DepositAmount, b.notes AS Notes, b.version AS Version,
@@ -122,17 +133,20 @@ public sealed partial class BookingRepository : IBookingRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         var head = await connection.QuerySingleOrDefaultAsync<BookingRow>(new CommandDefinition(
-            HeadSelect + " WHERE b.id = @id", new { id }, cancellationToken: ct));
+            HeadSelect + " WHERE b.id = @id", new { id, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
         if (head is null) return null;
 
         var booking = ToBooking(head);
         booking.Lines = (await ListLinesAsync(connection, id, ct)).ToList();
         booking.Assignments = (await connection.QueryAsync<BookingAssignment>(new CommandDefinition("""
-            SELECT a.id AS Id, a.employee_id AS EmployeeId, e.name_ar AS EmployeeName, a.role AS Role,
+            SELECT a.id AS Id, a.employee_id AS EmployeeId,
+                   CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                        THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName, a.role AS Role,
                    a.assigned_at AS AssignedAt, a.unassigned_at AS UnassignedAt
             FROM booking_assignments a JOIN employees e ON e.id = a.employee_id
             WHERE a.booking_id = @id ORDER BY a.assigned_at DESC
-            """, new { id }, cancellationToken: ct))).ToList();
+            """, new { id, canViewSenior = CanViewSenior }, cancellationToken: ct))).ToList();
         return booking;
     }
 
@@ -161,6 +175,7 @@ public sealed partial class BookingRepository : IBookingRepository
             status = filter.Status, statuses = filter.Statuses.ToArray(),
             customerId = filter.CustomerId, search = filter.Search, source = filter.Source,
             date = filter.Date?.Date, from = filter.From?.Date, to = filter.To?.Date,
+            canViewSenior = CanViewSenior,
             take = request.SafePageSize, offset = request.Offset };
 
         var items = await connection.QueryAsync<BookingRow>(new CommandDefinition(

@@ -3,6 +3,7 @@
 @inherits SecurePageBase
 @inject IPayrollAttendanceQueries Operations
 @inject PayrollLeaveService LeaveService
+@inject SeniorVisibilityGuard SeniorGuard
 
 <PageTitle>الإجازات</PageTitle>
 @if (Denied)
@@ -182,6 +183,9 @@ else
 		}
 		try
 		{
+			// موظف محجوب بلا صلاحية: مرفوض كغير موجود (0326).
+			if (Actor is not null)
+				await SeniorGuard.EnsureVisibleAsync(Actor, employeeId);
 			await Operations.CreateLeaveAsync(new PayrollLeaveRequest
 			{
 				Id = Guid.NewGuid(), EmployeeId = employeeId, LeaveTypeCode = _leaveType.Trim(),

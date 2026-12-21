@@ -49,11 +49,13 @@ public interface IPayrollAttendanceQueries
 /// <summary>قوائم اختيار الموظفين لشاشات المرتبات (قراءة فقط).</summary>
 public interface IEmployeeOptionsQuery
 {
-    Task<IReadOnlyList<Employee>> ListOptionsAsync(CancellationToken ct = default);
+    Task<IReadOnlyList<Employee>> ListOptionsAsync(CancellationToken ct = default,
+        bool includeSeniorManagement = false);
     Task<IReadOnlyList<Employee>> ListOptionsAsync(IReadOnlyCollection<Guid> branchIds,
-        bool allBranches, CancellationToken ct = default);
+        bool allBranches, CancellationToken ct = default, bool includeSeniorManagement = false);
     Task<IReadOnlyList<Employee>> ListActiveOptionsAsync(IReadOnlyCollection<Guid> branchIds,
-        bool allBranches, CancellationToken ct = default, bool timeManagedOnly = false);
+        bool allBranches, CancellationToken ct = default, bool timeManagedOnly = false,
+        bool includeSeniorManagement = false);
 }
 
 /// <summary>عدد أعضاء كل مجموعة مرتبات (شاشة المجموعات).</summary>

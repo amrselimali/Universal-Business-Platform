@@ -15,13 +15,23 @@ public sealed class PosService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly IReceiptNotifier _notifier;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public PosService(IPosRepository pos, ITreasuryRepository treasury,
         ISettingsService settings, PermissionService permissions,
-        AuditService audit, IReceiptNotifier notifier)
+        AuditService audit, IReceiptNotifier notifier,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _pos = pos; _treasury = treasury; _settings = settings; _permissions = permissions;
-        _audit = audit; _notifier = notifier;
+        _audit = audit; _notifier = notifier; _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
     }
 
     public async Task<PosReceipt> CheckoutAsync(ActorContext actor, PosCheckoutInput input,
@@ -37,6 +47,11 @@ public sealed class PosService
 
         var settings = await _settings.GetAsync(ct);
         BranchScope.Ensure(actor, input.BranchId);
+        foreach (var employeeId in input.Lines
+                     .Select(l => l.EmployeeId)
+                     .Where(id => id is { } e && e != Guid.Empty)
+                     .Select(id => id!.Value).Distinct())
+            await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
         PosReceipt receipt;
         try
         {

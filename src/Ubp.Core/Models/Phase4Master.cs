@@ -43,6 +43,8 @@ public sealed class Employee
     public bool IsBookingReceiver { get; set; }
     public bool IsSeller { get; set; }
     public bool IsServiceExecutor { get; set; }
+    /// <summary>موظف إدارة عليا محجوب إلا بصلاحية مستقلة — 0326.</summary>
+    public bool IsSeniorManagement { get; set; }
     public DateTime? HireDate { get; set; }
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
@@ -84,6 +86,8 @@ public sealed class EmployeeInput
     public bool IsBookingReceiver { get; set; }
     public bool IsSeller { get; set; }
     public bool IsServiceExecutor { get; set; }
+    /// <summary>موظف إدارة عليا محجوب إلا بصلاحية مستقلة — 0326.</summary>
+    public bool IsSeniorManagement { get; set; }
     public DateTime? HireDate { get; set; }
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;

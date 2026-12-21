@@ -1,5 +1,6 @@
 using Dapper;
 using Npgsql;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -121,7 +122,16 @@ public interface IPayrollSettlementRepository
 public sealed partial class PayrollSettlementRepository : IPayrollSettlementRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public PayrollSettlementRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+
+    public PayrollSettlementRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<Guid> SaveAsync(Guid companyId, PayrollSettlementSave model, string status,
         CancellationToken ct = default)
@@ -209,7 +219,9 @@ public sealed partial class PayrollSettlementRepository : IPayrollSettlementRepo
                 LEFT JOIN employees e ON e.id = s.employee_id
                 LEFT JOIN users u ON u.id = s.cancelled_by
                 WHERE s.id = @settlementId
-                """, new { settlementId }, cancellationToken: ct));
+                  AND (@canViewSenior OR e.id IS NULL OR NOT e.is_senior_management)
+                """, new { settlementId, canViewSenior = CanViewSenior },
+                cancellationToken: ct));
         if (detail is null) return null;
         var clearingIds = await connection.QueryAsync<Guid>(new CommandDefinition("""
             SELECT journal_entry_id FROM payroll_final_settlement_clearing_entries

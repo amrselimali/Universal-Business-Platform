@@ -147,7 +147,9 @@ public partial class BookingChargeDialog
             || a.NameAr.Contains(search, StringComparison.OrdinalIgnoreCase)));
 
     private static string EmployeeLabel(Employee? employee) =>
-        employee is null ? "" : $"{employee.Code} — {employee.NameAr}";
+        employee is null ? ""
+        : string.IsNullOrEmpty(employee.Code) ? employee.NameAr
+        : $"{employee.Code} — {employee.NameAr}";
 
     private static string AccountLabel(Account? account) =>
         account is null ? "" : $"{account.Code} — {account.NameAr}";
@@ -172,7 +174,11 @@ public partial class BookingChargeDialog
     {
         _editing = charge;
         _kind = charge.ChargeKind;
-        _employee = _employees.FirstOrDefault(e => e.Id == charge.EmployeeId);
+        _employee = _employees.FirstOrDefault(e => e.Id == charge.EmployeeId)
+            // موظف التحميل القائم محجوب عن القائمة: يبقى مختاراً باسمه المقنّع (0326).
+            ?? (charge.EmployeeId is { } hiddenId
+                ? new Employee { Id = hiddenId, Code = "", NameAr = charge.EmployeeName ?? "" }
+                : null);
         _chargeType = charge.EmployeeChargeType ?? EmployeeChargeTypes.EmployeeSessions;
         _account = _accounts.FirstOrDefault(a => a.Id == charge.DebitAccountId);
         _amount = charge.Amount;

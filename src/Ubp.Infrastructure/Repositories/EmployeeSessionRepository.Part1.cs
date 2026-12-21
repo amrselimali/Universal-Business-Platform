@@ -13,7 +13,9 @@ public sealed partial class EmployeeSessionRepository
         es.booking_id AS BookingId, es.customer_id AS CustomerId,
         c.name_ar AS CustomerName, es.cart_token AS CartToken, es.doc_no AS DocNo,
         es.session_date AS SessionDate, es.employee_id AS EmployeeId,
-        es.employee_name AS EmployeeName, es.item_id AS ItemId, es.item_name AS ItemName,
+        CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+             THEN 'موظف إدارة عليا' ELSE es.employee_name END AS EmployeeName,
+        es.item_id AS ItemId, es.item_name AS ItemName,
         es.unit_id AS UnitId, es.quantity AS Quantity, es.unit_price AS UnitPrice,
         es.tax_rate AS TaxRate, es.price_includes_tax AS PriceIncludesTax,
         es.net_amount AS NetAmount, es.tax_amount AS TaxAmount,
@@ -30,6 +32,7 @@ public sealed partial class EmployeeSessionRepository
         LEFT JOIN customers c ON c.id = es.customer_id
         LEFT JOIN accounts a ON a.id = es.account_id
         LEFT JOIN journal_entries je ON je.id = es.journal_entry_id
+        LEFT JOIN employees emp ON emp.id = es.employee_id
         """;
 
     public async Task<EmployeeSession?> GetAsync(Guid id, CancellationToken ct = default)
@@ -37,7 +40,7 @@ public sealed partial class EmployeeSessionRepository
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<EmployeeSession>(
             new CommandDefinition($"SELECT {SelectColumns} {SelectFrom} WHERE es.id = @id",
-                new { id }, cancellationToken: ct));
+                new { id, canViewSenior = CanViewSenior }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<EmployeeSession>> ListForShiftAsync(Guid shiftId,
@@ -49,7 +52,7 @@ public sealed partial class EmployeeSessionRepository
             SELECT {SelectColumns} {SelectFrom}
             WHERE es.shift_id = @shiftId AND es.status <> 'cancelled'
             ORDER BY es.created_at, es.id
-            """, new { shiftId }, cancellationToken: ct));
+            """, new { shiftId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -63,7 +66,8 @@ public sealed partial class EmployeeSessionRepository
             WHERE es.branch_id = @branchId AND es.cart_token = @cartToken
               AND es.status <> 'cancelled'
             ORDER BY es.created_at, es.id
-            """, new { branchId, cartToken }, cancellationToken: ct));
+            """, new { branchId, cartToken, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
         return rows.ToList();
     }
 

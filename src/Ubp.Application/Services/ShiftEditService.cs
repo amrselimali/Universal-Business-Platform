@@ -15,11 +15,22 @@ public sealed class ShiftEditService
     private readonly ITreasuryRepository _treasury;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public ShiftEditService(IShiftEditRepository repo, ITreasuryRepository treasury,
-        PermissionService permissions, AuditService audit)
+        PermissionService permissions, AuditService audit,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _repo = repo; _treasury = treasury; _permissions = permissions; _audit = audit;
+        _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
     }
 
     public async Task<IReadOnlyList<ShiftEditableLine>> ListAsync(ActorContext actor, Guid shiftId,
@@ -55,6 +66,17 @@ public sealed class ShiftEditService
                 ct: ct);
             if (!shift.IsPendingReview)
                 throw new ValidationAppException("validation.shift_edit_locked");
+        }
+
+        // تغيير موظف السطر إلى محجوب يُرفض؛ إبقاء موظفه الحالي كما هو مسموح (0326).
+        if (input.Field == "employee"
+            && Guid.TryParse(input.NewValue, out var newEmployeeId)
+            && newEmployeeId != Guid.Empty)
+        {
+            var line = (await _repo.ListEditableAsync(input.ShiftId, ct))
+                .FirstOrDefault(l => l.DocId == input.DocId && l.LineId == input.LineId);
+            if (line?.EmployeeId != newEmployeeId)
+                await EnsureEmployeeVisibleAsync(actor, newEmployeeId, ct);
         }
 
         var outcome = await _repo.ApplyAsync(input, actor.UserId, ct);

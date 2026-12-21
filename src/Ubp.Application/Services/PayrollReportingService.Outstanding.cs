@@ -20,6 +20,7 @@ public sealed partial class PayrollReportingService
         ActorContext actor, PayrollOutstandingFilter filter,
         DateOnly? asOf = null, CancellationToken ct = default)
     {
+        await ResolveSeniorAsync(actor, ct);
         var day = asOf ?? DateOnly.FromDateTime(DateTime.Today);
         var rows = await _reports.OutstandingDeductionsAsync(
             filter.BranchId, filter.EmployeeId, day, ct);

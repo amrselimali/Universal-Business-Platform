@@ -10,12 +10,17 @@ public sealed class AuditQueryService
     private readonly PermissionService _permissions;
     private readonly Infrastructure.Repositories.IAuditRepository _repository;
     private readonly Infrastructure.Repositories.IUserRepository _users;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly Infrastructure.Repositories.IEmployeeRepository? _employees;
 
     public AuditQueryService(PermissionService permissions,
         Infrastructure.Repositories.IAuditRepository repository,
-        Infrastructure.Repositories.IUserRepository users)
+        Infrastructure.Repositories.IUserRepository users,
+        SeniorVisibilityGuard? seniorGuard = null,
+        Infrastructure.Repositories.IEmployeeRepository? employees = null)
     {
         _permissions = permissions; _repository = repository; _users = users;
+        _seniorGuard = seniorGuard; _employees = employees;
     }
 
     public async Task<KeysetPage<AuditEntry>> ListAsync(ActorContext actor, AuditFilter filter,
@@ -23,8 +28,44 @@ public sealed class AuditQueryService
     {
         var scope = await _permissions.GetScopeAsync(actor, ScreenCodes.AuditLog, ActionCodes.View, ct);
         if (scope < 0) throw new ForbiddenException();
-        return await _repository.ListAsync(filter, scope, actor.UserId, actor.AllowedBranchIds,
+        var page = await _repository.ListAsync(filter, scope, actor.UserId, actor.AllowedBranchIds,
             actor.IsAdmin, 25, ct);
+        // حجب الإدارة العليا — 0326: صفوف ملف المحجوب تُحذف من العرض،
+        // وأسماؤهم تُقنَّع في أي حمولة تاريخية أخرى؛ المبالغ تبقى.
+        var canView = _seniorGuard is null
+            ? actor.CanViewSeniorManagement
+            : await _seniorGuard.ResolveAsync(actor, ct);
+        if (canView || _employees is null) return page;
+        var seniors = await _employees.ListSeniorManagementAsync(ct);
+        if (seniors.Count == 0) return page;
+        var seniorIds = seniors.Select(e => e.Id.ToString()).ToHashSet(
+            StringComparer.OrdinalIgnoreCase);
+        var names = seniors
+            .SelectMany(e => new[] { e.NameAr, e.NameEn })
+            .Where(n => !string.IsNullOrWhiteSpace(n) && n!.Length > 2)
+            .Select(n => n!).Distinct().OrderByDescending(n => n.Length).ToList();
+        string? Scrub(string? json)
+        {
+            if (string.IsNullOrEmpty(json)) return json;
+            foreach (var name in names)
+                json = json.Replace(name, SeniorVisibilityGuard.MaskedNameAr,
+                    StringComparison.Ordinal);
+            return json;
+        }
+        var items = page.Items
+            .Where(e => !(e.TableName.Equals("employees", StringComparison.OrdinalIgnoreCase)
+                          && seniorIds.Contains(e.RecordId)))
+            .Select(e =>
+            {
+                e.OldData = Scrub(e.OldData);
+                e.NewData = Scrub(e.NewData);
+                return e;
+            }).ToList();
+        return new KeysetPage<AuditEntry>
+        {
+            Items = items, NextBeforeId = page.NextBeforeId,
+            HasMore = page.HasMore, PageSize = page.PageSize
+        };
     }
 
     public async Task<IReadOnlyList<UserListItem>> GetFilterUsersAsync(ActorContext actor,

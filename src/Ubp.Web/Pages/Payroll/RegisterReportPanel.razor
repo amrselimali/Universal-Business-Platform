@@ -38,14 +38,14 @@ else
 		{
 			<MudProgressCircular Indeterminate="true" Size="Size.Small" />
 		}
-		else if (_results.Count == 0)
+		else if (_results.Count == 0 && _hiddenTotals?.IncludesHiddenEmployees != true)
 		{
 			<MudText Typo="Typo.body2">@T.T("payroll.reports.register_empty")</MudText>
 		}
 		else
 		{
 			<RunResultsPanel Results="_results" Groups="_groups"
-							 ShowPayslip="true" />
+							 HiddenTotals="_hiddenTotals" ShowPayslip="true" />
 		}
 	</MudPaper>
 }
@@ -54,6 +54,7 @@ else
 	[Parameter] public PayrollRun? Run { get; set; }
 
 	private IReadOnlyList<PayrollResult> _results = Array.Empty<PayrollResult>();
+	private PayrollRegisterHiddenTotals? _hiddenTotals;
 	private IReadOnlyList<PayrollResultColumns.Column> _items =
 		Array.Empty<PayrollResultColumns.Column>();
 	private List<PayrollReportGrouping> _groups = new();
@@ -75,6 +76,7 @@ else
 		try
 		{
 			_results = await PayrollRuns.ListResultsAsync(Run.Id);
+			_hiddenTotals = await PayrollRuns.GetRegisterHiddenTotalsAsync(Run.Id);
 			var details = await PayrollRuns.ListRunResultDetailsAsync(Run.Id);
 			_items = PayrollResultColumns.BuildVisible(details, ItemLabel);
 		}

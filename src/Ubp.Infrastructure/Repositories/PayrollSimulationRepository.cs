@@ -1,4 +1,5 @@
 using Dapper;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -46,7 +47,16 @@ public interface IPayrollSimulationRepository
 public sealed class PayrollSimulationRepository : IPayrollSimulationRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public PayrollSimulationRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+
+    public PayrollSimulationRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<Guid> SaveAsync(Guid companyId, PayrollSimulationSave model,
         CancellationToken ct = default)
@@ -117,9 +127,12 @@ public sealed class PayrollSimulationRepository : IPayrollSimulationRepository
                    difference AS Difference, created_at AS CreatedAt
             FROM payroll_simulation_runs
             WHERE (@employeeId IS NULL OR employee_id = @employeeId)
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = payroll_simulation_runs.employee_id
+                      AND se.is_senior_management))
             ORDER BY created_at DESC
             LIMIT 50
-            """, new { employeeId }, cancellationToken: ct));
+            """, new { employeeId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 }

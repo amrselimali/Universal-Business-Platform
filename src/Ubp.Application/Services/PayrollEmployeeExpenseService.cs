@@ -17,11 +17,17 @@ public sealed class PayrollEmployeeExpenseService
     private readonly IPayrollCommissionRepository _repo;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
+    private readonly SeniorVisibilityContext? _seniorContext;
 
     public PayrollEmployeeExpenseService(IPayrollCommissionRepository repo,
-        PermissionService permissions, PayrollAuditWriter audit)
+        PermissionService permissions, PayrollAuditWriter audit,
+        SeniorVisibilityGuard? seniorGuard = null, IEmployeeRepository? employees = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _repo = repo; _permissions = permissions; _audit = audit;
+        _seniorGuard = seniorGuard; _employees = employees; _seniorContext = seniorContext;
     }
 
     public async Task<PayrollEmployeeExpense> CreateAsync(ActorContext actor,
@@ -30,6 +36,8 @@ public sealed class PayrollEmployeeExpenseService
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans,
             ActionCodes.Create, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, input.EmployeeId, ct);
         // المبلغ إما مدخل مباشرة أو عدد جلسات × أجر الجلسة — كلاهما من الشاشة.
         if (input.Amount <= 0 && input.SessionsCount is > 0 && input.UnitAmount is > 0)
             input.Amount = decimal.Round(input.SessionsCount.Value * input.UnitAmount.Value, 2);
@@ -54,6 +62,7 @@ public sealed class PayrollEmployeeExpenseService
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans,
             ActionCodes.View, ct: ct);
         if (branchId is { } branch) BranchScope.Ensure(actor, branch);
+        await PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
         return await _repo.ListEmployeeExpensesAsync(branchId, employeeId, from, to,
             200, ct);
     }

@@ -71,6 +71,11 @@
                                Label="@T.T("settings.role_executor")" />
                     <MudSwitch @bind-Value="_input.IsActive" Color="Color.Success"
                                Label="@T.T("common.active")" />
+                    @if (_canViewSenior)
+                    {
+                        <MudSwitch @bind-Value="_input.IsSeniorManagement" Color="Color.Warning"
+                                   Label="@T.T("settings.senior_management_hidden")" />
+                    }
                 </div>
             </div>
         </MudForm>
@@ -101,6 +106,7 @@
     private string BranchHelper => _branches.Count <= 1 ? "فرعك المسموح به" : "اختر الفرع";
     private DateTime? _hireDate;
     private bool _busy;
+    private bool _canViewSenior;
     private string? _nextCode;
     private string? _error;
 
@@ -114,6 +120,7 @@
         var actor = await UserContext.GetAsync();
         if (actor is not null)
         {
+            _canViewSenior = actor.CanViewSeniorManagement;
             _roles = await MasterData.EmployeeRoleOptionsAsync(actor);
             _accounts = await Lookup.PostableAccountsAsync(actor);
             _branches = await Branches.OptionsAsync(actor);
@@ -135,7 +142,8 @@
             Email = Model.Email, UserId = Model.UserId, RoleId = Model.RoleId,
             JobTitle = Model.JobTitle, HireDate = Model.HireDate,
             IsBookingReceiver = Model.IsBookingReceiver, IsSeller = Model.IsSeller,
-            IsServiceExecutor = Model.IsServiceExecutor, Notes = Model.Notes,
+            IsServiceExecutor = Model.IsServiceExecutor,
+            IsSeniorManagement = Model.IsSeniorManagement, Notes = Model.Notes,
             IsActive = Model.IsActive, TreatmentAccountId = Model.TreatmentAccountId,
             BranchId = Model.BranchId, ManualSortCode = Model.ManualSortCode
         };

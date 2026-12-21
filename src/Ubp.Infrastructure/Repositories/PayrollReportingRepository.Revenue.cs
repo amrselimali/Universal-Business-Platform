@@ -115,11 +115,12 @@ public sealed partial class PayrollReportingRepository
                 JOIN items i ON i.id = c.item_id
                 LEFT JOIN employees emp ON emp.id = c.employee_id
                 LEFT JOIN item_categories cat ON cat.id = i.category_id
+                WHERE (@canViewSenior OR emp.id IS NULL OR NOT emp.is_senior_management)
                 GROUP BY c.employee_id, emp.code, emp.name_ar,
                          emp.manual_sort_code, i.category_id, cat.code,
                          cat.name_ar, cat.name_en
                 ORDER BY ubp_natural_sort_key(emp.manual_sort_code) ASC NULLS LAST, emp.code, cat.code
-                """, new { branchId, from, to }, cancellationToken: ct))).ToList();
+                """, new { branchId, from, to, canViewSenior = CanViewSenior }, cancellationToken: ct))).ToList();
     }
 
     /// <summary>
@@ -141,8 +142,11 @@ public sealed partial class PayrollReportingRepository
                 JOIN items i ON i.id = c.item_id
                 WHERE c.employee_id IS NOT DISTINCT FROM @employeeId::uuid
                   AND i.category_id IS NOT DISTINCT FROM @categoryId::uuid
+                  AND (@canViewSenior OR @employeeId::uuid IS NULL
+                       OR NOT EXISTS (SELECT 1 FROM employees se
+                            WHERE se.id = @employeeId AND se.is_senior_management))
                 ORDER BY c.doc_date, c.source_type, c.reference
-                """, new { branchId, from, to, employeeId, categoryId },
+                """, new { branchId, from, to, employeeId, categoryId, canViewSenior = CanViewSenior },
                 cancellationToken: ct))).ToList();
     }
 }

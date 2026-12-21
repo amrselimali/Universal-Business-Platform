@@ -1,5 +1,6 @@
 using Dapper;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -24,7 +25,16 @@ public interface IPayrollLeaveBalanceRepository
 public sealed class PayrollLeaveBalanceRepository : IPayrollLeaveBalanceRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public PayrollLeaveBalanceRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+
+    public PayrollLeaveBalanceRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<IReadOnlyList<PayrollLeaveBalance>> ListAsync(Guid? employeeId,
         CancellationToken ct = default)
@@ -38,9 +48,11 @@ public sealed class PayrollLeaveBalanceRepository : IPayrollLeaveBalanceReposito
                    version AS Version
             FROM leave_balances
             WHERE (@employeeId IS NULL OR employee_id = @employeeId)
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = leave_balances.employee_id AND se.is_senior_management))
             ORDER BY balance_date DESC, leave_type_code
             LIMIT 500
-            """, new { employeeId }, cancellationToken: ct));
+            """, new { employeeId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 

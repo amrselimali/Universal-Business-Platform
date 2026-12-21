@@ -19,6 +19,7 @@ public sealed partial class EmployeeAdvanceService
     {
         await RequireChargePermissionAsync(actor, ct);
         BranchScope.Ensure(actor, input.BranchId);
+        await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
         await RequireDefaultAsync(PostingKeys.EmployeePenalties, "expenses", ct);
         if (input.RevenueAccountId is not { } revenue || revenue == Guid.Empty)
             await RequireAnyDefaultAsync(PostingKeys.EmployeePenaltyRevenue,
@@ -54,6 +55,7 @@ public sealed partial class EmployeeAdvanceService
     {
         await RequireChargePermissionAsync(actor, ct);
         BranchScope.Ensure(actor, input.BranchId);
+        await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
         await RequireDefaultAsync(PostingKeys.EmployeePenalties, "expenses", ct);
         var result = await _repo.CreateShortageSettlementAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "journal_entries", result.JournalEntryId.ToString(),

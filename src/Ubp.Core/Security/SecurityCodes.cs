@@ -270,4 +270,6 @@ public static class ActionCodes
     /// <summary>إصلاح تخصيص فرق تسويات شراء خدمة أخرى القديمة — 0323.</summary>
     public const string RepairSettlementDifference =
         "REPAIR_SETTLEMENT_DIFFERENCE";
+    /// <summary>عرض موظفي الإدارة العليا المحجوبين — صلاحية مستقلة لا تُمنح افتراضياً — 0326.</summary>
+    public const string ViewSeniorManagement = "VIEW_SENIOR_MANAGEMENT";
 }

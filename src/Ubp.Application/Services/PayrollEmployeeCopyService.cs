@@ -21,11 +21,14 @@ public sealed class PayrollEmployeeCopyService
     private readonly IPayrollShiftRepository _shifts;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
 
     public PayrollEmployeeCopyService(IPayrollFoundationRepository foundation,
         IPayrollConfigurationRepository configuration,
         IPayrollOpeningBalanceRepository openingBalances, IPayrollStatutoryRepository statutory,
-        IPayrollShiftRepository shifts, PermissionService permissions, PayrollAuditWriter audit)
+        IPayrollShiftRepository shifts, PermissionService permissions, PayrollAuditWriter audit,
+        SeniorVisibilityGuard? seniorGuard = null, IEmployeeRepository? employees = null)
     {
         _foundation = foundation;
         _configuration = configuration;
@@ -34,12 +37,23 @@ public sealed class PayrollEmployeeCopyService
         _shifts = shifts;
         _permissions = permissions;
         _audit = audit;
+        _seniorGuard = seniorGuard; _employees = employees;
+    }
+
+    private async Task EnsureBothVisibleAsync(ActorContext actor, Guid source,
+        Guid target, CancellationToken ct)
+    {
+        await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, source, ct);
+        await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, target, ct);
     }
 
     public async Task<PayrollEmployeeCopyPlan> PlanAsync(Guid sourceEmployeeId, Guid targetEmployeeId,
         PayrollEmployeeCopyOptions options, ActorContext actor, CancellationToken ct = default)
     {
         await EnsureAsync(actor, ScreenCodes.PayrollEmployees, ActionCodes.CompleteData, ct);
+        await EnsureBothVisibleAsync(actor, sourceEmployeeId, targetEmployeeId, ct);
         return await BuildPlanAsync(sourceEmployeeId, targetEmployeeId, options, ct);
     }
 
@@ -47,6 +61,7 @@ public sealed class PayrollEmployeeCopyService
         PayrollEmployeeCopyOptions options, ActorContext actor, CancellationToken ct = default)
     {
         await EnsureAsync(actor, ScreenCodes.PayrollEmployees, ActionCodes.CompleteData, ct);
+        await EnsureBothVisibleAsync(actor, sourceEmployeeId, targetEmployeeId, ct);
         var plan = await BuildPlanAsync(sourceEmployeeId, targetEmployeeId, options, ct);
 
         if (!plan.HasWork && !options.CopyCostCenters && !options.CopyPaymentSettings &&

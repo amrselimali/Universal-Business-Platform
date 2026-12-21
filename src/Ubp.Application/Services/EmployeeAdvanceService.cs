@@ -13,13 +13,23 @@ public sealed partial class EmployeeAdvanceService
     private readonly AuditService _audit;
     private readonly IAccountingSettingsRepository _settings;
     private readonly IPayrollConfigurationRepository _configuration;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public EmployeeAdvanceService(IEmployeeAdvanceRepository repo, PermissionService permissions,
         AuditService audit, IAccountingSettingsRepository settings,
-        IPayrollConfigurationRepository configuration)
+        IPayrollConfigurationRepository configuration,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _repo = repo; _permissions = permissions; _audit = audit;
-        _settings = settings; _configuration = configuration;
+        _settings = settings; _configuration = configuration; _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
     }
 
     /// <summary>
@@ -61,6 +71,7 @@ public sealed partial class EmployeeAdvanceService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
         return await CreateDraftAndMaybeDisburseAsync(actor, input,
             ScreenCodes.OperatingExpenses, ct);
     }
@@ -86,6 +97,7 @@ public sealed partial class EmployeeAdvanceService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.View,
             ct: ct);
         BranchScope.Ensure(actor, branchId);
+        if (_seniorGuard is not null) await _seniorGuard.ResolveAsync(actor, ct);
         return await _repo.ListAsync(branchId, from, to, 200, ct);
     }
 }

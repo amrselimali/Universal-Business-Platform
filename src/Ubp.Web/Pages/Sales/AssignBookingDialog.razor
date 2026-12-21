@@ -13,6 +13,14 @@
                             @employee.Code — @employee.NameAr
                         </MudSelectItem>
                     }
+                    @if (Booking.AssignedEmployeeId is { } currentId
+                         && _employees.All(e => e.Id != currentId))
+                    {
+                        @* المسؤول الحالي محجوب عن القائمة: يظهر مقنّعاً ولا يُستبدل (0326). *@
+                        <MudSelectItem T="Guid" Value="@currentId">
+                            @Booking.EmployeeName
+                        </MudSelectItem>
+                    }
                 </MudSelect>
             </div>
             <MudText Typo="Typo.caption" Class="ubp-muted">

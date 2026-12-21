@@ -160,7 +160,8 @@ public static partial class AppRegistry
         new(ScreenCodes.Employees, "/settings/employees", "Badge", "screen.employees", GroupEmployeeManagement,
             new[] { A(ActionCodes.View), A(ActionCodes.ViewBasic), A(ActionCodes.Create),
                     A(ActionCodes.RegisterBasic), A(ActionCodes.Edit),
-                    A(ActionCodes.ToggleActive), A(ActionCodes.Delete) }, "settings.employees"),
+                    A(ActionCodes.ToggleActive), A(ActionCodes.Delete),
+                    A(ActionCodes.ViewSeniorManagement) }, "settings.employees"),
 
         new(ScreenCodes.Taxes, "/settings/taxes", "Percent", "screen.taxes", GroupDefinitions,
             new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Edit),

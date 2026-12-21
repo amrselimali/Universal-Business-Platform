@@ -1,5 +1,6 @@
 using Dapper;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -23,7 +24,16 @@ public interface IPayrollAllocationRepository
 public sealed class PayrollAllocationRepository : IPayrollAllocationRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public PayrollAllocationRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+
+    public PayrollAllocationRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<IReadOnlyList<EmployeeBranchAssignment>> ListAssignmentsAsync(Guid employeeId,
         DateOnly from, DateOnly to, CancellationToken ct = default)
@@ -127,8 +137,11 @@ public sealed class PayrollAllocationRepository : IPayrollAllocationRepository
             FROM payroll_branch_cost_allocations a
             JOIN payroll_run_employees e ON e.id = a.run_employee_id
             WHERE e.run_id = @runId AND e.employee_id = @employeeId
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = @employeeId AND se.is_senior_management))
             ORDER BY a.branch_id
-            """, new { runId, employeeId }, cancellationToken: ct));
+            """, new { runId, employeeId, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
         return rows.ToList();
     }
 }

@@ -36,7 +36,7 @@ else
 		try
 		{
 			_run = await PayrollRuns.GetAsync(RunId);
-			_receipt = (await Reporting.PaymentReceiptsAsync(RunId, EmployeeId))
+			_receipt = (await Reporting.PaymentReceiptsAsync(RunId, EmployeeId, actor: Actor))
 				.FirstOrDefault();
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

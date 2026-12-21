@@ -24,13 +24,21 @@ public sealed partial class PayrollReportingService
     private readonly IPayrollCommissionRepository? _commissions;
     // إعدادات سداد الموظفين (0309) — لملف الدفع البنكي؛ اختياري حتى لا تنكسر المنشئات.
     private readonly IPayrollFoundationRepository? _foundation;
+    // حجب الإدارة العليا (0326) — اختياريان حتى لا تنكسر منشئات الاختبارات؛
+    // بلا حارس يُعتمد علم الفاعل وسياق الطلب، والافتراضي الإخفاء.
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
+    private readonly SeniorVisibilityContext _seniorContext;
 
     public PayrollReportingService(IPayrollReportingRepository reports, IPayrollRunRepository runs,
         IPayrollStatutoryRepository statutory,
         IPayrollValidationRepository? validation = null,
         IEnumerable<IPayrollDataProvider>? providers = null,
         IPayrollCommissionRepository? commissions = null,
-        IPayrollFoundationRepository? foundation = null)
+        IPayrollFoundationRepository? foundation = null,
+        SeniorVisibilityGuard? seniorGuard = null,
+        IEmployeeRepository? employees = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _reports = reports;
         _runs = runs;
@@ -39,6 +47,56 @@ public sealed partial class PayrollReportingService
         _providers = providers;
         _commissions = commissions;
         _foundation = foundation;
+        _seniorGuard = seniorGuard;
+        _employees = employees;
+        _seniorContext = seniorContext ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>
+    /// حسم رؤية الإدارة العليا للفاعل (نقاط التصدير تبني فاعلاً غير
+    /// محسوم) وتثبيتها في سياق الطلب لتقرأها المستودعات — 0326.
+    /// </summary>
+    internal async Task<bool> ResolveSeniorAsync(ActorContext? actor, CancellationToken ct)
+    {
+        if (actor is null) return _seniorContext.CanViewSeniorManagement;
+        var canView = _seniorGuard is not null
+            ? await _seniorGuard.ResolveAsync(actor, ct)
+            : actor.CanViewSeniorManagement;
+        _seniorContext.Resolve(canView);
+        return canView;
+    }
+
+    /// <summary>معرّفات المحجوبين عن العارض الحالي — فارغة لمن يراهم.</summary>
+    internal async Task<IReadOnlySet<Guid>> HiddenEmployeeIdsAsync(CancellationToken ct)
+    {
+        if (_seniorContext.CanViewSeniorManagement || _employees is null)
+            return new HashSet<Guid>();
+        return (await _employees.ListSeniorManagementAsync(ct))
+            .Select(e => e.Id).ToHashSet();
+    }
+
+    /// <summary>
+    /// قسيمة/إيصال موظف بعينه: المحجوب مرفوض كغير موجود إلا قسيمة
+    /// الموظف نفسه بحسابه المرتبط (allowSelf) — يعيد هل يُضمَّن
+    /// المحجوب في الاستعلام (ذاته أو من يراهم).
+    /// </summary>
+    internal async Task<bool> EnsurePayslipVisibleAsync(ActorContext? actor,
+        Guid employeeId, CancellationToken ct)
+    {
+        if (actor is null) return _seniorContext.CanViewSeniorManagement;
+        if (_seniorGuard is not null)
+        {
+            var employee = await _seniorGuard.EnsureVisibleAsync(actor, employeeId,
+                allowSelf: true, ct);
+            return employee.IsSeniorManagement;
+        }
+        var canView = await ResolveSeniorAsync(actor, ct);
+        if (canView || _employees is null) return canView;
+        var target = await _employees.GetAsync(employeeId, ct)
+            ?? throw new NotFoundAppException();
+        if (!target.IsSeniorManagement) return false;
+        if (target.UserId is { } userId && userId == actor.UserId) return true;
+        throw new NotFoundAppException();
     }
 
     private async Task<PayrollOutputSettings> OutputSettingsAsync(CancellationToken ct) =>
@@ -46,8 +104,33 @@ public sealed partial class PayrollReportingService
             ? new PayrollOutputSettings()
             : await _validation.GetOutputSettingsAsync(ct);
 
-    public Task<IReadOnlyList<PayrollRegisterRow>> RegisterAsync(Guid runId, CancellationToken ct = default) =>
-        _reports.RegisterAsync(runId, ct);
+    /// <summary>
+    /// سجل الدورة للعرض: صفوف المحجوبين غائبة بلا صلاحية، وعلم
+    /// IncludesHiddenEmployees على الصفوف إن شمل الإجمالي محجوبين.
+    /// </summary>
+    public async Task<IReadOnlyList<PayrollRegisterRow>> RegisterAsync(Guid runId,
+        CancellationToken ct = default, ActorContext? actor = null)
+    {
+        await ResolveSeniorAsync(actor, ct);
+        var rows = await _reports.RegisterAsync(runId, ct);
+        if (!_seniorContext.CanViewSeniorManagement)
+        {
+            var all = await _reports.RegisterAsync(runId, ct,
+                includeSeniorManagement: true);
+            if (all.Count > rows.Count)
+                foreach (var row in rows) row.IncludesHiddenEmployees = true;
+        }
+        return rows;
+    }
+
+    /// <summary>صف سجل موظف لقسيمته/إيصاله — ذاته المحجوب مسموح (0326).</summary>
+    public async Task<PayrollRegisterRow?> PayslipRegisterRowAsync(Guid runId,
+        Guid employeeId, ActorContext? actor = null, CancellationToken ct = default)
+    {
+        var includeSenior = await EnsurePayslipVisibleAsync(actor, employeeId, ct);
+        return (await _reports.RegisterAsync(runId, ct, includeSenior))
+            .FirstOrDefault(r => r.EmployeeId == employeeId);
+    }
 
     /// <summary>
     /// قسيمة بأسماء البنود (0288)؛ وعند تفعيل تجميع بنود الحضور من
@@ -58,10 +141,11 @@ public sealed partial class PayrollReportingService
     /// وتبقى في الحساب وتفصيل النتيجة؛ الصافي لا يتغير.
     /// </summary>
     public async Task<IReadOnlyList<PayrollPayslipRow>> PayslipAsync(Guid runId,
-        Guid employeeId, CancellationToken ct = default)
+        Guid employeeId, CancellationToken ct = default, ActorContext? actor = null)
     {
+        var includeSenior = await EnsurePayslipVisibleAsync(actor, employeeId, ct);
         var rows = PayrollResultDetailDisplay.FilterPayslipLines(
-            await _reports.PayslipAsync(runId, employeeId, ct));
+            await _reports.PayslipAsync(runId, employeeId, ct, includeSenior));
         if (_validation is null) return rows;
         var settings = await OutputSettingsAsync(ct);
         if (!settings.GroupAttendanceItems) return rows;
@@ -93,17 +177,61 @@ public sealed partial class PayrollReportingService
     public Task<IReadOnlyList<PayrollEmployerCostRow>> EmployerCostAsync(Guid runId,
         CancellationToken ct = default) => _reports.EmployerCostAsync(runId, ct);
 
-    public Task<IReadOnlyList<PayrollRunIssue>> ExceptionsAsync(Guid runId, CancellationToken ct = default) =>
-        _runs.ListIssuesAsync(runId, ct);
+    /// <summary>استثناءات الدورة للعرض: أسماء المحجوبين مقنّعة (0326).</summary>
+    public async Task<IReadOnlyList<PayrollRunIssue>> ExceptionsAsync(Guid runId,
+        CancellationToken ct = default, ActorContext? actor = null)
+    {
+        await ResolveSeniorAsync(actor, ct);
+        return await MaskIssuesAsync(await _runs.ListIssuesAsync(runId, ct), ct);
+    }
 
-    public Task<IReadOnlyList<PayrollAuditRow>> AuditAsync(DateTime fromUtc, DateTime toUtc,
-        CancellationToken ct = default) => _reports.AuditAsync(fromUtc, toUtc, 200, ct);
+    internal async Task<IReadOnlyList<PayrollRunIssue>> MaskIssuesAsync(
+        IReadOnlyList<PayrollRunIssue> issues, CancellationToken ct)
+    {
+        if (_seniorContext.CanViewSeniorManagement || _employees is null
+            || issues.Count == 0) return issues;
+        var senior = await _employees.ListSeniorManagementAsync(ct);
+        if (senior.Count == 0) return issues;
+        foreach (var issue in issues)
+        {
+            issue.Message = PayrollRunService.MaskSeniorText(issue.Message, senior);
+            issue.MessageEn = issue.MessageEn is null ? null
+                : PayrollRunService.MaskSeniorText(issue.MessageEn, senior);
+            issue.Comment = issue.Comment is null ? null
+                : PayrollRunService.MaskSeniorText(issue.Comment, senior);
+            issue.OverrideReason = issue.OverrideReason is null ? null
+                : PayrollRunService.MaskSeniorText(issue.OverrideReason, senior);
+        }
+        return issues;
+    }
+
+    /// <summary>تقنيع أسماء المحجوبين في نص تدقيق JSON عند العرض (0326).</summary>
+    internal async Task MaskAuditRowsAsync(IReadOnlyList<PayrollAuditRow> rows,
+        CancellationToken ct)
+    {
+        if (_seniorContext.CanViewSeniorManagement || _employees is null) return;
+        var senior = await _employees.ListSeniorManagementAsync(ct);
+        if (senior.Count == 0) return;
+        foreach (var row in rows)
+            if (row.NewData is not null)
+                row.NewData = PayrollRunService.MaskSeniorText(row.NewData, senior);
+    }
+
+    public async Task<IReadOnlyList<PayrollAuditRow>> AuditAsync(DateTime fromUtc, DateTime toUtc,
+        CancellationToken ct = default)
+    {
+        var rows = await _reports.AuditAsync(fromUtc, toUtc, 200, ct);
+        await MaskAuditRowsAsync(rows, ct);
+        return rows;
+    }
 
     /// <summary>تدقيق ضمن نطاق فروع المستخدم: أحداث دورات فروعه فقط — المشرف العام يرى الكل.</summary>
     public async Task<IReadOnlyList<PayrollAuditRow>> AuditAsync(ActorContext actor, DateTime fromUtc,
         DateTime toUtc, CancellationToken ct = default)
     {
+        await ResolveSeniorAsync(actor, ct);
         var rows = await _reports.AuditAsync(fromUtc, toUtc, 200, ct);
+        await MaskAuditRowsAsync(rows, ct);
         if (actor.IsSuperAdmin) return rows;
         var allowedRunIds = (await _runs.ListAsync(ct))
             .Where(r => r.BranchId is { } b && actor.CanAccessBranch(b))
@@ -118,15 +246,20 @@ public sealed partial class PayrollReportingService
         CancellationToken ct = default) => _statutory.ListTaxExemptionsAsync(asOf, ct);
 
     /// <summary>مصنّف Excel متعدد الأوراق: ملخص، سجل، تأمين، تكلفة صاحب العمل، استثناءات، إعفاءات.</summary>
-    public async Task<string> ExportWorkbookXmlAsync(Guid runId, CancellationToken ct = default)
+    public async Task<string> ExportWorkbookXmlAsync(Guid runId, CancellationToken ct = default,
+        ActorContext? actor = null)
     {
+        await ResolveSeniorAsync(actor, ct);
         var run = await _runs.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
         var totals = await _runs.GetTotalsAsync(runId, ct);
-        var register = await _reports.RegisterAsync(runId, ct);
+        var register = await RegisterAsync(runId, ct);
+        // إجمالي السجل يشمل المحجوبين (0326) ولو غابت صفوفهم.
+        var registerAll = await _reports.RegisterAsync(runId, ct,
+            includeSeniorManagement: true);
         var insurance = await _reports.InsuranceAsync(runId, ct);
         var employer = await _reports.EmployerCostAsync(runId, ct);
-        var issues = await _runs.ListIssuesAsync(runId, ct);
+        var issues = await MaskIssuesAsync(await _runs.ListIssuesAsync(runId, ct), ct);
         var exemptions = await _statutory.ListTaxExemptionsAsync(run.SalaryTo, ct);
 
         var sheets = new List<PayrollSheet>
@@ -143,11 +276,13 @@ public sealed partial class PayrollReportingService
                 new object?[] { "Deductions", totals.DeductionsAmount },
                 new object?[] { "Net", totals.NetAmount },
                 new object?[] { "Issues", totals.IssueCount },
-                new object?[] { "BlockingIssues", totals.BlockingIssueCount }
+                new object?[] { "BlockingIssues", totals.BlockingIssueCount },
+                new object?[] { "IncludesHiddenEmployees",
+                    registerAll.Count > register.Count }
             }),
             new("Register",
                 new[] { "Code", "Employee", "Branch", "Currency", "Gross", "Deductions", "Net", "Version" },
-                RegisterRowsWithTotals(register,
+                RegisterRowsWithTotals(register, registerAll,
                     (await OutputSettingsAsync(ct)).ShowRegisterTotals)),
             new("Insurance",
                 new[]
@@ -186,8 +321,10 @@ public sealed partial class PayrollReportingService
         return PayrollWorkbookBuilder.BuildWorkbookXml(sheets);
     }
 
-    public async Task<string> ExportInsuranceCsvAsync(Guid runId, CancellationToken ct = default)
+    public async Task<string> ExportInsuranceCsvAsync(Guid runId, CancellationToken ct = default,
+        ActorContext? actor = null)
     {
+        await ResolveSeniorAsync(actor, ct);
         var rows = await _reports.InsuranceAsync(runId, ct);
         var sheet = new PayrollSheet("Insurance",
             new[]
@@ -211,15 +348,20 @@ public sealed partial class PayrollReportingService
     /// يُشترط ترحيل الدورة أولاً (posted/partially_paid/paid): ملف مسودة أو محسوبة
     /// غير مرحّلة يمكن دفعه خارج القيد المحاسبي فيُدفع المرتب مرتين.
     /// </summary>
-    public async Task<string> ExportBankFileCsvAsync(Guid runId, CancellationToken ct = default)
+    public async Task<string> ExportBankFileCsvAsync(Guid runId, CancellationToken ct = default,
+        ActorContext? actor = null)
     {
+        await ResolveSeniorAsync(actor, ct);
         var run = await _runs.GetAsync(runId, ct)
             ?? throw new KeyNotFoundException("Payroll run was not found.");
         if (run.Status is not (PayrollRunStatuses.Posted or PayrollRunStatuses.PartiallyPaid
                 or PayrollRunStatuses.Paid))
             throw new ValidationAppException("validation.payroll_bank_file_run_not_posted",
                 new Dictionary<string, string> { ["status"] = run.Status });
-        var results = await _runs.ListResultsAsync(runId, ct);
+        // ملف البنك بلا المحجوبين بلا صلاحية (0326) — صفوفهم لا تُصدَّر.
+        var hiddenIds = await HiddenEmployeeIdsAsync(ct);
+        var results = (await _runs.ListResultsAsync(runId, ct))
+            .Where(r => !hiddenIds.Contains(r.EmployeeId)).ToList();
         var payments = await _runs.ListPaymentsAsync(runId, ct);
         var paidByEmployee = payments
             .GroupBy(payment => payment.EmployeeId)
@@ -270,8 +412,10 @@ public sealed partial class PayrollReportingService
         return PayrollWorkbookBuilder.BuildCsv(sheet);
     }
 
-    public async Task<string> ExportExemptionsCsvAsync(DateOnly asOf, CancellationToken ct = default)
+    public async Task<string> ExportExemptionsCsvAsync(DateOnly asOf, CancellationToken ct = default,
+        ActorContext? actor = null)
     {
+        await ResolveSeniorAsync(actor, ct);
         var exemptions = await _statutory.ListTaxExemptionsAsync(asOf, ct);
         var sheet = new PayrollSheet("TaxExemptions",
             new[] { "Code", "Name", "Type", "Amount", "Percentage", "Condition", "From", "To" },
@@ -283,9 +427,13 @@ public sealed partial class PayrollReportingService
         return PayrollWorkbookBuilder.BuildCsv(sheet);
     }
 
-    public async Task<string> ExportRegisterCsvAsync(Guid runId, CancellationToken ct = default)
+    public async Task<string> ExportRegisterCsvAsync(Guid runId, CancellationToken ct = default,
+        ActorContext? actor = null)
     {
-        var rows = await _reports.RegisterAsync(runId, ct);
+        await ResolveSeniorAsync(actor, ct);
+        var rows = await RegisterAsync(runId, ct);
+        var all = await _reports.RegisterAsync(runId, ct,
+            includeSeniorManagement: true);
         var builder = new StringBuilder();
         builder.AppendLine("Code,Employee,Branch,Currency,Gross,Deductions,Net,CalculationVersion");
         foreach (var row in rows)
@@ -293,17 +441,21 @@ public sealed partial class PayrollReportingService
                 Csv(row.Code), Csv(row.NameAr), Csv(row.BranchName ?? ""), Csv(row.CurrencyCode),
                 row.GrossAmount.ToString("0.00"), row.DeductionsAmount.ToString("0.00"),
                 row.NetAmount.ToString("0.00"), Csv(row.CalculationVersion)));
-        if ((await OutputSettingsAsync(ct)).ShowRegisterTotals && rows.Count > 0)
-            builder.AppendLine(string.Join(',', "", Csv("الإجمالي"), "", "",
-                rows.Sum(r => r.GrossAmount).ToString("0.00"),
-                rows.Sum(r => r.DeductionsAmount).ToString("0.00"),
-                rows.Sum(r => r.NetAmount).ToString("0.00"), ""));
+        // الإجمالي يشمل المحجوبين مطابقة للصرف، مع تسمية صريحة (0326).
+        if ((await OutputSettingsAsync(ct)).ShowRegisterTotals && all.Count > 0)
+            builder.AppendLine(string.Join(',', "",
+                Csv(all.Count > rows.Count
+                    ? "الإجمالي (يشمل موظفين محجوبين)" : "الإجمالي"), "", "",
+                all.Sum(r => r.GrossAmount).ToString("0.00"),
+                all.Sum(r => r.DeductionsAmount).ToString("0.00"),
+                all.Sum(r => r.NetAmount).ToString("0.00"), ""));
         return builder.ToString();
     }
 
-    public async Task<string> ExportPayslipCsvAsync(Guid runId, Guid employeeId, CancellationToken ct = default)
+    public async Task<string> ExportPayslipCsvAsync(Guid runId, Guid employeeId,
+        CancellationToken ct = default, ActorContext? actor = null)
     {
-        var rows = await PayslipAsync(runId, employeeId, ct);
+        var rows = await PayslipAsync(runId, employeeId, ct, actor);
         var builder = new StringBuilder();
         builder.AppendLine("Item,Amount,Reference");
         foreach (var row in rows)
@@ -314,19 +466,23 @@ public sealed partial class PayrollReportingService
 
     /// <summary>صف إجماليات سجل المرتبات (0288) — يظهر/يختفي بإعداد الشاشة.</summary>
     private static List<IReadOnlyList<object?>> RegisterRowsWithTotals(
-        IReadOnlyList<PayrollRegisterRow> register, bool showTotals)
+        IReadOnlyList<PayrollRegisterRow> register,
+        IReadOnlyList<PayrollRegisterRow> registerAll, bool showTotals)
     {
         var rows = register.Select(row => (IReadOnlyList<object?>)new object?[]
         {
             row.Code, row.NameAr, row.BranchName, row.CurrencyCode,
             row.GrossAmount, row.DeductionsAmount, row.NetAmount, row.CalculationVersion
         }).ToList();
-        if (showTotals && register.Count > 0)
+        // الإجمالي من كل الصفوف شاملاً المحجوبين، مع تسمية صريحة (0326).
+        if (showTotals && registerAll.Count > 0)
             rows.Add(new object?[]
             {
-                "", "الإجمالي", "", "",
-                register.Sum(r => r.GrossAmount), register.Sum(r => r.DeductionsAmount),
-                register.Sum(r => r.NetAmount), ""
+                "", registerAll.Count > register.Count
+                    ? "الإجمالي (يشمل موظفين محجوبين)" : "الإجمالي", "", "",
+                registerAll.Sum(r => r.GrossAmount),
+                registerAll.Sum(r => r.DeductionsAmount),
+                registerAll.Sum(r => r.NetAmount), ""
             });
         return rows;
     }

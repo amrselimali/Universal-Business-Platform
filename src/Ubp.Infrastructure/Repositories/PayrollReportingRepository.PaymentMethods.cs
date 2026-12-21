@@ -31,9 +31,10 @@ public sealed partial class PayrollReportingRepository
             WHERE COALESCE(p.paid_at, p.created_at)::date BETWEEN @from AND @to
               AND (@branchId::uuid IS NULL
                    OR COALESCE(r.branch_id, e.branch_id) = @branchId::uuid)
+              AND (@canViewSenior OR e.id IS NULL OR NOT e.is_senior_management)
             GROUP BY 1, 2, 3, 4, 5
             ORDER BY b.name_ar, 4, p.payment_method_code
-            """, new { branchId, from, to }, cancellationToken: ct));
+            """, new { branchId, from, to, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 }

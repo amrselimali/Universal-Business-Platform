@@ -21,6 +21,14 @@
                             @employee.Code — @employee.NameAr
                         </MudSelectItem>
                     }
+                    @if (Existing is { } existingAppt
+                         && _employees.All(e => e.Id != existingAppt.EmployeeId))
+                    {
+                        @* موظف الدوام القائم محجوب عن القائمة: يظهر مقنّعاً ولا يُستبدل (0326). *@
+                        <MudSelectItem T="Guid" Value="@existingAppt.EmployeeId">
+                            @existingAppt.EmployeeName
+                        </MudSelectItem>
+                    }
                 </MudSelect>
                 <MudDatePicker @bind-Date="_date" Label="@T.T("common.date")"
                                Variant="Variant.Outlined" />

@@ -87,6 +87,8 @@ public sealed class AssetMeterAdjustment
     public string? Note { get; set; }
     public string ChargeType { get; set; } = MeterAdjustmentChargeTypes.None;
     public Guid? EmployeeId { get; set; }
+    /// <summary>اسم الموظف للعرض، مقنّعاً لموظف الإدارة العليا بلا صلاحية (0326).</summary>
+    public string? EmployeeName { get; set; }
     public Guid? AccountId { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal TotalAmount { get; set; }

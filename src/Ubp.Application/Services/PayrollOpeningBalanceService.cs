@@ -15,20 +15,31 @@ public sealed class PayrollOpeningBalanceService
     private readonly IPayrollStatutoryRepository _statutory;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
+    private readonly SeniorVisibilityContext? _seniorContext;
 
     public PayrollOpeningBalanceService(IPayrollOpeningBalanceRepository repository,
-        IPayrollStatutoryRepository statutory, PermissionService permissions, PayrollAuditWriter audit)
+        IPayrollStatutoryRepository statutory, PermissionService permissions, PayrollAuditWriter audit,
+        SeniorVisibilityGuard? seniorGuard = null, IEmployeeRepository? employees = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _repository = repository;
         _statutory = statutory;
         _permissions = permissions;
         _audit = audit;
+        _seniorGuard = seniorGuard; _employees = employees; _seniorContext = seniorContext;
     }
+
+    private Task EnsureNotHiddenAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct) => PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, employeeId, ct);
 
     public async Task<IReadOnlyList<PayrollOpeningBalance>> ListAsync(string? taxYearCode,
         ActorContext actor, CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.View, ct);
+        await PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
         var companyId = await _statutory.GetCompanyIdAsync(ct);
         var year = string.IsNullOrWhiteSpace(taxYearCode) ? null : taxYearCode.Trim();
         return await _repository.ListAsync(companyId, year, ct);
@@ -38,6 +49,7 @@ public sealed class PayrollOpeningBalanceService
         ActorContext actor, CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.View, ct);
+        await EnsureNotHiddenAsync(actor, employeeId, ct);
         return await _repository.GetAsync(employeeId, taxYearCode.Trim(), ct);
     }
 
@@ -54,6 +66,7 @@ public sealed class PayrollOpeningBalanceService
         CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.Edit, ct);
+        await EnsureNotHiddenAsync(actor, balance.EmployeeId, ct);
         balance.Validate();
         balance.Normalize();
 
@@ -80,6 +93,7 @@ public sealed class PayrollOpeningBalanceService
         CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.Edit, ct);
+        await EnsureNotHiddenAsync(actor, employeeId, ct);
         var year = taxYearCode.Trim();
         var transactions = await _statutory.CountTaxTransactionsAsync(year, ct);
         PayrollOpeningBalanceRules.EnsureEditable(transactions);

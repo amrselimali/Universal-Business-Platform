@@ -159,7 +159,8 @@ else
 
 	protected override async Task OnLoadAsync()
 	{
-		_employees = await Employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true);
+		_employees = await Employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true,
+			includeSeniorManagement: Actor?.CanViewSeniorManagement ?? false);
 		_saved = await Settlements.ListAsync(null);
 	}
 
@@ -169,7 +170,8 @@ else
 		try
 		{
 			_computation = await Settlements.CalculateAsync(employeeId,
-				_asOf is null ? default : DateOnly.FromDateTime(_asOf.Value), _leaveDays, _gratuity);
+				_asOf is null ? default : DateOnly.FromDateTime(_asOf.Value), _leaveDays, _gratuity,
+				actor: Actor);
 			// من حسب التسوية — لزوم فصل المهام عند الاعتماد المدمج (البند 5).
 			_computation.CalculatedBy = Actor?.UserId;
 		}
@@ -232,7 +234,7 @@ else
 			_selected = await Settlements.GetAsync(settlementId);
 			_payMethods = _selected is null
 				? Array.Empty<TreasuryMethod>()
-				: await Settlements.ListPaymentMethodsAsync(_selected.EmployeeId);
+				: await Settlements.ListPaymentMethodsAsync(_selected.EmployeeId, actor: Actor);
 			_payMethod = "";
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

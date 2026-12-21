@@ -119,8 +119,9 @@ public sealed partial class PayrollStatutoryRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT count(*) FROM payroll_employee_profiles WHERE tax_treatment_code = @code",
-            new { code }, cancellationToken: ct));
+            "SELECT count(*) FROM payroll_employee_profiles p JOIN employees e ON e.id = p.employee_id " +
+            "WHERE p.tax_treatment_code = @code AND (@canViewSenior OR NOT e.is_senior_management)",
+            new { code, canViewSenior = CanViewSenior }, cancellationToken: ct));
     }
 
     public async Task<PayrollInsuranceStatus?> GetInsuranceStatusAsync(string code,
@@ -180,8 +181,9 @@ public sealed partial class PayrollStatutoryRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT count(*) FROM payroll_employee_profiles WHERE insurance_status_code = @code",
-            new { code }, cancellationToken: ct));
+            "SELECT count(*) FROM payroll_employee_profiles p JOIN employees e ON e.id = p.employee_id " +
+            "WHERE p.insurance_status_code = @code AND (@canViewSenior OR NOT e.is_senior_management)",
+            new { code, canViewSenior = CanViewSenior }, cancellationToken: ct));
     }
 
     /// <summary>

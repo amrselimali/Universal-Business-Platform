@@ -19,13 +19,19 @@ public sealed class PayrollPaymentSettingsService
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
     private readonly PayrollConfigurationValidationService _validation;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
+    private readonly SeniorVisibilityContext? _seniorContext;
 
     public PayrollPaymentSettingsService(IPayrollFoundationRepository foundation,
         ITreasuryRepository treasury, PermissionService permissions, PayrollAuditWriter audit,
-        PayrollConfigurationValidationService validation)
+        PayrollConfigurationValidationService validation,
+        SeniorVisibilityGuard? seniorGuard = null, IEmployeeRepository? employees = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _foundation = foundation; _treasury = treasury; _permissions = permissions;
         _audit = audit; _validation = validation;
+        _seniorGuard = seniorGuard; _employees = employees; _seniorContext = seniorContext;
     }
 
     private async Task RequireAsync(ActorContext actor, CancellationToken ct) =>
@@ -36,6 +42,9 @@ public sealed class PayrollPaymentSettingsService
         Guid employeeId, CancellationToken ct = default)
     {
         await RequireAsync(actor, ct);
+        await PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
+        await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, employeeId, ct);
         return await _foundation.ListAllPaymentSettingsAsync(employeeId, ct);
     }
 
@@ -51,6 +60,8 @@ public sealed class PayrollPaymentSettingsService
         CancellationToken ct = default)
     {
         await RequireAsync(actor, ct);
+        await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, setting.EmployeeId, ct);
         if (setting.EmployeeId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         // (0314) الطريقة تُحدَّد بمعرّفها: الكود وحده 'DEFAULT' يتكرر بين الخزائن، فحفظ

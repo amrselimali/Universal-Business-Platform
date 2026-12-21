@@ -1,6 +1,7 @@
 using Dapper;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -65,8 +66,15 @@ public sealed partial class ReservationRepository : IReservationRepository
         """;
 
     private readonly IDbConnectionFactory _factory;
+    private readonly SeniorVisibilityContext _senior;
+    public ReservationRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
 
-    public ReservationRepository(IDbConnectionFactory factory) => _factory = factory;
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<PagedResult<ReservationRow>> ListAsync(PageRequest request,
         IReadOnlyCollection<Guid> branchIds, Guid? customerId, bool onlyRemaining,
@@ -146,12 +154,15 @@ public sealed partial class ReservationRepository : IReservationRepository
                 SELECT CASE WHEN bc.charge_kind = 'employee' THEN 'تحميل على موظف'
                             ELSE 'تحميل على حساب' END,
                        bc.doc_no, bc.doc_date,
-                       COALESCE(bc.employee_name, da.name_ar),
+                       CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+                            THEN 'موظف إدارة عليا'
+                            ELSE COALESCE(bc.employee_name, da.name_ar) END,
                        ROUND(bp.amount * (l.quantity * l.unit_price)
                              / NULLIF(b.total_amount, 0), 2)
                 FROM booking_payments bp
                 JOIN booking_charges bc ON bc.id = bp.booking_charge_id
                 LEFT JOIN accounts da ON da.id = bc.debit_account_id
+                LEFT JOIN employees emp ON emp.id = bc.employee_id
                 JOIN bookings b ON b.id = bp.booking_id
                 JOIN booking_lines l ON l.booking_id = b.id AND l.id = @bookingLineId
                 WHERE bc.status <> 'cancelled'
@@ -191,7 +202,8 @@ public sealed partial class ReservationRepository : IReservationRepository
                 WHERE a.source_booking_line_id = @bookingLineId AND a.status = 'active'
             ) x
             ORDER BY doc_date, doc_no
-            """, new { bookingLineId }, cancellationToken: ct));
+            """, new { bookingLineId, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
         head.Rows = rows.ToList();
         return head;
     }

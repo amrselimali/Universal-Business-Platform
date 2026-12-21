@@ -2,6 +2,7 @@ using System.Globalization;
 using Dapper;
 using Ubp.Core.Contracts;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Application.Services;
@@ -20,12 +21,16 @@ public sealed partial class PayrollAmountDetailService
 {
     private readonly IDbConnectionFactory _factory;
     private readonly IPayrollConfigurationRepository _configuration;
+    // رؤية الإدارة العليا (0326) — الافتراضي الإخفاء.
+    private readonly SeniorVisibilityContext _seniorContext;
 
     public PayrollAmountDetailService(IDbConnectionFactory factory,
-        IPayrollConfigurationRepository configuration)
+        IPayrollConfigurationRepository configuration,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _factory = factory;
         _configuration = configuration;
+        _seniorContext = seniorContext ?? new SeniorVisibilityContext();
     }
 
     private sealed class Context
@@ -81,7 +86,12 @@ public sealed partial class PayrollAmountDetailService
                 LEFT JOIN employees e ON e.id = @employeeId
                 LEFT JOIN payroll_items pi ON upper(pi.code) = upper(@itemCode)
                 WHERE r.id = @runId
-                """, new { runId, employeeId, itemCode, amount }, cancellationToken: ct));
+                  AND (@canViewSenior OR NOT COALESCE(e.is_senior_management, false))
+                """, new
+                {
+                    runId, employeeId, itemCode, amount,
+                    canViewSenior = _seniorContext.CanViewSeniorManagement
+                }, cancellationToken: ct));
         if (context is null) return Array.Empty<PayrollAmountDetailLine>();
         // نافذة المتغيرات مقصوصة عند قطع الدورة كما قرأها الحساب تماماً.
         var run = await connection.QuerySingleOrDefaultAsync<PayrollRun>(

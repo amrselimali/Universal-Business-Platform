@@ -169,9 +169,10 @@ public sealed partial class PayrollCommissionRepository
                   AND (@employeeId::uuid IS NULL OR x.employee_id = @employeeId)
                   AND (@from::date IS NULL OR x.doc_date >= @from)
                   AND (@to::date IS NULL OR x.doc_date <= @to)
+                  AND (@canViewSenior OR NOT e.is_senior_management)
                 ORDER BY x.doc_date DESC, x.created_at DESC
                 LIMIT @limit
-                """, new { branchId, employeeId, from, to, limit },
+                """, new { branchId, employeeId, from, to, limit, canViewSenior = CanViewSenior },
                 cancellationToken: ct))).ToList();
     }
 

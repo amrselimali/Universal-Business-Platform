@@ -67,7 +67,9 @@ public sealed partial class EmployeeAdvanceRepository
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<EmployeeAdvance>(new CommandDefinition("""
             SELECT a.id AS Id, a.branch_id AS BranchId, b.name_ar AS BranchName, a.doc_no AS DocNo,
-                   a.doc_date AS DocDate, a.employee_id AS EmployeeId, e.name_ar AS EmployeeName,
+                   a.doc_date AS DocDate, a.employee_id AS EmployeeId,
+                   CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                        THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
                    a.treasury_id AS TreasuryId, t.name_ar AS TreasuryName,
                    a.treasury_method_id AS TreasuryMethodId, m.name_ar AS MethodName,
                    a.charge_account_id AS ChargeAccountId, acc.name_ar AS ChargeAccountName,
@@ -84,7 +86,7 @@ public sealed partial class EmployeeAdvanceRepository
             LEFT JOIN treasury_methods m ON m.id = a.treasury_method_id
             JOIN accounts acc ON acc.id = a.charge_account_id
             WHERE a.id = @id
-            """, new { id }, cancellationToken: ct));
+            """, new { id, canViewSenior = CanViewSenior }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<EmployeeAdvance>> ListAsync(Guid branchId, DateTime? from,
@@ -93,7 +95,10 @@ public sealed partial class EmployeeAdvanceRepository
         await using var connection = await _factory.OpenAsync(ct);
         return (await connection.QueryAsync<EmployeeAdvance>(new CommandDefinition("""
             SELECT a.id AS Id, a.branch_id AS BranchId, a.doc_no AS DocNo, a.doc_date AS DocDate,
-                   a.employee_id AS EmployeeId, e.name_ar AS EmployeeName, a.treasury_id AS TreasuryId,
+                   a.employee_id AS EmployeeId,
+                   CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                        THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
+                   a.treasury_id AS TreasuryId,
                    t.name_ar AS TreasuryName, a.charge_account_id AS ChargeAccountId,
                    acc.name_ar AS ChargeAccountName, a.amount AS Amount, a.status AS Status,
                    a.notes AS Notes, a.created_at AS CreatedAt
@@ -106,6 +111,7 @@ public sealed partial class EmployeeAdvanceRepository
               AND (@to::date IS NULL OR a.doc_date <= @to)
             ORDER BY a.created_at DESC
             LIMIT @limit
-            """, new { branchId, from, to, limit }, cancellationToken: ct))).ToList();
+            """, new { branchId, from, to, limit, canViewSenior = CanViewSenior },
+            cancellationToken: ct))).ToList();
     }
 }

@@ -17,16 +17,23 @@ public sealed class PayrollAdjustmentService
     private readonly IEmployeeRepository _employees;
     private readonly IPayrollConfigurationRepository _configuration;
     private readonly PermissionService _permissions;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public PayrollAdjustmentService(IPayrollOperationsRepository operations,
         IEmployeeRepository employees, IPayrollConfigurationRepository configuration,
-        PermissionService permissions)
+        PermissionService permissions, SeniorVisibilityGuard? seniorGuard = null)
     {
         _operations = operations;
         _employees = employees;
         _configuration = configuration;
         _permissions = permissions;
+        _seniorGuard = seniorGuard;
     }
+
+    // رفض مباشر لتسوية موظف محجوب كغير موجودة (0326).
+    private Task EnsureNotHiddenAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct) => PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, employeeId, ct);
 
     public Task<IReadOnlyList<PayrollAdjustment>> ListAsync(PayrollAdjustmentFilter filter,
         CancellationToken ct = default) => _operations.ListAdjustmentsAsync(filter, ct);
@@ -36,6 +43,8 @@ public sealed class PayrollAdjustmentService
         ActorContext actor, CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.View, ct);
+        var current = await LoadAsync(id, ct);
+        await EnsureNotHiddenAsync(actor, current.EmployeeId, ct);
         return await _operations.ListAdjustmentAuditAsync(id, ct);
     }
 
@@ -43,6 +52,7 @@ public sealed class PayrollAdjustmentService
         CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.Create, ct);
+        await EnsureNotHiddenAsync(actor, draft.EmployeeId, ct);
         await ValidateAsync(draft, ct);
         draft.Status = PayrollAdjustmentStatuses.Draft;
         return await _operations.CreateAdjustmentAsync(draft, actor.UserId, ActorName(actor), ct);
@@ -54,6 +64,8 @@ public sealed class PayrollAdjustmentService
     {
         await EnsureAsync(actor, ActionCodes.Edit, ct);
         var current = await LoadAsync(draft.Id, ct);
+        await EnsureNotHiddenAsync(actor, current.EmployeeId, ct);
+        await EnsureNotHiddenAsync(actor, draft.EmployeeId, ct);
         if (!PayrollAdjustmentStatuses.IsDraft(current.Status))
             throw new ValidationAppException("validation.payroll_adjustment_draft_only");
         await ValidateAsync(draft, ct);
@@ -64,6 +76,7 @@ public sealed class PayrollAdjustmentService
     {
         await EnsureAsync(actor, ActionCodes.Delete, ct);
         var current = await LoadAsync(id, ct);
+        await EnsureNotHiddenAsync(actor, current.EmployeeId, ct);
         // المسودة والملغاة فقط: المعتمدة تُلغى أولاً، والمحسوبة لا تُحذف أبداً.
         if (!PayrollAdjustmentStatuses.IsDraft(current.Status)
             && !PayrollAdjustmentStatuses.IsCancelled(current.Status))
@@ -76,6 +89,7 @@ public sealed class PayrollAdjustmentService
     {
         await EnsureAsync(actor, ActionCodes.Approve, ct);
         var current = await LoadAsync(id, ct);
+        await EnsureNotHiddenAsync(actor, current.EmployeeId, ct);
         if (!PayrollAdjustmentStatuses.IsDraft(current.Status))
             throw new ValidationAppException("validation.payroll_adjustment_approve_draft_only");
         // إعادة التحقق عند الاعتماد: البند والسبب شرطا الحساب، والموظف مطابقة اسم+كود.
@@ -88,6 +102,7 @@ public sealed class PayrollAdjustmentService
     {
         await EnsureAsync(actor, ActionCodes.Approve, ct);
         var current = await LoadAsync(id, ct);
+        await EnsureNotHiddenAsync(actor, current.EmployeeId, ct);
         if (!PayrollAdjustmentStatuses.IsApproved(current.Status))
             throw new ValidationAppException("validation.payroll_adjustment_cancel_approved_only");
         return await _operations.CancelAdjustmentAsync(id, actor.UserId, ActorName(actor), ct);

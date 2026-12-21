@@ -19,6 +19,11 @@ public sealed class ActorContext
     public IReadOnlyCollection<Guid> AllBranchIds { get; init; } = Array.Empty<Guid>();
     /// <summary>الفروع المصرح بها (نطاق القراءة/الفلتر المعروض).</summary>
     public IReadOnlyCollection<Guid> AllowedBranchIds { get; init; } = Array.Empty<Guid>();
+    /// <summary>يرى موظفي الإدارة العليا المحجوبين (صلاحية مستقلة أو مدير/مدير أعلى) — 0326.
+    /// تُحسم مرة واحدة عند بناء سياق الطلب؛ الافتراضي الإخفاء.</summary>
+    public bool CanViewSeniorManagement { get; set; }
+    /// <summary>حُسم علم رؤية الإدارة العليا في هذا الطلب — 0326.</summary>
+    public bool SeniorVisibilityResolved { get; set; }
     public string? IpAddress { get; init; }
     public string TraceId { get; init; } = "";
 

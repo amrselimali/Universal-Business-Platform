@@ -27,7 +27,7 @@ public static class PayrollReportEndpoints
             if (!await InBranchScopeAsync(runs, actor, runId, ct))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var xml = await reporting.ExportWorkbookXmlAsync(runId, ct);
+            var xml = await reporting.ExportWorkbookXmlAsync(runId, ct, actor);
             return Results.File(Encoding.UTF8.GetBytes(xml), "application/vnd.ms-excel",
                 $"payroll-{runId:N}.xls");
         }).RequireAuthorization();
@@ -44,7 +44,7 @@ public static class PayrollReportEndpoints
             if (!await InBranchScopeAsync(runs, actor, runId, ct))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var csv = await reporting.ExportInsuranceCsvAsync(runId, ct);
+            var csv = await reporting.ExportInsuranceCsvAsync(runId, ct, actor);
             return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray(),
                 "text/csv", $"payroll-insurance-{runId:N}.csv");
         }).RequireAuthorization();
@@ -59,7 +59,7 @@ public static class PayrollReportEndpoints
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             var date = DateOnly.FromDateTime(asOf ?? DateTime.Today);
-            var csv = await reporting.ExportExemptionsCsvAsync(date, ct);
+            var csv = await reporting.ExportExemptionsCsvAsync(date, ct, actor);
             return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray(),
                 "text/csv", $"payroll-tax-exemptions-{date:yyyyMMdd}.csv");
         }).RequireAuthorization();
@@ -76,7 +76,7 @@ public static class PayrollReportEndpoints
             if (!await InBranchScopeAsync(runs, actor, runId, ct))
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var csv = await reporting.ExportBankFileCsvAsync(runId, ct);
+            var csv = await reporting.ExportBankFileCsvAsync(runId, ct, actor);
             return Results.File(Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray(),
                 "text/csv", $"payroll-bank-file-{runId:N}.csv");
         }).RequireAuthorization();

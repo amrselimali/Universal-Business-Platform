@@ -16,6 +16,7 @@ public sealed partial class EmployeeAdvanceService
         EmployeeAdvanceFilter filter, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.View, ct: ct);
+        if (_seniorGuard is not null) await _seniorGuard.ResolveAsync(actor, ct);
         EnsureScope(actor, filter.BranchId);
         return await _repo.ListDetailedAsync(filter, ct);
     }
@@ -25,6 +26,7 @@ public sealed partial class EmployeeAdvanceService
         ActorContext actor, EmployeeAdvanceFilter filter, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.View, ct: ct);
+        if (_seniorGuard is not null) await _seniorGuard.ResolveAsync(actor, ct);
         EnsureScope(actor, filter.BranchId);
         return await _repo.ListLinkedPostingsAsync(filter, ct);
     }
@@ -34,6 +36,7 @@ public sealed partial class EmployeeAdvanceService
         Guid advanceId, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.View, ct: ct);
+        if (_seniorGuard is not null) await _seniorGuard.ResolveAsync(actor, ct);
         return await _repo.ListMovementsAsync(advanceId, ct);
     }
 
@@ -42,6 +45,7 @@ public sealed partial class EmployeeAdvanceService
         ActorContext actor, Guid advanceId, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.View, ct: ct);
+        if (_seniorGuard is not null) await _seniorGuard.ResolveAsync(actor, ct);
         return await _repo.ListInstallmentsAsync(advanceId, ct);
     }
 
@@ -56,6 +60,7 @@ public sealed partial class EmployeeAdvanceService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
         return await CreateDraftAndMaybeDisburseAsync(actor, input, ScreenCodes.PayrollLoans, ct);
     }
 
@@ -115,6 +120,7 @@ public sealed partial class EmployeeAdvanceService
             ct: ct);
         var current = await _repo.GetAsync(advanceId, ct)
             ?? throw new ValidationAppException("validation.advance_not_found");
+        await EnsureEmployeeVisibleAsync(actor, current.EmployeeId, ct);
         BranchScope.Ensure(actor, current.BranchId);
         if (current.CreatedBy == actor.UserId && !actor.IsSuperAdmin)
             throw new ForbiddenException();
@@ -139,6 +145,7 @@ public sealed partial class EmployeeAdvanceService
             throw new ValidationAppException("validation.required_fields");
         var current = await _repo.GetAsync(advanceId, ct)
             ?? throw new ValidationAppException("validation.advance_not_found");
+        await EnsureEmployeeVisibleAsync(actor, current.EmployeeId, ct);
         BranchScope.Ensure(actor, current.BranchId);
         var advance = await _repo.RejectAsync(advanceId, reason, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "UPDATE", null,
@@ -153,6 +160,7 @@ public sealed partial class EmployeeAdvanceService
     {
         var current = await _repo.GetAsync(advanceId, ct)
             ?? throw new ValidationAppException("validation.advance_not_found");
+        await EnsureEmployeeVisibleAsync(actor, current.EmployeeId, ct);
         BranchScope.Ensure(actor, current.BranchId);
         var advance = await _repo.CancelDraftAsync(advanceId, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_advances", advance.Id.ToString(), "UPDATE", null,
@@ -195,6 +203,11 @@ public sealed partial class EmployeeAdvanceService
         EmployeeAdvanceSettlementInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
+        if (input.EmployeeId is { } settleEmployee && settleEmployee != Guid.Empty)
+            await EnsureEmployeeVisibleAsync(actor, settleEmployee, ct);
+        if (input.AdvanceId is { } settleAdvance && settleAdvance != Guid.Empty
+            && await _repo.GetAsync(settleAdvance, ct) is { } settleCurrent)
+            await EnsureEmployeeVisibleAsync(actor, settleCurrent.EmployeeId, ct);
         if (string.Equals(input.Method, EmployeeAdvanceSettlementMethods.Payroll,
                 StringComparison.OrdinalIgnoreCase)
             && input.PayrollItemId is { } itemId && itemId != Guid.Empty)
@@ -230,6 +243,8 @@ public sealed partial class EmployeeAdvanceService
         ActorContext actor, EmployeeAdvancePlanInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
+        if (await _repo.GetAsync(input.AdvanceId, ct) is { } planCurrent)
+            await EnsureEmployeeVisibleAsync(actor, planCurrent.EmployeeId, ct);
         var plan = await _repo.CreatePlanAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_advance_installments", input.AdvanceId.ToString(),
             "INSERT", null, new { input.AdvanceId, input.Count, input.EveryMonths, Total = plan.Sum(p => p.Amount) }, ct);
@@ -253,6 +268,7 @@ public sealed partial class EmployeeAdvanceService
         ActorContext actor, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.View, ct: ct);
+        if (_seniorGuard is not null) await _seniorGuard.ResolveAsync(actor, ct);
         return await _repo.ListLinkedAccountsAsync(ct);
     }
 
@@ -261,6 +277,8 @@ public sealed partial class EmployeeAdvanceService
         EmployeeAdvanceLinkedAccountInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Edit, ct: ct);
+        if (input.EmployeeId is { } linkedEmployee && linkedEmployee != Guid.Empty)
+            await EnsureEmployeeVisibleAsync(actor, linkedEmployee, ct);
         var linked = await _repo.AddLinkedAccountAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_advance_linked_accounts", linked.Id.ToString(),
             "INSERT", null, new { linked.AccountId, linked.EmployeeId, linked.Kind }, ct);

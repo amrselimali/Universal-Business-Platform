@@ -43,8 +43,8 @@ else
 		try
 		{
 			_run = await PayrollRuns.GetAsync(RunId);
-			_row = (await Reporting.RegisterAsync(RunId)).FirstOrDefault(x => x.EmployeeId == EmployeeId);
-			_lines = await Reporting.PayslipAsync(RunId, EmployeeId);
+			_row = await Reporting.PayslipRegisterRowAsync(RunId, EmployeeId, Actor);
+			_lines = await Reporting.PayslipAsync(RunId, EmployeeId, actor: Actor);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}

@@ -31,6 +31,23 @@ public partial class RunResultsPanel
 	/// <summary>إظهار قسيمة المرتب في قائمة ⋮ (شاشة تقارير المرتبات).</summary>
 	[Parameter] public bool ShowPayslip { get; set; }
 
+	/// <summary>
+	/// مجاميع الموظفين المحجوبين (0326): صفوفهم غائبة وإجماليات
+	/// السجل تشملهم مع تنبيه — بلا أسماء.
+	/// </summary>
+	[Parameter] public PayrollRegisterHiddenTotals? HiddenTotals { get; set; }
+
+	private bool IncludesHidden => HiddenTotals?.IncludesHiddenEmployees == true;
+
+	private decimal HiddenColumnAmount(PayrollResultColumns.DisplayColumn column) =>
+		HiddenTotals is null ? 0m
+			: PayrollResultColumns.DisplaySignedTotal(column, item =>
+				HiddenTotals.ItemAmounts.TryGetValue(item.ItemCode, out var amount)
+					? amount : null) ?? 0m;
+
+	private decimal NetTotal() =>
+		Results.Sum(DisplayedNet) + (HiddenTotals?.NetAmount ?? 0m);
+
 	private IReadOnlyList<PayrollResultColumns.DisplayColumn> DisplayColumns =>
 		PayrollResultColumns.BuildDisplay(_columns, Groups);
 
@@ -172,10 +189,14 @@ public partial class RunResultsPanel
 	{
 		_detailTitle = $"{T.T("payroll.runs.result_total")} — {DisplayLabel(column)}";
 		_detailSign = 1m;
-		_detailLines = Results
+		var lines = Results
 			.Where(r => DisplayAmount(r, column) is not null)
 			.Select(r => Line(EmployeeLabel(r), DisplayAmount(r, column)!.Value))
 			.ToList();
+		if (IncludesHidden && HiddenColumnAmount(column) != 0m)
+			lines.Add(Line(SeniorVisibilityGuard.MaskedNameAr,
+				HiddenColumnAmount(column)));
+		_detailLines = lines;
 		_detailClickedAmount = _detailLines.Sum(l => l.Amount);
 	}
 
@@ -183,7 +204,10 @@ public partial class RunResultsPanel
 	{
 		_detailTitle = $"{T.T("payroll.runs.result_total")} — {T.T("payroll.runs.result_net")}";
 		_detailSign = 1m;
-		_detailLines = Results.Select(r => Line(EmployeeLabel(r), DisplayedNet(r))).ToList();
+		var lines = Results.Select(r => Line(EmployeeLabel(r), DisplayedNet(r))).ToList();
+		if (IncludesHidden)
+			lines.Add(Line(SeniorVisibilityGuard.MaskedNameAr, HiddenTotals!.NetAmount));
+		_detailLines = lines;
 		_detailClickedAmount = _detailLines.Sum(l => l.Amount);
 	}
 
@@ -243,7 +267,8 @@ public partial class RunResultsPanel
 
 	/// <summary>إجمالي عمود البند أسفل الجدول بإشارته المعروضة.</summary>
 	private string ColumnTotalText(PayrollResultColumns.DisplayColumn column) =>
-		Results.Sum(r => DisplayAmount(r, column) ?? 0m).ToString("N2");
+		(Results.Sum(r => DisplayAmount(r, column) ?? 0m)
+			+ HiddenColumnAmount(column)).ToString("N2");
 
 	/// <summary>الصافي كما حُسب وصُرف — تقريبه فعلي عند الحساب (0294).</summary>
 	private static decimal DisplayedNet(PayrollResult result) => result.NetAmount;

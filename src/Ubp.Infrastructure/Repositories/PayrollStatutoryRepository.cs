@@ -4,6 +4,7 @@ using Dapper;
 using Ubp.Core.Models;
 using Ubp.Infrastructure.Data;
 using Ubp.Core.Contracts;
+using Ubp.Core.Security;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -15,8 +16,17 @@ public sealed record PayrollTaxPeriodKey(Guid CompanyId, Guid TaxPeriodId, strin
 public sealed partial class PayrollStatutoryRepository : IPayrollStatutoryRepository
 {
     private readonly IDbConnectionFactory _factory;
+    private readonly SeniorVisibilityContext _senior;
 
-    public PayrollStatutoryRepository(IDbConnectionFactory factory) => _factory = factory;
+    public PayrollStatutoryRepository(IDbConnectionFactory factory,
+        SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<Guid> GetCompanyIdAsync(CancellationToken ct = default)
     {

@@ -3,6 +3,7 @@ using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Infrastructure.Data;
 using Ubp.Core.Contracts;
+using Ubp.Core.Security;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -10,8 +11,17 @@ namespace Ubp.Infrastructure.Repositories;
 public sealed partial class PayrollConfigurationRepository : IPayrollConfigurationRepository
 {
     private readonly IDbConnectionFactory _factory;
+    private readonly SeniorVisibilityContext _senior;
 
-    public PayrollConfigurationRepository(IDbConnectionFactory factory) => _factory = factory;
+    public PayrollConfigurationRepository(IDbConnectionFactory factory,
+        SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<IReadOnlyList<PayrollItem>> ListItemsAsync(bool includeInactive = false,
         CancellationToken ct = default)

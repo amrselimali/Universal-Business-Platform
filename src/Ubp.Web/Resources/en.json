@@ -3718,5 +3718,9 @@
   "sales.difference_repair_reason_booking_invalid": "New booking invalid",
   "sales.difference_repair_reason_later_settled": "Booking settled later",
   "sales.difference_repair_reason_amount_mismatch": "Amounts do not match",
-  "sales.difference_repair_reason_due_less_than_difference": "Due is less than the difference"
+  "sales.difference_repair_reason_due_less_than_difference": "Due is less than the difference",
+  "action.view_senior_management": "View senior management employees",
+  "settings.senior_management_hidden": "Senior management employee (hidden)",
+  "employee.senior_management": "Senior management employee",
+  "payroll.register_includes_hidden": "Total includes hidden employees"
 }

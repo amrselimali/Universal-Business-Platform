@@ -25,17 +25,26 @@ public sealed class PayrollEmployeeProfileService
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
     private readonly ISettingsService _settings;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
+    private readonly SeniorVisibilityContext? _seniorContext;
 
     public PayrollEmployeeProfileService(IPayrollFoundationRepository foundation,
         IPayrollStatutoryRepository statutory, PermissionService permissions, PayrollAuditWriter audit,
-        ISettingsService settings)
+        ISettingsService settings, SeniorVisibilityGuard? seniorGuard = null,
+        IEmployeeRepository? employees = null, SeniorVisibilityContext? seniorContext = null)
     {
         _foundation = foundation;
         _statutory = statutory;
         _permissions = permissions;
         _audit = audit;
         _settings = settings;
+        _seniorGuard = seniorGuard; _employees = employees; _seniorContext = seniorContext;
     }
+
+    private Task EnsureNotHiddenAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct) => PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, employeeId, ct);
 
     public Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListAsync(string? status, string? search,
         CancellationToken ct = default) => _foundation.ListProfilesAsync(status, search, ct);
@@ -61,6 +70,7 @@ public sealed class PayrollEmployeeProfileService
     public async Task RegisterAsync(Guid employeeId, ActorContext actor, CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.Register, ct);
+        await EnsureNotHiddenAsync(actor, employeeId, ct);
         await _foundation.EnsureProfileAsync(employeeId, ct);
         await _audit.WriteAsync(actor, "payroll_employee_profiles", employeeId.ToString(), "REGISTER",
             null, new { status = PayrollEmployeeStatuses.Draft }, ct);
@@ -71,6 +81,8 @@ public sealed class PayrollEmployeeProfileService
         PayrollEmployeeProfileInput input, ActorContext actor, CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.CompleteData, ct);
+        await PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
+        await EnsureNotHiddenAsync(actor, employeeId, ct);
         var current = await _foundation.GetProfileRowAsync(employeeId, ct)
             ?? throw new ValidationAppException("validation.payroll_employee_not_registered");
         if (await TouchesSensitiveAsync(current, input, ct))
@@ -169,6 +181,8 @@ public sealed class PayrollEmployeeProfileService
         CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.Approve, ct);
+        await PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
+        await EnsureNotHiddenAsync(actor, employeeId, ct);
         var row = await _foundation.GetProfileRowAsync(employeeId, ct)
             ?? throw new ValidationAppException("validation.payroll_employee_not_registered");
         if (row.Status == PayrollEmployeeStatuses.Terminated)
@@ -200,6 +214,7 @@ public sealed class PayrollEmployeeProfileService
             or PayrollEmployeeStatuses.Incomplete))
             throw new ValidationAppException("validation.payroll_employee_status_invalid");
         await EnsureAsync(actor, ActionCodes.Approve, ct);
+        await EnsureNotHiddenAsync(actor, employeeId, ct);
         if (!await _foundation.UpdateProfileStatusAsync(employeeId, status, ct))
             throw new ValidationAppException("validation.payroll_employee_not_registered");
         await _audit.WriteAsync(actor, "payroll_employee_profiles", employeeId.ToString(), "UPDATE",

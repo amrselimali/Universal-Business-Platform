@@ -144,6 +144,8 @@ public sealed partial class PayrollCommissionRepository
                       AND be.status = 'posted'
                       AND be.execution_date >= @effectiveFrom
                       AND (e.id IS NULL OR e.status <> 'included')
+                      AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                            WHERE se.id = el.employee_id AND se.is_senior_management))
                 )
                 SELECT COUNT(*)::int AS LinesCount,
                        COUNT(DISTINCT EmployeeId)::int AS EmployeesCount,
@@ -151,6 +153,6 @@ public sealed partial class PayrollCommissionRepository
                        COUNT(*) FILTER (WHERE ExistingStatus = 'held_unlisted')::int
                            AS HeldCount
                 FROM lines
-                """, new { categoryId, effectiveFrom }, cancellationToken: ct));
+                """, new { categoryId, effectiveFrom, canViewSenior = CanViewSenior }, cancellationToken: ct));
     }
 }

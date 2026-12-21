@@ -30,6 +30,8 @@ public sealed partial class PayrollRunService
     // لا تنكسر منشئات الاختبارات؛ بلا تفعيل من الشاشة لا أثر لها.
     private readonly PayrollValidationService? _validation;
     private readonly IPayrollValidationRepository? _validationRepo;
+    // رؤية الإدارة العليا لقراءات العرض (0326) — الافتراضي الإخفاء.
+    private readonly SeniorVisibilityContext _seniorContext;
 
     public PayrollRunService(IPayrollRunRepository repository, PayrollRunWorkflow workflow,
         PermissionService permissions, PayrollAuditWriter audit,
@@ -38,7 +40,8 @@ public sealed partial class PayrollRunService
         PayrollPostingService posting, IDbConnectionFactory factory,
         IPayrollConfigurationRepository configuration, IBranchRepository branches,
         PayrollValidationService? validation = null,
-        IPayrollValidationRepository? validationRepo = null)
+        IPayrollValidationRepository? validationRepo = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _repository = repository;
         _workflow = workflow;
@@ -54,6 +57,7 @@ public sealed partial class PayrollRunService
         _branches = branches;
         _validation = validation;
         _validationRepo = validationRepo;
+        _seniorContext = seniorContext ?? new SeniorVisibilityContext();
     }
 
     /// <summary>إنشاء دورة بلا سياق مستخدم (مسارات داخلية) — بلا فحص نطاق فرع.</summary>
@@ -138,31 +142,90 @@ public sealed partial class PayrollRunService
     public Task<PayrollRun?> GetAsync(Guid id, CancellationToken ct = default) =>
         _repository.GetAsync(id, ct);
 
-    public Task<IReadOnlyList<PayrollResult>> ListResultsAsync(Guid payrollRunId, CancellationToken ct = default) =>
-        _repository.ListResultsAsync(payrollRunId, ct);
+    /// <summary>نتائج للعرض: صفوف المحجوبين غائبة بلا صلاحية (0326).</summary>
+    public async Task<IReadOnlyList<PayrollResult>> ListResultsAsync(Guid payrollRunId,
+        CancellationToken ct = default)
+    {
+        var rows = await _repository.ListResultsAsync(payrollRunId, ct);
+        var hidden = await HiddenEmployeeIdsAsync(ct);
+        return hidden.Count == 0 ? rows
+            : rows.Where(r => !hidden.Contains(r.EmployeeId)).ToList();
+    }
 
-    public Task<IReadOnlyList<PayrollPayment>> ListPaymentsAsync(Guid payrollRunId, CancellationToken ct = default) =>
-        _repository.ListPaymentsAsync(payrollRunId, ct);
+    /// <summary>دفعات للعرض: دفعات المحجوبين غائبة بلا صلاحية (0326).</summary>
+    public async Task<IReadOnlyList<PayrollPayment>> ListPaymentsAsync(Guid payrollRunId,
+        CancellationToken ct = default)
+    {
+        var rows = await _repository.ListPaymentsAsync(payrollRunId, ct);
+        var hidden = await HiddenEmployeeIdsAsync(ct);
+        return hidden.Count == 0 ? rows
+            : rows.Where(p => !hidden.Contains(p.EmployeeId)).ToList();
+    }
 
     public Task<IReadOnlyList<PayrollResultDetail>> ListResultDetailsAsync(Guid payrollResultId,
         CancellationToken ct = default) => _repository.ListResultDetailsAsync(payrollResultId, ct);
 
-    /// <summary>تفاصيل بنود الدورة كلها — أعمدة جدول النتائج (0293).</summary>
-    public Task<IReadOnlyList<PayrollResultDetail>> ListRunResultDetailsAsync(Guid payrollRunId,
-        CancellationToken ct = default) => _repository.ListRunResultDetailsAsync(payrollRunId, ct);
+    /// <summary>تفاصيل بنود الدورة للعرض — بلا بنود المحجوبين (0326).</summary>
+    public async Task<IReadOnlyList<PayrollResultDetail>> ListRunResultDetailsAsync(
+        Guid payrollRunId, CancellationToken ct = default)
+    {
+        var details = await _repository.ListRunResultDetailsAsync(payrollRunId, ct);
+        var hidden = await HiddenEmployeeIdsAsync(ct);
+        if (hidden.Count == 0) return details;
+        var hiddenResultIds = (await _repository.ListResultsAsync(payrollRunId, ct))
+            .Where(r => hidden.Contains(r.EmployeeId)).Select(r => r.Id).ToHashSet();
+        return details.Where(d => !hiddenResultIds.Contains(d.PayrollResultId)).ToList();
+    }
 
-    public Task<IReadOnlyList<PayrollRunIssue>> ListIssuesAsync(Guid payrollRunId,
-        CancellationToken ct = default) => _repository.ListIssuesAsync(payrollRunId, ct);
+    /// <summary>ملاحظات الدورة للعرض: أسماء المحجوبين مقنّعة (0326).</summary>
+    public async Task<IReadOnlyList<PayrollRunIssue>> ListIssuesAsync(Guid payrollRunId,
+        CancellationToken ct = default) =>
+        await MaskIssuesAsync(await _repository.ListIssuesAsync(payrollRunId, ct), ct);
 
-    public Task<PayrollRunTotals> GetTotalsAsync(Guid payrollRunId, CancellationToken ct = default) =>
-        _repository.GetTotalsAsync(payrollRunId, ct);
+    /// <summary>
+    /// إجماليات الدورة تشمل المحجوبين (مطابقة للصرف) مع علم تنبيه —
+    /// 0326. قراءات الحساب الداخلية تقرأ المستودع مباشرة.
+    /// </summary>
+    public async Task<PayrollRunTotals> GetTotalsAsync(Guid payrollRunId,
+        CancellationToken ct = default)
+    {
+        var totals = await _repository.GetTotalsAsync(payrollRunId, ct);
+        var hidden = await HiddenEmployeeIdsAsync(ct);
+        totals.IncludesHiddenEmployees = hidden.Count > 0
+            && (await _repository.ListResultsAsync(payrollRunId, ct))
+                .Any(r => hidden.Contains(r.EmployeeId));
+        return totals;
+    }
 
-    /// <summary>سجل تنفيذ الموظفين داخل الدورة (حالة/محاولات) — لا يحتوي مبالغ.</summary>
-    public Task<IReadOnlyList<PayrollRunEmployeeState>> ListRunEmployeesAsync(Guid payrollRunId,
-        CancellationToken ct = default) => _repository.ListRunEmployeesAsync(payrollRunId, ct);
+    /// <summary>سجل تنفيذ الموظفين للعرض — بلا المحجوبين بلا صلاحية (0326).</summary>
+    public async Task<IReadOnlyList<PayrollRunEmployeeState>> ListRunEmployeesAsync(
+        Guid payrollRunId, CancellationToken ct = default)
+    {
+        var rows = await _repository.ListRunEmployeesAsync(payrollRunId, ct);
+        var hidden = await HiddenEmployeeIdsAsync(ct);
+        return hidden.Count == 0 ? rows
+            : rows.Where(r => !hidden.Contains(r.EmployeeId)).ToList();
+    }
 
-    public Task<PayrollRunEmployeeStats> GetRunEmployeeStatsAsync(Guid payrollRunId,
-        CancellationToken ct = default) => _repository.GetRunEmployeeStatsAsync(payrollRunId, ct);
+    /// <summary>إحصاء حالة موظفي الدورة من الصفوف المعروضة نفسها (0326).</summary>
+    public async Task<PayrollRunEmployeeStats> GetRunEmployeeStatsAsync(Guid payrollRunId,
+        CancellationToken ct = default)
+    {
+        if (_seniorContext.CanViewSeniorManagement)
+            return await _repository.GetRunEmployeeStatsAsync(payrollRunId, ct);
+        var rows = await ListRunEmployeesAsync(payrollRunId, ct);
+        return new PayrollRunEmployeeStats
+        {
+            Total = rows.Count,
+            Pending = rows.Count(r => r.CalculationStatus == PayrollRunEmployeeStatuses.Pending),
+            Calculating = rows.Count(r =>
+                r.CalculationStatus == PayrollRunEmployeeStatuses.Calculating),
+            Calculated = rows.Count(r =>
+                r.CalculationStatus == PayrollRunEmployeeStatuses.Calculated),
+            Failed = rows.Count(r => r.CalculationStatus == PayrollRunEmployeeStatuses.Failed),
+            Skipped = rows.Count(r => r.CalculationStatus == PayrollRunEmployeeStatuses.Skipped)
+        };
+    }
 
     public async Task<PayrollRun> TransitionAsync(Guid id, int expectedVersion, string targetStatus,
         IReadOnlyCollection<PayrollRunIssue>? issues = null, ActorContext? actor = null,

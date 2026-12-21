@@ -15,11 +15,22 @@ public sealed class EmployeeSessionService
     private readonly ITreasuryRepository _treasury;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public EmployeeSessionService(IEmployeeSessionRepository sessions,
-        ITreasuryRepository treasury, PermissionService permissions, AuditService audit)
+        ITreasuryRepository treasury, PermissionService permissions, AuditService audit,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _sessions = sessions; _treasury = treasury; _permissions = permissions; _audit = audit;
+        _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
     }
 
     /// <summary>تسجيل جلسة موظف: يتطلب صلاحية التحصيل/إتمام البيع في نقطة البيع.</summary>
@@ -31,6 +42,7 @@ public sealed class EmployeeSessionService
         if (input.BranchId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         BranchScope.Ensure(actor, input.BranchId);
+        await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
 
         var session = await _sessions.CreateAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_sessions", session.Id.ToString(), "INSERT", null,

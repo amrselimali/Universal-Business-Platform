@@ -170,9 +170,11 @@ public sealed partial class PayrollCommissionRepository
                        AND e.status IN ('held_unlisted', 'held_uncollected')
                        OR e.status = @status)
                   AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
+                  AND (@canViewSenior OR NOT emp.is_senior_management)
                 ORDER BY e.execution_date, emp.code
                 LIMIT @limit
-                """, new { status, branchId, limit }, cancellationToken: ct))).ToList();
+                """, new { status, branchId, limit, canViewSenior = CanViewSenior },
+                cancellationToken: ct))).ToList();
     }
 
     /// <summary>
@@ -188,9 +190,12 @@ public sealed partial class PayrollCommissionRepository
             SET status = @status, notes = @notes, payroll_run_id = NULL,
                 included_at = NULL, updated_at = now()
             WHERE id = @entryId AND status <> 'included'
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = payroll_commission_entries.employee_id
+                      AND se.is_senior_management))
             """, new
         {
-            entryId,
+            entryId, canViewSenior = CanViewSenior,
             status = excluded ? PayrollCommissionEntryStatuses.Excluded
                               : PayrollCommissionEntryStatuses.HeldUnlisted,
             notes = excluded ? "manual" : null

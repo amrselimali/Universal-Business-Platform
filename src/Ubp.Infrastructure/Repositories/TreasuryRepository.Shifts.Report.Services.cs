@@ -25,6 +25,7 @@ public sealed partial class TreasuryRepository
         public string? CustomerName { get; set; }
         public string? ItemName { get; set; }
         public string? EmployeeName { get; set; }
+        public bool EmployeeIsSenior { get; set; }
         public DateTime? PurchaseDate { get; set; }
         public decimal Quantity { get; set; }
         public decimal DeliveredQty { get; set; }
@@ -100,6 +101,7 @@ public sealed partial class TreasuryRepository
             )
             SELECT l.id AS BookingLineId, b.id AS BookingId, c.name_ar AS CustomerName,
                    i.name_ar AS ItemName, e.name_ar AS EmployeeName,
+                   COALESCE(e.is_senior_management, false) AS EmployeeIsSenior,
                    b.booking_date AS PurchaseDate,
                    l.quantity AS Quantity, l.delivered_qty AS DeliveredQty,
                    (GREATEST(l.delivered_qty, l.invoiced_qty)

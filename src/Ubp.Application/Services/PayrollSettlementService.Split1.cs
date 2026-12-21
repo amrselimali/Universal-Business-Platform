@@ -25,6 +25,7 @@ public sealed partial class PayrollSettlementService
     public async Task<Guid> SaveAsync(PayrollSettlementComputation computation, ActorContext actor,
         bool approve, string? note = null, CancellationToken ct = default)
     {
+        await EnsureNotHiddenAsync(actor, computation.EmployeeId, ct);
         if (approve)
         {
             if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollFinalSettlement,
@@ -146,7 +147,7 @@ public sealed partial class PayrollSettlementService
         if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollFinalSettlement,
                 ActionCodes.Approve, ct))
             throw new ForbiddenException();
-
+        await ResolveSeniorAsync(actor, ct);
         var settlement = await _settlements.GetAsync(settlementId, ct)
             ?? throw new KeyNotFoundException($"Payroll settlement '{settlementId}' was not found.");
         if (settlement.Status != "calculated")

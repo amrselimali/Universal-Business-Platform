@@ -43,15 +43,21 @@ public sealed partial class PayrollCommissionService
         return id;
     }
 
-    public Task<IReadOnlyList<PayrollCommissionEmployeeCategoryException>>
-        ListCategoryExceptionsAsync(CancellationToken ct = default) =>
-        _repo.ListCategoryExceptionsAsync(ct);
+    public async Task<IReadOnlyList<PayrollCommissionEmployeeCategoryException>>
+        ListCategoryExceptionsAsync(CancellationToken ct = default)
+    {
+        var rows = await _repo.ListCategoryExceptionsAsync(ct);
+        var hidden = await HiddenIdsAsync(ct);
+        return hidden.Count == 0 ? rows
+            : rows.Where(r => !hidden.Contains(r.EmployeeId)).ToList();
+    }
 
     public async Task<Guid> SaveCategoryExceptionAsync(
         PayrollCommissionEmployeeCategoryException exception, ActorContext actor,
         CancellationToken ct = default)
     {
         await RequireEditAsync(actor, ct);
+        await EnsureNotHiddenAsync(actor, exception.EmployeeId, ct);
         if (exception.EmployeeId == Guid.Empty || exception.CategoryId == Guid.Empty
             || (exception.EmployeePercent is null && exception.UnitValue is null
                 && exception.MaxPercentOfRevenue is null)

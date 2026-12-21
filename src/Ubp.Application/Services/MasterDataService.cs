@@ -18,15 +18,18 @@ public sealed partial class MasterDataService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly IPayrollFoundationRepository? _payrollFoundation;
+    private readonly SeniorVisibilityGuard _seniorGuard;
 
     public MasterDataService(IEmployeeRepository employees, ITaxRepository taxes,
         IPaymentTermRepository terms, IPriceListRepository priceLists, IRoleRepository roles,
         PermissionService permissions, AuditService audit,
-        IPayrollFoundationRepository? payrollFoundation = null)
+        IPayrollFoundationRepository? payrollFoundation = null,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _employees = employees; _taxes = taxes; _terms = terms; _priceLists = priceLists;
         _roles = roles; _permissions = permissions; _audit = audit;
         _payrollFoundation = payrollFoundation;
+        _seniorGuard = seniorGuard ?? new SeniorVisibilityGuard(permissions, employees);
     }
 
     // ---------------- الموظفون (D8/D9) ----------------
@@ -43,7 +46,8 @@ public sealed partial class MasterDataService
             : (branchIds is { Count: > 0 }
                 ? branchIds.Where(actor.AllowedBranchIds.Contains).ToArray()
                 : actor.AllowedBranchIds.ToArray());
-        var page = await _employees.ListAsync(request, includeInactive, scope, ct);
+        var page = await _employees.ListAsync(request, includeInactive, scope, ct,
+            await _seniorGuard.ResolveAsync(actor, ct));
         // عرض أساسي فقط: تُقصّ البيانات قبل خروجها من الخادم (اسم/هاتف/تاريخ تعيين فقط).
         if (!await _permissions.HasAsync(actor, ScreenCodes.Employees, ActionCodes.View, ct))
             page = new PagedResult<Employee>
@@ -93,10 +97,12 @@ public sealed partial class MasterDataService
         IReadOnlyCollection<Guid>? branchIds, CancellationToken ct = default)
     {
         // المدير الأعلى: الفروع المطلوبة كما هي (أو كل الموظفين عند عدم تحديد فرع).
+        var includeSenior = await _seniorGuard.ResolveAsync(actor, ct);
         if (actor.IsSuperAdmin)
             return branchIds is { Count: > 0 }
-                ? await _employees.ListOptionsAsync(branchIds.Distinct().ToArray(), false, ct)
-                : await _employees.ListOptionsAsync(ct);
+                ? await _employees.ListOptionsAsync(branchIds.Distinct().ToArray(), false, ct,
+                    includeSenior)
+                : await _employees.ListOptionsAsync(ct, includeSenior);
 
         var scope = branchIds is { Count: > 0 }
             ? branchIds.Where(actor.CanAccessBranch).Distinct().ToArray()
@@ -104,7 +110,7 @@ public sealed partial class MasterDataService
         // لا تقاطع مع فروع المستخدم ⇒ نستخدم فرعه الحالي بدل إسقاط كل موظفي الفروع
         // (الاستعلام يضم موظفي الشركة بلا فرع دائمًا).
         if (scope.Length == 0 && actor.CurrentBranchId is { } current) scope = new[] { current };
-        return await _employees.ListOptionsAsync(scope, false, ct);
+        return await _employees.ListOptionsAsync(scope, false, ct, includeSenior);
     }
 
     /// <summary>الأدوار المتاحة للموظف (دور إداري/استقبال حجوزات...).</summary>
@@ -157,6 +163,21 @@ public sealed partial class MasterDataService
         {
             await _permissions.RequireAsync(actor, ScreenCodes.Employees, ActionCodes.Edit, ct: ct);
         }
+
+        // حجب الإدارة العليا — 0326: تعديل محجوب بلا صلاحية كأنه غير موجود،
+        // وتفعيل العلامة أو إلغاؤها يحتاج صلاحية الحجب نفسها مع التعديل/الإنشاء.
+        Employee? existingSenior = null;
+        if (id is { } existingId)
+        {
+            existingSenior = await _employees.GetAsync(existingId, ct)
+                ?? throw new NotFoundAppException();
+            if (existingSenior.IsSeniorManagement
+                && !await _seniorGuard.ResolveAsync(actor, ct))
+                throw new NotFoundAppException();
+        }
+        if (input.IsSeniorManagement != (existingSenior?.IsSeniorManagement ?? false)
+            && !await _seniorGuard.ResolveAsync(actor, ct))
+            throw new ForbiddenException();
 
         input.Code = (input.Code ?? "").Trim().ToUpperInvariant();
         input.NameAr = (input.NameAr ?? "").Trim();
@@ -228,7 +249,7 @@ public sealed partial class MasterDataService
         CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.Employees, ActionCodes.ToggleActive, ct: ct);
-        var old = await _employees.GetAsync(id, ct) ?? throw new NotFoundAppException();
+        var old = await _seniorGuard.EnsureVisibleAsync(actor, id, ct: ct);
         var updated = await _employees.SetActiveAsync(id, isActive, actor.UserId, ct)
             ?? throw new NotFoundAppException();
         await _audit.WriteAsync(actor, "employees", id.ToString(), "UPDATE", old, updated, ct);

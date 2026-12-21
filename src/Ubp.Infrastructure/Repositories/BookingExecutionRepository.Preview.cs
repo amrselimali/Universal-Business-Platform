@@ -1,6 +1,7 @@
 using Dapper;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -22,7 +23,15 @@ public interface IBookingExecutionRepository
 public sealed partial class BookingExecutionRepository : IBookingExecutionRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public BookingExecutionRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+    public BookingExecutionRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     /// <summary>
     /// 0213: وجود حجز مؤكد لنفس العميل في يوم التنفيذ — يُشترط مع الموظف المسؤول عن التنفيذ إن وُجد.
@@ -62,7 +71,12 @@ public sealed partial class BookingExecutionRepository : IBookingExecutionReposi
                        l.reserved_qty AS ReservedQty,
                        GREATEST(l.quantity - l.delivered_qty - l.cancelled_qty, 0) AS RemainingQty,
                        l.unit_price AS UnitPrice,
-                       COALESCE(resp.name_ar, bk.employee_name, ap.employee_name) AS EmployeeName,
+                       CASE WHEN COALESCE(resp.is_senior_management, bk.is_senior_management,
+                                          ap.is_senior_management, false)
+                                 AND NOT @canViewSenior
+                            THEN 'موظف إدارة عليا'
+                            ELSE COALESCE(resp.name_ar, bk.employee_name, ap.employee_name)
+                       END AS EmployeeName,
                        COALESCE(resp.id, bk.employee_id, ap.employee_id) AS EmployeeId,
                        COALESCE(resp.branch_id, bk.branch_id, ap.branch_id) AS EmployeeBranchId,
                        i.is_metered AS ItemIsMetered
@@ -82,6 +96,7 @@ public sealed partial class BookingExecutionRepository : IBookingExecutionReposi
                 --     مؤكد بين الموظف المسؤول والعميل لإتاحة التنفيذ بغض النظر عن الخدمة.
                 LEFT JOIN LATERAL (
                     SELECT e2.name_ar AS employee_name, e2.id AS employee_id,
+                           e2.is_senior_management,
                            e2.branch_id AS branch_id
                     FROM bookings b2
                     JOIN employees e2 ON e2.id = b2.assigned_employee_id
@@ -99,6 +114,7 @@ public sealed partial class BookingExecutionRepository : IBookingExecutionReposi
                 --     لأن دوام الموظف قد يُسجَّل على فرع آخر، والمهم ربط العميل بالموظف.
                 LEFT JOIN LATERAL (
                     SELECT emp.name_ar AS employee_name, emp.id AS employee_id,
+                           emp.is_senior_management,
                            emp.branch_id AS branch_id
                     FROM appointments ap
                     JOIN employees emp ON emp.id = ap.employee_id
@@ -115,7 +131,8 @@ public sealed partial class BookingExecutionRepository : IBookingExecutionReposi
                     LIMIT 1
                 ) ap ON true
                 WHERE l.id = @bookingLineId
-                """, new { bookingLineId }, cancellationToken: ct))
+                """, new { bookingLineId, canViewSenior = CanViewSenior },
+                cancellationToken: ct))
             ?? throw new NotFoundAppException();
 
         if (preview.ItemIsMetered)

@@ -13,4 +13,6 @@ public sealed class PayrollRegisterRow
     public decimal DeductionsAmount { get; set; }
     public decimal NetAmount { get; set; }
     public string CalculationVersion { get; set; } = "";
+    /// <summary>إجمالي السجل يشمل موظفين محجوبين لا تظهر صفوفهم (0326).</summary>
+    public bool IncludesHiddenEmployees { get; set; }
 }

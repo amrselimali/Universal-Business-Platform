@@ -2,6 +2,7 @@ using Dapper;
 using Ubp.Core.Models;
 using Ubp.Infrastructure.Data;
 using Ubp.Core.Contracts;
+using Ubp.Core.Security;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -66,8 +67,17 @@ public interface IPayrollFoundationRepository
 public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepository, IPayrollGroupsQuery
 {
     private readonly IDbConnectionFactory _factory;
+    private readonly SeniorVisibilityContext _senior;
 
-    public PayrollFoundationRepository(IDbConnectionFactory factory) => _factory = factory;
+    public PayrollFoundationRepository(IDbConnectionFactory factory,
+        SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<PayrollEmployeeProfile?> GetProfileAsync(Guid employeeId, CancellationToken ct = default)
     {
@@ -222,6 +232,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
             LEFT JOIN branches b ON b.id = e.branch_id
             LEFT JOIN payroll_groups g ON g.id = p.payroll_group_id
             WHERE e.is_active
+              AND (@canViewSenior OR NOT e.is_senior_management)
               AND (@status IS NULL OR COALESCE(p.status, 'draft') = @status)
               AND (@search IS NULL OR e.code ILIKE @like OR e.name_ar ILIKE @like
                    OR COALESCE(e.phone, '') ILIKE @like)
@@ -231,7 +242,7 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
         {
             status = string.IsNullOrWhiteSpace(status) ? null : status,
             search = string.IsNullOrWhiteSpace(search) ? null : search,
-            like = "%" + (search ?? "").Trim() + "%"
+            like = "%" + (search ?? "").Trim() + "%", canViewSenior = CanViewSenior
         }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -246,8 +257,8 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
             LEFT JOIN payroll_employee_profiles p ON p.employee_id = e.id
             LEFT JOIN branches b ON b.id = e.branch_id
             LEFT JOIN payroll_groups g ON g.id = p.payroll_group_id
-            WHERE e.id = @employeeId
-            """, new { employeeId }, cancellationToken: ct));
+            WHERE e.id = @employeeId AND (@canViewSenior OR NOT e.is_senior_management)
+            """, new { employeeId, canViewSenior = CanViewSenior }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<PayrollEmployeeProfileRow>> ListNationalIdDuplicatesAsync(
@@ -260,9 +271,9 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
             FROM payroll_employee_profiles p
             JOIN employees e ON e.id = p.employee_id
             WHERE p.national_id = @nationalId AND p.employee_id <> @excludeEmployeeId
-              AND e.is_active
+              AND e.is_active AND (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
-            """, new { nationalId, excludeEmployeeId }, cancellationToken: ct));
+            """, new { nationalId, excludeEmployeeId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -271,11 +282,13 @@ public sealed partial class PayrollFoundationRepository : IPayrollFoundationRepo
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<(Guid GroupId, int Count)>(new CommandDefinition("""
-            SELECT payroll_group_id AS GroupId, count(*) AS Count
-            FROM payroll_employee_profiles
-            WHERE payroll_group_id IS NOT NULL
-            GROUP BY payroll_group_id
-            """, cancellationToken: ct));
+            SELECT p.payroll_group_id AS GroupId, count(*) AS Count
+            FROM payroll_employee_profiles p
+            JOIN employees e ON e.id = p.employee_id
+            WHERE p.payroll_group_id IS NOT NULL
+              AND (@canViewSenior OR NOT e.is_senior_management)
+            GROUP BY p.payroll_group_id
+            """, new { canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToDictionary(r => r.GroupId, r => r.Count);
     }
 

@@ -58,6 +58,14 @@
                             @employee.Code — @employee.NameAr
                         </MudSelectItem>
                     }
+                    @if (row.EmployeeId is { } rowEmployeeId
+                         && _employees.All(e => e.Id != rowEmployeeId))
+                    {
+                        @* موظف التوزيع القائم محجوب عن القائمة: يظهر مقنّعاً (0326). *@
+                        <MudSelectItem T="Guid?" Value="@((Guid?)rowEmployeeId)">
+                            @row.EmployeeName
+                        </MudSelectItem>
+                    }
                 </MudSelect>
                 }
                 <MudNumericField T="decimal" Value="row.Units" Dense="true" Format="N2"
@@ -114,6 +122,7 @@
     {
         public string ChargeType { get; set; } = MeterAdjustmentChargeTypes.Employee;
         public Guid? EmployeeId { get; set; }
+        public string? EmployeeName { get; set; }
         public decimal Units { get; set; }
     }
 
@@ -143,7 +152,8 @@
                     ChargeType = adjustment.ChargeType == MeterAdjustmentChargeTypes.Maintenance
                         ? MeterAdjustmentChargeTypes.Maintenance
                         : MeterAdjustmentChargeTypes.Employee,
-                    EmployeeId = adjustment.EmployeeId, Units = adjustment.Units
+                    EmployeeId = adjustment.EmployeeId,
+                    EmployeeName = adjustment.EmployeeName, Units = adjustment.Units
                 });
                 if (adjustment.EntryStatus == "posted") _locked = true;
             }

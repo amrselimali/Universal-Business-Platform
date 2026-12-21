@@ -125,7 +125,9 @@ public sealed partial class PayrollOperationsRepository
               AND d.status <> 'approved'
               AND (@employeeId::uuid IS NULL OR d.employee_id = @employeeId)
               AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
-            """, new { from, to, employeeId, branchId }, cancellationToken: ct));
+              AND (@canViewSenior OR NOT e.is_senior_management)
+            """, new { from, to, employeeId, branchId, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
     }
 
     private static void ValidateRange(DateOnly from, DateOnly to)

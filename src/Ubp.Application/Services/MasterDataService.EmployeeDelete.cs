@@ -17,7 +17,7 @@ public sealed partial class MasterDataService
         CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.Employees, ActionCodes.Delete, ct: ct);
-        var old = await _employees.GetAsync(id, ct) ?? throw new NotFoundAppException();
+        var old = await _seniorGuard.EnsureVisibleAsync(actor, id, ct: ct);
         if (old.BranchId is { } branchId) BranchScope.Ensure(actor, branchId);
         else if (!actor.IsSuperAdmin) throw new ForbiddenException();
 

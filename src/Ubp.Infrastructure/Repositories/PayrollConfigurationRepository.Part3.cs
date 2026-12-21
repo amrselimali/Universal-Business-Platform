@@ -67,9 +67,12 @@ public sealed partial class PayrollConfigurationRepository
                    rule_version AS RuleVersion, created_at AS CreatedAt
             FROM payroll_source_allocations
             WHERE (@snapshotId IS NULL OR source_snapshot_id = @snapshotId)
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = payroll_source_allocations.employee_id
+                      AND se.is_senior_management))
             ORDER BY created_at DESC
             LIMIT 500
-            """, new { snapshotId }, cancellationToken: ct));
+            """, new { snapshotId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 }

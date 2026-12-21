@@ -28,9 +28,10 @@ public sealed partial class PayrollStatutoryRepository
             JOIN employees e ON e.id = b.employee_id
             WHERE b.tax_period_id = @taxPeriodId
               AND (@branchId IS NULL OR e.branch_id = @branchId)
+              AND (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code,
                      b.scope_type, b.policy_id, b.treatment_id
-            """, new { taxPeriodId, branchId }, cancellationToken: ct));
+            """, new { taxPeriodId, branchId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 }

@@ -31,7 +31,7 @@ public sealed partial class OperatingExpenseRepository
     /// </summary>
     internal static async Task<CashAvailabilityDetail?> CashAvailabilityDetailAsync(
         NpgsqlConnection connection, Guid branchId, Guid treasuryId,
-        string componentKey, CancellationToken ct)
+        string componentKey, CancellationToken ct, bool canViewSenior = false)
     {
         var head = await connection.QuerySingleOrDefaultAsync<(string BranchName,
             string TreasuryCode, string TreasuryName)>(new CommandDefinition("""
@@ -60,7 +60,7 @@ public sealed partial class OperatingExpenseRepository
             or CashAvailabilityKeys.CountedDifference
             or CashAvailabilityKeys.CountedDifferenceResidual)
             return await CountedDifferenceDetailAsync(connection, treasuryId,
-                branchId, componentKey, breakdown, detail, ct);
+                branchId, componentKey, breakdown, detail, ct, canViewSenior);
 
         if (componentKey == CashAvailabilityKeys.Closing)
         {
@@ -97,7 +97,7 @@ public sealed partial class OperatingExpenseRepository
                 ? breakdown.Opening : line.Amount)
             : line.Amount;
         detail.Lines = await ComponentDocumentsAsync(connection, treasuryId,
-            branchId, componentKey, breakdown, ct);
+            branchId, componentKey, breakdown, ct, canViewSenior);
         return detail;
     }
 
@@ -137,7 +137,8 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         ComponentDocumentsAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, string componentKey,
-            TreasuryCashAvailability breakdown, CancellationToken ct)
+            TreasuryCashAvailability breakdown, CancellationToken ct,
+            bool canViewSenior = false)
     {
         switch (componentKey)
         {
@@ -160,7 +161,7 @@ public sealed partial class OperatingExpenseRepository
             case "treasury.cash_check.shift_movement":
             case "treasury.cash_check.journal_movement":
                 return await OpenShiftDocumentsAsync(connection, treasuryId,
-                    branchId, componentKey, ct);
+                    branchId, componentKey, ct, canViewSenior);
             default:
                 return Array.Empty<CashAvailabilityDetailLine>();
         }

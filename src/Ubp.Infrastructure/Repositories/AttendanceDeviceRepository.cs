@@ -1,5 +1,6 @@
 using Dapper;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 using Ubp.Core.Contracts;
 
@@ -9,8 +10,14 @@ namespace Ubp.Infrastructure.Repositories;
 public sealed partial class AttendanceDeviceRepository : IAttendanceDeviceRepository
 {
     private readonly IDbConnectionFactory _factory;
+    private readonly SeniorVisibilityContext _senior;
 
-    public AttendanceDeviceRepository(IDbConnectionFactory factory) => _factory = factory;
+    public AttendanceDeviceRepository(IDbConnectionFactory factory,
+        SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
 
     public async Task<IReadOnlyList<AttendanceDevice>> ListDevicesAsync(CancellationToken ct = default)
     {
@@ -70,12 +77,17 @@ public sealed partial class AttendanceDeviceRepository : IAttendanceDeviceReposi
         var rows = await connection.QueryAsync<AttendanceDeviceEmployeeCode>(new CommandDefinition("""
             SELECT m.id AS Id, m.device_id AS DeviceId,
                 m.device_employee_code AS DeviceEmployeeCode, m.employee_id AS EmployeeId,
-                e.code AS EmployeeCode, e.name_ar AS EmployeeName, m.created_at AS CreatedAt
+                CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                     THEN NULL ELSE e.code END AS EmployeeCode,
+                CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                     THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
+                m.created_at AS CreatedAt
             FROM attendance_device_employee_codes m
             JOIN employees e ON e.id = m.employee_id
             WHERE m.device_id = @deviceId
             ORDER BY m.device_employee_code
-            """, new { deviceId }, cancellationToken: ct));
+            """, new { deviceId, canViewSenior = _senior.CanViewSeniorManagement },
+            cancellationToken: ct));
         return rows.ToList();
     }
 

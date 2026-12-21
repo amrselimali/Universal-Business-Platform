@@ -82,8 +82,9 @@ public sealed partial class PayrollStatutoryRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT count(*) FROM payroll_employee_profiles WHERE comprehensive_health_status_code = @code",
-            new { code }, cancellationToken: ct));
+            "SELECT count(*) FROM payroll_employee_profiles p JOIN employees e ON e.id = p.employee_id " +
+            "WHERE p.comprehensive_health_status_code = @code AND (@canViewSenior OR NOT e.is_senior_management)",
+            new { code, canViewSenior = CanViewSenior }, cancellationToken: ct));
     }
 
     public async Task<PayrollHealthInsuranceRule?> GetHealthInsuranceRuleByCodeAsync(string code,

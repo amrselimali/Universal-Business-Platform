@@ -87,6 +87,17 @@ public sealed partial class AssetService
         if (input.ChargeType != MeterAdjustmentChargeTypes.None && input.UnitPrice <= 0)
             throw new ValidationAppException("validation.meter_adjustment_price");
 
+        // تحميل فرق العدّاد على موظف محجوب جديد يُرفض؛ القائم على نفس التسوية يبقى (0326).
+        if (input.EmployeeId is { } chargedId && chargedId != Guid.Empty)
+        {
+            var existingIds = input.ShiftId is { } existingShift
+                ? (await _assets.ListShiftAdjustmentsAsync(existingShift, input.AssetId, ct))
+                    .Select(a => a.EmployeeId).ToHashSet()
+                : new HashSet<Guid?>();
+            if (!existingIds.Contains(chargedId))
+                await EnsureEmployeeVisibleAsync(actor, chargedId, ct);
+        }
+
         input.Note = note.Length > 300 ? note[..300] : note;
         input.AdjustedAt = input.AdjustedAt.Date;
 
@@ -141,6 +152,16 @@ public sealed partial class AssetService
         var shiftInput = new AssetMeterAdjustmentInput
         { ShiftId = input.ShiftId, Source = MeterAdjustmentSources.Shift };
         await RequireMeterAdjustPermissionAsync(actor, shiftInput, ct);
+        // سطور التوزيع الجديدة على موظف محجوب تُرفض؛ القائمة كما هي تبقى (0326).
+        var existingEmployeeIds = (await _assets.ListShiftAdjustmentsAsync(
+                input.ShiftId, input.AssetId, ct))
+            .Select(a => a.EmployeeId).ToHashSet();
+        foreach (var employeeId in input.Allocations
+                     .Select(a => a.EmployeeId)
+                     .Where(id => id is { } e && e != Guid.Empty)
+                     .Select(id => id!.Value).Distinct())
+            if (!existingEmployeeIds.Contains(employeeId))
+                await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
         var results = await _assets.SaveShiftAllocationsAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "asset_meter_adjustments", input.ShiftId.ToString(),
             "UPSERT", null,

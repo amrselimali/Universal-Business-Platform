@@ -37,20 +37,24 @@ public sealed partial class MasterDataService
                       || await _permissions.HasAsync(actor, ScreenCodes.PayrollReports,
                           ActionCodes.View, ct);
         if (!allowed) throw new ForbiddenException();
+        var includeSenior = await _seniorGuard.ResolveAsync(actor, ct);
 
         if (branchId is { } id && id != Guid.Empty)
         {
             BranchScope.Ensure(actor, id);
-            return await _employees.ListActiveOptionsAsync(new[] { id }, false, ct, timeManagedOnly);
+            return await _employees.ListActiveOptionsAsync(new[] { id }, false, ct, timeManagedOnly,
+                includeSenior);
         }
 
         if (actor.IsSuperAdmin)
-            return await _employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true, ct, timeManagedOnly);
+            return await _employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true, ct, timeManagedOnly,
+                includeSenior);
         var scope = actor.CurrentBranchId is { } current
             ? new[] { current }
             : actor.AllowedBranchIds.ToArray();
         var allBranches = actor.AllowedBranchIds.Count == 0;
-        return await _employees.ListActiveOptionsAsync(scope, allBranches, ct, timeManagedOnly);
+        return await _employees.ListActiveOptionsAsync(scope, allBranches, ct, timeManagedOnly,
+            includeSenior);
     }
 
 }

@@ -1,5 +1,6 @@
 using Dapper;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -29,7 +30,17 @@ public sealed class PayrollOpeningBalanceRepository : IPayrollOpeningBalanceRepo
         """;
 
     private readonly IDbConnectionFactory _factory;
-    public PayrollOpeningBalanceRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+
+    public PayrollOpeningBalanceRepository(IDbConnectionFactory factory,
+        SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<IReadOnlyList<PayrollOpeningBalance>> ListAsync(Guid? companyId,
         string? taxYearCode, CancellationToken ct = default)
@@ -49,10 +60,11 @@ public sealed class PayrollOpeningBalanceRepository : IPayrollOpeningBalanceRepo
             LEFT JOIN employees e ON e.id = ob.employee_id
             WHERE (@companyId IS NULL OR ob.company_id = @companyId)
               AND (@taxYearCode IS NULL OR ob.tax_year_code = @taxYearCode)
+              AND (@canViewSenior OR e.id IS NULL OR NOT e.is_senior_management)
             ORDER BY ob.tax_year_code DESC,
                      ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
             LIMIT 1000
-            """, new { companyId, taxYearCode }, cancellationToken: ct));
+            """, new { companyId, taxYearCode, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 

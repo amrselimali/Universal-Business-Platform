@@ -157,7 +157,15 @@ public partial interface ITreasuryRepository : IShiftGate
 public sealed partial class TreasuryRepository : ITreasuryRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public TreasuryRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+    public TreasuryRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<Guid> CreateMethodAsync(Guid id, TreasuryMethodInput input, Guid userId,
         CancellationToken ct = default)

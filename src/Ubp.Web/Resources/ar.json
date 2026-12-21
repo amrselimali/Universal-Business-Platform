@@ -3718,5 +3718,9 @@
   "sales.difference_repair_reason_booking_invalid": "الحجز الجديد غير صالح",
   "sales.difference_repair_reason_later_settled": "سُوّي الحجز لاحقاً",
   "sales.difference_repair_reason_amount_mismatch": "المبالغ غير متطابقة",
-  "sales.difference_repair_reason_due_less_than_difference": "المستحق أقل من الفرق"
+  "sales.difference_repair_reason_due_less_than_difference": "المستحق أقل من الفرق",
+  "action.view_senior_management": "عرض موظفي الإدارة العليا",
+  "settings.senior_management_hidden": "موظف إدارة عليا (محجوب)",
+  "employee.senior_management": "موظف إدارة عليا",
+  "payroll.register_includes_hidden": "الإجمالي يشمل موظفين محجوبين"
 }

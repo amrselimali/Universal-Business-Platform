@@ -18,12 +18,44 @@ public sealed partial class BookingService
     private readonly ISettingsService _settings;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public BookingService(IBookingRepository bookings, ISettingsService settings,
-        PermissionService permissions, AuditService audit, IReservationRepository reservations)
+        PermissionService permissions, AuditService audit, IReservationRepository reservations,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _bookings = bookings; _settings = settings; _permissions = permissions; _audit = audit;
-        _reservations = reservations;
+        _reservations = reservations; _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
+    }
+
+    /// <summary>
+    /// فحص موظفي مدخل الحجز (المسؤول وبنود الجلسات) مع استثناء من كان مسجلاً
+    /// أصلاً على الحجز عند التعديل — لا إعادة إسناد قسرية للمحجوب (0326).
+    /// </summary>
+    private async Task EnsureBookingEmployeesVisibleAsync(ActorContext actor,
+        BookingInput input, Booking? existing, CancellationToken ct)
+    {
+        var already = new HashSet<Guid>();
+        if (existing?.AssignedEmployeeId is { } assigned) already.Add(assigned);
+        if (existing is not null)
+            foreach (var line in existing.Lines)
+                if (line.EmployeeId is { } lineEmployee) already.Add(lineEmployee);
+        var picked = new List<Guid?>();
+        picked.Add(input.AssignedEmployeeId);
+        picked.AddRange(input.Lines.Select(l => l.EmployeeId));
+        foreach (var employeeId in picked
+                     .Where(id => id is { } e && e != Guid.Empty)
+                     .Select(id => id!.Value).Distinct())
+            if (!already.Contains(employeeId))
+                await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
     }
 
     public async Task<PagedResult<Booking>> ListAsync(ActorContext actor, BookingFilter filter,
@@ -48,6 +80,7 @@ public sealed partial class BookingService
         await _permissions.RequireAsync(actor, ScreenCodes.SalesBookings, ActionCodes.Create, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
+        await EnsureBookingEmployeesVisibleAsync(actor, input, null, ct);
         var id = Guid.CreateVersion7();
         try { await _bookings.CreateDraftAsync(id, input, actor.UserId, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
@@ -65,6 +98,7 @@ public sealed partial class BookingService
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
+        await EnsureBookingEmployeesVisibleAsync(actor, input, null, ct);
 
         var id = Guid.CreateVersion7();
         try { await _bookings.CreateSessionDraftAsync(id, input, actor.UserId, ct); }
@@ -81,6 +115,8 @@ public sealed partial class BookingService
         await _permissions.RequireAsync(actor, ScreenCodes.SalesBookings, ActionCodes.Edit, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
+        var existing = await _bookings.GetAsync(id, ct);
+        await EnsureBookingEmployeesVisibleAsync(actor, input, existing, ct);
         Booking booking;
         try { booking = await _bookings.UpdateDraftAsync(id, version, input, actor.UserId, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
@@ -125,6 +161,7 @@ public sealed partial class BookingService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.SalesBookings,
             ActionCodes.AssignOthers, ct: ct);
+        await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
         Booking booking;
         try { booking = await _bookings.AssignEmployeeAsync(id, employeeId, role, actor.UserId, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
@@ -144,6 +181,8 @@ public sealed partial class BookingService
             ActionCodes.AssignOthers, ct: ct);
         var booking = await _bookings.GetAsync(id, ct) ?? throw new NotFoundAppException();
         BranchScope.Ensure(actor, booking.BranchId);
+        if (employeeId != booking.AssignedEmployeeId)
+            await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
 
         Booking updated;
         try

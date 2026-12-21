@@ -148,7 +148,9 @@ public sealed partial class PayrollSettlementService
         if (actor is not null && !await _permissions.HasAsync(actor,
                 ScreenCodes.PayrollFinalSettlement, ActionCodes.Pay, ct))
             throw new ForbiddenException();
-
+        // بلا فاعل: تنفيذ صرف نظامي لا يُفلتر؛ بفاعل: المحجوب غير موجود.
+        if (actor is not null) await ResolveSeniorAsync(actor, ct);
+        else _seniorContext?.Resolve(true);
         var settlement = await _settlements.GetAsync(settlementId, ct)
             ?? throw new KeyNotFoundException($"Payroll settlement '{settlementId}' was not found.");
         if (settlement.Status != "approved")

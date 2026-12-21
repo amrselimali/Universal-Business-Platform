@@ -2,6 +2,7 @@ using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -24,7 +25,12 @@ public interface IShiftEditRepository
 public sealed partial class ShiftEditRepository : IShiftEditRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public ShiftEditRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+    public ShiftEditRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    { _factory = factory; _senior = senior ?? new SeniorVisibilityContext(); }
+
+    // رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     private sealed class ShiftWindow
     {
@@ -52,7 +58,7 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
         await using var connection = await _factory.OpenAsync(ct);
         var s = await LoadShiftAsync(connection, shiftId, null, ct);
         var args = new { branchId = s.BranchId, openedAt = s.OpenedAt, until = s.ClosedAt,
-            shiftId = shiftId };
+            shiftId = shiftId, canViewSenior = CanViewSenior };
         var rows = new List<ShiftEditableLine>();
 
         rows.AddRange(await connection.QueryAsync<ShiftEditableLine>(new CommandDefinition("""
@@ -111,8 +117,9 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
         rows.AddRange(await connection.QueryAsync<ShiftEditableLine>(new CommandDefinition("""
             SELECT 'booking' AS EntityType, b.id AS DocId, b.doc_no AS DocNo,
                    b.booking_date AS DocDate, l.id AS LineId, c.name_ar AS PartyName,
-                   i.name_ar AS ItemName, e.name_ar AS EmployeeName, NULL::text AS TreasuryName,
-                   l.quantity AS Quantity, l.unit_price AS UnitPrice, l.total_amount AS Amount,
+                   i.name_ar AS ItemName, CASE WHEN e.is_senior_management AND NOT @canViewSenior THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
+                   NULL::text AS TreasuryName, l.quantity AS Quantity,
+                   l.unit_price AS UnitPrice, l.total_amount AS Amount,
                    NULL::text AS Description, 'quantity,unit_price,employee' AS FieldsCsv,
                    NULL::uuid AS TreasuryId, NULL::uuid AS AccountId,
                    COALESCE(l.employee_id, b.assigned_employee_id) AS EmployeeId,
@@ -132,7 +139,7 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
         rows.AddRange(await connection.QueryAsync<ShiftEditableLine>(new CommandDefinition("""
             SELECT 'booking_execution' AS EntityType, be.id AS DocId, be.doc_no AS DocNo,
                    be.execution_date AS DocDate, el.id AS LineId, c.name_ar AS PartyName,
-                   i.name_ar AS ItemName, exe.name_ar AS EmployeeName,
+                   i.name_ar AS ItemName, CASE WHEN exe.is_senior_management AND NOT @canViewSenior THEN 'موظف إدارة عليا' ELSE exe.name_ar END AS EmployeeName,
                    NULL::text AS TreasuryName, el.quantity AS Quantity,
                    el.unit_price AS UnitPrice, el.total_amount AS Amount,
                    NULL::text AS Description,
@@ -204,8 +211,10 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
         // سلف الموظفين المصروفة من شاشة المصروفات: تُعدَّل قيمتها وتُحذف بعكس قيدها.
         rows.AddRange(await connection.QueryAsync<ShiftEditableLine>(new CommandDefinition("""
             SELECT 'employee_advance' AS EntityType, a.id AS DocId, a.doc_no AS DocNo,
-                   a.doc_date AS DocDate, NULL::uuid AS LineId, e.name_ar AS PartyName,
-                   NULL::text AS ItemName, e.name_ar AS EmployeeName, t.name_ar AS TreasuryName,
+                   a.doc_date AS DocDate, NULL::uuid AS LineId,
+                   CASE WHEN e.is_senior_management AND NOT @canViewSenior THEN 'موظف إدارة عليا' ELSE e.name_ar END AS PartyName,
+                   NULL::text AS ItemName, CASE WHEN e.is_senior_management AND NOT @canViewSenior THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
+                   t.name_ar AS TreasuryName,
                    0::numeric AS Quantity, 0::numeric AS UnitPrice, a.amount AS Amount,
                    a.notes AS Description, 'amount,description' AS FieldsCsv,
                    a.treasury_id AS TreasuryId, a.charge_account_id AS AccountId,
@@ -268,7 +277,7 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
         rows.AddRange(await connection.QueryAsync<ShiftEditableLine>(new CommandDefinition("""
             SELECT 'employee_session' AS EntityType, es.id AS DocId, es.doc_no AS DocNo,
                    es.session_date AS DocDate, es.id AS LineId, COALESCE(c.name_ar, '—') AS PartyName,
-                   es.item_name AS ItemName, es.employee_name AS EmployeeName,
+                   es.item_name AS ItemName, CASE WHEN emp.is_senior_management AND NOT @canViewSenior THEN 'موظف إدارة عليا' ELSE es.employee_name END AS EmployeeName,
                    NULL::text AS TreasuryName, es.quantity AS Quantity, es.unit_price AS UnitPrice,
                    es.total_amount AS Amount, es.notes AS Description,
                    'quantity,unit_price,employee' AS FieldsCsv,
@@ -279,6 +288,7 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
             FROM employee_sessions es
             LEFT JOIN customers c ON c.id = es.customer_id
             LEFT JOIN journal_entries je ON je.id = es.journal_entry_id
+            LEFT JOIN employees emp ON emp.id = es.employee_id
             WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
               AND (es.shift_id = @shiftId
                    OR (es.shift_id IS NULL AND es.created_at >= @openedAt

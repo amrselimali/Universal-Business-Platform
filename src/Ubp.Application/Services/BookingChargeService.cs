@@ -17,11 +17,31 @@ public sealed class BookingChargeService
     private readonly IBookingChargeRepository _charges;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public BookingChargeService(IBookingChargeRepository charges,
-        PermissionService permissions, AuditService audit)
+        PermissionService permissions, AuditService audit,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _charges = charges; _permissions = permissions; _audit = audit;
+        _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
+    }
+
+    private async Task EnsureChargeEmployeeVisibleAsync(ActorContext actor,
+        BookingChargeInput input, Guid? existingEmployeeId, CancellationToken ct)
+    {
+        // تعديل تحميل قائم على نفس الموظف المحجوب يبقى مسموحاً بلا إعادة إسناد (0326).
+        if (input.EmployeeId is { } employeeId && employeeId != Guid.Empty
+            && employeeId != existingEmployeeId)
+            await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
     }
 
     private static string ActionFor(string? kind) =>
@@ -54,6 +74,7 @@ public sealed class BookingChargeService
         if (input.BranchId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         BranchScope.Ensure(actor, input.BranchId);
+        await EnsureChargeEmployeeVisibleAsync(actor, input, null, ct);
 
         BookingCharge charge;
         try { charge = await _charges.CreateAsync(input, actor.UserId, ct); }
@@ -85,6 +106,7 @@ public sealed class BookingChargeService
             if (input.BranchId == Guid.Empty)
                 throw new ValidationAppException("validation.required_fields");
             BranchScope.Ensure(actor, input.BranchId);
+            await EnsureChargeEmployeeVisibleAsync(actor, input, null, ct);
         }
 
         IReadOnlyList<BookingCharge> charges;
@@ -113,6 +135,7 @@ public sealed class BookingChargeService
         if (!string.Equals(existing.ChargeKind, input.ChargeKind,
                 StringComparison.OrdinalIgnoreCase))
             await RequireChargeAsync(actor, ActionFor(input.ChargeKind), ct);
+        await EnsureChargeEmployeeVisibleAsync(actor, input, existing.EmployeeId, ct);
 
         BookingCharge charge;
         try { charge = await _charges.UpdateAsync(id, input, actor.UserId, ct); }

@@ -85,6 +85,6 @@ public sealed partial class TreasuryRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await OperatingExpenseRepository.CashAvailabilityDetailAsync(
-            connection, branchId, treasuryId, componentKey, ct);
+            connection, branchId, treasuryId, componentKey, ct, CanViewSenior);
     }
 }

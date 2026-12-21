@@ -54,8 +54,10 @@ public sealed partial class PayrollOperationsRepository
             WHERE d.work_date BETWEEN @from AND @to
               AND (@branchId IS NULL OR e.branch_id = @branchId)
               AND (@employeeId IS NULL OR d.employee_id = @employeeId)
+              AND (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY d.work_date DESC, e.code
-            """, new { from, to, branchId, employeeId }, cancellationToken: ct));
+            """, new { from, to, branchId, employeeId, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -133,8 +135,10 @@ public sealed partial class PayrollOperationsRepository
                        AND COALESCE(d.late_hours, 0) = 0))
               AND (@branchId IS NULL OR e.branch_id = @branchId)
               AND (@employeeId IS NULL OR d.employee_id = @employeeId)
+              AND (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY d.work_date, e.code
-            """, new { from, to, branchId, employeeId }, cancellationToken: ct));
+            """, new { from, to, branchId, employeeId, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
         return rows.ToList();
     }
 

@@ -2,6 +2,7 @@ using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -26,20 +27,31 @@ public interface IFollowUpRepository
 public sealed class FollowUpRepository : IFollowUpRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public FollowUpRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+    public FollowUpRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     private const string Select = """
         SELECT f.id AS Id, f.customer_id AS CustomerId, c.name_ar AS CustomerName,
                c.phone AS CustomerPhone, c.whatsapp_phone AS CustomerWhatsAppPhone,
                f.booking_id AS BookingId, b.doc_no AS BookingNo,
                f.appointment_id AS AppointmentId, f.assigned_user_id AS AssignedUserId,
-               u.name AS AssignedUserName, f.due_at AS DueAt, f.channel AS Channel,
+               CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+                    THEN 'موظف إدارة عليا' ELSE u.name END AS AssignedUserName,
+               f.due_at AS DueAt, f.channel AS Channel,
                f.note AS Note, f.status AS Status, f.completed_at AS CompletedAt,
                f.version AS Version
         FROM follow_ups f
         JOIN customers c ON c.id = f.customer_id
         LEFT JOIN bookings b ON b.id = f.booking_id
         LEFT JOIN users u ON u.id = f.assigned_user_id
+        LEFT JOIN employees emp ON emp.user_id = f.assigned_user_id
         """;
 
     public async Task<Guid> CreateAsync(Guid id, FollowUpInput input, Guid userId,
@@ -75,7 +87,8 @@ public sealed class FollowUpRepository : IFollowUpRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<FollowUp>(new CommandDefinition(
-            Select + " WHERE f.id = @id", new { id }, cancellationToken: ct));
+            Select + " WHERE f.id = @id", new { id, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<FollowUp>> ListAsync(string? status, DateTime? from,
@@ -99,6 +112,7 @@ public sealed class FollowUpRepository : IFollowUpRepository
             status, from = from?.Date, to = to?.Date, customerSearch,
             allBranches = branchIds is null,
             branchIds = (branchIds ?? Array.Empty<Guid>()).ToArray(),
+            canViewSenior = CanViewSenior,
             limit = Math.Clamp(limit, 1, 500)
         }, cancellationToken: ct))).ToList();
     }

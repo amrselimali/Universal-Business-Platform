@@ -1,4 +1,5 @@
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
@@ -16,8 +17,9 @@ public sealed partial class PayrollReportingService
     /// </summary>
     public async Task<PayrollRevenueReport> RevenueAsync(Guid? branchId,
         string? branchName, DateOnly from, DateOnly to,
-        CancellationToken ct = default)
+        CancellationToken ct = default, ActorContext? actor = null)
     {
+        await ResolveSeniorAsync(actor, ct);
         var basis = _commissions is null
             ? PayrollCommissionRevenueBases.Net
             : (await _commissions.GetSettingsAsync(ct)).RevenueBasis;
@@ -47,8 +49,10 @@ public sealed partial class PayrollReportingService
     /// </summary>
     public async Task<IReadOnlyList<PayrollRevenueDetailLine>> RevenueDetailAsync(
         Guid? branchId, DateOnly from, DateOnly to,
-        Guid? employeeId, Guid? categoryId, CancellationToken ct = default)
+        Guid? employeeId, Guid? categoryId, CancellationToken ct = default,
+        ActorContext? actor = null)
     {
+        await ResolveSeniorAsync(actor, ct);
         var basis = _commissions is null
             ? PayrollCommissionRevenueBases.Net
             : (await _commissions.GetSettingsAsync(ct)).RevenueBasis;

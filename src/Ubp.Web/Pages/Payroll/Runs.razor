@@ -163,7 +163,7 @@ else
 					}
 				</MudStack>
 			</MudStack>
-			<RunResultsPanel Results="_results" />
+			<RunResultsPanel Results="_results" HiddenTotals="_hiddenTotals" />
 			@if (_results.Count > 0 && _selectedRun.Status is not (PayrollRunStatuses.Paid
 					or PayrollRunStatuses.Closed or PayrollRunStatuses.Cancelled))
 			{ <PaymentPlanPanel Actor="Actor" CanEdit="Can(ActionCodes.Edit)" RunId="_selectedRun.Id"

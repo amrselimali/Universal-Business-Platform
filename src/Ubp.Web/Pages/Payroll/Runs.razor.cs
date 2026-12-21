@@ -30,6 +30,7 @@ public partial class Runs
 	/// زال بانتظار اعتماد مراجعة الشفت.</summary>
 	private HashSet<Guid> _runsWithDraftPayments = new();
 	private IReadOnlyList<PayrollResult> _results = Array.Empty<PayrollResult>();
+	private PayrollRegisterHiddenTotals? _hiddenTotals;
 	private PayrollRun? _selectedRun;
 	/// <summary>تاريخ قيد الاستحقاق المجمّع القابل للتعديل قبل الترحيل (0309).</summary>
 	private DateTime? _accrualDate;
@@ -220,6 +221,7 @@ public partial class Runs
 		_accrualDate = new DateTime(run.SalaryTo.Year, run.SalaryTo.Month,
 			DateTime.DaysInMonth(run.SalaryTo.Year, run.SalaryTo.Month));
 		_results = await PayrollRuns.ListResultsAsync(run.Id);
+		_hiddenTotals = await PayrollRuns.GetRegisterHiddenTotalsAsync(run.Id);
 		_issues = await PayrollRuns.ListIssuesAsync(run.Id);
 		_stats = await PayrollRuns.GetRunEmployeeStatsAsync(run.Id);
 		_runEmployees = await PayrollRuns.ListRunEmployeesAsync(run.Id);

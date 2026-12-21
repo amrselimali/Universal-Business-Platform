@@ -1,4 +1,5 @@
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
@@ -26,6 +27,7 @@ public sealed partial class PayrollNetCalculationService
     private readonly PayrollCommissionEngine? _commissions;
     // تقريب صرف الصافي (0294) — اختياري كمنشئات الاختبارات.
     private readonly PayrollValidationService? _validation;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public PayrollNetCalculationService(IPayrollFoundationRepository foundation,
         IPayrollConfigurationRepository configuration, IPayrollOperationsRepository operations,
@@ -35,7 +37,8 @@ public sealed partial class PayrollNetCalculationService
         IPayrollSimulationRepository simulations, PayrollPolicyResolver policyResolver,
         PayrollDataProviderService providers, ISettingsService settings,
         PayrollCommissionEngine? commissions = null,
-        PayrollValidationService? validation = null)
+        PayrollValidationService? validation = null,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _foundation = foundation;
         _configuration = configuration;
@@ -51,11 +54,17 @@ public sealed partial class PayrollNetCalculationService
         _settings = settings;
         _commissions = commissions;
         _validation = validation;
+        _seniorGuard = seniorGuard;
     }
 
     public async Task<PayrollSimulationResult> SimulateAsync(PayrollSimulationRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default, ActorContext? actor = null)
     {
+        // موظف محجوب بلا صلاحية: مرفوض كغير موجود (0326)؛ بلا فاعل
+        // (مسارات داخلية/تسوية نظامية) لا يُفلتر الحساب.
+        if (actor is not null)
+            await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+                _seniorGuard, _employees, actor, request.EmployeeId, ct);
         var employee = await _employees.GetAsync(request.EmployeeId, ct)
             ?? throw new KeyNotFoundException("PAYROLL_EMPLOYEE_NOT_FOUND");
         var asOf = request.AsOfDate == default ? DateOnly.FromDateTime(DateTime.UtcNow) : request.AsOfDate;

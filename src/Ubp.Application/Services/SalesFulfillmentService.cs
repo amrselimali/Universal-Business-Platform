@@ -12,12 +12,22 @@ public sealed class SalesFulfillmentService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly ISettingsService _settings;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public SalesFulfillmentService(IAppointmentRepository appointments,
-        PermissionService permissions, AuditService audit, ISettingsService settings)
+        PermissionService permissions, AuditService audit, ISettingsService settings,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _appointments = appointments; _permissions = permissions; _audit = audit;
-        _settings = settings;
+        _settings = settings; _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
     }
 
     public async Task<IReadOnlyList<Appointment>> ListAppointmentsAsync(ActorContext actor,
@@ -35,6 +45,7 @@ public sealed class SalesFulfillmentService
         await _permissions.RequireAsync(actor, ScreenCodes.SalesAppointments, ActionCodes.Manage,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
         var id = Guid.CreateVersion7();
         await _appointments.CreateAsync(id, input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "appointments", id.ToString(), "INSERT", null, input, ct);
@@ -79,6 +90,9 @@ public sealed class SalesFulfillmentService
             ct: ct);
         var existing = await _appointments.GetAsync(id, ct) ?? throw new NotFoundAppException();
         BranchScope.Ensure(actor, existing.BranchId);
+        // تعديل دوام قائم بلا تغيير موظفه المحجوب يبقى مسموحاً (0326).
+        if (input.EmployeeId != existing.EmployeeId)
+            await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
 
         var settings = await _settings.GetAsync(ct);
         var today = BookingExecutionRules.TodayIn(settings.TimeZone, DateTimeOffset.UtcNow);

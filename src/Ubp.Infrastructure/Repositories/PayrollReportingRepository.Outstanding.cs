@@ -57,7 +57,9 @@ public sealed partial class PayrollReportingRepository
             LEFT JOIN branches b ON b.id = a.branch_id
             WHERE (@branchId IS NULL OR a.branch_id = @branchId)
               AND (@employeeId IS NULL OR a.employee_id = @employeeId)
-            """, new { branchId, employeeId, asOf }, cancellationToken: ct));
+              AND (@canViewSenior OR NOT e.is_senior_management)
+            """, new { branchId, employeeId, asOf, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
 
         // الجزاءات: بلا عمود حالة مخزَّن — الحالة مشتقة من المتبقي
         // والأقساط؛ المسدد تسويات سطر المصدر كما يخصمها المحرك.
@@ -99,7 +101,9 @@ public sealed partial class PayrollReportingRepository
             LEFT JOIN branches b ON b.id = p.branch_id
             WHERE (@branchId IS NULL OR p.branch_id = @branchId)
               AND (@employeeId IS NULL OR p.employee_id = @employeeId)
-            """, new { branchId, employeeId, asOf }, cancellationToken: ct));
+              AND (@canViewSenior OR NOT e.is_senior_management)
+            """, new { branchId, employeeId, asOf, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
 
         return loans.Select(r => r.ToRow(PayrollOutstandingKinds.Loan))
             .Concat(penalties.Select(r => r.ToRow(PayrollOutstandingKinds.Penalty)))

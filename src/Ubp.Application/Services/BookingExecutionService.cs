@@ -14,13 +14,23 @@ public sealed class BookingExecutionService
     private readonly ISettingsService _settings;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public BookingExecutionService(IBookingExecutionRepository executions,
         IBranchRepository branches,
-        ISettingsService settings, PermissionService permissions, AuditService audit)
+        ISettingsService settings, PermissionService permissions, AuditService audit,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _executions = executions; _branches = branches; _settings = settings;
-        _permissions = permissions; _audit = audit;
+        _permissions = permissions; _audit = audit; _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
     }
 
     public async Task<BookingExecutionPreview> GetPreviewAsync(ActorContext actor,
@@ -38,6 +48,9 @@ public sealed class BookingExecutionService
         BookingExecutionInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.Reservations, ActionCodes.Execute, ct: ct);
+        // المنفّذ المختار صراحة في الحوار فقط؛ مسؤول الحجز التاريخي لا يُعاد فحصه (0326).
+        if (input.EmployeeId is { } executorId && executorId != Guid.Empty)
+            await EnsureEmployeeVisibleAsync(actor, executorId, ct);
         var preview = await _executions.GetPreviewAsync(input.BookingLineId, ct);
         BranchScope.Ensure(actor, preview.BranchId);
         var direct = ItemExecutionModes.IsDirect(preview.ExecutionMode);

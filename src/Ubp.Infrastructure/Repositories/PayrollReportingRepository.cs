@@ -1,5 +1,6 @@
 using Dapper;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -13,9 +14,11 @@ namespace Ubp.Infrastructure.Repositories;
 /// <summary>استعلامات التقارير على جداول المرتبات القائمة (قراءة فقط، بلا تغيير مخطط).</summary>
 public interface IPayrollReportingRepository
 {
-    Task<IReadOnlyList<PayrollRegisterRow>> RegisterAsync(Guid payrollRunId, CancellationToken ct = default);
+    /// <summary>سجل الدورة؛ includeSeniorManagement للتجميعات الداخلية/القسيمة الذاتية فقط — 0326.</summary>
+    Task<IReadOnlyList<PayrollRegisterRow>> RegisterAsync(Guid payrollRunId,
+        CancellationToken ct = default, bool includeSeniorManagement = false);
     Task<IReadOnlyList<PayrollPayslipRow>> PayslipAsync(Guid payrollRunId, Guid employeeId,
-        CancellationToken ct = default);
+        CancellationToken ct = default, bool includeSeniorManagement = false);
     Task<IReadOnlyList<PayrollVarianceRow>> VarianceAsync(Guid payrollRunId, Guid? previousRunId,
         CancellationToken ct = default);
     Task<IReadOnlyList<PayrollTaxAccumulationRow>> TaxAccumulationAsync(DateOnly from, DateOnly to,
@@ -52,10 +55,20 @@ public interface IPayrollReportingRepository
 public sealed partial class PayrollReportingRepository : IPayrollReportingRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public PayrollReportingRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+
+    public PayrollReportingRepository(IDbConnectionFactory factory,
+        SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<IReadOnlyList<PayrollRegisterRow>> RegisterAsync(Guid payrollRunId,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool includeSeniorManagement = false)
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollRegisterRow>(new CommandDefinition("""
@@ -67,13 +80,15 @@ public sealed partial class PayrollReportingRepository : IPayrollReportingReposi
             JOIN employees e ON e.id = r.employee_id
             LEFT JOIN branches b ON b.id = e.branch_id
             WHERE r.payroll_run_id = @payrollRunId
+              AND (@includeSenior OR @canViewSenior OR NOT e.is_senior_management)
             ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
-            """, new { payrollRunId }, cancellationToken: ct));
+            """, new { payrollRunId, includeSenior = includeSeniorManagement,
+                canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 
     public async Task<IReadOnlyList<PayrollPayslipRow>> PayslipAsync(Guid payrollRunId, Guid employeeId,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool includeSeniorManagement = false)
     {
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<PayrollPayslipRow>(new CommandDefinition("""
@@ -84,9 +99,12 @@ public sealed partial class PayrollReportingRepository : IPayrollReportingReposi
             JOIN payroll_results r ON r.id = d.payroll_result_id
             LEFT JOIN payroll_items pi ON pi.code = d.item_code
             WHERE r.payroll_run_id = @payrollRunId AND r.employee_id = @employeeId
+              AND (@includeSenior OR @canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = @employeeId AND se.is_senior_management))
             ORDER BY pi.manual_sort_code ASC NULLS LAST,
                 COALESCE(pi.name_ar, d.item_code), d.item_code
-            """, new { payrollRunId, employeeId }, cancellationToken: ct));
+            """, new { payrollRunId, employeeId, includeSenior = includeSeniorManagement,
+                canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -111,8 +129,9 @@ public sealed partial class PayrollReportingRepository : IPayrollReportingReposi
             FROM current c
             FULL OUTER JOIN previous p ON p.employee_id = c.employee_id
             JOIN employees e ON e.id = COALESCE(c.employee_id, p.employee_id)
+            WHERE (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
-            """, new { payrollRunId, previousRunId }, cancellationToken: ct));
+            """, new { payrollRunId, previousRunId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -127,11 +146,12 @@ public sealed partial class PayrollReportingRepository : IPayrollReportingReposi
                    t.credit_balance AS CreditBalance
             FROM payroll_tax_balances t
             JOIN employees e ON e.id = t.employee_id
-            WHERE EXISTS (
+            WHERE (@canViewSenior OR NOT e.is_senior_management)
+              AND EXISTS (
                 SELECT 1 FROM payroll_tax_transactions x
                 WHERE x.tax_balance_id = t.id AND x.created_at::date BETWEEN @from AND @to)
             ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
-            """, new { from, to }, cancellationToken: ct));
+            """, new { from, to, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -181,8 +201,9 @@ public sealed partial class PayrollReportingRepository : IPayrollReportingReposi
             FROM payroll_results r
             JOIN employees e ON e.id = r.employee_id
             WHERE r.payroll_run_id = @payrollRunId
+              AND (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
-            """, new { payrollRunId }, cancellationToken: ct));
+            """, new { payrollRunId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -208,9 +229,10 @@ public sealed partial class PayrollReportingRepository : IPayrollReportingReposi
             JOIN employees e ON e.id = r.employee_id
             LEFT JOIN payroll_result_details d ON d.payroll_result_id = r.id
             WHERE r.payroll_run_id = @payrollRunId
+              AND (@canViewSenior OR NOT e.is_senior_management)
             GROUP BY r.employee_id, e.code, e.name_ar, r.currency_code, e.manual_sort_code
             ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code
-            """, new { payrollRunId }, cancellationToken: ct));
+            """, new { payrollRunId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 }

@@ -14,7 +14,9 @@ public sealed partial class TreasuryRepository
         DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default)
     {
         const string sql = """
-            SELECT e.code || ' — ' || e.name_ar
+            SELECT CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                        THEN 'موظف إدارة عليا'
+                        ELSE e.code || ' — ' || e.name_ar END
             FROM employees e
             JOIN payroll_employee_profiles p
               ON p.employee_id = e.id AND p.time_management_enabled
@@ -31,7 +33,8 @@ public sealed partial class TreasuryRepository
             """;
         await using var connection = await _factory.OpenAsync(ct);
         var names = await connection.QueryAsync<string>(new CommandDefinition(sql,
-            new { branchId, fromUtc, toUtc }, cancellationToken: ct));
+            new { branchId, fromUtc, toUtc, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
         return names.ToList();
     }
 }

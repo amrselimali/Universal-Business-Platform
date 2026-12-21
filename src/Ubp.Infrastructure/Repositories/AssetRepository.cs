@@ -1,6 +1,7 @@
 using Dapper;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -109,8 +110,15 @@ public sealed partial class AssetRepository : IAssetRepository
         """;
 
     private readonly IDbConnectionFactory _factory;
+    private readonly SeniorVisibilityContext _senior;
+    public AssetRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
 
-    public AssetRepository(IDbConnectionFactory factory) => _factory = factory;
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<PagedResult<FixedAsset>> ListAsync(PageRequest request,
         IReadOnlyCollection<Guid> branchIds, string? search, string? status, bool meterOnly,

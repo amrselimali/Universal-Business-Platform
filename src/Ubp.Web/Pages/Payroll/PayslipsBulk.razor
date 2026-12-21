@@ -63,7 +63,7 @@ else
 					}
 				};
 			}
-			_payslips = await Reporting.BulkPayslipsAsync(RunId, groups);
+			_payslips = await Reporting.BulkPayslipsAsync(RunId, groups, actor: Actor);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}

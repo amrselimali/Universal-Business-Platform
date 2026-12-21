@@ -1,4 +1,5 @@
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 
 namespace Ubp.Application.Services;
 
@@ -14,7 +15,8 @@ public sealed partial class PayrollReportingService
 {
     public async Task<IReadOnlyList<PayrollBulkPayslip>> BulkPayslipsAsync(
         Guid runId, IReadOnlyCollection<string>? groupItemCodes = null,
-        string? groupLabel = null, CancellationToken ct = default) =>
+        string? groupLabel = null, CancellationToken ct = default,
+        ActorContext? actor = null) =>
         await BulkPayslipsAsync(runId, groupItemCodes is { Count: > 0 }
             ? new[]
             {
@@ -24,13 +26,15 @@ public sealed partial class PayrollReportingService
                     ItemCodes = groupItemCodes.ToList()
                 }
             }
-            : Array.Empty<PayrollReportGrouping>(), ct);
+            : Array.Empty<PayrollReportGrouping>(), ct, actor);
 
     /// <summary>قسائم جماعية بأكثر من سطر تجميع (0310) كما عرّفها المستخدم.</summary>
     public async Task<IReadOnlyList<PayrollBulkPayslip>> BulkPayslipsAsync(
         Guid runId, IReadOnlyList<PayrollReportGrouping>? groups,
-        CancellationToken ct = default)
+        CancellationToken ct = default, ActorContext? actor = null)
     {
+        // الطباعة الجماعية بلا المحجوبين بلا صلاحية (0326).
+        await ResolveSeniorAsync(actor, ct);
         var register = await _reports.RegisterAsync(runId, ct);
         var result = new List<PayrollBulkPayslip>(register.Count);
         foreach (var row in register)
@@ -51,9 +55,20 @@ public sealed partial class PayrollReportingService
     /// مسجلة يظهر إيصالاً بخانات فارغة للكتابة اليدوية.
     /// </summary>
     public async Task<IReadOnlyList<PayrollPaymentReceipt>> PaymentReceiptsAsync(
-        Guid runId, Guid? employeeId = null, CancellationToken ct = default)
+        Guid runId, Guid? employeeId = null, CancellationToken ct = default,
+        ActorContext? actor = null)
     {
-        var register = await _reports.RegisterAsync(runId, ct);
+        // إيصال موظف بعينه: المحجوب مرفوض إلا إيصال ذاته (0326)؛
+        // الجماعي بلا محجوبين بلا صلاحية.
+        bool includeSenior;
+        if (employeeId is { } target)
+            includeSenior = await EnsurePayslipVisibleAsync(actor, target, ct);
+        else
+        {
+            await ResolveSeniorAsync(actor, ct);
+            includeSenior = false;
+        }
+        var register = await _reports.RegisterAsync(runId, ct, includeSenior);
         var payments = await _runs.ListPaymentsAsync(runId, ct);
         return register
             .Where(row => employeeId is null || row.EmployeeId == employeeId)

@@ -61,7 +61,7 @@ public partial class RevenueReportPanel
 			var branch = _branches.FirstOrDefault(b => b.Id == branchId);
 			_report = await Reporting.RevenueAsync(branchId, branch?.NameAr,
 				DateOnly.FromDateTime(_from.Value),
-				DateOnly.FromDateTime(_to.Value));
+				DateOnly.FromDateTime(_to.Value), actor: Actor);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _busy = false; }
@@ -74,7 +74,7 @@ public partial class RevenueReportPanel
 		try
 		{
 			_detail = await Reporting.RevenueDetailAsync(report.BranchId,
-				report.From, report.To, row.EmployeeId, column.CategoryId);
+				report.From, report.To, row.EmployeeId, column.CategoryId, actor: Actor);
 			var employee = row.IsSelfie
 				? T.T("payroll.reports.selfie") : $"{row.Code} — {row.NameAr}";
 			_detailTitle = $"{employee} · {column.NameAr}";

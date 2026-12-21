@@ -16,12 +16,30 @@ public sealed partial class PayrollCommissionService
     private readonly IPayrollCommissionRepository _repo;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
+    private readonly SeniorVisibilityContext _seniorContext;
 
     public PayrollCommissionService(IPayrollCommissionRepository repo,
-        PermissionService permissions, PayrollAuditWriter audit)
+        PermissionService permissions, PayrollAuditWriter audit,
+        SeniorVisibilityGuard? seniorGuard = null,
+        IEmployeeRepository? employees = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _repo = repo; _permissions = permissions; _audit = audit;
+        _seniorGuard = seniorGuard; _employees = employees;
+        _seniorContext = seniorContext ?? new SeniorVisibilityContext();
     }
+
+    // حجب الإدارة العليا (0326): قوائم العرض بلا المحجوبين، والحفظ
+    // المباشر لهم مرفوض كغير موجود؛ محرك الحساب يقرأ المستودع مباشرة.
+    private Task<IReadOnlySet<Guid>> HiddenIdsAsync(CancellationToken ct) =>
+        PayrollSeniorVisibility.HiddenIdsAsync(_employees,
+            _seniorContext.CanViewSeniorManagement, ct);
+
+    private Task EnsureNotHiddenAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct) => PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, employeeId, ct);
 
     private async Task RequireEditAsync(ActorContext actor, CancellationToken ct)
     {
@@ -101,14 +119,21 @@ public sealed partial class PayrollCommissionService
         return id;
     }
 
-    public Task<IReadOnlyList<PayrollCommissionEmployeeException>> ListExceptionsAsync(
-        CancellationToken ct = default) => _repo.ListExceptionsAsync(ct);
+    public async Task<IReadOnlyList<PayrollCommissionEmployeeException>> ListExceptionsAsync(
+        CancellationToken ct = default)
+    {
+        var rows = await _repo.ListExceptionsAsync(ct);
+        var hidden = await HiddenIdsAsync(ct);
+        return hidden.Count == 0 ? rows
+            : rows.Where(r => !hidden.Contains(r.EmployeeId)).ToList();
+    }
 
     public async Task<Guid> SaveExceptionAsync(
         PayrollCommissionEmployeeException exception, ActorContext actor,
         CancellationToken ct = default)
     {
         await RequireEditAsync(actor, ct);
+        await EnsureNotHiddenAsync(actor, exception.EmployeeId, ct);
         if (exception.EmployeeId == Guid.Empty || exception.ItemId == Guid.Empty
             || (exception.EmployeePercent is null && exception.UnitValue is null
                 && exception.MaxPercentOfRevenue is null)
@@ -138,6 +163,7 @@ public sealed partial class PayrollCommissionService
         if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollCommissions,
                 ActionCodes.Approve, ct))
             throw new ForbiddenException();
+        await PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
         if (!await _repo.SetEntryExcludedAsync(entryId, excluded, ct))
             throw new ValidationAppException("validation.not_found");
         await _audit.WriteAsync(actor, "payroll_commission_entries", entryId.ToString(),

@@ -2,6 +2,7 @@ using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -29,7 +30,15 @@ public interface IAppointmentRepository
 public sealed partial class AppointmentRepository : IAppointmentRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public AppointmentRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+    public AppointmentRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     private sealed class AppointmentRow
     {
@@ -50,7 +59,9 @@ public sealed partial class AppointmentRepository : IAppointmentRepository
 
     private const string Select = """
         SELECT a.id AS Id, a.branch_id AS BranchId, a.employee_id AS EmployeeId,
-               e.name_ar AS EmployeeName, a.booking_id AS BookingId, b.doc_no AS BookingNo,
+               CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                    THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
+               a.booking_id AS BookingId, b.doc_no AS BookingNo,
                a.customer_id AS CustomerId, c.name_ar AS CustomerName, a.starts_at AS StartsAt,
                a.ends_at AS EndsAt, a.status AS Status, a.notes AS Notes,
                a.is_leave AS IsLeave, a.version AS Version
@@ -133,7 +144,8 @@ public sealed partial class AppointmentRepository : IAppointmentRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<Appointment>(new CommandDefinition(
-            Select + " WHERE a.id = @id", new { id }, cancellationToken: ct));
+            Select + " WHERE a.id = @id", new { id, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<Appointment>> ListDayAsync(Guid? branchId, DateTime date,
@@ -147,6 +159,7 @@ public sealed partial class AppointmentRepository : IAppointmentRepository
              WHERE a.starts_at >= @from AND a.starts_at < @to
                AND (@branchId::uuid IS NULL OR a.branch_id = @branchId::uuid)
              ORDER BY a.starts_at
-            """, new { from, to, branchId }, cancellationToken: ct))).ToList();
+            """, new { from, to, branchId, canViewSenior = CanViewSenior },
+            cancellationToken: ct))).ToList();
     }
 }

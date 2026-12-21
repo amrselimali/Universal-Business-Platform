@@ -18,13 +18,24 @@ public sealed partial class AssetService
     private readonly JournalEntryService _journalEntries;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public AssetService(IAssetRepository assets, IAccountRepository accounts,
         IJournalRepository journals, JournalEntryService journalEntries,
-        PermissionService permissions, AuditService audit)
+        PermissionService permissions, AuditService audit,
+        SeniorVisibilityGuard? seniorGuard = null)
     {
         _assets = assets; _accounts = accounts; _journals = journals;
         _journalEntries = journalEntries; _permissions = permissions; _audit = audit;
+        _seniorGuard = seniorGuard;
+    }
+
+    /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
+    private async Task EnsureEmployeeVisibleAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct)
+    {
+        if (_seniorGuard is not null)
+            await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
     }
 
     private static Guid[] Scope(ActorContext actor) =>

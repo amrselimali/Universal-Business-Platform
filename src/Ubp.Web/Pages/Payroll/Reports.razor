@@ -236,7 +236,7 @@ else
 	private async Task ExportAsync()
 	{
 		if (_runId is not { } runId) { Snackbar.Add("اختر الدورة أولاً.", Severity.Warning); return; }
-		try { _csv = await Reporting.ExportRegisterCsvAsync(runId); }
+		try { _csv = await Reporting.ExportRegisterCsvAsync(runId, actor: Actor); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 

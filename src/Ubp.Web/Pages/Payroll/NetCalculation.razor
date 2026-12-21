@@ -103,7 +103,8 @@ else
 
 	protected override async Task OnLoadAsync()
 	{
-		_employees = await Employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true);
+		_employees = await Employees.ListActiveOptionsAsync(Array.Empty<Guid>(), true,
+			includeSeniorManagement: Actor?.CanViewSeniorManagement ?? false);
 		_runs = await PayrollRuns.ListAsync();
 	}
 
@@ -119,7 +120,7 @@ else
 				AsOfDate = _asOf is null ? default : DateOnly.FromDateTime(_asOf.Value),
 				ContractGrossOverride = _grossOverride, DeductionOverride = _deductionOverride
 			};
-			_result = await Simulations.SimulateAsync(_lastRequest);
+			_result = await Simulations.SimulateAsync(_lastRequest, actor: Actor);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _busy = false; }

@@ -53,6 +53,8 @@ public sealed partial class PayrollSettlementService
     private readonly PermissionService _permissions;
     private readonly IDbConnectionFactory _factory;
     private readonly IPayrollConfigurationRepository _configuration;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly SeniorVisibilityContext? _seniorContext;
 
     public PayrollSettlementService(PayrollNetCalculationService netCalculation,
         IPayrollOperationsRepository operations, IPayrollSettlementRepository settlements,
@@ -63,7 +65,9 @@ public sealed partial class PayrollSettlementService
         IJournalPostingRepository posting, IEmployeeAdvanceRepository advances,
         IPayrollPaymentPostingRepository paymentPosting, ITreasuryRepository treasuries,
         PermissionService permissions, IDbConnectionFactory factory,
-        IPayrollConfigurationRepository configuration)
+        IPayrollConfigurationRepository configuration,
+        SeniorVisibilityGuard? seniorGuard = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _netCalculation = netCalculation;
         _operations = operations;
@@ -83,12 +87,23 @@ public sealed partial class PayrollSettlementService
         _permissions = permissions;
         _factory = factory;
         _configuration = configuration;
+        _seniorGuard = seniorGuard;
+        _seniorContext = seniorContext;
     }
+
+    // حجب الإدارة العليا (0326): عملية مباشرة على محجوب تُرفض كغير موجود.
+    private Task EnsureNotHiddenAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct) => PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, employeeId, ct);
+
+    private Task ResolveSeniorAsync(ActorContext? actor, CancellationToken ct) =>
+        PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
 
     public async Task<PayrollSettlementComputation> CalculateAsync(Guid employeeId,
         DateOnly terminationDate, decimal leaveDays, decimal gratuity = 0m,
-        CancellationToken ct = default)
+        CancellationToken ct = default, ActorContext? actor = null)
     {
+        if (actor is not null) await EnsureNotHiddenAsync(actor, employeeId, ct);
         if (terminationDate == default) terminationDate = DateOnly.FromDateTime(DateTime.UtcNow);
         // محاكاة شهر الإنهاء منسَّبة إلى تاريخ الإنهاء نفسه (تجاوز نهاية الخدمة)،
         // فيمثل صافيها أجر الشهر الجزئي الفعلي — لا شهراً كاملاً.
@@ -96,7 +111,7 @@ public sealed partial class PayrollSettlementService
         {
             EmployeeId = employeeId, Mode = "historical", AsOfDate = terminationDate,
             ServiceEndDateOverride = terminationDate
-        }, ct);
+        }, ct, actor);
 
         var breakdown = simulation.Breakdown;
         // الرصيد القائم = متبقي السلف الحية + متبقي الجزاءات (المقسّط بمتبقّيه الكامل) — الإصلاح 1.

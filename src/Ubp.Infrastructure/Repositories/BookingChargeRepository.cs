@@ -2,6 +2,7 @@ using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -39,7 +40,15 @@ public interface IBookingChargeRepository
 public sealed partial class BookingChargeRepository : IBookingChargeRepository
 {
     private readonly IDbConnectionFactory _factory;
-    public BookingChargeRepository(IDbConnectionFactory factory) => _factory = factory;
+    private readonly SeniorVisibilityContext _senior;
+    public BookingChargeRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     private sealed class LockedBooking
     {
@@ -63,7 +72,9 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         bc.booking_id AS BookingId, bc.booking_line_id AS BookingLineId,
         bc.customer_id AS CustomerId, c.name_ar AS CustomerName, b.doc_no AS BookingNo,
         bc.doc_no AS DocNo, bc.doc_date AS DocDate, bc.charge_kind AS ChargeKind,
-        bc.employee_id AS EmployeeId, bc.employee_name AS EmployeeName,
+        bc.employee_id AS EmployeeId,
+        CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+             THEN 'موظف إدارة عليا' ELSE bc.employee_name END AS EmployeeName,
         bc.employee_charge_type AS EmployeeChargeType,
         bc.debit_account_id AS DebitAccountId, da.name_ar AS DebitAccountName,
         bc.credit_account_id AS CreditAccountId, bc.amount AS Amount,
@@ -78,6 +89,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         JOIN bookings b ON b.id = bc.booking_id
         LEFT JOIN accounts da ON da.id = bc.debit_account_id
         LEFT JOIN journal_entries je ON je.id = bc.journal_entry_id
+        LEFT JOIN employees emp ON emp.id = bc.employee_id
         """;
 
     public async Task<BookingCharge?> GetAsync(Guid id, CancellationToken ct = default)
@@ -85,7 +97,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         await using var connection = await _factory.OpenAsync(ct);
         return await connection.QuerySingleOrDefaultAsync<BookingCharge>(
             new CommandDefinition($"SELECT {SelectColumns} {SelectFrom} WHERE bc.id = @id",
-                new { id }, cancellationToken: ct));
+                new { id, canViewSenior = CanViewSenior }, cancellationToken: ct));
     }
 
     public async Task<IReadOnlyList<BookingCharge>> ListForBookingAsync(Guid bookingId,
@@ -97,7 +109,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
             SELECT {SelectColumns} {SelectFrom}
             WHERE bc.booking_id = @bookingId AND bc.status <> 'cancelled'
             ORDER BY bc.created_at, bc.id
-            """, new { bookingId }, cancellationToken: ct));
+            """, new { bookingId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 

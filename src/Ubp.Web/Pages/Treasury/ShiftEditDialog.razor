@@ -53,6 +53,14 @@
                                 {
                                     <MudSelectItem T="Guid?" Value="@((Guid?)o.Id)">@o.Name</MudSelectItem>
                                 }
+                                @if (context.L.EmployeeId is { } currentEmp
+                                     && _employees.All(o => o.Id != currentEmp))
+                                {
+                                    @* موظف السطر القائم محجوب: يظهر مقنّعاً ولا يُستبدل (0326). *@
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)currentEmp)">
+                                        @context.L.EmployeeName
+                                    </MudSelectItem>
+                                }
                             </MudSelect>
                         }
                         else { @context.L.EmployeeName }

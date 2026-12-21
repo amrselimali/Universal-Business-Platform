@@ -1,0 +1,86 @@
+using Ubp.Core.Models;
+using Ubp.Core.Security;
+
+namespace Ubp.Application.Services;
+
+/// <summary>
+/// حجب موظفي الإدارة العليا في قراءات عرض الدورة (0326): الصفوف
+/// المعروضة (نتائج/دفعات/حالة موظفين) تُستبعد منها صفوف المحجوبين
+/// لمن بلا صلاحية، وأسماؤهم تُقنَّع في ملاحظات الدورة، بينما
+/// إجماليات السجل تشمل مبالغهم مطابقة للصرف الفعلي مع علم تنبيه.
+/// مسارات الحساب والترحيل والصرف تقرأ المستودع مباشرة فلا تُفلتر.
+/// </summary>
+public sealed partial class PayrollRunService
+{
+    /// <summary>معرّفات المحجوبين عن العارض الحالي — فارغة لمن يراهم.</summary>
+    private async Task<IReadOnlySet<Guid>> HiddenEmployeeIdsAsync(CancellationToken ct)
+    {
+        if (_seniorContext.CanViewSeniorManagement) return new HashSet<Guid>();
+        return (await _employees.ListSeniorManagementAsync(ct))
+            .Select(e => e.Id).ToHashSet();
+    }
+
+    /// <summary>تقنيع أسماء/أكواد المحجوبين في نص ملاحظة محفوظة عند العرض فقط.</summary>
+    internal static string MaskSeniorText(string? text, IReadOnlyList<Employee> senior)
+    {
+        if (string.IsNullOrEmpty(text)) return text ?? "";
+        foreach (var employee in senior)
+        {
+            if (!string.IsNullOrWhiteSpace(employee.NameAr))
+                text = text.Replace(employee.NameAr, SeniorVisibilityGuard.MaskedNameAr,
+                    StringComparison.Ordinal);
+            if (!string.IsNullOrWhiteSpace(employee.NameEn))
+                text = text.Replace(employee.NameEn, SeniorVisibilityGuard.MaskedNameEn,
+                    StringComparison.Ordinal);
+            if (!string.IsNullOrWhiteSpace(employee.Code))
+                text = text.Replace(employee.Code, SeniorVisibilityGuard.MaskedNameAr,
+                    StringComparison.Ordinal);
+        }
+        return text;
+    }
+
+    private async Task<IReadOnlyList<PayrollRunIssue>> MaskIssuesAsync(
+        IReadOnlyList<PayrollRunIssue> issues, CancellationToken ct)
+    {
+        if (_seniorContext.CanViewSeniorManagement || issues.Count == 0) return issues;
+        var senior = await _employees.ListSeniorManagementAsync(ct);
+        if (senior.Count == 0) return issues;
+        foreach (var issue in issues)
+        {
+            issue.Message = MaskSeniorText(issue.Message, senior);
+            issue.MessageEn = issue.MessageEn is null
+                ? null : MaskSeniorText(issue.MessageEn, senior);
+            issue.Comment = issue.Comment is null
+                ? null : MaskSeniorText(issue.Comment, senior);
+            issue.OverrideReason = issue.OverrideReason is null
+                ? null : MaskSeniorText(issue.OverrideReason, senior);
+        }
+        return issues;
+    }
+
+    /// <summary>
+    /// مجاميع المحجوبين في سجل الدورة (بلا أسماء) لتُضاف لإجماليات
+    /// السجل المعروضة مع تنبيه «الإجمالي يشمل موظفين محجوبين».
+    /// </summary>
+    public async Task<PayrollRegisterHiddenTotals> GetRegisterHiddenTotalsAsync(
+        Guid payrollRunId, CancellationToken ct = default)
+    {
+        var hidden = await HiddenEmployeeIdsAsync(ct);
+        if (hidden.Count == 0) return new PayrollRegisterHiddenTotals();
+        var results = (await _repository.ListResultsAsync(payrollRunId, ct))
+            .Where(r => hidden.Contains(r.EmployeeId)).ToList();
+        if (results.Count == 0) return new PayrollRegisterHiddenTotals();
+        var hiddenResultIds = results.Select(r => r.Id).ToHashSet();
+        var itemAmounts = (await _repository.ListRunResultDetailsAsync(payrollRunId, ct))
+            .Where(d => hiddenResultIds.Contains(d.PayrollResultId))
+            .GroupBy(d => d.ItemCode, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Sum(d => d.Amount),
+                StringComparer.OrdinalIgnoreCase);
+        return new PayrollRegisterHiddenTotals
+        {
+            IncludesHiddenEmployees = true,
+            NetAmount = results.Sum(r => r.NetAmount),
+            ItemAmounts = itemAmounts
+        };
+    }
+}

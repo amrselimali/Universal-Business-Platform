@@ -96,7 +96,7 @@ public sealed partial class CustomerAppRepository
         await using var connection = await _factory.OpenAsync(ct);
         return (await connection.QueryAsync<CustomerAppSession>(new CommandDefinition("""
             SELECT e.execution_date AS Date, i.name_ar AS ItemName, el.quantity AS Quantity,
-                   br.name_ar AS BranchName, emp.name_ar AS EmployeeName
+                   br.name_ar AS BranchName, CASE WHEN emp.is_senior_management THEN NULL ELSE emp.name_ar END AS EmployeeName
             FROM booking_executions e
             JOIN bookings b ON b.id = e.booking_id
             JOIN booking_execution_lines el ON el.execution_id = e.id
@@ -139,7 +139,7 @@ public sealed partial class CustomerAppRepository
         await using var connection = await _factory.OpenAsync(ct);
         return (await connection.QueryAsync<CustomerAppAppointment>(new CommandDefinition("""
             SELECT a.starts_at AS StartsAt, a.ends_at AS EndsAt, a.status AS Status,
-                   br.name_ar AS BranchName, emp.name_ar AS EmployeeName
+                   br.name_ar AS BranchName, CASE WHEN emp.is_senior_management THEN NULL ELSE emp.name_ar END AS EmployeeName
             FROM appointments a
             LEFT JOIN branches br ON br.id = a.branch_id
             LEFT JOIN employees emp ON emp.id = a.employee_id

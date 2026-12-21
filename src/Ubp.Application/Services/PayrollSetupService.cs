@@ -25,13 +25,18 @@ public sealed class PayrollSetupService
     private readonly IPayrollSetupRepository _setup;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
+    private readonly SeniorVisibilityContext? _seniorContext;
 
     public PayrollSetupService(IPayrollShiftRepository shifts,
         IPayrollConfigurationRepository configuration,
         IPayrollValidationRepository validation,
         IPayrollCommissionRepository commissions,
         IPayrollSetupRepository setup,
-        PermissionService permissions, PayrollAuditWriter audit)
+        PermissionService permissions, PayrollAuditWriter audit,
+        SeniorVisibilityGuard? seniorGuard = null, IEmployeeRepository? employees = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _shifts = shifts;
         _configuration = configuration;
@@ -40,6 +45,7 @@ public sealed class PayrollSetupService
         _setup = setup;
         _permissions = permissions;
         _audit = audit;
+        _seniorGuard = seniorGuard; _employees = employees; _seniorContext = seniorContext;
     }
 
     /// <summary>الشاشات الجديدة التي تُفحص منح عرضها في خطوة الصلاحيات.</summary>
@@ -56,6 +62,7 @@ public sealed class PayrollSetupService
         if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollSetup,
                 ActionCodes.View, ct))
             throw new ForbiddenException();
+        await PayrollSeniorVisibility.ResolveAsync(_seniorGuard, _seniorContext, actor, ct);
         return PayrollSetupSteps.Build(await LoadCountsAsync(ct));
     }
 
@@ -80,8 +87,11 @@ public sealed class PayrollSetupService
         counts.CommissionItemSet = settings.PayrollItemId is not null;
         counts.ActiveCommissionRules = (await _commissions.ListRulesAsync(ct))
             .Count(r => r.IsActive && !r.IsExcluded);
+        // عدّ الاستثناءات بلا المحجوبين بلا صلاحية (0326).
+        var hiddenIds = await PayrollSeniorVisibility.HiddenIdsAsync(_employees,
+            _seniorContext?.CanViewSeniorManagement ?? false, ct);
         counts.ActiveCommissionExceptions = (await _commissions.ListExceptionsAsync(ct))
-            .Count(e => e.IsActive);
+            .Count(e => e.IsActive && !hiddenIds.Contains(e.EmployeeId));
 
         var rules = await _validation.ListRulesAsync(ct);
         counts.TotalChecks = rules.Count;

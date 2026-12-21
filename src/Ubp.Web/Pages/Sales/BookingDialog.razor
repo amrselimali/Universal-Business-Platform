@@ -33,6 +33,14 @@
                             @employee.Code — @employee.NameAr
                         </MudSelectItem>
                     }
+                    @if (Model?.AssignedEmployeeId is { } assignedId
+                         && _employees.All(e => e.Id != assignedId))
+                    {
+                        @* المسؤول القائم محجوب عن القائمة: يظهر مقنّعاً ولا يُستبدل (0326). *@
+                        <MudSelectItem T="Guid?" Value="@((Guid?)assignedId)">
+                            @Model.EmployeeName
+                        </MudSelectItem>
+                    }
                 </MudSelect>
                 <MudTextField @bind-Value="_input.Notes" Label="@T.T("common.notes")"
                               Variant="Variant.Outlined" MaxLength="500" />

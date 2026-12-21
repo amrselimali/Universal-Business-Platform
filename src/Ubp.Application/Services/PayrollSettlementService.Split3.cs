@@ -35,7 +35,7 @@ public sealed partial class PayrollSettlementService
         if (!await _permissions.HasAsync(actor, ScreenCodes.PayrollFinalSettlement,
                 ActionCodes.CancelEntry, ct))
             throw new ForbiddenException();
-
+        await ResolveSeniorAsync(actor, ct);
         var settlement = await _settlements.GetAsync(settlementId, ct)
             ?? throw new KeyNotFoundException($"Payroll settlement '{settlementId}' was not found.");
         if (settlement.PaidAt is not null)
@@ -167,8 +167,9 @@ public sealed partial class PayrollSettlementService
 
     /// <summary>طرق الدفع الحقيقية لصرف التسوية: طرق خزائن فرع الموظف (نفس مصدر أزرار نقطة البيع).</summary>
     public async Task<IReadOnlyList<TreasuryMethod>> ListPaymentMethodsAsync(Guid employeeId,
-        CancellationToken ct = default)
+        CancellationToken ct = default, ActorContext? actor = null)
     {
+        if (actor is not null) await EnsureNotHiddenAsync(actor, employeeId, ct);
         var employee = await _employees.GetAsync(employeeId, ct)
             ?? throw new ValidationAppException("validation.payroll_result_not_found");
         if (employee.BranchId is not { } branchId)

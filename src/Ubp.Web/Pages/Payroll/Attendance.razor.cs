@@ -41,7 +41,8 @@ public partial class Attendance
 		_branches = await Branches.ListAllActiveAsync();
 		// كل الموظفين النشطين (الحضور للجميع لا منفذي الخدمات فقط) — والفلترة بالفرع
 		// المختار في FilterEmployees كما كانت.
-		_employees = await EmployeeOptions.ListActiveOptionsAsync(Array.Empty<Guid>(), true);
+		_employees = await EmployeeOptions.ListActiveOptionsAsync(Array.Empty<Guid>(), true,
+			includeSeniorManagement: Actor?.CanViewSeniorManagement ?? false);
 		_runs = await Operations.ListRunWindowsAsync();
 		if (_runs.Count > 0) ApplyRun(_runs[0]);
 		await LoadRowsAsync();

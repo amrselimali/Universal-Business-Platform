@@ -17,9 +17,11 @@ public sealed partial class PayrollShiftRepository
             FROM attendance_shift_assignments a
             JOIN attendance_shifts s ON s.id = a.shift_id
             WHERE a.is_active AND (@employeeId IS NULL OR a.employee_id = @employeeId)
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = a.employee_id AND se.is_senior_management))
             ORDER BY a.effective_from DESC
             LIMIT 500
-            """, new { employeeId }, cancellationToken: ct));
+            """, new { employeeId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 

@@ -1,5 +1,6 @@
 using Ubp.Core.Contracts;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
@@ -42,11 +43,12 @@ public sealed class PayrollGrossUpService
     private readonly PayrollCalculationEngines _engines;
     // خضوع الشركة للضريبة/التأمينات/الصحة (0268).
     private readonly ISettingsService _settings;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
 
     public PayrollGrossUpService(IPayrollFoundationRepository foundation,
         IPayrollStatutoryRepository statutory, IEmployeeRepository employees,
         PayrollEmployeeCalculator calculator, PayrollCalculationEngines engines,
-        ISettingsService settings)
+        ISettingsService settings, SeniorVisibilityGuard? seniorGuard = null)
     {
         _foundation = foundation;
         _statutory = statutory;
@@ -54,11 +56,16 @@ public sealed class PayrollGrossUpService
         _calculator = calculator;
         _engines = engines;
         _settings = settings;
+        _seniorGuard = seniorGuard;
     }
 
     public async Task<PayrollGrossUpResult> SolveAsync(PayrollGrossUpRequest request,
-        CancellationToken ct = default)
+        CancellationToken ct = default, ActorContext? actor = null)
     {
+        // موظف محجوب بلا صلاحية: مرفوض كغير موجود (0326).
+        if (actor is not null)
+            await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+                _seniorGuard, _employees, actor, request.EmployeeId, ct);
         if (request.TargetNet <= 0)
             throw new ArgumentOutOfRangeException(nameof(request),
                 "Target net must be greater than zero.");

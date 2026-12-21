@@ -23,7 +23,9 @@ public sealed partial class TreasuryRepository
             // يوم الشفت: تُربط به ملاحظات التقرير (عملاء بلا متابعة/حجوزات الغد/مواعيد الغد)
             // بدلًا من تاريخ فتح التقرير، فلا تتغير ملاحظات الشفتات المقفولة — 0220.
             shiftDate = shift.OpenedAt.Date,
-            reviewStatus = shift.ReviewStatus
+            reviewStatus = shift.ReviewStatus,
+            // تقنيع أسماء موظفي الإدارة العليا عند العرض فقط (0326) — المبالغ كما هي.
+            canViewSenior = CanViewSenior
         };
 
         var report = new ShiftReport { Shift = shift, Notes = shift.Notes };
@@ -78,13 +80,17 @@ public sealed partial class TreasuryRepository
                        CASE WHEN bl.operation_type = 'gift' THEN 0::numeric
                             ELSE el.net_amount END AS Revenue,
                        el.quantity AS Quantity, el.meter_units AS MeterUnits,
-                       exe.name_ar AS EmployeeName, i.name_ar AS ItemName,
+                       CASE WHEN exe.is_senior_management AND NOT @canViewSenior
+                            THEN 'موظف إدارة عليا' ELSE exe.name_ar END AS EmployeeName,
+                       i.name_ar AS ItemName,
                        el.unit_price AS UnitPrice,
                        CASE WHEN bl.operation_type = 'treatment' THEN 'خدمة علاجية'
                             WHEN bl.operation_type = 'gift' THEN 'جلسة هدية'
                             ELSE 'تنفيذ خدمة محجوزة' END AS Source,
-                       CASE WHEN bl.operation_type = 'treatment' THEN cause.name_ar END
-                           AS ComplaintEmployeeName,
+                       CASE WHEN bl.operation_type = 'treatment' THEN
+                                CASE WHEN cause.is_senior_management AND NOT @canViewSenior
+                                     THEN 'موظف إدارة عليا' ELSE cause.name_ar END
+                       END AS ComplaintEmployeeName,
                        -- حالة السداد على التنفيذ الفعّال المعدّل فقط؛ الأصل المعكوس
                        -- والعكسي سطرا أثر تاريخي بلا وصف مسدد/غير مسدد — 0324.
                        CASE WHEN be.execution_type = 'REVERSAL'
@@ -283,13 +289,16 @@ public sealed partial class TreasuryRepository
                        NULL::varchar AS TreasuryName,
                        0::numeric AS Collected, es.net_amount AS Revenue,
                        es.quantity AS Quantity, 0::numeric AS MeterUnits,
-                       es.employee_name AS EmployeeName, es.item_name AS ItemName,
+                       CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+                            THEN 'موظف إدارة عليا' ELSE es.employee_name END AS EmployeeName,
+                       es.item_name AS ItemName,
                        es.unit_price AS UnitPrice, 'جلسة موظف — إيراد'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        es.customer_id AS CustomerId,
                        'employee_session:' || es.id || ':revenue' AS AuditKey
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
+                LEFT JOIN employees emp ON emp.id = es.employee_id
                 WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
                   AND (es.shift_id = @shiftId
                        OR (es.shift_id IS NULL AND es.created_at >= @openedAt
@@ -298,11 +307,14 @@ public sealed partial class TreasuryRepository
                 UNION ALL
                 SELECT COALESCE(c.name_ar, '—'), NULL::varchar, NULL::varchar, NULL::varchar,
                        es.total_amount, 0::numeric, es.quantity, 0::numeric,
-                       es.employee_name, es.item_name, es.unit_price,
+                       CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+                            THEN 'موظف إدارة عليا' ELSE es.employee_name END,
+                       es.item_name, es.unit_price,
                        'جلسة موظف — تحصيل'::varchar, NULL::text, NULL::uuid, es.customer_id,
                        'employee_session:' || es.id || ':collection'
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
+                LEFT JOIN employees emp ON emp.id = es.employee_id
                 WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
                   AND (es.shift_id = @shiftId
                        OR (es.shift_id IS NULL AND es.created_at >= @openedAt
@@ -319,7 +331,8 @@ public sealed partial class TreasuryRepository
                        bc.amount AS Collected, 0::numeric AS Revenue,
                        COALESCE(bl.quantity, 0)::numeric AS Quantity,
                        0::numeric AS MeterUnits,
-                       bc.employee_name AS EmployeeName,
+                       CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+                            THEN 'موظف إدارة عليا' ELSE bc.employee_name END AS EmployeeName,
                        COALESCE(i.name_ar,
                            (SELECT string_agg(i2.name_ar || ' × ' ||
                                        trim(to_char(bl2.quantity, 'FM999999990.##')), ' • ')
@@ -328,7 +341,9 @@ public sealed partial class TreasuryRepository
                             WHERE bl2.booking_id = bc.booking_id)) AS ItemName,
                        COALESCE(bl.unit_price, 0)::numeric AS UnitPrice,
                        (CASE WHEN bc.charge_kind = 'employee'
-                             THEN 'تحميل على موظف — ' || COALESCE(bc.employee_name, '—')
+                             THEN 'تحميل على موظف — ' || COALESCE(
+                                  CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+                                       THEN 'موظف إدارة عليا' ELSE bc.employee_name END, '—')
                                   || ' (' || CASE bc.employee_charge_type
                                                   WHEN 'treatment' THEN 'علاجي'
                                                   WHEN 'penalty' THEN 'جزائي'
@@ -343,6 +358,7 @@ public sealed partial class TreasuryRepository
                 LEFT JOIN booking_lines bl ON bl.id = bc.booking_line_id
                 LEFT JOIN items i ON i.id = bl.item_id
                 LEFT JOIN accounts da ON da.id = bc.debit_account_id
+                LEFT JOIN employees emp ON emp.id = bc.employee_id
                 WHERE bc.shift_id = @shiftId AND bc.status <> 'cancelled'
             )
             SELECT * FROM receipts
@@ -387,7 +403,9 @@ public sealed partial class TreasuryRepository
             {
                 BookingLineId = l.BookingLineId, BookingId = l.BookingId,
                 CustomerName = l.CustomerName, ItemName = l.ItemName,
-                EmployeeName = l.EmployeeName, PurchaseDate = l.PurchaseDate,
+                EmployeeName = l.EmployeeIsSenior && !CanViewSenior
+                    ? "موظف إدارة عليا" : l.EmployeeName,
+                PurchaseDate = l.PurchaseDate,
                 RemainingQty = l.RemainingQty, UnitPrice = l.UnitPrice,
                 DueAmount = l.DueAmount
             })
@@ -698,7 +716,8 @@ public sealed partial class TreasuryRepository
                    a.amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
                    0::numeric AS UnitPrice,
                    -- عمود الملاحظات: اسم الزر (صرف سلفة) + اسم الموظف + ملاحظات السلفة.
-                   'صرف سلفة — ' || e.name_ar ||
+                   'صرف سلفة — ' || CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                                            THEN 'موظف إدارة عليا' ELSE e.name_ar END ||
                        COALESCE(' — ' || NULLIF(TRIM(a.notes), ''), '') AS Description,
                    'POSTED'::varchar AS Status, 'employee_advance:' || a.id AS AuditKey
             FROM employee_advances a
@@ -777,7 +796,10 @@ public sealed partial class TreasuryRepository
             """, args, cancellationToken: ct));
 
         report.TomorrowAppointments = (await connection.QueryAsync<ShiftAppointmentRow>(new CommandDefinition("""
-            SELECT a.id AS Id, e.name_ar AS EmployeeName, c.name_ar AS CustomerName,
+            SELECT a.id AS Id,
+                   CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                        THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
+                   c.name_ar AS CustomerName,
                    a.starts_at AS StartsAt, a.ends_at AS EndsAt, a.status AS Status
             FROM appointments a
             JOIN employees e ON e.id = a.employee_id

@@ -15,7 +15,7 @@ public sealed partial class OperatingExpenseRepository
     /// <summary>مستندات مكوّن داخل شفت مفتوح؛ فارغة إن لا شفت مفتوحاً.</summary>
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         OpenShiftDocumentsAsync(NpgsqlConnection connection, Guid treasuryId,
-            Guid branchId, string componentKey, CancellationToken ct)
+            Guid branchId, string componentKey, CancellationToken ct, bool canViewSenior = false)
     {
         var shift = await connection.QuerySingleOrDefaultAsync<ShiftContext>(
             new CommandDefinition("""
@@ -62,7 +62,7 @@ public sealed partial class OperatingExpenseRepository
             case "treasury.cash_check.opening_between":
                 return shift.ClosedAt is { } closedAt
                     ? await RecordedMovementRowsAsync(connection, treasuryId,
-                        branchId, closedAt, shift.OpenedAt, true, false, ct)
+                        branchId, closedAt, shift.OpenedAt, true, false, ct, canViewSenior)
                     : Array.Empty<CashAvailabilityDetailLine>();
             case "treasury.cash_check.opening_ledger":
                 return await JournalRowsAsync(connection, treasuryId, branchId,
@@ -77,7 +77,7 @@ public sealed partial class OperatingExpenseRepository
                     false, false, ct);
             case "treasury.cash_check.shift_movement":
                 return await ShiftMovementRowsAsync(connection, treasuryId,
-                    branchId, shift, ct);
+                    branchId, shift, ct, canViewSenior);
             default:
                 return Array.Empty<CashAvailabilityDetailLine>();
         }
@@ -91,7 +91,7 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         RecordedMovementRowsAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, DateTimeOffset from, DateTimeOffset? until,
-            bool includeVouchers, bool journalDraftOnly, CancellationToken ct)
+            bool includeVouchers, bool journalDraftOnly, CancellationToken ct, bool canViewSenior = false)
     {
         var rows = new List<CashAvailabilityDetailLine>(
             await JournalRowsAsync(connection, treasuryId, branchId, null,
@@ -101,7 +101,7 @@ public sealed partial class OperatingExpenseRepository
             rows.AddRange(await RecordedVoucherRowsAsync(connection, treasuryId,
                 branchId, from, until, ct));
             rows.AddRange(await OtherMovementRowsAsync(connection, treasuryId,
-                branchId, from, until, null, ct));
+                branchId, from, until, null, ct, canViewSenior));
         }
         return rows.OrderBy(r => r.Date).ThenBy(r => r.DocumentNo).ToList();
     }
@@ -157,7 +157,7 @@ public sealed partial class OperatingExpenseRepository
     /// </summary>
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         ShiftMovementRowsAsync(NpgsqlConnection connection, Guid treasuryId,
-            Guid branchId, ShiftContext shift, CancellationToken ct)
+            Guid branchId, ShiftContext shift, CancellationToken ct, bool canViewSenior = false)
     {
         var rows = new List<CashAvailabilityDetailLine>(
             await connection.QueryAsync<CashAvailabilityDetailLine>(
@@ -216,7 +216,7 @@ public sealed partial class OperatingExpenseRepository
                 """, new { treasuryId, branchId, openedAt = shift.OpenedAt },
                     cancellationToken: ct)));
         rows.AddRange(await OtherMovementRowsAsync(connection, treasuryId,
-            branchId, shift.OpenedAt, null, shift.ShiftId, ct));
+            branchId, shift.OpenedAt, null, shift.ShiftId, ct, canViewSenior));
         return rows.OrderBy(r => r.Date).ThenBy(r => r.DocumentNo).ToList();
     }
 
@@ -228,7 +228,7 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         OtherMovementRowsAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, DateTimeOffset from, DateTimeOffset? until,
-            Guid? shiftId, CancellationToken ct)
+            Guid? shiftId, CancellationToken ct, bool canViewSenior = false)
     {
         var rows = await connection.QueryAsync<CashAvailabilityDetailLine>(
             new CommandDefinition("""
@@ -250,8 +250,10 @@ public sealed partial class OperatingExpenseRepository
             SELECT a.doc_date,
                    'treasury.cash_check.doc.employee_advance',
                    COALESCE(a.doc_no, ''),
-                   TRIM(COALESCE(e.name_ar, '') || ' ' ||
-                        COALESCE(a.notes, '')),
+                   TRIM(COALESCE(CASE WHEN e.is_senior_management
+                                           AND NOT @canViewSenior
+                                      THEN 'موظف إدارة عليا' ELSE e.name_ar END, '')
+                        || ' ' || COALESCE(a.notes, '')),
                    '', 'treasury.cash_check.status.posted', -a.amount
             FROM employee_advances a
             LEFT JOIN employees e ON e.id = a.employee_id
@@ -302,7 +304,7 @@ public sealed partial class OperatingExpenseRepository
                        AND (@until::timestamptz IS NULL
                             OR cs.created_at < @until::timestamptz)))
             ORDER BY 1, 3
-            """, new { treasuryId, branchId, from, until, shiftId },
+            """, new { treasuryId, branchId, from, until, shiftId, canViewSenior },
                 cancellationToken: ct));
         return rows.ToList();
     }

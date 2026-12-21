@@ -83,12 +83,23 @@ public sealed partial class AccountingReportRepository
                    coalesce(cu.name_ar, su.name_ar) AS PartyName,
                    COALESCE(
                        -- سلف الموظفين: الموظف من مستند السلفة المصدر
-                       (SELECT emp.name_ar
+                       (SELECT CASE WHEN emp.is_senior_management
+                                         AND NOT @canViewSenior
+                                    THEN 'موظف إدارة عليا' ELSE emp.name_ar END
                         FROM employee_advances ea
                         JOIN employees emp ON emp.id = ea.employee_id
                         WHERE e.source_type = 'employee_advance' AND ea.id = e.source_id),
                        -- تنفيذ الخدمات (علاجي/شكاوى): الموظف المسؤول ثم موظف بند الحجز
-                       (SELECT COALESCE(resp.name_ar, le.name_ar)
+                       (SELECT CASE
+                                   WHEN resp.id IS NOT NULL THEN
+                                       CASE WHEN resp.is_senior_management
+                                                 AND NOT @canViewSenior
+                                            THEN 'موظف إدارة عليا' ELSE resp.name_ar END
+                                   ELSE
+                                       CASE WHEN le.is_senior_management
+                                                 AND NOT @canViewSenior
+                                            THEN 'موظف إدارة عليا' ELSE le.name_ar END
+                               END
                         FROM booking_execution_lines el
                         JOIN booking_lines bl ON bl.id = el.booking_line_id
                         JOIN bookings b ON b.id = bl.booking_id
@@ -96,7 +107,9 @@ public sealed partial class AccountingReportRepository
                         LEFT JOIN employees le ON le.id = bl.employee_id
                         WHERE e.source_type = 'execution' AND el.id = e.source_id),
                        -- تسويات السلف: الموظف صاحب التسوية — 0226
-                       (SELECT emp.name_ar
+                       (SELECT CASE WHEN emp.is_senior_management
+                                         AND NOT @canViewSenior
+                                    THEN 'موظف إدارة عليا' ELSE emp.name_ar END
                         FROM employee_advance_settlements s
                         JOIN employees emp ON emp.id = s.employee_id
                         WHERE e.source_type = 'employee_advance_settlement' AND s.id = e.source_id)
@@ -123,6 +136,7 @@ public sealed partial class AccountingReportRepository
             from = request.From, to = request.To, path = account.Path,
             accountId = request.AccountId, includeChildren = request.IncludeChildren,
             branchIds, cursorDate = request.Cursor?.EntryDate, cursorId,
+            canViewSenior = request.CanViewSeniorManagement,
             take = take + 1
         }, cancellationToken: ct))).ToList();
 

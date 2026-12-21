@@ -12,12 +12,14 @@ public sealed class UserContext
     private readonly AuthService _auth;
     private readonly UiCulture _culture;
     private readonly IHttpContextAccessor _http;
+    private readonly SeniorVisibilityGuard _seniorGuard;
     private Task<ActorContext?>? _loadTask;
 
     public UserContext(AuthenticationStateProvider authState, AuthService auth, UiCulture culture,
-        IHttpContextAccessor http)
+        IHttpContextAccessor http, SeniorVisibilityGuard seniorGuard)
     {
         _authState = authState; _auth = auth; _culture = culture; _http = http;
+        _seniorGuard = seniorGuard;
     }
 
     public Task<ActorContext?> GetAsync() => _loadTask ??= LoadAsync();
@@ -39,7 +41,7 @@ public sealed class UserContext
         if (session is null) return null;
 
         _culture.Language = session.UserLanguage;
-        return new ActorContext
+        var actor = new ActorContext
         {
             UserId = session.User.Id,
             Username = session.User.Username,
@@ -56,5 +58,8 @@ public sealed class UserContext
             IpAddress = ip,
             TraceId = traceId
         };
+        // حسم رؤية موظفي الإدارة العليا مرة واحدة لسياق الطلب — 0326.
+        await _seniorGuard.ResolveAsync(actor);
+        return actor;
     }
 }

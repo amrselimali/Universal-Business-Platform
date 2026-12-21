@@ -58,13 +58,14 @@ public sealed partial class EmployeeAdvanceRepository
                    OR (@status = 'partial' AND COALESCE(paid.total, 0) > 0
                        AND COALESCE(paid.total, 0) < a.amount)
                    OR (@status = 'settled' AND COALESCE(paid.total, 0) >= a.amount))
+              AND (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY a.doc_date DESC, a.doc_no DESC
             LIMIT @limit
             """, new
         {
             branchId = filter.BranchId, employeeId = filter.EmployeeId, from = filter.From,
             to = filter.To, status = NormalizeStatus(filter.Status),
-            limit = Math.Clamp(filter.Limit, 1, 2000)
+            limit = Math.Clamp(filter.Limit, 1, 2000), canViewSenior = CanViewSenior
         }, cancellationToken: ct))).ToList();
     }
 
@@ -84,8 +85,10 @@ public sealed partial class EmployeeAdvanceRepository
             JOIN accounts c ON c.id = s.credit_account_id
             LEFT JOIN employees e ON e.id = s.employee_id
             WHERE s.advance_id = @advanceId
+              AND (@canViewSenior OR e.id IS NULL OR NOT e.is_senior_management)
             ORDER BY s.settle_date, s.created_at
-            """, new { advanceId }, cancellationToken: ct))).ToList();
+            """, new { advanceId, canViewSenior = CanViewSenior },
+            cancellationToken: ct))).ToList();
     }
 
     public async Task<IReadOnlyList<EmployeeAdvanceInstallment>> ListInstallmentsAsync(Guid advanceId,
@@ -97,8 +100,12 @@ public sealed partial class EmployeeAdvanceRepository
                    amount AS Amount, paid_amount AS PaidAmount, status AS Status
             FROM employee_advance_installments
             WHERE advance_id = @advanceId
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employee_advances a
+                    JOIN employees se ON se.id = a.employee_id
+                    WHERE a.id = @advanceId AND se.is_senior_management))
             ORDER BY no
-            """, new { advanceId }, cancellationToken: ct))).ToList();
+            """, new { advanceId, canViewSenior = CanViewSenior },
+            cancellationToken: ct))).ToList();
     }
 
     /// <summary>
@@ -259,12 +266,16 @@ public sealed partial class EmployeeAdvanceRepository
                    OR COALESCE(emp.id, src.employee_id, l_emp.id) = @employeeId)
               AND (@from::date IS NULL OR je.entry_date >= @from)
               AND (@to::date IS NULL OR je.entry_date <= @to)
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = COALESCE(emp.id, src.employee_id, l_emp.id)
+                      AND se.is_senior_management))
             ORDER BY je.entry_date DESC, je.id DESC, l.line_no
             LIMIT @limit
             """, new
         {
             branchId = filter.BranchId, employeeId = filter.EmployeeId, from = filter.From,
-            to = filter.To, limit = Math.Clamp(filter.Limit, 1, 2000)
+            to = filter.To, limit = Math.Clamp(filter.Limit, 1, 2000),
+            canViewSenior = CanViewSenior
         }, cancellationToken: ct))).ToList();
     }
 

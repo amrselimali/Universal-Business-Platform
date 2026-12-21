@@ -14,6 +14,7 @@ public sealed partial class PayrollReportingService
     public async Task<PayrollPaymentMethodReport> PaymentMethodSummaryAsync(ActorContext actor,
         Guid? branchId, DateOnly from, DateOnly to, CancellationToken ct = default)
     {
+        await ResolveSeniorAsync(actor, ct);
         if (from > to) throw new ValidationAppException("validation.date_range_invalid");
         if (!actor.IsSuperAdmin && branchId is { } branch && !actor.CanAccessBranch(branch))
             throw new ForbiddenException();

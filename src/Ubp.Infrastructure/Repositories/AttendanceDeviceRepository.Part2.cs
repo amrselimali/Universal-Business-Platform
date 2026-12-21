@@ -15,14 +15,19 @@ public sealed partial class AttendanceDeviceRepository
         var rows = await connection.QueryAsync<AttendanceDeviceEmployeeCode>(new CommandDefinition("""
             SELECT m.id AS Id, m.device_id AS DeviceId,
                 m.device_employee_code AS DeviceEmployeeCode, m.employee_id AS EmployeeId,
-                e.code AS EmployeeCode, e.name_ar AS EmployeeName,
+                CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                     THEN NULL ELSE e.code END AS EmployeeCode,
+                CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                     THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
                 d.code AS DeviceCode, d.name AS DeviceName, m.created_at AS CreatedAt
             FROM attendance_device_employee_codes m
             JOIN employees e ON e.id = m.employee_id
             JOIN attendance_devices d ON d.id = m.device_id
             WHERE m.employee_id = @employeeId
+              AND (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY d.code
-            """, new { employeeId }, cancellationToken: ct));
+            """, new { employeeId, canViewSenior = _senior.CanViewSeniorManagement },
+            cancellationToken: ct));
         return rows.ToList();
     }
 

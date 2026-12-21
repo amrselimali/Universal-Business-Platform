@@ -48,6 +48,7 @@ public sealed partial class EmployeeAdvanceRepository
                 FROM employee_advance_linked_accounts la
                 JOIN accounts acc ON acc.id = la.account_id
                 LEFT JOIN employees e ON e.id = la.employee_id
+                WHERE (@canViewSenior OR e.id IS NULL OR NOT e.is_senior_management)
             ), automatic AS (
                 -- حسابات السلف/الجزاءات من إعدادات الحسابات وحسابات العلاج من ملف الموظفين — 0234.
                 SELECT pd.account_id,
@@ -60,6 +61,7 @@ public sealed partial class EmployeeAdvanceRepository
                 SELECT e2.treatment_account_id, 'treatment'
                 FROM employees e2
                 WHERE e2.treatment_account_id IS NOT NULL AND e2.is_active
+                  AND (@canViewSenior OR NOT e2.is_senior_management)
                 GROUP BY e2.treatment_account_id
             )
             SELECT row_id AS Id, account_id AS AccountId, account_code AS AccountCode,
@@ -90,7 +92,7 @@ public sealed partial class EmployeeAdvanceRepository
                                   WHERE la2.account_id = a.account_id)
             ) rows
             ORDER BY account_code, employee_name
-            """, cancellationToken: ct))).ToList();
+            """, new { canViewSenior = CanViewSenior }, cancellationToken: ct))).ToList();
     }
 
     public async Task<EmployeeAdvanceLinkedAccount> AddLinkedAccountAsync(

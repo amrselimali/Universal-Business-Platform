@@ -3,6 +3,7 @@ using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Infrastructure.Data;
 using Ubp.Core.Contracts;
+using Ubp.Core.Security;
 
 namespace Ubp.Infrastructure.Repositories;
 
@@ -33,8 +34,17 @@ public sealed record OutstandingPenaltyRow(Guid PenaltyId, Guid? SourceLineId, G
 public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepository, IPayrollAttendanceQueries
 {
     private readonly IDbConnectionFactory _factory;
+    private readonly SeniorVisibilityContext _senior;
 
-    public PayrollOperationsRepository(IDbConnectionFactory factory) => _factory = factory;
+    public PayrollOperationsRepository(IDbConnectionFactory factory,
+        SeniorVisibilityContext? senior = null)
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+    }
+
+    /// <summary>رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.</summary>
+    private bool CanViewSenior => _senior.CanViewSeniorManagement;
 
     public async Task<IReadOnlyList<PayrollAttendanceDaily>> ListAttendanceAsync(DateOnly from, DateOnly to,
         Guid? employeeId = null, CancellationToken ct = default)
@@ -98,8 +108,14 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
             LEFT JOIN leave_types lt ON lower(lt.code) = lower(lr.leave_type_code) AND lt.is_active
             WHERE lr.to_date >= @from AND lr.from_date <= @to
               AND (@employeeId IS NULL OR lr.employee_id = @employeeId)
+              -- قائمة الشاشة (بلا موظف محدد) تحجب الإدارة العليا — 0326؛
+              -- قراءة الحساب لموظف بعينه لا تُفلتر أبداً.
+              AND (@canViewSenior OR @employeeId::uuid IS NOT NULL
+                   OR NOT EXISTS (SELECT 1 FROM employees se
+                        WHERE se.id = lr.employee_id AND se.is_senior_management))
             ORDER BY lr.from_date, lr.employee_id
-            """, new { from, to, employeeId }, cancellationToken: ct));
+            """, new { from, to, employeeId, canViewSenior = CanViewSenior },
+            cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -147,8 +163,10 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
                 outstanding_balance AS OutstandingBalance, installments AS Installments, status AS Status
             FROM employee_loans
             WHERE (@employeeId IS NULL OR employee_id = @employeeId)
+              AND (@canViewSenior OR NOT EXISTS (SELECT 1 FROM employees se
+                    WHERE se.id = employee_loans.employee_id AND se.is_senior_management))
             ORDER BY created_at DESC
-            """, new { employeeId }, cancellationToken: ct));
+            """, new { employeeId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 

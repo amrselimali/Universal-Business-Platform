@@ -15,15 +15,23 @@ public sealed class PayrollLeaveService
     private readonly IPayrollOperationsRepository _operations;
     private readonly PermissionService _permissions;
     private readonly PayrollAuditWriter _audit;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
 
     public PayrollLeaveService(IPayrollLeaveBalanceRepository balances,
-        IPayrollOperationsRepository operations, PermissionService permissions, PayrollAuditWriter audit)
+        IPayrollOperationsRepository operations, PermissionService permissions, PayrollAuditWriter audit,
+        SeniorVisibilityGuard? seniorGuard = null, IEmployeeRepository? employees = null)
     {
         _balances = balances;
         _operations = operations;
         _permissions = permissions;
         _audit = audit;
+        _seniorGuard = seniorGuard; _employees = employees;
     }
+
+    private Task EnsureNotHiddenAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct) => PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, employeeId, ct);
 
     public Task<IReadOnlyList<PayrollLeaveBalance>> ListBalancesAsync(Guid? employeeId,
         CancellationToken ct = default) => _balances.ListAsync(employeeId, ct);
@@ -33,6 +41,7 @@ public sealed class PayrollLeaveService
         CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.Edit, ct);
+        await EnsureNotHiddenAsync(actor, employeeId, ct);
         var id = await _balances.SetOpeningAsync(employeeId, leaveTypeCode, balanceDate, opening,
             carryOverAllowed, carryOverLimit, ct);
         await _audit.WriteAsync(actor, "leave_balances", id.ToString(), "UPDATE", null,
@@ -46,6 +55,7 @@ public sealed class PayrollLeaveService
         await EnsureAsync(actor, ActionCodes.Approve, ct);
         var leave = await _operations.GetLeaveAsync(leaveId, ct)
             ?? throw new ValidationAppException("validation.leave_request_not_found");
+        await EnsureNotHiddenAsync(actor, leave.EmployeeId, ct);
         if (leave.Status == "approved") return false;
 
         var consumed = await _balances.ConsumeAsync(leave.EmployeeId, leave.LeaveTypeCode,
@@ -68,6 +78,7 @@ public sealed class PayrollLeaveService
         ActorContext actor, CancellationToken ct = default)
     {
         await EnsureAsync(actor, ActionCodes.Edit, ct);
+        await EnsureNotHiddenAsync(actor, employeeId, ct);
         var previous = await _balances.GetAsync(employeeId, leaveTypeCode?.Trim() ?? "",
             new DateOnly(year - 1, 12, 31), ct);
         var plan = PayrollLeaveRules.PlanYear(employeeId, leaveTypeCode ?? "", year, annualEntitlement,

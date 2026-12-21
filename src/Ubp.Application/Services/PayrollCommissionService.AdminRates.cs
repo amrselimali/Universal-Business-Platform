@@ -11,13 +11,20 @@ namespace Ubp.Application.Services;
 /// </summary>
 public sealed partial class PayrollCommissionService
 {
-    public Task<IReadOnlyList<PayrollBranchAdminRate>> ListBranchAdminRatesAsync(
-        CancellationToken ct = default) => _repo.ListBranchAdminRatesAsync(ct);
+    public async Task<IReadOnlyList<PayrollBranchAdminRate>> ListBranchAdminRatesAsync(
+        CancellationToken ct = default)
+    {
+        var rows = await _repo.ListBranchAdminRatesAsync(ct);
+        var hidden = await HiddenIdsAsync(ct);
+        return hidden.Count == 0 ? rows
+            : rows.Where(r => !hidden.Contains(r.EmployeeId)).ToList();
+    }
 
     public async Task<Guid> SaveBranchAdminRateAsync(PayrollBranchAdminRate rate,
         ActorContext actor, CancellationToken ct = default)
     {
         await RequireEditAsync(actor, ct);
+        await EnsureNotHiddenAsync(actor, rate.EmployeeId, ct);
         // لا سقف على نسبة المدير الواحد ولا على عدد المديرين: كل سطر مستقل،
         // وتجاوز مجموع نسب الفرع 100 تحذير في الشاشة لا منع هنا (0291).
         if (rate.EmployeeId == Guid.Empty || rate.BranchId == Guid.Empty
@@ -38,6 +45,10 @@ public sealed partial class PayrollCommissionService
         CancellationToken ct = default)
     {
         await RequireEditAsync(actor, ct);
+        var existing = (await _repo.ListBranchAdminRatesAsync(ct))
+            .FirstOrDefault(r => r.Id == id);
+        if (existing is not null)
+            await EnsureNotHiddenAsync(actor, existing.EmployeeId, ct);
         if (!await _repo.DeleteBranchAdminRateAsync(id, ct))
             throw new ValidationAppException("validation.not_found");
         await _audit.WriteAsync(actor, "payroll_branch_admin_rates", id.ToString(),
@@ -48,7 +59,7 @@ public sealed partial class PayrollCommissionService
     public async Task<IReadOnlyList<PayrollBranchAdminRateSummary>> BranchAdminRateSummariesAsync(
         CancellationToken ct = default)
     {
-        var rates = await _repo.ListBranchAdminRatesAsync(ct);
+        var rates = await ListBranchAdminRatesAsync(ct);
         return rates.Where(x => x.IsActive)
             .GroupBy(x => x.BranchId)
             .Select(g => new PayrollBranchAdminRateSummary(g.Key, g.Count(),

@@ -9,6 +9,12 @@ else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate=
 else
 {
 	<PageHeader Title="لوحة معلومات المرتبات" Subtitle="ملخص الدورات وإجمالي الصافي والأخطاء المانعة" />
+	@if (_rows.Any(x => x.Totals.IncludesHiddenEmployees))
+	{
+		<MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">
+			@T.T("payroll.register_includes_hidden")
+		</MudAlert>
+	}
 	<MudGrid Class="mb-4">
 		<MudItem xs="12" sm="6" md="3">
 			<MudPaper Elevation="0" Class="ubp-card pa-4">

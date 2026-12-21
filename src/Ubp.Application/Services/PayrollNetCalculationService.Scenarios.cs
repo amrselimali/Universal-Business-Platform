@@ -12,6 +12,8 @@ public sealed partial class PayrollNetCalculationService
     public async Task<Guid> SaveScenarioAsync(PayrollSimulationRequest request,
         PayrollSimulationResult result, Ubp.Core.Security.ActorContext actor, CancellationToken ct = default)
     {
+        await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, request.EmployeeId, ct);
         var companyId = await _statutory.GetCompanyIdAsync(ct);
         var overrides = new List<PayrollSimulationOverrideInput>();
         if (request.ContractGrossOverride is { } gross)

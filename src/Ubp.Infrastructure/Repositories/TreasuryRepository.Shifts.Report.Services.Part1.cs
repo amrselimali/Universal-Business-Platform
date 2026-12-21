@@ -13,17 +13,24 @@ public sealed partial class TreasuryRepository
         NpgsqlConnection connection, Guid shiftId, CancellationToken ct)
     {
         var rows = await connection.QueryAsync<ShiftServiceLineRow>(new CommandDefinition("""
-            SELECT booking_line_id AS BookingLineId, booking_id AS BookingId,
-                   customer_name AS CustomerName, item_name AS ItemName,
-                   employee_name AS EmployeeName, purchase_date AS PurchaseDate,
-                   remaining_qty AS Quantity, 0::numeric AS DeliveredQty,
+            SELECT s.booking_line_id AS BookingLineId, s.booking_id AS BookingId,
+                   s.customer_name AS CustomerName, s.item_name AS ItemName,
+                   s.employee_name AS EmployeeName,
+                   COALESCE(emp.is_senior_management, false) AS EmployeeIsSenior,
+                   s.purchase_date AS PurchaseDate,
+                   s.remaining_qty AS Quantity, 0::numeric AS DeliveredQty,
                    1::numeric AS ConsumedQty, -- لقطة مجمدة: تُعرض كما حُفظت
-                   remaining_qty AS RemainingQty, unit_price AS UnitPrice,
-                   remaining_value AS RemainingValue, due_amount AS DueAmount,
-                   is_paid AS IsPaid
-            FROM shift_service_status
-            WHERE shift_id = @shiftId
-            ORDER BY customer_name, purchase_date, item_name
+                   s.remaining_qty AS RemainingQty, s.unit_price AS UnitPrice,
+                   s.remaining_value AS RemainingValue, s.due_amount AS DueAmount,
+                   s.is_paid AS IsPaid
+            FROM shift_service_status s
+            -- ربط اللقطة بالموظف الحالي للتقنيع عند القراءة فقط (0326).
+            LEFT JOIN booking_lines bl ON bl.id = s.booking_line_id
+            LEFT JOIN bookings bk ON bk.id = s.booking_id
+            LEFT JOIN employees emp
+                   ON emp.id = COALESCE(bl.employee_id, bk.assigned_employee_id)
+            WHERE s.shift_id = @shiftId
+            ORDER BY s.customer_name, s.purchase_date, s.item_name
             """, new { shiftId }, cancellationToken: ct));
         return rows.ToList();
     }

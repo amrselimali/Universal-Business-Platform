@@ -196,9 +196,10 @@ public sealed partial class PayrollSettlementRepository
             LEFT JOIN employees e ON e.id = s.employee_id
             LEFT JOIN users u ON u.id = s.cancelled_by
             WHERE (@employeeId IS NULL OR s.employee_id = @employeeId)
+              AND (@canViewSenior OR e.id IS NULL OR NOT e.is_senior_management)
             ORDER BY s.created_at DESC
             LIMIT 50
-            """, new { employeeId }, cancellationToken: ct));
+            """, new { employeeId, canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 }

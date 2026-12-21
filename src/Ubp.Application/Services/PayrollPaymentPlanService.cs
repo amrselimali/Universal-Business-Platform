@@ -19,17 +19,40 @@ public sealed class PayrollPaymentPlanService
     private readonly PayrollAuditWriter _audit;
     // إعدادات سداد الموظفين — اختياري حتى لا تنكسر المنشئات القائمة.
     private readonly IPayrollFoundationRepository? _foundation;
+    private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly IEmployeeRepository? _employees;
+    private readonly SeniorVisibilityContext _seniorContext;
 
     public PayrollPaymentPlanService(IPayrollValidationRepository repo,
         IPayrollRunRepository runs, PermissionService permissions,
-        PayrollAuditWriter audit, IPayrollFoundationRepository? foundation = null)
+        PayrollAuditWriter audit, IPayrollFoundationRepository? foundation = null,
+        SeniorVisibilityGuard? seniorGuard = null, IEmployeeRepository? employees = null,
+        SeniorVisibilityContext? seniorContext = null)
     {
         _repo = repo; _runs = runs; _permissions = permissions; _audit = audit;
         _foundation = foundation;
+        _seniorGuard = seniorGuard; _employees = employees;
+        _seniorContext = seniorContext ?? new SeniorVisibilityContext();
     }
 
-    public Task<IReadOnlyList<PayrollPaymentPlanLine>> ListAsync(Guid runId,
-        CancellationToken ct = default) => _repo.ListPlanLinesAsync(runId, ct);
+    /// <summary>
+    /// سطور الخطة للعرض: اسم/كود المحجوب مقنّعان ومبالغه باقية حتى
+    /// يطابق مجموع الخطة الصرف الفعلي (0326).
+    /// </summary>
+    public async Task<IReadOnlyList<PayrollPaymentPlanLine>> ListAsync(Guid runId,
+        CancellationToken ct = default)
+    {
+        var lines = await _repo.ListPlanLinesAsync(runId, ct);
+        var hidden = await PayrollSeniorVisibility.HiddenIdsAsync(_employees,
+            _seniorContext.CanViewSeniorManagement, ct);
+        if (hidden.Count == 0) return lines;
+        foreach (var line in lines.Where(l => hidden.Contains(l.EmployeeId)))
+        {
+            line.EmployeeNameAr = SeniorVisibilityGuard.MaskedNameAr;
+            line.EmployeeCode = SeniorVisibilityGuard.MaskedNameAr;
+        }
+        return lines;
+    }
 
     public async Task<Guid> SaveAsync(PayrollPaymentPlanLine line, ActorContext actor,
         CancellationToken ct = default)
@@ -39,6 +62,8 @@ public sealed class PayrollPaymentPlanService
             && !await _permissions.HasAsync(actor, ScreenCodes.PayrollRuns,
                 ActionCodes.Pay, ct))
             throw new ForbiddenException();
+        await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, line.EmployeeId, ct);
         if (string.IsNullOrWhiteSpace(line.MethodCode) || line.Amount <= 0
             || line.TransferFee < 0)
             throw new ValidationAppException("validation.payroll_payment_plan_line");
@@ -128,8 +153,14 @@ public sealed class PayrollPaymentPlanService
             var total = lines.Sum(line => line.Amount);
             if (Math.Abs(total - net) > 0.005m)
             {
+                // فرق محجوب: الاسم/الكود مقنّعان بلا صلاحية (0326).
+                var hidden = await PayrollSeniorVisibility.HiddenIdsAsync(_employees,
+                    _seniorContext.CanViewSeniorManagement, ct);
+                var masked = hidden.Contains(result.EmployeeId);
                 outcome.Mismatches.Add(new PayrollPaymentPlanFillMismatch(
-                    result.EmployeeCode ?? "", result.EmployeeName ?? "", net, total));
+                    masked ? SeniorVisibilityGuard.MaskedNameAr : result.EmployeeCode ?? "",
+                    masked ? SeniorVisibilityGuard.MaskedNameAr : result.EmployeeName ?? "",
+                    net, total));
                 continue;
             }
 

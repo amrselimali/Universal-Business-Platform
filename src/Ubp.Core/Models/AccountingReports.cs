@@ -110,6 +110,8 @@ public sealed class LedgerRequest
     public DateTime To { get; set; } = DateTime.Today;
     public bool IncludeChildren { get; set; } = true;
     public int PageSize { get; set; } = 50;
+    /// <summary>يرى أسماء الإدارة العليا في عمود الموظف؛ غيره تُقنَّع — 0326.</summary>
+    public bool CanViewSeniorManagement { get; set; }
     public LedgerCursor? Cursor { get; set; }
 }
 

@@ -50,7 +50,8 @@ public partial class Adjustments
 		_date = today;
 		_filterFrom = new DateTime(today.Year, today.Month, 1);
 		_filterTo = today;
-		_employees = await EmployeeOptions.ListActiveOptionsAsync(Array.Empty<Guid>(), true);
+		_employees = await EmployeeOptions.ListActiveOptionsAsync(Array.Empty<Guid>(), true,
+			includeSeniorManagement: Actor?.CanViewSeniorManagement ?? false);
 		_items = await PayrollConfiguration.ListItemsAsync(includeInactive: true);
 		await LoadRowsAsync();
 	}
