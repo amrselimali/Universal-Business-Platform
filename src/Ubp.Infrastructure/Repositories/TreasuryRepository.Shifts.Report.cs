@@ -632,11 +632,18 @@ public sealed partial class TreasuryRepository
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    el.amount AS Amount, i.name_ar AS ItemName, el.quantity AS Quantity,
                    el.unit_price AS UnitPrice,
-                   -- عمود الملاحظات: اسم الزر (مصروف) + البيان + اسم البند + الكمية +
-                   -- سعر الوحدة + اسم المورد — 0280/طلبات الشفت.
+                   -- عمود الملاحظات: اسم الزر وحده في الأول — المخصص إن وجد
+                   -- وإلا اسم زر المصروف الحالي المخصص في الإعدادات أو اسمه
+                   -- الافتراضي — ثم البيان والملاحظات جنب بعض بلا تكرار،
+                   -- وبعده اسم البند + الكمية + سعر الوحدة + اسم المورد.
                    concat_ws(' — ',
-                       'مصروف',
-                       NULLIF(TRIM(COALESCE(el.description, o.notes)), ''),
+                       button_name.name,
+                       NULLIF(NULLIF(TRIM(el.description), ''), button_name.name),
+                       CASE WHEN NULLIF(TRIM(o.notes), '') IS NULL
+                                 OR TRIM(o.notes) = button_name.name
+                                 OR TRIM(o.notes) = COALESCE(TRIM(el.description), '')
+                            THEN NULL
+                            ELSE TRIM(o.notes) END,
                        i.name_ar,
                        'الكمية: ' || trim(to_char(el.quantity, 'FM999999990.##')),
                        'سعر الوحدة: ' || trim(to_char(el.unit_price, 'FM999999990.00')),
@@ -644,6 +651,14 @@ public sealed partial class TreasuryRepository
                    o.status AS Status, 'expense_line:' || el.id AS AuditKey
             FROM operating_expenses o
             JOIN operating_expense_lines el ON el.expense_id = o.id
+            LEFT JOIN expense_button_definitions btn ON btn.id = o.custom_button_id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(NULLIF(TRIM(btn.name), ''),
+                                NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'expense')), ''),
+                                'مصروف تشغيلي جديد') AS name
+            ) button_name ON true
             LEFT JOIN treasuries t ON t.id = o.treasury_id
             LEFT JOIN items i ON i.id = el.item_id
             LEFT JOIN suppliers s ON s.id = o.supplier_id
@@ -658,14 +673,21 @@ public sealed partial class TreasuryRepository
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    p.amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
                    0::numeric AS UnitPrice,
-                   concat_ws(' — ', 'سداد مصروف آجل', o.doc_no, s.name_ar,
-                             NULLIF(TRIM(p.notes), '')) AS Description,
+                   concat_ws(' — ', button_name.name, o.doc_no, s.name_ar,
+                             NULLIF(NULLIF(TRIM(p.notes), ''),
+                                    button_name.name)) AS Description,
                    'POSTED'::varchar AS Status,
                    'deferred_expense_payment:' || p.id AS AuditKey
             FROM operating_expense_payments p
             JOIN operating_expenses o ON o.id = p.expense_id
             JOIN suppliers s ON s.id = p.supplier_id
             JOIN treasuries t ON t.id = p.treasury_id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'deferred_payment')), ''),
+                                'سداد مصروف آجل') AS name
+            ) button_name ON true
             WHERE p.branch_id = @branchId AND p.status = 'posted'
               AND p.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR p.created_at <= @until::timestamptz)
@@ -682,9 +704,12 @@ public sealed partial class TreasuryRepository
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    -prl.amount AS Amount, i.name_ar AS ItemName, prl.quantity AS Quantity,
                    prl.unit_price AS UnitPrice,
-                   -- الملاحظات تحمل الصنف والكمية وسعر الوحدة (الأعمدة أُزيلت من الجدول).
+                   -- اسم الزر أولاً ثم رقم المستند والملاحظات والصنف والكمية
+                   -- وسعر الوحدة (الأعمدة أُزيلت من الجدول).
                    concat_ws(' — ',
-                       'مرتجع مشتريات ' || COALESCE(pr.doc_no, ''),
+                       button_name.name,
+                       NULLIF(TRIM(pr.doc_no), ''),
+                       NULLIF(NULLIF(TRIM(pr.notes), ''), button_name.name),
                        i.name_ar,
                        'الكمية: ' || trim(to_char(prl.quantity, 'FM999999990.##')),
                        'سعر الوحدة: ' || trim(to_char(prl.unit_price, 'FM999999990.00')))
@@ -692,6 +717,12 @@ public sealed partial class TreasuryRepository
                    pr.status AS Status, 'purchase_return_line:' || prl.id AS AuditKey
             FROM purchase_returns pr
             JOIN purchase_return_lines prl ON prl.return_id = pr.id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'purchase_return')), ''),
+                                'مرتجعات مشتريات') AS name
+            ) button_name ON true
             LEFT JOIN treasuries t ON t.id = pr.treasury_id
             LEFT JOIN items i ON i.id = prl.item_id
             WHERE pr.branch_id = @branchId AND pr.created_at >= @openedAt
@@ -704,13 +735,21 @@ public sealed partial class TreasuryRepository
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    h.amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
                    0::numeric AS UnitPrice,
-                   -- عمود الملاحظات: اسم الزر (تسليم نقدية) + ملاحظات التسليم.
-                   'تسليم نقدية' || COALESCE(' — ' || NULLIF(TRIM(h.notes), ''),
-                                              ' إلى ' || a.name_ar) AS Description,
+                   -- عمود الملاحظات: اسم الزر + ملاحظات التسليم، أو الحساب
+                   -- الوسيط عند غيابها أو تطابقها مع اسم الزر.
+                   button_name.name || COALESCE(
+                       ' — ' || NULLIF(NULLIF(TRIM(h.notes), ''), button_name.name),
+                       ' إلى ' || a.name_ar) AS Description,
                    'POSTED'::varchar AS Status, 'cash_handover:' || h.id AS AuditKey
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
             JOIN accounts a ON a.id = h.clearing_account_id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'cash_handover')), ''),
+                                'تسليم نقدية') AS name
+            ) button_name ON true
             WHERE h.branch_id = @branchId AND h.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR h.created_at <= @until::timestamptz)
             ORDER BY h.created_at
@@ -741,11 +780,18 @@ public sealed partial class TreasuryRepository
         report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    h.commission_amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
-                   0::numeric AS UnitPrice, 'عمولة تسليم نقدية' AS Description,
+                   0::numeric AS UnitPrice,
+                   button_name.name || ' — عمولة' AS Description,
                    'POSTED'::varchar AS Status,
                    'cash_handover_commission:' || h.id AS AuditKey
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'cash_handover')), ''),
+                                'تسليم نقدية') AS name
+            ) button_name ON true
             WHERE h.branch_id = @branchId AND h.commission_amount > 0
               AND h.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR h.created_at <= @until::timestamptz)
@@ -756,14 +802,23 @@ public sealed partial class TreasuryRepository
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                    a.amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
                    0::numeric AS UnitPrice,
-                   -- عمود الملاحظات: اسم الزر (صرف سلفة) + اسم الموظف + ملاحظات السلفة.
-                   'صرف سلفة — ' || CASE WHEN e.is_senior_management AND NOT @canViewSenior
-                                            THEN 'موظف إدارة عليا' ELSE e.name_ar END ||
-                       COALESCE(' — ' || NULLIF(TRIM(a.notes), ''), '') AS Description,
+                   -- عمود الملاحظات: اسم الزر + اسم الموظف + ملاحظات السلفة.
+                   button_name.name || ' — ' ||
+                       CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                            THEN 'موظف إدارة عليا' ELSE e.name_ar END ||
+                       COALESCE(' — ' || NULLIF(NULLIF(TRIM(a.notes), ''),
+                                                button_name.name), '')
+                       AS Description,
                    'POSTED'::varchar AS Status, 'employee_advance:' || a.id AS AuditKey
             FROM employee_advances a
             JOIN treasuries t ON t.id = a.treasury_id
             JOIN employees e ON e.id = a.employee_id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'employee_advance')), ''),
+                                'صرف سلفة') AS name
+            ) button_name ON true
             WHERE a.branch_id = @branchId AND a.created_at >= @openedAt
               AND a.status = 'posted'
               AND (@until::timestamptz IS NULL OR a.created_at <= @until::timestamptz)

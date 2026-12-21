@@ -226,4 +226,103 @@ public sealed class ShiftEditExpenseDocsTests : IClassFixture<TestDb>
             e => e.Description!.StartsWith("تسليم نقدية"));
         Assert.Contains("تسليم اختبار", handover.Description);
     }
+
+    /// <summary>
+    /// ملاحظات مصروفات الشفت: كل سطر يبدأ باسم زره وحده — المخصص أو
+    /// الحالي باسمه المخصص في الإعدادات — ثم البيان والملاحظات جنب
+    /// بعض بلا تكرار، وباقي الصيغة كما هي.
+    /// </summary>
+    [Fact]
+    public async Task Report_custom_button_expense_notes_show_button_description_and_notes()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("6");
+        var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "SED-S-6", NameAr = "مورد نقدي 6" });
+        var button = await _db.ExpenseButtons().SaveAsync(actor,
+            new ExpenseButtonDefinition
+            {
+                Name = "مصروفات أخرى للفرع",
+                AccountId = f.Chart["5300"].Id,
+                ShowDescription = true,
+                ShowAmount = true,
+                ShowTreasury = true,
+                ShowNotes = true,
+                DefaultSupplierId = supplier.Id
+            });
+
+        await _db.ExpenseButtons().CreateExpenseAsync(actor, button.Id,
+            new CustomExpenseInput
+            {
+                BranchId = f.Branch, Description = "بيان المصروف",
+                Notes = "ملاحظة المصروف", Amount = 120,
+                TreasuryId = f.TreasuryId, OnCredit = false
+            });
+        // بيان وملاحظات يطابقان اسم الزر: لا يتكرر الاسم ثلاث مرات.
+        await _db.ExpenseButtons().CreateExpenseAsync(actor, button.Id,
+            new CustomExpenseInput
+            {
+                BranchId = f.Branch, Description = "مصروفات أخرى للفرع",
+                Notes = "مصروفات أخرى للفرع", Amount = 50,
+                TreasuryId = f.TreasuryId, OnCredit = false
+            });
+        await _db.OperatingExpenses().CreateAsync(actor, new OperatingExpenseInput
+        {
+            BranchId = f.Branch, SupplierId = supplier.Id,
+            TreasuryId = f.TreasuryId, Notes = "ملاحظة بلا زر",
+            Lines = new List<OperatingExpenseLineInput>
+            {
+                new()
+                {
+                    AccountId = f.Chart["5300"].Id, Description = "بيان بلا زر",
+                    Quantity = 1, UnitPrice = 30
+                }
+            }
+        });
+        // أسماء مخصصة للأزرار الحالية في الإعدادات: تظهر في أول سطورها.
+        foreach (var (key, name) in new[]
+                 {
+                     (BuiltinExpenseButtons.Expense, "اسم زر المصروف"),
+                     (BuiltinExpenseButtons.EmployeeAdvance, "اسم زر السلفة"),
+                     (BuiltinExpenseButtons.CashHandover, "اسم زر التسليم")
+                 })
+            await _db.BuiltinButtons().SaveAsync(actor, new BuiltinButtonDefinition
+            { ButtonKey = key, CustomName = name });
+        await CreateAdvanceAsync(f, 300);
+        await CreateHandoverAsync(f, 400, commission: 10);
+
+        var report = await _db.TreasuryService().GetShiftReportAsync(actor, f.ShiftId);
+
+        var withDetails = Assert.Single(report.Expenses, e => e.Amount == 120m);
+        Assert.Equal(
+            "مصروفات أخرى للفرع — بيان المصروف — ملاحظة المصروف — " +
+            "الكمية: 1 — سعر الوحدة: 120.00 — مورد نقدي 6",
+            withDetails.Description);
+        var deduplicated = Assert.Single(report.Expenses, e => e.Amount == 50m);
+        Assert.Equal(
+            "مصروفات أخرى للفرع — الكمية: 1 — سعر الوحدة: 50.00 — مورد نقدي 6",
+            deduplicated.Description);
+        var withoutButton = Assert.Single(report.Expenses, e => e.Amount == 30m);
+        Assert.Equal(
+            "اسم زر المصروف — بيان بلا زر — ملاحظة بلا زر — " +
+            "الكمية: 1 — سعر الوحدة: 30.00 — مورد نقدي 6",
+            withoutButton.Description);
+        var advance = Assert.Single(report.Expenses, e => e.Amount == 300m);
+        Assert.Equal("اسم زر السلفة — موظف سلفة 6 — سلفة اختبار",
+            advance.Description);
+        var handover = Assert.Single(report.Expenses, e => e.Amount == 400m);
+        Assert.Equal("اسم زر التسليم — تسليم اختبار", handover.Description);
+        var commission = Assert.Single(report.Expenses, e => e.Amount == 10m);
+        Assert.Equal("اسم زر التسليم — عمولة", commission.Description);
+
+        // إعادة الأسماء الافتراضية حتى لا تتأثر اختبارات أخرى.
+        foreach (var key in new[]
+                 {
+                     BuiltinExpenseButtons.Expense,
+                     BuiltinExpenseButtons.EmployeeAdvance,
+                     BuiltinExpenseButtons.CashHandover
+                 })
+            await _db.BuiltinButtons().SaveAsync(actor, new BuiltinButtonDefinition
+            { ButtonKey = key, CustomName = null });
+    }
 }
