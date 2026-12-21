@@ -34,6 +34,9 @@ public sealed class AppSettings
     public string ThemeColor { get; set; } = "#0F766E";
     public string? PosReceiptFooter { get; set; }
     public bool AutoFollowUpOverdue { get; set; }
+    /// <summary>إظهار خلية «القناة» في شاشة متابعة العملاء — 0333. الافتراضي غير مفعّل،
+    /// فلا تظهر الخلية حتى تُفعَّل يدوياً من إعدادات الشركة وتحفظ المتابعة «اتصال».</summary>
+    public bool ShowFollowUpChannel { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public int Version { get; set; } = 1;

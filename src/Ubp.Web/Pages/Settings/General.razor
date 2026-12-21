@@ -111,6 +111,9 @@ else
                                Label="@T.T("settings.auto_invoice")" Disabled="@(!Can(ActionCodes.Edit))" />
                     <MudSwitch T="bool" @bind-Value="_model.AutoFollowUpOverdue" Color="Color.Primary"
                                Label="@T.T("settings.auto_follow_up")" Disabled="@(!Can(ActionCodes.Edit))" />
+                    <MudSwitch T="bool" @bind-Value="_model.ShowFollowUpChannel" Color="Color.Primary"
+                               Label="@T.T("settings.show_followup_channel")" Disabled="@(!Can(ActionCodes.Edit))" />
+                    <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("settings.show_followup_channel_hint")</MudText>
                 </div>
             </div>
 

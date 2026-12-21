@@ -42,6 +42,7 @@ public sealed class SettingsRepository : ISettingsRepository
                theme_color AS ThemeColor,
                pos_receipt_footer AS PosReceiptFooter,
                auto_follow_up_overdue AS AutoFollowUpOverdue,
+               show_followup_channel AS ShowFollowUpChannel,
                created_at AS CreatedAt, updated_at AS UpdatedAt, version AS Version
         FROM app_settings LIMIT 1
         """;
@@ -89,7 +90,8 @@ public sealed class SettingsRepository : ISettingsRepository
                 meter_unit_label = @MeterUnitLabel,
                 theme_color = @ThemeColor,
                 pos_receipt_footer = @PosReceiptFooter,
-                auto_follow_up_overdue = @AutoFollowUpOverdue
+                auto_follow_up_overdue = @AutoFollowUpOverdue,
+                show_followup_channel = @ShowFollowUpChannel
             WHERE id = @Id AND version = @Version
             RETURNING id AS Id, company_name AS CompanyName, logo_url AS LogoUrl,
                       default_language AS DefaultLanguage, date_format AS DateFormat,
@@ -114,6 +116,7 @@ public sealed class SettingsRepository : ISettingsRepository
                       theme_color AS ThemeColor,
                       pos_receipt_footer AS PosReceiptFooter,
                       auto_follow_up_overdue AS AutoFollowUpOverdue,
+               show_followup_channel AS ShowFollowUpChannel,
                       created_at AS CreatedAt, updated_at AS UpdatedAt, version AS Version
             """;
 

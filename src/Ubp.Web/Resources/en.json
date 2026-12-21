@@ -1355,6 +1355,8 @@
   "settings.allow_negative_stock_hint": "When disabled, any issue or transfer that would drop an item below zero in a warehouse is rejected.",
   "settings.appointment_slot": "Appointment Slot",
   "settings.auto_follow_up": "Auto Follow-up",
+  "settings.show_followup_channel": "Show channel cell in customer follow-ups",
+  "settings.show_followup_channel_hint": "When off, the channel cell is hidden on the customer follow-ups screen and follow-ups are saved with the default value “Call”.",
   "settings.auto_invoice": "Auto Invoice on Delivery",
   "settings.block_expired": "Block Expired Issue",
   "settings.booking_due_days": "Booking Due Days",

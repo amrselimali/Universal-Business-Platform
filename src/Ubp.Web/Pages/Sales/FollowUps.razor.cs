@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Ubp.Application.Services;
 using Ubp.Core.Models;
-using Ubp.Core.Paging;
 using Ubp.Core.Security;
 using Ubp.Web.Services;
 
@@ -11,13 +10,16 @@ namespace Ubp.Web.Pages.Sales;
 public partial class FollowUps
 {
     [Inject] private FollowUpService FollowUpApi { get; set; } = default!;
-    [Inject] private PartnerService Partners { get; set; } = default!;
+    [Inject] private LookupService Lookup { get; set; } = default!;
+    [Inject] private SettingsService Settings { get; set; } = default!;
     [Inject] private BranchService BranchApi { get; set; } = default!;
     [Inject] private IDisplayFormatter Fmt { get; set; } = default!;
     [Inject] private IDialogService Dialogs { get; set; } = default!;
 
     private IReadOnlyList<FollowUp> _items = Array.Empty<FollowUp>();
-    private IReadOnlyList<Partner> _customers = Array.Empty<Partner>();
+    private Partner? _selectedCustomer;
+    /// <summary>إظهار خلية القناة من إعدادات الشركة — الافتراضي غير مفعّل (0333).</summary>
+    private bool _showChannel;
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private FollowUpInput _input = new();
     private DateTime? _dueDate;
@@ -35,10 +37,11 @@ public partial class FollowUps
     {
         _from ??= Fmt.Today;
         _to ??= Fmt.Today;
-        _customers = (await Partners.ListAsync(Actor!, PartnerKind.Customer,
-            new PageRequest { Page = 1, PageSize = 50 }, null)).Items;
-        // نموذج الإضافة يبدأ فارغًا بالكامل (العميل والتاريخ والملاحظة).
+        _showChannel = (await Settings.GetAsync()).ShowFollowUpChannel;
+        // نموذج الإضافة يبدأ فارغًا بالكامل (العميل والتاريخ والملاحظة)،
+        // والقناة بقيمتها الافتراضية «اتصال» سواء ظهرت الخلية أم لا.
         _input.CustomerId = Guid.Empty;
+        _input.Channel = FollowUpChannels.Call;
         _branches = await BranchApi.OptionsAsync(Actor!);
         // الافتراضي: الفروع المصرح بها/المربوطة للمستخدم (لكل الفروع في حالة المدير العام).
         _branchIds = _branches.Select(b => b.Id).ToHashSet();
@@ -81,6 +84,37 @@ public partial class FollowUps
         await ReloadAsync();
     }
 
+    /// <summary>بحث خلية العميل بنفس آلية نقطة البيع: اسم/هاتف/كود أثناء الكتابة.</summary>
+    private async Task<IEnumerable<Partner>> SearchCustomersForAutocomplete(
+        string? search, CancellationToken ct) =>
+        await Lookup.PartnersAsync(Actor!, PartnerKind.Customer, search, ct);
+
+    private static string CustomerLabel(Partner? customer)
+    {
+        if (customer is null) return "";
+        var label = $"{customer.Code} — {customer.NameAr}";
+        if (!string.IsNullOrWhiteSpace(customer.Phone)) label += $" — {customer.Phone}";
+        return label;
+    }
+
+    private void OnCustomerPicked(Partner? customer)
+    {
+        _selectedCustomer = customer;
+        _input.CustomerId = customer?.Id ?? Guid.Empty;
+    }
+
+    private async Task OnFromChanged(DateTime? value)
+    {
+        _from = value;
+        await ReloadAsync();
+    }
+
+    private async Task OnToChanged(DateTime? value)
+    {
+        _to = value;
+        await ReloadAsync();
+    }
+
     private async Task AddAsync() => await RunAsync(async () =>
     {
         if (_input.CustomerId == Guid.Empty || _dueDate is null)
@@ -91,11 +125,14 @@ public partial class FollowUps
         _busy = true;
         try
         {
+            // الخلية مخفية من إعدادات الشركة: تحفظ المتابعة «اتصال» دائماً.
+            if (!_showChannel) _input.Channel = FollowUpChannels.Call;
             _input.DueAt = Fmt.At(_dueDate ?? Fmt.Today, TimeSpan.FromHours(10));
             await FollowUpApi.CreateAsync(Actor!, _input);
 
             // بعد التسجيل: تفريغ النموذج بالكامل إلى القيم الافتراضية.
             _input = new FollowUpInput { CustomerId = Guid.Empty };
+            _selectedCustomer = null;
             _dueDate = null;
             await ReloadAsync();
             ShowSuccess("common.saved");

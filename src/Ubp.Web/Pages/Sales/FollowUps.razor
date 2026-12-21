@@ -18,30 +18,34 @@ else
 
     <MudPaper Elevation="0" Class="ubp-card mb-4">
         <div class="ubp-form-grid">
-            <MudSelect T="Guid" @bind-Value="_input.CustomerId" Label="@T.T("sales.customer")"
-                       Variant="Variant.Outlined">
-                @foreach (var customer in _customers)
-                {
-                    <MudSelectItem T="Guid" Value="@customer.Id">@customer.NameAr</MudSelectItem>
-                }
-            </MudSelect>
-            <MudSelect T="string" @bind-Value="_input.Channel" Label="@T.T("sales.channel")"
-                       Variant="Variant.Outlined">
-                <MudSelectItem T="string" Value="@FollowUpChannels.Call">@T.T("sales.channel_call")</MudSelectItem>
-                <MudSelectItem T="string" Value="@FollowUpChannels.WhatsApp">WhatsApp</MudSelectItem>
-                <MudSelectItem T="string" Value="@FollowUpChannels.Sms">SMS</MudSelectItem>
-                <MudSelectItem T="string" Value="@FollowUpChannels.Visit">@T.T("sales.channel_visit")</MudSelectItem>
-            </MudSelect>
+            @* خلية العميل بنفس آلية بحث نقطة البيع: بحث بالاسم/الهاتف/الكود أثناء الكتابة. *@
+            <MudAutocomplete T="Partner" Value="_selectedCustomer" ValueChanged="OnCustomerPicked"
+                             SearchFunc="SearchCustomersForAutocomplete" ToStringFunc="CustomerLabel"
+                             Label="@T.T("sales.customer")"
+                             Placeholder="@T.T("pos.search_customer")" Adornment="Adornment.Start"
+                             AdornmentIcon="@Icons.Material.Filled.Search"
+                             Variant="Variant.Outlined" DebounceInterval="350"
+                             MinCharacters="1" ResetValueOnEmptyText="true" CoerceValue="true" />
+            @if (_showChannel)
+            {
+                <MudSelect T="string" @bind-Value="_input.Channel" Label="@T.T("sales.channel")"
+                           Variant="Variant.Outlined">
+                    <MudSelectItem T="string" Value="@FollowUpChannels.Call">@T.T("sales.channel_call")</MudSelectItem>
+                    <MudSelectItem T="string" Value="@FollowUpChannels.WhatsApp">WhatsApp</MudSelectItem>
+                    <MudSelectItem T="string" Value="@FollowUpChannels.Sms">SMS</MudSelectItem>
+                    <MudSelectItem T="string" Value="@FollowUpChannels.Visit">@T.T("sales.channel_visit")</MudSelectItem>
+                </MudSelect>
+            }
             <MudDatePicker @bind-Date="_dueDate" Label="@T.T("sales.followup_due")"
                            Variant="Variant.Outlined" />
             <MudTextField @bind-Value="_input.Note" Label="@T.T("common.notes")"
                           Variant="Variant.Outlined" MaxLength="500" />
-        </div>
-        <div class="ubp-toolbar mt-2">
             @if (Can(ActionCodes.Create))
             {
-                <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="AddAsync"
-                           Disabled="_busy">@T.T("common.add")</MudButton>
+                <div style="display:flex;align-items:center">
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="AddAsync"
+                               Disabled="_busy">@T.T("common.add")</MudButton>
+                </div>
             }
         </div>
     </MudPaper>
@@ -63,10 +67,10 @@ else
                           DebounceInterval="350" OnDebounceIntervalElapsed="ReloadAsync"
                           Variant="Variant.Outlined" Margin="Margin.Dense" Class="ubp-search"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" />
-            <MudDatePicker @bind-Date="_from" Label="@T.T("sales.followup_due_from")"
+            <MudDatePicker Date="_from" DateChanged="OnFromChanged" Label="@T.T("sales.followup_due_from")"
                            Variant="Variant.Outlined" Margin="Margin.Dense" DateFormat="yyyy-MM-dd"
                            Editable="true" />
-            <MudDatePicker @bind-Date="_to" Label="@T.T("sales.followup_due_to")"
+            <MudDatePicker Date="_to" DateChanged="OnToChanged" Label="@T.T("sales.followup_due_to")"
                            Variant="Variant.Outlined" Margin="Margin.Dense" DateFormat="yyyy-MM-dd"
                            Editable="true" />
             <MudSelect T="string?" Value="_status" Label="@T.T("common.status")"
@@ -76,7 +80,6 @@ else
                 <MudSelectItem T="string?" Value="@FollowUpStatuses.Done">@T.T("sales.followup_done")</MudSelectItem>
                 <MudSelectItem T="string?" Value="@FollowUpStatuses.Cancelled">@T.T("sales.followup_cancelled")</MudSelectItem>
             </MudSelect>
-            <MudButton Variant="Variant.Text" OnClick="ReloadAsync">@T.T("common.refresh")</MudButton>
         </div>
 
         <MudTable Items="_items" Dense="true" Hover="true" Striped="true" Elevation="0"

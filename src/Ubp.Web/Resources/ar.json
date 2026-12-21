@@ -1355,6 +1355,8 @@
   "settings.allow_negative_stock_hint": "عند التعطيل يُرفض أي صرف أو تحويل يجعل رصيد الصنف في المخزن أقل من صفر.",
   "settings.appointment_slot": "مدة الموعد (دقيقة)",
   "settings.auto_follow_up": "متابعة تلقائية للمتأخر",
+  "settings.show_followup_channel": "إظهار خلية القناة في متابعة العملاء",
+  "settings.show_followup_channel_hint": "عند إطفائه لا تظهر خلية القناة في شاشة متابعة العملاء وتحفظ المتابعة بالقيمة الافتراضية «اتصال».",
   "settings.auto_invoice": "فاتورة تلقائية عند التنفيذ",
   "settings.block_expired": "منع صرف المنتهي",
   "settings.booking_due_days": "استحقاق الحجز (يوم)",

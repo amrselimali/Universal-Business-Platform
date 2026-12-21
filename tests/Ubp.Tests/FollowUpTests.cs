@@ -48,6 +48,46 @@ public sealed class FollowUpTests : IClassFixture<TestDb>
     }
 
     [Fact]
+    public async Task Channel_cell_setting_defaults_off_and_hidden_save_keeps_call_default()
+    {
+        var actor = await _db.AdminActorAsync();
+        var (_, _, _, customer) = await SetupAsync("CH");
+
+        // الافتراضي غير مفعّل للظهور (0333).
+        var settings = await _db.SettingsRepo.GetAsync();
+        Assert.NotNull(settings);
+        settings!.ShowFollowUpChannel = false;
+        settings = await _db.SettingsRepo.UpdateAsync(settings);
+        Assert.False(settings!.ShowFollowUpChannel);
+
+        // الحفظ بلا ظهور الخلية: القيمة الافتراضية «اتصال».
+        var hidden = await _db.FollowUps().CreateAsync(actor, new FollowUpInput
+        {
+            CustomerId = customer.Id, DueAt = DateTimeOffset.Now.AddDays(1),
+            Note = "قناة مخفية"
+        });
+        Assert.Equal(FollowUpChannels.Call, hidden.Channel);
+
+        // التفعيل يدوياً من إعدادات الشركة يحفظ، وقيمة مسجلة سلفاً لا تضيع.
+        settings.ShowFollowUpChannel = true;
+        settings = await _db.SettingsRepo.UpdateAsync(settings);
+        Assert.True(settings!.ShowFollowUpChannel);
+        var shown = await _db.FollowUps().CreateAsync(actor, new FollowUpInput
+        {
+            CustomerId = customer.Id, Channel = FollowUpChannels.WhatsApp,
+            DueAt = DateTimeOffset.Now.AddDays(1), Note = "قناة ظاهرة"
+        });
+        Assert.Equal(FollowUpChannels.WhatsApp, shown.Channel);
+
+        // الإطفاء ثانية لا يمس القيم المسجلة.
+        settings.ShowFollowUpChannel = false;
+        await _db.SettingsRepo.UpdateAsync(settings);
+        var rows = await _db.FollowUps().ListAsync(actor, null);
+        Assert.Contains(rows, f => f.Id == shown.Id && f.Channel == FollowUpChannels.WhatsApp);
+        Assert.Contains(rows, f => f.Id == hidden.Id && f.Channel == FollowUpChannels.Call);
+    }
+
+    [Fact]
     public async Task Overdue_bookings_generate_followups_once()
     {
         var actor = await _db.AdminActorAsync();
