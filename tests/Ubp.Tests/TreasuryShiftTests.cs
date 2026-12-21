@@ -144,6 +144,49 @@ public sealed class TreasuryShiftTests : IClassFixture<TestDb>
         Assert.Equal(ShiftStatuses.Closed, closed.Status);
     }
 
+    [Fact]
+    public async Task Close_shift_next_day_schedule_setting_is_per_branch_and_defaults_on()
+    {
+        var actor = await _db.AdminActorAsync();
+        var service = _db.TreasuryService();
+        var f = await SetupAsync("NDOFF");
+
+        // الافتراضي مفعّل كما كان قبل الإعداد — 0329.
+        var branch = (await _db.BranchRepo.GetAsync(f.Branch))!;
+        Assert.True(branch.RequireNextDayScheduleBeforeShiftClose);
+        Assert.True(await _db.TreasuryRepo
+            .BranchRequiresNextDayScheduleBeforeShiftCloseAsync(f.Branch));
+
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        {
+            Code = "TS-E-NDOFF", NameAr = "موظف إدارة وقت بلا دوام", BranchId = f.Branch
+        }, actor.UserId);
+        await new PayrollFoundationRepository(_db.Factory).SaveProfileAsync(employeeId,
+            new PayrollEmployeeProfileInput { TimeManagementEnabled = true });
+
+        // مفعّل: الإقفال اليدوي ممنوع بلا موعد/إجازة لليوم التالي.
+        var shift = await service.OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = f.Branch });
+        var blocked = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            service.CloseShiftAsync(actor, shift.Id));
+        Assert.Equal("validation.shift_employees_next_day_schedule", blocked.Code);
+
+        // إطفاء الإعداد لهذا الفرع وحده: يقفل يدوياً بلا دوام اليوم التالي.
+        await _db.BranchRepo.UpdateAsync(f.Branch, branch.Version, new BranchInput
+        {
+            Code = branch.Code, NameAr = branch.NameAr, NameEn = branch.NameEn,
+            Address = branch.Address, Phone = branch.Phone, IsActive = true,
+            RequireConfirmedBookingForExecution = branch.RequireConfirmedBookingForExecution,
+            RequireNextDayScheduleBeforeShiftClose = false,
+            CustomFields = branch.CustomFields
+        });
+        Assert.False(await _db.TreasuryRepo
+            .BranchRequiresNextDayScheduleBeforeShiftCloseAsync(f.Branch));
+        var closed = await service.CloseShiftAsync(actor, shift.Id);
+        Assert.Equal(ShiftStatuses.Closed, closed.Status);
+    }
+
     /// <summary>
     /// عجز العدّ (−10) عند اعتماد المراجعة: مدين الافتراضي employee_penalties (12.3)
     /// لا حساب العجز/الزيادة (5490) — ذاك للزيادة فقط؛ ودائن حساب الخزينة. وقبل الاعتماد

@@ -28,6 +28,12 @@
             <MudText Typo="Typo.caption" Class="ubp-muted">
                 @T.T("branches.require_confirmed_booking_hint")
             </MudText>
+            <MudSwitch @bind-Value="_input.RequireNextDayScheduleBeforeShiftClose"
+                       Label="@T.T("branches.require_next_day_schedule")"
+                       Color="Color.Primary" Class="mt-3" />
+            <MudText Typo="Typo.caption" Class="ubp-muted">
+                @T.T("branches.require_next_day_schedule_hint")
+            </MudText>
 
             @if (_fields.Count > 0)
             {

@@ -374,6 +374,8 @@
   "branches.settings_title": "Branch settings",
   "branches.require_confirmed_booking": "Require a confirmed booking before executing a service",
   "branches.require_confirmed_booking_hint": "When enabled, a reserved service can only be executed if a confirmed booking exists for the same customer with the same employee on the same day; when disabled, execution is accepted without that requirement.",
+  "branches.require_next_day_schedule": "Require next-day schedule before closing a shift",
+  "branches.require_next_day_schedule_hint": "When enabled, a shift in this branch cannot be closed manually unless every active time-managed employee has an appointment or leave on the next day; when disabled, the shift closes without that requirement. Automatic closing is not affected.",
   "branches.delete_confirm": "Branch '{0}' will be deleted or deactivated if in use. Continue?",
   "branches.edit": "Edit Branch",
   "branches.hint": "Manage company branches. Deleting a branch in use automatically deactivates it.",

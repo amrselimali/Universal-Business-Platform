@@ -118,6 +118,9 @@ public partial interface ITreasuryRepository : IShiftGate
     /// <summary>موظفو الفرع النشطون بلا موعد أو إجازة تغطي الفترة المحددة (لإغلاق الشفت).</summary>
     Task<IReadOnlyList<string>> ListEmployeesWithoutDayScheduleAsync(Guid branchId,
         DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default);
+    /// <summary>هل يشترط الفرع دوام اليوم التالي قبل إقفال الشفت اليدوي؟ (إعداد الفرع — 0329)</summary>
+    Task<bool> BranchRequiresNextDayScheduleBeforeShiftCloseAsync(Guid branchId,
+        CancellationToken ct = default);
 
     /// <summary>أرصدة افتتاح الشفت للفرع: مرحل من الحسابات + تحت المراجعة + عدادات الأجهزة.</summary>
     Task<ShiftOpeningBalances> GetShiftOpeningBalancesAsync(Guid branchId,

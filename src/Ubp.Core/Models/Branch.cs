@@ -11,6 +11,8 @@ public sealed class Branch
     public bool IsActive { get; set; } = true;
     /// <summary>يشترط حجزاً مؤكداً للعميل مع الموظف في نفس اليوم قبل تنفيذ الخدمة — 0213.</summary>
     public bool RequireConfirmedBookingForExecution { get; set; }
+    /// <summary>يشترط دوام/موعد اليوم التالي لموظفي إدارة الوقت قبل إقفال الشفت اليدوي — 0329. افتراضياً مفعّل كما كان.</summary>
+    public bool RequireNextDayScheduleBeforeShiftClose { get; set; } = true;
     public Dictionary<string, object?> CustomFields { get; set; } = new();
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -26,5 +28,6 @@ public sealed class BranchInput
     public string? Phone { get; set; }
     public bool IsActive { get; set; } = true;
     public bool RequireConfirmedBookingForExecution { get; set; }
+    public bool RequireNextDayScheduleBeforeShiftClose { get; set; } = true;
     public Dictionary<string, object?> CustomFields { get; set; } = new();
 }

@@ -19,8 +19,8 @@ public sealed partial class BranchRepository
     public async Task<Branch> CreateAsync(BranchInput input, CancellationToken ct = default)
     {
         const string sql = """
-            INSERT INTO branches (code, name_ar, name_en, address, phone, is_active, require_confirmed_booking_for_execution, custom_fields)
-            VALUES (@Code, @NameAr, @NameEn, @Address, @Phone, @IsActive, @RequireConfirmedBookingForExecution, CAST(@CustomFields AS jsonb))
+            INSERT INTO branches (code, name_ar, name_en, address, phone, is_active, require_confirmed_booking_for_execution, require_next_day_schedule_before_shift_close, custom_fields)
+            VALUES (@Code, @NameAr, @NameEn, @Address, @Phone, @IsActive, @RequireConfirmedBookingForExecution, @RequireNextDayScheduleBeforeShiftClose, CAST(@CustomFields AS jsonb))
             RETURNING id
             """;
         await using var connection = await _factory.OpenAsync(ct);
@@ -28,7 +28,7 @@ public sealed partial class BranchRepository
         {
             input.Code, input.NameAr, input.NameEn, input.Address, input.Phone, input.IsActive,
             input.RequireConfirmedBookingForExecution,
-
+            input.RequireNextDayScheduleBeforeShiftClose,
             CustomFields = JsonSerializer.Serialize(input.CustomFields)
         }, cancellationToken: ct));
         return (await GetAsync(id, ct))!;
@@ -41,6 +41,7 @@ public sealed partial class BranchRepository
                 code = @Code, name_ar = @NameAr, name_en = @NameEn, address = @Address,
                 phone = @Phone, is_active = @IsActive,
                 require_confirmed_booking_for_execution = @RequireConfirmedBookingForExecution,
+                require_next_day_schedule_before_shift_close = @RequireNextDayScheduleBeforeShiftClose,
                 custom_fields = CAST(@CustomFields AS jsonb)
             WHERE id = @id AND version = @version
             RETURNING id
@@ -50,6 +51,7 @@ public sealed partial class BranchRepository
         {
             id, version, input.Code, input.NameAr, input.NameEn, input.Address, input.Phone,
             input.IsActive, input.RequireConfirmedBookingForExecution,
+            input.RequireNextDayScheduleBeforeShiftClose,
             CustomFields = JsonSerializer.Serialize(input.CustomFields)
         }, cancellationToken: ct));
         return updated is null ? null : await GetAsync(id, ct);
@@ -87,6 +89,7 @@ public sealed partial class BranchRepository
         Id = row.Id, Code = row.Code, NameAr = row.NameAr, NameEn = row.NameEn,
         Address = row.Address, Phone = row.Phone, IsActive = row.IsActive,
         RequireConfirmedBookingForExecution = row.RequireConfirmedBookingForExecution,
+        RequireNextDayScheduleBeforeShiftClose = row.RequireNextDayScheduleBeforeShiftClose,
         CustomFields = string.IsNullOrWhiteSpace(row.CustomFieldsJson)
             ? new() : JsonSerializer.Deserialize<Dictionary<string, object?>>(row.CustomFieldsJson) ?? new(),
         CreatedAt = row.CreatedAt, UpdatedAt = row.UpdatedAt, Version = row.Version
@@ -102,6 +105,7 @@ public sealed partial class BranchRepository
         public string? Phone { get; set; }
         public bool IsActive { get; set; }
         public bool RequireConfirmedBookingForExecution { get; set; }
+        public bool RequireNextDayScheduleBeforeShiftClose { get; set; } = true;
         public string? CustomFieldsJson { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }

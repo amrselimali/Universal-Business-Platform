@@ -37,4 +37,18 @@ public sealed partial class TreasuryRepository
             cancellationToken: ct));
         return names.ToList();
     }
+
+    /// <summary>
+    /// إعداد الفرع «اشتراط دوام اليوم التالي قبل إقفال الشفت» — 0329.
+    /// فرع غير موجود يُعامل كمفعّل (السلوك الأصلي) احتياطاً.
+    /// </summary>
+    public async Task<bool> BranchRequiresNextDayScheduleBeforeShiftCloseAsync(Guid branchId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var required = await connection.ExecuteScalarAsync<bool?>(new CommandDefinition(
+            "SELECT require_next_day_schedule_before_shift_close FROM branches WHERE id = @branchId",
+            new { branchId }, cancellationToken: ct));
+        return required ?? true;
+    }
 }
