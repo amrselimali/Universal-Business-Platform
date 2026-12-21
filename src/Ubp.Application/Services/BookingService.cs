@@ -19,13 +19,14 @@ public sealed partial class BookingService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly BranchLinkGuard? _branchLinks;
 
     public BookingService(IBookingRepository bookings, ISettingsService settings,
         PermissionService permissions, AuditService audit, IReservationRepository reservations,
-        SeniorVisibilityGuard? seniorGuard = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
     {
         _bookings = bookings; _settings = settings; _permissions = permissions; _audit = audit;
-        _reservations = reservations; _seniorGuard = seniorGuard;
+        _reservations = reservations; _seniorGuard = seniorGuard; _branchLinks = branchLinks;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -55,7 +56,13 @@ public sealed partial class BookingService
                      .Where(id => id is { } e && e != Guid.Empty)
                      .Select(id => id!.Value).Distinct())
             if (!already.Contains(employeeId))
+            {
                 await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
+                // موعد/حجز في فرع غير مرتبط بالموظف يُرفض — 0327.
+                if (_branchLinks is not null)
+                    await _branchLinks.EnsureEmployeeLinkedAsync(
+                        employeeId, input.BranchId, ct);
+            }
     }
 
     public async Task<PagedResult<Booking>> ListAsync(ActorContext actor, BookingFilter filter,

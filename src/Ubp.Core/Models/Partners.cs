@@ -17,6 +17,8 @@ public sealed class Partner
     public string ScopeType { get; set; } = "COMPANY";
     public Guid? BranchId { get; set; }
     public string? BranchName { get; set; }
+    /// <summary>الفروع المحددة المرتبطة (عميل/دكتور خارجي) — 0327.</summary>
+    public Guid[] BranchIds { get; set; } = Array.Empty<Guid>();
     public string? Phone { get; set; }
     public string? Phone2 { get; set; }
     public string? WhatsAppPhone { get; set; }
@@ -58,6 +60,8 @@ public sealed class PartnerInput
     public Guid? CategoryId { get; set; }
     public string ScopeType { get; set; } = "COMPANY";
     public Guid? BranchId { get; set; }
+    /// <summary>فروع محددة متعددة عند نطاق الفرع؛ الأول يبقى branch_id — 0327.</summary>
+    public List<Guid> BranchIds { get; set; } = new();
     public string? Phone { get; set; }
     public string? Phone2 { get; set; }
     public string? WhatsAppPhone { get; set; }

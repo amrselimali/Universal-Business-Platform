@@ -32,6 +32,7 @@ public partial class PartnerDialog
     private readonly Dictionary<string, string?> _values = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<BalanceRow> _balances = new();
     private bool _busy;
+    private IReadOnlyCollection<Guid> _branchIds = Array.Empty<Guid>();
     private bool _canUseCompanyScope;
     private bool _canAddOpeningBalances;
     private bool _noOpeningBalance;
@@ -73,6 +74,8 @@ public partial class PartnerDialog
             _input.ScopeType = "BRANCH";
             _input.BranchId = actor.CurrentBranchId ?? _branches.FirstOrDefault()?.Id
                               ?? actor.AllowedBranchIds.FirstOrDefault();
+            _branchIds = _input.BranchId is { } firstBranch
+                ? new[] { firstBranch } : Array.Empty<Guid>();
             await RefreshNextCodeAsync(actor);
             return;
         }
@@ -81,11 +84,14 @@ public partial class PartnerDialog
         {
             Code = Model.Code, NameAr = Model.NameAr, NameEn = Model.NameEn,
             CategoryId = Model.CategoryId, ScopeType = Model.ScopeType, BranchId = Model.BranchId,
+            BranchIds = Model.BranchIds.ToList(),
             Phone = Model.Phone, Phone2 = Model.Phone2, WhatsAppPhone = Model.WhatsAppPhone,
             Email = Model.Email, Address = Model.Address,
             TaxNumber = Model.TaxNumber, CreditLimit = Model.CreditLimit, Notes = Model.Notes,
             IsActive = Model.IsActive, IsExternalDoctor = Model.IsExternalDoctor
         };
+        _branchIds = Model.BranchIds.Length > 0 ? Model.BranchIds.ToList()
+            : Model.BranchId is { } modelBranch ? new[] { modelBranch } : Array.Empty<Guid>();
         foreach (var pair in Model.CustomFields)
             _values[pair.Key] = pair.Value?.ToString();
     }
@@ -105,6 +111,15 @@ public partial class PartnerDialog
         _input.ScopeType = scopeType == "COMPANY" && _canUseCompanyScope ? "COMPANY" : "BRANCH";
         if (_input.ScopeType == "BRANCH" && _input.BranchId is null)
             _input.BranchId = _branches.FirstOrDefault()?.Id;
+        await RefreshNextCodeAsync();
+    }
+
+    private async Task OnBranchesChanged(IEnumerable<Guid> values)
+    {
+        _branchIds = values.ToList();
+        _input.BranchIds = _branchIds.ToList();
+        _input.BranchId = _branchIds.FirstOrDefault() is var first && first != Guid.Empty
+            ? first : null;
         await RefreshNextCodeAsync();
     }
 
@@ -238,6 +253,7 @@ public partial class PartnerDialog
         try
         {
             var actor = await UserContext.RequireAsync();
+            _input.BranchIds = _branchIds.ToList();
             _input.CustomFields = _values.ToDictionary(p => p.Key, p => (object?)p.Value);
         _input.NoOpeningBalance = isNewCustomer ? _noOpeningBalance : null;
             _input.OpeningBalances = withBalances

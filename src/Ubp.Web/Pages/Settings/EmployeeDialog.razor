@@ -46,7 +46,7 @@
                         </MudSelectItem>
                     }
                 </MudSelect>
-                <MudSelect T="Guid?" Value="_input.BranchId" Label="الفرع"
+                <MudSelect T="Guid?" Value="_input.BranchId" Label="@T.T("settings.employee_primary_branch")"
                            Variant="Variant.Outlined" Clearable="@(_branches.Count > 1)"
                            Disabled="@(_branches.Count <= 1)"
                            ValueChanged="OnBranchChanged"
@@ -54,6 +54,16 @@
                     @foreach (var branch in _branches)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="Guid" SelectedValues="_additionalBranchIds" MultiSelection="true"
+                           Label="@T.T("settings.employee_additional_branches")"
+                           Variant="Variant.Outlined" Clearable="true"
+                           HelperText="@T.T("settings.employee_additional_branches_hint")"
+                           SelectedValuesChanged="OnAdditionalBranchesChanged">
+                    @foreach (var branch in _branches.Where(b => b.Id != _input.BranchId))
+                    {
+                        <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
                     }
                 </MudSelect>
                 <MudDatePicker @bind-Date="_hireDate" Label="@T.T("settings.hire_date")"
@@ -107,6 +117,7 @@
     private DateTime? _hireDate;
     private bool _busy;
     private bool _canViewSenior;
+    private IReadOnlyCollection<Guid> _additionalBranchIds = Array.Empty<Guid>();
     private string? _nextCode;
     private string? _error;
 
@@ -145,9 +156,11 @@
             IsServiceExecutor = Model.IsServiceExecutor,
             IsSeniorManagement = Model.IsSeniorManagement, Notes = Model.Notes,
             IsActive = Model.IsActive, TreatmentAccountId = Model.TreatmentAccountId,
-            BranchId = Model.BranchId, ManualSortCode = Model.ManualSortCode
+            BranchId = Model.BranchId, BranchIds = Model.BranchIds.ToList(),
+            ManualSortCode = Model.ManualSortCode
         };
         _hireDate = Model.HireDate;
+        _additionalBranchIds = Model.BranchIds.Where(b => b != Model.BranchId).ToList();
     }
 
     /// <summary>يُحدِّث معاينة الكود الآلي عند تغيير فرع الموظف (للإضافة فقط).</summary>
@@ -159,6 +172,9 @@
         if (actor is null) return;
         _nextCode = await MasterData.NextEmployeeCodeAsync(actor, branchId);
     }
+
+    private void OnAdditionalBranchesChanged(IEnumerable<Guid> values) =>
+        _additionalBranchIds = values.ToList();
 
     private string RoleName(Role role) =>
         T.Language == "en" && !string.IsNullOrWhiteSpace(role.NameEn) ? role.NameEn! : role.NameAr;
@@ -182,6 +198,7 @@
         {
             var actor = await UserContext.RequireAsync();
             _input.HireDate = _hireDate;
+            _input.BranchIds = _additionalBranchIds.ToList();
             var saved = await MasterData.SaveEmployeeAsync(actor, Model?.Id,
                 Model?.Version ?? 0, _input);
             MudDialog.Close(DialogResult.Ok(saved));

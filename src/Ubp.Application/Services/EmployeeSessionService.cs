@@ -16,13 +16,14 @@ public sealed class EmployeeSessionService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly BranchLinkGuard? _branchLinks;
 
     public EmployeeSessionService(IEmployeeSessionRepository sessions,
         ITreasuryRepository treasury, PermissionService permissions, AuditService audit,
-        SeniorVisibilityGuard? seniorGuard = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
     {
         _sessions = sessions; _treasury = treasury; _permissions = permissions; _audit = audit;
-        _seniorGuard = seniorGuard;
+        _seniorGuard = seniorGuard; _branchLinks = branchLinks;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -43,6 +44,8 @@ public sealed class EmployeeSessionService
             throw new ValidationAppException("validation.required_fields");
         BranchScope.Ensure(actor, input.BranchId);
         await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
+        if (_branchLinks is not null)
+            await _branchLinks.EnsureEmployeeLinkedAsync(input.EmployeeId, input.BranchId, ct);
 
         var session = await _sessions.CreateAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_sessions", session.Id.ToString(), "INSERT", null,

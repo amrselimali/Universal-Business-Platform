@@ -3722,5 +3722,13 @@
   "action.view_senior_management": "عرض موظفي الإدارة العليا",
   "settings.senior_management_hidden": "موظف إدارة عليا (محجوب)",
   "employee.senior_management": "موظف إدارة عليا",
-  "payroll.register_includes_hidden": "الإجمالي يشمل موظفين محجوبين"
+  "payroll.register_includes_hidden": "الإجمالي يشمل موظفين محجوبين",
+  "settings.employee_primary_branch": "الفرع الأساسي (المرتبات والحضور)",
+  "settings.employee_additional_branches": "فروع عمل إضافية",
+  "settings.employee_additional_branches_hint": "يظهر فيها للتنفيذ والعمليات؛ الأساسي داخل المجموعة تلقائياً",
+  "partners.branch_links": "الفروع المرتبطة",
+  "partners.branch_links_hint": "فروع محددة متعددة يظهر فيها العميل/الدكتور الخارجي",
+  "validation.employee_branch_not_linked": "الموظف غير مرتبط بهذا الفرع",
+  "validation.customer_branch_not_linked": "الدكتور الخارجي غير مرتبط بهذا الفرع",
+  "validation.branch_unlink_blocked": "لا يمكن إلغاء ربط الفرع: توجد مواعيد مستقبلية أو شفت مفتوح أو دوام قادم فيه"
 }

@@ -97,6 +97,9 @@ public sealed partial class PartnerRepository : IPartnerRepository
             p.category_id AS CategoryId,
             (SELECT c.name_ar FROM {category} c WHERE c.id = p.category_id) AS CategoryName,
             p.scope_type AS ScopeType, p.branch_id AS BranchId,
+            {(kind == PartnerKind.Customer
+                ? "COALESCE((SELECT array_agg(cb.branch_id) FROM customer_branches cb WHERE cb.customer_id = p.id), ARRAY[]::uuid[]) AS BranchIds,"
+                : "ARRAY[]::uuid[] AS BranchIds,")}
             (SELECT b.name_ar FROM branches b WHERE b.id = p.branch_id) AS BranchName,
             p.phone AS Phone, p.phone2 AS Phone2, p.whatsapp_phone AS WhatsAppPhone,
             p.email AS Email, p.address AS Address, p.tax_number AS TaxNumber,
@@ -115,7 +118,10 @@ public sealed partial class PartnerRepository : IPartnerRepository
         if (categoryId.HasValue) where.Add("p.category_id = @categoryId");
         // أطراف نطاق الشركة تظهر في كل الفروع، والمقيّدة بالفرع حسب الفلتر المختار.
         if (branchIds is not null)
-            where.Add("(p.scope_type = 'COMPANY' OR p.branch_id = ANY(@branchIds))");
+            where.Add(kind == PartnerKind.Customer
+                ? "(p.scope_type = 'COMPANY' OR EXISTS (SELECT 1 FROM customer_branches cb " +
+                  "WHERE cb.customer_id = p.id AND cb.branch_id = ANY(@branchIds)))"
+                : "(p.scope_type = 'COMPANY' OR p.branch_id = ANY(@branchIds))");
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             // يشمل البحث حقول العميل المخصصة (مثل «الكود الورقي») بجميع قيمها النصية.
@@ -170,6 +176,7 @@ public sealed partial class PartnerRepository : IPartnerRepository
         Id = row.Id, Code = row.Code, NameAr = row.NameAr, NameEn = row.NameEn,
         CategoryId = row.CategoryId, CategoryName = row.CategoryName,
         ScopeType = row.ScopeType, BranchId = row.BranchId, BranchName = row.BranchName,
+        BranchIds = row.BranchIds ?? Array.Empty<Guid>(),
         Phone = row.Phone, Phone2 = row.Phone2, WhatsAppPhone = row.WhatsAppPhone,
         Email = row.Email, Address = row.Address, TaxNumber = row.TaxNumber,
         CreditLimit = row.CreditLimit, Notes = row.Notes, IsActive = row.IsActive,
@@ -190,6 +197,7 @@ public sealed partial class PartnerRepository : IPartnerRepository
         public string ScopeType { get; set; } = "COMPANY";
         public Guid? BranchId { get; set; }
         public string? BranchName { get; set; }
+        public Guid[]? BranchIds { get; set; }
         public string? Phone { get; set; }
         public string? Phone2 { get; set; }
         public string? WhatsAppPhone { get; set; }

@@ -238,12 +238,20 @@ public sealed partial class PartnerService
             if (!actor.IsSuperAdmin)
                 throw new ForbiddenException("error.branch_not_allowed");
             input.BranchId = null;
+            input.BranchIds = new List<Guid>();
         }
         else
         {
-            if (!input.BranchId.HasValue)
+            // فروع محددة متعددة (0327): الأول يبقى branch_id للتوافق
+            // والكود، وكلها يجب أن تكون ضمن فروع المستخدم المصرح بها.
+            input.BranchIds = input.BranchIds.Where(b => b != Guid.Empty)
+                .Distinct().ToList();
+            if (input.BranchId is { } primary && !input.BranchIds.Contains(primary))
+                input.BranchIds.Insert(0, primary);
+            if (input.BranchIds.Count == 0)
                 throw new ValidationAppException("validation.branch_required");
-            if (!actor.CanAccessBranch(input.BranchId.Value))
+            input.BranchId ??= input.BranchIds[0];
+            if (input.BranchIds.Any(b => !actor.CanAccessBranch(b)))
                 throw new ForbiddenException("error.branch_not_allowed");
         }
 

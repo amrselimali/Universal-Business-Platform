@@ -18,13 +18,14 @@ public sealed class BookingChargeService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly BranchLinkGuard? _branchLinks;
 
     public BookingChargeService(IBookingChargeRepository charges,
         PermissionService permissions, AuditService audit,
-        SeniorVisibilityGuard? seniorGuard = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
     {
         _charges = charges; _permissions = permissions; _audit = audit;
-        _seniorGuard = seniorGuard;
+        _seniorGuard = seniorGuard; _branchLinks = branchLinks;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -75,6 +76,8 @@ public sealed class BookingChargeService
             throw new ValidationAppException("validation.required_fields");
         BranchScope.Ensure(actor, input.BranchId);
         await EnsureChargeEmployeeVisibleAsync(actor, input, null, ct);
+        if (_branchLinks is not null)
+            await _branchLinks.EnsureEmployeeLinkedAsync(input.EmployeeId, input.BranchId, ct);
 
         BookingCharge charge;
         try { charge = await _charges.CreateAsync(input, actor.UserId, ct); }

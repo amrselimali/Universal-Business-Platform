@@ -35,7 +35,10 @@ public sealed partial class AssetRepository
             FROM employees e
             WHERE e.is_active
               AND (@canViewSenior OR NOT e.is_senior_management)
-              AND (e.branch_id = @branchId OR e.branch_id IS NULL)
+              AND ((e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = e.id))
+                   OR EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = e.id AND eb.branch_id = @branchId))
               AND (EXISTS (SELECT 1 FROM attendance_daily a
                            WHERE a.employee_id = e.id AND a.work_date = @day)
                    OR EXISTS (SELECT 1 FROM attendance_shift_assignments sa
@@ -52,7 +55,10 @@ public sealed partial class AssetRepository
             SELECT {columns}
             FROM employees e
             WHERE e.is_active AND (@canViewSenior OR NOT e.is_senior_management)
-              AND (e.branch_id = @branchId OR e.branch_id IS NULL)
+              AND ((e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = e.id))
+                   OR EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = e.id AND eb.branch_id = @branchId))
             ORDER BY e.code
             """, new { branchId = shift.BranchId, canViewSenior = CanViewSenior },
             cancellationToken: ct))).ToList();

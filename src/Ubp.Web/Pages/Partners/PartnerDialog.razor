@@ -32,7 +32,20 @@
                     }
                     <MudSelectItem Value="@("BRANCH")">@T.T("partners.scope_branch")</MudSelectItem>
                 </MudSelect>
-                @if (_input.ScopeType == "BRANCH")
+                @if (_input.ScopeType == "BRANCH" && Kind == PartnerKind.Customer)
+                {
+                    <MudSelect T="Guid" SelectedValues="_branchIds" MultiSelection="true"
+                               Label="@T.T("partners.branch_links")"
+                               Variant="Variant.Outlined" Required="true"
+                               HelperText="@T.T("partners.branch_links_hint")"
+                               SelectedValuesChanged="OnBranchesChanged">
+                        @foreach (var branch in _branches)
+                        {
+                            <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                else if (_input.ScopeType == "BRANCH")
                 {
                     <MudSelect T="Guid?" Value="_input.BranchId" Label="@T.T("common.branch")"
                                Variant="Variant.Outlined" Required="true" ValueChanged="OnBranchChanged">

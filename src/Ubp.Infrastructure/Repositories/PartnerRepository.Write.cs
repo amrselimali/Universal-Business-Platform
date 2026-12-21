@@ -26,6 +26,8 @@ public sealed partial class PartnerRepository
     {
         await using var connection = await _factory.OpenAsync(ct);
         var id = await InsertPartnerAsync(connection, null, kind, input, ct);
+        if (kind == PartnerKind.Customer)
+            await SyncCustomerBranchesAsync(id, input, ct);
         return (await GetAsync(kind, id, ct))!;
     }
 
@@ -52,7 +54,34 @@ public sealed partial class PartnerRepository
             input.CreditLimit, input.Notes, input.IsActive, input.IsExternalDoctor,
             CustomFields = JsonSerializer.Serialize(input.CustomFields)
         }, cancellationToken: ct));
-        return updated is null ? null : await GetAsync(kind, id, ct);
+        if (updated is null) return null;
+        if (kind == PartnerKind.Customer)
+            await SyncCustomerBranchesAsync(id, input, ct);
+        return await GetAsync(kind, id, ct);
+    }
+
+    /// <summary>روابط فروع العميل المحددة؛ نطاق الشركة بلا روابط — 0327.</summary>
+    private async Task SyncCustomerBranchesAsync(Guid id, PartnerInput input,
+        CancellationToken ct)
+    {
+        var branches = input.ScopeType == "COMPANY"
+            ? new List<Guid>()
+            : input.BranchIds.Where(b => b != Guid.Empty).Distinct().ToList();
+        if (input.ScopeType != "COMPANY" && input.BranchId is { } primary
+            && !branches.Contains(primary))
+            branches.Add(primary);
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM customer_branches WHERE customer_id = @id " +
+            "AND NOT (branch_id = ANY(@branches))",
+            new { id, branches = branches.ToArray() }, tx, cancellationToken: ct));
+        foreach (var branchId in branches)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO customer_branches (customer_id, branch_id)
+                VALUES (@id, @branchId) ON CONFLICT DO NOTHING
+                """, new { id, branchId }, tx, cancellationToken: ct));
+        await tx.CommitAsync(ct);
     }
 
     public async Task<bool> DeleteAsync(PartnerKind kind, Guid id, CancellationToken ct = default)
@@ -152,7 +181,8 @@ public sealed partial class PartnerRepository
             SELECT {Columns(PartnerKind.Customer)}
             FROM customers p
             WHERE p.is_active AND p.is_external_doctor
-              AND (p.scope_type = 'COMPANY' OR p.branch_id = @branchId)
+              AND (p.scope_type = 'COMPANY' OR EXISTS (SELECT 1 FROM customer_branches cb
+                        WHERE cb.customer_id = p.id AND cb.branch_id = @branchId))
             ORDER BY p.name_ar
             """, new { branchId }, cancellationToken: ct));
         return rows.Select(Map).ToList();

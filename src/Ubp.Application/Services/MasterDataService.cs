@@ -201,6 +201,20 @@ public sealed partial class MasterDataService
         // فرع الموظف (أو null = الشركة): النطاق «الشركة» للسوبر أدمن فقط، وغيره داخل فروعه.
         if (input.BranchId is { } employeeBranch) BranchScope.Ensure(actor, employeeBranch);
         else if (!actor.IsSuperAdmin) input.BranchId = actor.CurrentBranchId ?? actor.AllowedBranchIds.FirstOrDefault();
+        // فروع عمل إضافية (0327): كلها ضمن فروع المستخدم، والأساسي داخل
+        // المجموعة تلقائياً؛ إلغاء ربط فرع له مواعيد/دوام قادم يُمنع.
+        input.BranchIds = input.BranchIds.Where(b => b != Guid.Empty).Distinct().ToList();
+        foreach (var linkedBranch in input.BranchIds)
+            BranchScope.Ensure(actor, linkedBranch);
+        if (existingSenior is not null)
+        {
+            var kept = input.BranchIds.ToHashSet();
+            if (input.BranchId is { } keptPrimary) kept.Add(keptPrimary);
+            var removed = existingSenior.BranchIds.Where(b => !kept.Contains(b)).ToList();
+            if (removed.Count > 0)
+                await new BranchLinkGuard(_employees)
+                    .EnsureUnlinkAllowedAsync(existingSenior.Id, removed, ct);
+        }
 
         // الكود تسلسلي آلي لكل فرع بدءًا من 1 عند الإضافة، وغير قابل للتعديل — 0094.
         if (id is null)

@@ -46,6 +46,12 @@ public interface IEmployeeRepository
     Task<bool> SetActiveAsync(Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction tx,
         Guid id, bool isActive, Guid userId, CancellationToken ct = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
+    /// <summary>هل الموظف مرتبط بفرع عمل (أو شركة بلا روابط = كل الفروع) — 0327.</summary>
+    Task<bool> IsLinkedToBranchAsync(Guid employeeId, Guid branchId,
+        CancellationToken ct = default);
+    /// <summary>مواعيد مستقبلية/دوام قادم للموظف في فرع — يمنع إلغاء الربط — 0327.</summary>
+    Task<bool> HasFutureBranchCommitmentsAsync(Guid employeeId, Guid branchId,
+        CancellationToken ct = default);
 }
 
 public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQuery
@@ -62,6 +68,8 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
         e.branch_id AS BranchId,
         (SELECT b.name_ar FROM branches b WHERE b.id = e.branch_id) AS BranchName,
         (SELECT p.status FROM payroll_employee_profiles p WHERE p.employee_id = e.id) AS PayrollProfileStatus,
+        COALESCE((SELECT array_agg(eb.branch_id) FROM employee_branches eb
+                  WHERE eb.employee_id = e.id), ARRAY[]::uuid[]) AS BranchIds,
         e.notes AS Notes, e.is_active AS IsActive, e.version AS Version,
         e.manual_sort_code AS ManualSortCode
         """;
@@ -132,7 +140,11 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
             $"SELECT {Columns} FROM employees e " +
             "WHERE e.is_active AND e.is_service_executor " +
             "AND (@includeSeniorManagement OR NOT e.is_senior_management) " +
-            "AND (@allBranches OR e.branch_id IS NULL OR e.branch_id = ANY(@branchIds)) " +
+            "AND (@allBranches "
+            + "OR (e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb "
+            + "WHERE eb.employee_id = e.id)) "
+            + "OR EXISTS (SELECT 1 FROM employee_branches eb "
+            + "WHERE eb.employee_id = e.id AND eb.branch_id = ANY(@branchIds))) " +
             "ORDER BY e.name_ar",
             new { allBranches, branchIds = branchIds.ToArray(), includeSeniorManagement },
             cancellationToken: ct));
@@ -148,7 +160,11 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
             $"SELECT {Columns} FROM employees e " +
             "WHERE e.is_active " +
             "AND (@includeSeniorManagement OR NOT e.is_senior_management) " +
-            "AND (@allBranches OR e.branch_id IS NULL OR e.branch_id = ANY(@branchIds)) " +
+            "AND (@allBranches "
+            + "OR (e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb "
+            + "WHERE eb.employee_id = e.id)) "
+            + "OR EXISTS (SELECT 1 FROM employee_branches eb "
+            + "WHERE eb.employee_id = e.id AND eb.branch_id = ANY(@branchIds))) " +
             "AND (NOT @timeManagedOnly OR EXISTS (SELECT 1 FROM payroll_employee_profiles p " +
             "WHERE p.employee_id = e.id AND p.time_management_enabled)) " +
             "ORDER BY e.name_ar",
@@ -163,6 +179,8 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<Employee>(new CommandDefinition(
             $"SELECT {Columns} FROM employees e " +
+            // المرتبات بالفرع الأساسي فقط (0327): المرتبط بفروع إضافية
+            // يُحسب مرة واحدة في دورة أساسيه، لا في دورة كل فرع مرتبط.
             // كل موظفي نطاق الفرع (0305): غير النشط والمنتهية خدمته يدخلان
             // المرشحين ليُسجَّل تخطيهما بملاحظة واضحة، لا يختفيان بصمت.
             "WHERE true " +
@@ -209,7 +227,7 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
     public async Task<Guid> CreateAsync(Guid id, EmployeeInput i, Guid userId, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
+        await connection.ExecuteScalarAsync<Guid>(new CommandDefinition("""
             INSERT INTO employees (id, code, name_ar, name_en, phone, email, user_id,
                 role_id, job_title, is_booking_receiver, is_seller, is_service_executor,
                 is_senior_management, hire_date,
@@ -223,6 +241,29 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
                 i.IsSeniorManagement, i.HireDate,
                 i.TreatmentAccountId, i.BranchId, i.Notes, i.IsActive, i.ManualSortCode, userId },
             cancellationToken: ct));
+        await SyncBranchesAsync(id, i, userId, ct);
+        return id;
+    }
+
+    /// <summary>روابط فروع العمل: الأساسي داخل المجموعة دائماً — 0327.</summary>
+    private async Task SyncBranchesAsync(Guid id, EmployeeInput i, Guid userId,
+        CancellationToken ct)
+    {
+        var branches = i.BranchIds.Where(b => b != Guid.Empty).Distinct().ToList();
+        if (i.BranchId is { } primary && !branches.Contains(primary))
+            branches.Add(primary);
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM employee_branches WHERE employee_id = @id " +
+            "AND NOT (branch_id = ANY(@branches))",
+            new { id, branches = branches.ToArray() }, tx, cancellationToken: ct));
+        foreach (var branchId in branches)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO employee_branches (employee_id, branch_id, created_by)
+                VALUES (@id, @branchId, @userId) ON CONFLICT DO NOTHING
+                """, new { id, branchId, userId }, tx, cancellationToken: ct));
+        await tx.CommitAsync(ct);
     }
 
     public async Task<Employee?> UpdateAsync(Guid id, int version, EmployeeInput i, Guid userId,
@@ -243,7 +284,9 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
                 i.IsSeniorManagement,
                 i.HireDate, i.TreatmentAccountId, i.BranchId, i.Notes, i.IsActive, i.ManualSortCode, userId },
             cancellationToken: ct));
-        return updated is null ? null : await GetAsync(id, ct);
+        if (updated is null) return null;
+        await SyncBranchesAsync(id, i, userId, ct);
+        return await GetAsync(id, ct);
     }
 
     public async Task<Employee?> SetActiveAsync(Guid id, bool isActive, Guid userId,
@@ -279,5 +322,34 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
         await tx.CommitAsync(ct);
         return rows > 0;
     }
-}
 
+    public async Task<bool> IsLinkedToBranchAsync(Guid employeeId, Guid branchId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS (SELECT 1 FROM employees e WHERE e.id = @employeeId
+                AND ((e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = e.id))
+                     OR EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = e.id AND eb.branch_id = @branchId)))
+            """, new { employeeId, branchId }, cancellationToken: ct));
+    }
+
+    public async Task<bool> HasFutureBranchCommitmentsAsync(Guid employeeId,
+        Guid branchId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS (SELECT 1 FROM bookings b
+                    WHERE b.assigned_employee_id = @employeeId
+                      AND b.branch_id = @branchId AND b.starts_at > now()
+                      AND b.status NOT IN ('cancelled', 'completed'))
+                OR EXISTS (SELECT 1 FROM attendance_shift_assignments sa
+                    JOIN attendance_shifts s ON s.id = sa.shift_id
+                    WHERE sa.employee_id = @employeeId AND s.branch_id = @branchId
+                      AND sa.is_active
+                      AND (sa.effective_to IS NULL OR sa.effective_to >= CURRENT_DATE))
+            """, new { employeeId, branchId }, cancellationToken: ct));
+    }
+}

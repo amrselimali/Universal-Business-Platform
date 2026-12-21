@@ -55,6 +55,8 @@ public sealed class Employee
     /// <summary>فرع الموظف؛ null = موظف على مستوى الشركة — 0091.</summary>
     public Guid? BranchId { get; set; }
     public string? BranchName { get; set; }
+    /// <summary>فروع العمل المرتبطة كلها بما فيها الأساسي — 0327.</summary>
+    public Guid[] BranchIds { get; set; } = Array.Empty<Guid>();
     /// <summary>حالة ملف المرتبات (draft = تسجيل مبدئي) — للعرض فقط.</summary>
     public string? PayrollProfileStatus { get; set; }
     /// <summary>كود يدوي اختياري لترتيب الموظف في الكشوف (0289) — فارغ = بعد المرقّمين.</summary>
@@ -96,6 +98,8 @@ public sealed class EmployeeInput
     /// <summary>فرع الموظف؛ null = موظف على مستوى الشركة — 0091.</summary>
     public Guid? BranchId { get; set; }
     public string? BranchName { get; set; }
+    /// <summary>فروع عمل إضافية مرتبطة؛ الأساسي يدخل المجموعة تلقائياً — 0327.</summary>
+    public List<Guid> BranchIds { get; set; } = new();
     /// <summary>كود يدوي اختياري لترتيب الموظف في الكشوف (0289) — فارغ = بعد المرقّمين.</summary>
     public string? ManualSortCode { get; set; }
 }

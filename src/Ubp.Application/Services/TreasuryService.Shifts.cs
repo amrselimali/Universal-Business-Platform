@@ -98,8 +98,10 @@ public sealed partial class TreasuryService
                          ?? throw new ValidationAppException("validation.customer_not_found");
             if (!doctor.IsActive || !doctor.IsExternalDoctor)
                 throw new ValidationAppException("validation.external_doctor_customer_required");
-            if (doctor.ScopeType == "BRANCH" && doctor.BranchId != input.BranchId)
-                throw new ValidationAppException("validation.customer_not_found");
+            if (doctor.ScopeType == "BRANCH"
+                && !doctor.BranchIds.Contains(input.BranchId)
+                && doctor.BranchId != input.BranchId)
+                throw new ValidationAppException("validation.customer_branch_not_linked");
         }
         else
         {

@@ -44,7 +44,11 @@ public sealed partial class PayrollCommissionRepository
                 LEFT JOIN payroll_commission_entries e
                        ON e.execution_line_id = el.id
                 WHERE el.employee_id = @employeeId
-                  AND (@branchId::uuid IS NULL OR be.branch_id = @branchId)
+                  -- عمولة التنفيذ في أي فرع مرتبط تدخل دورة الأساسي مرة واحدة (0327)
+                  AND (NOT EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = @employeeId)
+                       OR EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = @employeeId AND eb.branch_id = be.branch_id))
                   AND NOT be.is_reversed
                   AND be.status = 'posted'
                   -- نطاق الدورة: لا سطر قبل بداية فترة المتغيرات ولا بعد نهايتها،
@@ -131,7 +135,10 @@ public sealed partial class PayrollCommissionRepository
                        COALESCE(SUM(amount), 0) AS Amount
                 FROM payroll_commission_entries
                 WHERE employee_id = @employeeId
-                  AND (@branchId::uuid IS NULL OR branch_id = @branchId)
+                  AND (NOT EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = @employeeId)
+                       OR EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = @employeeId AND eb.branch_id = branch_id))
                   AND status IN ('held_unlisted', 'held_uncollected')
                   AND execution_date < @before
                 """, new { employeeId, branchId, before }, cancellationToken: ct));

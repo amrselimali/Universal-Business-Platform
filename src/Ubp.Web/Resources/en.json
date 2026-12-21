@@ -3722,5 +3722,13 @@
   "action.view_senior_management": "View senior management employees",
   "settings.senior_management_hidden": "Senior management employee (hidden)",
   "employee.senior_management": "Senior management employee",
-  "payroll.register_includes_hidden": "Total includes hidden employees"
+  "payroll.register_includes_hidden": "Total includes hidden employees",
+  "settings.employee_primary_branch": "Primary branch (payroll & attendance)",
+  "settings.employee_additional_branches": "Additional work branches",
+  "settings.employee_additional_branches_hint": "Appears there for execution and operations; primary is always included",
+  "partners.branch_links": "Linked branches",
+  "partners.branch_links_hint": "Multiple specific branches where the customer/external doctor appears",
+  "validation.employee_branch_not_linked": "Employee is not linked to this branch",
+  "validation.customer_branch_not_linked": "External doctor is not linked to this branch",
+  "validation.branch_unlink_blocked": "Cannot unlink branch: future appointments, an open shift, or upcoming schedule exist there"
 }

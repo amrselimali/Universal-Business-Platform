@@ -67,6 +67,7 @@ public static partial class ServiceRegistration
         services.AddScoped<PayrollPostingService>();
         services.AddScoped<PermissionService>();
         services.AddScoped<SeniorVisibilityGuard>();
+        services.AddScoped<BranchLinkGuard>();
         services.AddScoped<SeniorVisibilityContext>();
         services.AddScoped<SettingsService>();
         services.AddScoped<ISettingsService>(sp => sp.GetRequiredService<SettingsService>());

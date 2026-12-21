@@ -15,14 +15,16 @@ public sealed class BookingExecutionService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly BranchLinkGuard? _branchLinks;
 
     public BookingExecutionService(IBookingExecutionRepository executions,
         IBranchRepository branches,
         ISettingsService settings, PermissionService permissions, AuditService audit,
-        SeniorVisibilityGuard? seniorGuard = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
     {
         _executions = executions; _branches = branches; _settings = settings;
         _permissions = permissions; _audit = audit; _seniorGuard = seniorGuard;
+        _branchLinks = branchLinks;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -60,8 +62,14 @@ public sealed class BookingExecutionService
                           input.EmployeeId is not null;
         if (!direct && preview.ItemType == "SERVICE" && !hasEmployee)
             throw new ValidationAppException("validation.execution_employee_required");
-        // 0214: لا يُنفَّذ حجز فرع بموظف مسؤول مسجّل على فرع آخر (موظف الشركة بلا فرع مقبول).
-        if (!BookingExecutionRules.EmployeeBelongsToBranch(preview.EmployeeBranchId,
+        // 0327: المنفّذ/المسؤول يجب أن يكون مرتبطاً بفرع التنفيذ (الأساسي
+        // أو إضافي؛ موظف الشركة بلا روابط مقبول في كل الفروع).
+        if (_branchLinks is not null)
+        {
+            await _branchLinks.EnsureEmployeeLinkedAsync(
+                input.EmployeeId ?? preview.EmployeeId, preview.BranchId, ct);
+        }
+        else if (!BookingExecutionRules.EmployeeBelongsToBranch(preview.EmployeeBranchId,
                 preview.BranchId))
             throw new ValidationAppException(BookingExecutionRules.BranchMismatchCode);
         if (input.Quantity <= 0 || input.Quantity > preview.RemainingQty)
