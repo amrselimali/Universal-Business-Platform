@@ -75,7 +75,7 @@ public sealed partial class TestDb
     public TreasuryService TreasuryService() => new(
         TreasuryRepo, AccountRepo, PartnerRepo, Permissions(), new AuditService(AuditRepo),
         new DisplayFormatter(Settings()), PurchaseReturns(), new BookingExecutionRepository(Factory),
-        Settings());
+        Settings(), BuiltinButtons());
 
     public BookingService BookingService() => new(
         BookingRepo, Settings(), Permissions(), new AuditService(AuditRepo),
@@ -104,15 +104,48 @@ public sealed partial class TestDb
     public OperatingExpenseRepository OperatingExpensesRepo => new(Factory);
 
     public OperatingExpenseService OperatingExpenses() => new(
-        OperatingExpensesRepo, Settings(), Permissions(), new AuditService(AuditRepo));
+        OperatingExpensesRepo, Settings(), Permissions(), new AuditService(AuditRepo), BuiltinButtons());
 
     public ExpenseButtonService ExpenseButtons() => new(
         new ExpenseButtonRepository(Factory), OperatingExpenses(), Permissions(),
         new AuditService(AuditRepo));
 
+    public BuiltinExpenseButtonService BuiltinButtons() => new(
+        new BuiltinExpenseButtonRepository(Factory), Permissions(), Settings(),
+        new AuditService(AuditRepo));
+
+    public EmployeeAdvanceService AdvanceService() => new(
+        new EmployeeAdvanceRepository(Factory), Permissions(),
+        new AuditService(AuditRepo), new AccountingSettingsRepository(Factory),
+        new PayrollConfigurationRepository(Factory),
+        appSettings: Settings(), builtin: BuiltinButtons());
+
+    public async Task<Guid> CreateTreasuryAsync(Guid userId, Guid branchId,
+        string code, Guid accountId)
+    {
+        var treasuryId = Guid.CreateVersion7();
+        await TreasuryRepo.CreateTreasuryAsync(treasuryId, new TreasuryInput
+        {
+            BranchId = branchId, Code = code, NameAr = "خزينة " + code,
+            TreasuryType = TreasuryTypes.Cash, AccountId = accountId
+        }, userId);
+        return treasuryId;
+    }
+
+    public async Task<Guid> CreateEmployeeAsync(string code, string nameAr,
+        Guid branchId)
+    {
+        var employeeId = Guid.CreateVersion7();
+        var admin = await AdminActorAsync();
+        await new EmployeeRepository(Factory).CreateAsync(employeeId,
+            new EmployeeInput { Code = code, NameAr = nameAr, BranchId = branchId },
+            admin.UserId);
+        return employeeId;
+    }
+
     public PurchaseReturnRepository PurchaseReturnsRepo => new(Factory);
     public PurchaseReturnService PurchaseReturns() => new(
-        PurchaseReturnsRepo, TreasuryRepo, Settings(), Permissions(), new AuditService(AuditRepo));
+        PurchaseReturnsRepo, TreasuryRepo, Settings(), Permissions(), new AuditService(AuditRepo), BuiltinButtons());
 
     public BookingCollectionRepository BookingCollectionsRepo => new(Factory);
 

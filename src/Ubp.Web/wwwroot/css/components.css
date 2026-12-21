@@ -28,6 +28,14 @@
 .ubp-custom-expense-row { justify-content: flex-start; gap: 12px; margin-bottom: 0; }
 .ubp-custom-expense-row > * { flex: 1 1 160px; min-width: 0; }
 .ubp-custom-expense-row > button { flex: 0 0 auto; }
+/* سطر التسجيل مميز بالعين عن الجدول المفلتر تحته: خلفية هادئة من لون
+   الشركة وحدّ جانبي، بلا تغيير أبعاد الخلايا — 0338. */
+.ubp-registration-row {
+    background: color-mix(in srgb, var(--mud-palette-primary) 7%,
+        var(--mud-palette-surface)) !important;
+    border: 1px solid color-mix(in srgb, var(--mud-palette-primary) 28%, transparent);
+    border-inline-start: 4px solid var(--mud-palette-primary);
+}
 /* كل الفلاتر في صف واحد على سطح المكتب، وتلف على الضيق فقط. */
 .ubp-filters-row { flex-wrap: nowrap; justify-content: flex-start; gap: 12px; }
 .ubp-filters-row > * { flex: 1 1 0; min-width: 0; }

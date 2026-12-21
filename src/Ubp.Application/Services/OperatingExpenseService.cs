@@ -16,10 +16,13 @@ public sealed class OperatingExpenseService
     private readonly ISettingsService _settings;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly BuiltinExpenseButtonService? _builtin;
 
     public OperatingExpenseService(IOperatingExpenseRepository expenses, ISettingsService settings,
-        PermissionService permissions, AuditService audit)
+        PermissionService permissions, AuditService audit,
+        BuiltinExpenseButtonService? builtin = null)
     {
+        _builtin = builtin;
         _expenses = expenses;
         _settings = settings;
         _permissions = permissions;
@@ -62,6 +65,13 @@ public sealed class OperatingExpenseService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        // زر «مصروف» مطفي من الإعدادات: إنشاء مصروف عادي بطلب مباشر مرفوض
+        // بلا صلاحية إعدادات. مصروف زر مخصص له تعريفه المستقل.
+        if (input.CustomButtonId is null && _builtin is not null)
+        {
+            await _builtin.EnsureShownAsync(actor, BuiltinExpenseButtons.Expense, ct);
+            await ApplyBuiltinExpenseCellsAsync(actor, input, ct);
+        }
 
         var id = Guid.CreateVersion7();
         try { await _expenses.CreateAsync(id, input, actor.UserId, ct); }
@@ -71,6 +81,41 @@ public sealed class OperatingExpenseService
         await _audit.WriteAsync(actor, "operating_expenses", id.ToString(), "INSERT", null,
             expense, ct);
         return expense;
+    }
+
+
+    /// <summary>خلايا زر «مصروف» غير المعلّمة تعمل بقيم التعريف الافتراضية
+    /// لمن بلا صلاحية إظهار الافتراضيات.</summary>
+    private async Task ApplyBuiltinExpenseCellsAsync(ActorContext actor,
+        OperatingExpenseInput input, CancellationToken ct)
+    {
+        var b = _builtin!;
+        input.BranchId = await b.ResolveGuidAsync(actor, BuiltinExpenseButtons.Expense,
+            "branch", input.BranchId, ct) ?? input.BranchId;
+        input.DocDate = await b.ResolveDateAsync(actor, BuiltinExpenseButtons.Expense,
+            "date", input.DocDate, ct);
+        input.SupplierId = await b.ResolveGuidAsync(actor, BuiltinExpenseButtons.Expense,
+            "supplier", input.SupplierId, ct) ?? input.SupplierId;
+        var onCredit = await b.ResolveBoolAsync(actor, BuiltinExpenseButtons.Expense,
+            "on_credit", input.TreasuryId is null, ct);
+        input.TreasuryId = onCredit ? null
+            : await b.ResolveGuidAsync(actor, BuiltinExpenseButtons.Expense,
+                "treasury", input.TreasuryId, ct);
+        foreach (var line in input.Lines)
+        {
+            line.Description = await b.ResolveTextAsync(actor,
+                BuiltinExpenseButtons.Expense, "description", line.Description, ct);
+            line.ItemId = await b.ResolveGuidAsync(actor, BuiltinExpenseButtons.Expense,
+                "item", line.ItemId, ct);
+            line.WarehouseId = await b.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.Expense, "warehouse", line.WarehouseId, ct);
+            line.Quantity = await b.ResolveDecimalAsync(actor,
+                BuiltinExpenseButtons.Expense, "quantity", line.Quantity, ct);
+            line.UnitPrice = await b.ResolveDecimalAsync(actor,
+                BuiltinExpenseButtons.Expense, "unit_price", line.UnitPrice, ct);
+            line.CostCenterId = await b.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.Expense, "cost_center", line.CostCenterId, ct);
+        }
     }
 
     public async Task<OperatingExpense> UpdateAsync(ActorContext actor, Guid id,

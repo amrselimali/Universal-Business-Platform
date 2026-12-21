@@ -60,6 +60,7 @@ public partial class OperatingExpenses
                 return;
             }
             _activeButton = button;
+            CloseInline();
             _customError = null;
             // الفرع افتراضياً فرع الشاشة/الشفت الحالي، والتاريخ يوم التسجيل.
             _cbBranchId = _branchId ?? Actor!.CurrentBranchId

@@ -26,6 +26,7 @@ public partial class OperatingExpenses
     {
         _branches = await BranchApi.OptionsAsync(Actor!);
         _branchId = Actor!.CurrentBranchId ?? _branches.FirstOrDefault()?.Id;
+        await LoadScreenSettingsAsync();
         await LoadCustomButtonsAsync();
         await LoadRowsAsync();
     }
@@ -66,6 +67,7 @@ public partial class OperatingExpenses
     {
         _branchId = branchId;
         CloseCustomButton();
+        CloseInline();
         await ReloadAsync();
     }
 
@@ -77,139 +79,6 @@ public partial class OperatingExpenses
         _status = status;
         await ReloadAsync();
     }
-
-    private async Task AddAsync() => await RunAsync(async () =>
-    {
-        if (_busy) return;
-        _busy = true;
-        try
-        {
-            var dialog = await Dialogs.ShowAsync<OperatingExpenseDialog>(
-                T.T("expenses.new"), new DialogParameters
-                {
-                    ["BranchId"] = _branchId ?? Actor!.CurrentBranchId
-                }, new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
-
-            if ((await dialog.Result) is { Canceled: false })
-            {
-                await ReloadAsync();
-                ShowSuccess("expenses.saved");
-            }
-        }
-        finally
-        {
-            _busy = false;
-            await InvokeAsync(StateHasChanged);
-        }
-    });
-
-    /// <summary>تسليم نقدية من خزينة إلى حساب وسيط لنقدية الفرع (0080).</summary>
-    private async Task AddReturnAsync() => await RunAsync(async () =>
-    {
-        if (_busy) return;
-        var branchId = _branchId ?? Actor!.CurrentBranchId;
-        if (branchId is null) return;
-
-        _busy = true;
-        try
-        {
-            var dialog = await Dialogs.ShowAsync<PurchaseReturnDialog>("مرتجع مشتريات",
-                new DialogParameters { ["BranchId"] = branchId.Value },
-                new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true });
-
-            if ((await dialog.Result) is { Canceled: false })
-            {
-                await ReloadAsync();
-                ShowSuccess("common.saved");
-            }
-        }
-        finally
-        {
-            _busy = false;
-            await InvokeAsync(StateHasChanged);
-        }
-    });
-
-    private async Task HandoverAsync() => await RunAsync(async () =>
-    {
-        if (_busy) return;
-        var branchId = _branchId ?? Actor!.CurrentBranchId;
-        if (branchId is null) return;
-
-        _busy = true;
-        try
-        {
-            var dialog = await Dialogs.ShowAsync<CashHandoverDialog>(T.T("expenses.cash_handover"),
-                new DialogParameters { ["BranchId"] = branchId.Value });
-
-            if ((await dialog.Result) is { Canceled: false })
-            {
-                await ReloadAsync();
-                ShowSuccess("common.saved");
-            }
-        }
-        finally
-        {
-            _busy = false;
-            await InvokeAsync(StateHasChanged);
-        }
-    });
-
-    /// <summary>صرف سلفة لموظف على حساب مختار من المصروفات التشغيلية (0084).</summary>
-    private async Task AdvanceAsync() => await RunAsync(async () =>
-    {
-        if (_busy) return;
-        var branchId = _branchId ?? Actor!.CurrentBranchId;
-        if (branchId is null) return;
-
-        _busy = true;
-        try
-        {
-            var dialog = await Dialogs.ShowAsync<EmployeeAdvanceDialog>("صرف سلفة لموظف",
-                new DialogParameters { ["BranchId"] = branchId.Value });
-
-            if ((await dialog.Result) is { Canceled: false })
-            {
-                await ReloadAsync();
-                ShowSuccess("common.saved");
-            }
-        }
-        finally
-        {
-            _busy = false;
-            await InvokeAsync(StateHasChanged);
-        }
-    });
-
-    /// <summary>
-    /// تحويل صنف من الفرع المحدد إلى فرع آخر كمسودة مخزون، فتظهر حركته في
-    /// كارت الصنف بفرع المصدر (صادر) وفرع الوجهة (داخل) قبل الترحيل.
-    /// </summary>
-    private async Task TransferAsync() => await RunAsync(async () =>
-    {
-        if (_busy) return;
-        var branchId = _branchId ?? Actor!.CurrentBranchId;
-        if (branchId is null) return;
-
-        _busy = true;
-        try
-        {
-            var dialog = await Dialogs.ShowAsync<BranchItemTransferDialog>(
-                T.T("expenses.item_transfer"), new DialogParameters { ["BranchId"] = branchId.Value },
-                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
-
-            if ((await dialog.Result) is { Canceled: false })
-            {
-                await ReloadAsync();
-                ShowSuccess("expenses.transfer_saved");
-            }
-        }
-        finally
-        {
-            _busy = false;
-            await InvokeAsync(StateHasChanged);
-        }
-    });
 
     private async Task PostAsync(OperatingExpense expense) => await RunAsync(async () =>
     {

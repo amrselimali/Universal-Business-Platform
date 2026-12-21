@@ -206,6 +206,7 @@ public static partial class ServiceRegistration
         services.AddScoped<IFollowUpRepository, FollowUpRepository>();
         services.AddScoped<IOperatingExpenseRepository, OperatingExpenseRepository>();
         services.AddScoped<IExpenseButtonRepository, ExpenseButtonRepository>();
+        services.AddScoped<IBuiltinExpenseButtonRepository, BuiltinExpenseButtonRepository>();
         services.AddScoped<IServiceTransferRepository, ServiceTransferRepository>();
         services.AddScoped<IEmployeeAdvanceRepository, EmployeeAdvanceRepository>();
         services.AddScoped<IReviewAdjustmentRepository, ReviewAdjustmentRepository>();

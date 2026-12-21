@@ -17,15 +17,17 @@ public sealed class PurchaseReturnService
     private readonly ISettingsService _settings;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly BuiltinExpenseButtonService? _builtin;
 
     public PurchaseReturnService(IPurchaseReturnRepository returns, ITreasuryRepository treasury,
-        ISettingsService settings, PermissionService permissions, AuditService audit)
+        ISettingsService settings, PermissionService permissions, AuditService audit,
+        BuiltinExpenseButtonService? builtin = null)
     {
         _returns = returns;
         _treasury = treasury;
         _settings = settings;
         _permissions = permissions;
-        _audit = audit;
+        _audit = audit; _builtin = builtin;
     }
 
     public async Task<IReadOnlyList<PurchaseReturn>> ListAsync(ActorContext actor,
@@ -66,6 +68,29 @@ public sealed class PurchaseReturnService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        if (_builtin is not null)
+        {
+            await _builtin.EnsureShownAsync(actor, BuiltinExpenseButtons.PurchaseReturn, ct);
+            input.SourceType = await _builtin.ResolveTextAsync(actor,
+                BuiltinExpenseButtons.PurchaseReturn, "source_type", input.SourceType, ct)
+                ?? input.SourceType;
+            input.SupplierId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.PurchaseReturn, "supplier", input.SupplierId, ct)
+                ?? input.SupplierId;
+            input.DocDate = await _builtin.ResolveDateAsync(actor,
+                BuiltinExpenseButtons.PurchaseReturn, "date", input.DocDate, ct);
+            input.ReturnMethod = await _builtin.ResolveTextAsync(actor,
+                BuiltinExpenseButtons.PurchaseReturn, "method", input.ReturnMethod, ct)
+                ?? input.ReturnMethod;
+            input.TreasuryId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.PurchaseReturn, "treasury", input.TreasuryId, ct);
+            input.Notes = await _builtin.ResolveTextAsync(actor,
+                BuiltinExpenseButtons.PurchaseReturn, "notes", input.Notes, ct);
+            foreach (var line in input.Lines)
+                line.Quantity = await _builtin.ResolveDecimalAsync(actor,
+                    BuiltinExpenseButtons.PurchaseReturn, "return_quantity",
+                    line.Quantity, ct);
+        }
         var id = Guid.CreateVersion7();
         try { await _returns.CreateAsync(id, input, actor.UserId, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }

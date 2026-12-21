@@ -37,6 +37,13 @@ public sealed class AppSettings
     /// <summary>إظهار خلية «القناة» في شاشة متابعة العملاء — 0333. الافتراضي غير مفعّل،
     /// فلا تظهر الخلية حتى تُفعَّل يدوياً من إعدادات الشركة وتحفظ المتابعة «اتصال».</summary>
     public bool ShowFollowUpChannel { get; set; }
+    /// <summary>إظهار أزرار شاشة مصروفات تشغيلية الحالية (0338): الافتراضي
+    /// ظاهر كما هو الآن، وإطفاء زر يخفيه وسطر تسجيله من الشاشة.</summary>
+    public bool ShowExpenseButton { get; set; } = true;
+    public bool ShowCashHandoverButton { get; set; } = true;
+    public bool ShowEmployeeAdvanceButton { get; set; } = true;
+    public bool ShowItemTransferButton { get; set; } = true;
+    public bool ShowPurchaseReturnButton { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public int Version { get; set; } = 1;

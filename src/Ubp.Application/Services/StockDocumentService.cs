@@ -23,13 +23,15 @@ public sealed partial class StockDocumentService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly StockAccountingService? _accounting;
+    private readonly BuiltinExpenseButtonService? _builtin;
 
     public StockDocumentService(IStockDocumentRepository docs, IStockPostingRepository posting,
         IItemRepository items, IWarehouseRepository warehouses, ISettingsService settings,
-        PermissionService permissions, AuditService audit, StockAccountingService? accounting = null)
+        PermissionService permissions, AuditService audit, StockAccountingService? accounting = null,
+        BuiltinExpenseButtonService? builtin = null)
     {
         _docs = docs; _posting = posting; _items = items; _warehouses = warehouses;
-        _settings = settings; _permissions = permissions; _audit = audit; _accounting = accounting;
+        _settings = settings; _permissions = permissions; _audit = audit; _accounting = accounting; _builtin = builtin;
     }
 
     public async Task<PagedResult<StockDocument>> ListAsync(ActorContext actor, PageRequest request,
@@ -65,6 +67,20 @@ public sealed partial class StockDocumentService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
             ActionCodes.Create, ct: ct);
+        if (_builtin is not null)
+        {
+            await _builtin.EnsureShownAsync(actor, BuiltinExpenseButtons.ItemTransfer, ct);
+            input.ToBranchId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.ItemTransfer, "to_branch", input.ToBranchId, ct);
+            foreach (var line in input.Lines)
+            {
+                line.ItemId = await _builtin.ResolveGuidAsync(actor,
+                    BuiltinExpenseButtons.ItemTransfer, "item", line.ItemId, ct)
+                    ?? line.ItemId;
+                line.Quantity = await _builtin.ResolveDecimalAsync(actor,
+                    BuiltinExpenseButtons.ItemTransfer, "quantity", line.Quantity, ct);
+            }
+        }
         input.DocType = StockDocumentTypes.Transfer;
         if (input.ToBranchId is null || input.ToBranchId == input.BranchId)
             throw new ValidationAppException("validation.transfer_same_branch");

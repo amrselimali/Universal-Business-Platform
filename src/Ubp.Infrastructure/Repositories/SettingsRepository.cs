@@ -43,6 +43,7 @@ public sealed class SettingsRepository : ISettingsRepository
                pos_receipt_footer AS PosReceiptFooter,
                auto_follow_up_overdue AS AutoFollowUpOverdue,
                show_followup_channel AS ShowFollowUpChannel,
+               show_expense_button AS ShowExpenseButton, show_cash_handover_button AS ShowCashHandoverButton, show_employee_advance_button AS ShowEmployeeAdvanceButton, show_item_transfer_button AS ShowItemTransferButton, show_purchase_return_button AS ShowPurchaseReturnButton,
                created_at AS CreatedAt, updated_at AS UpdatedAt, version AS Version
         FROM app_settings LIMIT 1
         """;
@@ -91,7 +92,8 @@ public sealed class SettingsRepository : ISettingsRepository
                 theme_color = @ThemeColor,
                 pos_receipt_footer = @PosReceiptFooter,
                 auto_follow_up_overdue = @AutoFollowUpOverdue,
-                show_followup_channel = @ShowFollowUpChannel
+                show_followup_channel = @ShowFollowUpChannel,
+                show_expense_button = @ShowExpenseButton, show_cash_handover_button = @ShowCashHandoverButton, show_employee_advance_button = @ShowEmployeeAdvanceButton, show_item_transfer_button = @ShowItemTransferButton, show_purchase_return_button = @ShowPurchaseReturnButton
             WHERE id = @Id AND version = @Version
             RETURNING id AS Id, company_name AS CompanyName, logo_url AS LogoUrl,
                       default_language AS DefaultLanguage, date_format AS DateFormat,
@@ -117,6 +119,7 @@ public sealed class SettingsRepository : ISettingsRepository
                       pos_receipt_footer AS PosReceiptFooter,
                       auto_follow_up_overdue AS AutoFollowUpOverdue,
                show_followup_channel AS ShowFollowUpChannel,
+                      show_expense_button AS ShowExpenseButton, show_cash_handover_button AS ShowCashHandoverButton, show_employee_advance_button AS ShowEmployeeAdvanceButton, show_item_transfer_button AS ShowItemTransferButton, show_purchase_return_button AS ShowPurchaseReturnButton,
                       created_at AS CreatedAt, updated_at AS UpdatedAt, version AS Version
             """;
 

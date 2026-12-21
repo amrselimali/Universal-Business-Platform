@@ -148,6 +148,7 @@ public static partial class ServiceRegistration
         services.AddScoped<FollowUpService>();
         services.AddScoped<OperatingExpenseService>();
         services.AddScoped<ExpenseButtonService>();
+        services.AddScoped<BuiltinExpenseButtonService>();
         services.AddScoped<IPurchaseReturnRepository, PurchaseReturnRepository>();
         services.AddScoped<PurchaseReturnService>();
         services.AddScoped<ServiceTransferService>();

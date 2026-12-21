@@ -19,15 +19,17 @@ public sealed partial class TreasuryService
     private readonly PurchaseReturnService _purchaseReturns;
     private readonly IBookingExecutionRepository _executions;
     private readonly ISettingsService _settings;
+    private readonly BuiltinExpenseButtonService? _builtin;
 
     public TreasuryService(ITreasuryRepository treasury, IAccountRepository accounts,
         IPartnerRepository partners, PermissionService permissions, AuditService audit,
         IDisplayFormatter formatter, PurchaseReturnService purchaseReturns,
-        IBookingExecutionRepository executions, ISettingsService settings)
+        IBookingExecutionRepository executions, ISettingsService settings,
+        BuiltinExpenseButtonService? builtin = null)
     {
         _treasury = treasury; _accounts = accounts; _partners = partners;
         _permissions = permissions; _audit = audit; _formatter = formatter;
-        _purchaseReturns = purchaseReturns; _executions = executions; _settings = settings;
+        _purchaseReturns = purchaseReturns; _executions = executions; _settings = settings; _builtin = builtin;
     }
 
     private static bool IsTreasuryType(string value) =>
@@ -233,6 +235,19 @@ public sealed partial class TreasuryService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        if (_builtin is not null)
+        {
+            await _builtin.EnsureShownAsync(actor, BuiltinExpenseButtons.CashHandover, ct);
+            input.TreasuryId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.CashHandover, "treasury", input.TreasuryId, ct)
+                ?? input.TreasuryId;
+            input.Amount = await _builtin.ResolveDecimalAsync(actor,
+                BuiltinExpenseButtons.CashHandover, "amount", input.Amount, ct);
+            input.CommissionAmount = await _builtin.ResolveDecimalAsync(actor,
+                BuiltinExpenseButtons.CashHandover, "commission", input.CommissionAmount, ct);
+            input.Notes = await _builtin.ResolveTextAsync(actor,
+                BuiltinExpenseButtons.CashHandover, "notes", input.Notes, ct);
+        }
         var id = Guid.CreateVersion7();
         try { await _treasury.CreateCashHandoverAsync(id, input, actor.UserId, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }

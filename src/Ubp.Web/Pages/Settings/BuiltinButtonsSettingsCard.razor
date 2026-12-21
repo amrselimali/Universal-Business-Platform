@@ -1,0 +1,203 @@
+@inherits ComponentBase
+@inject BuiltinExpenseButtonService BuiltinButtons
+@inject LookupService Lookup
+@inject MasterDataService MasterData
+@inject BranchService BranchApi
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+@* تعريف أزرار مصروفات تشغيلية الحالية (0338): إظهار واسم مخصص وخلايا
+   بتعليم إظهار وقيمة افتراضية واسم عرض، مثل الأزرار المخصصة. *@
+<MudPaper Elevation="0" Class="ubp-card mt-4">
+    <MudText Typo="Typo.h6">@T.T("settings.builtin_buttons")</MudText>
+    <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("settings.builtin_buttons_hint")</MudText>
+
+    @if (_definitions is null)
+    {
+        <MudProgressLinear Indeterminate="true" Class="mt-2" />
+    }
+    else
+    {
+        @foreach (var definition in _definitions)
+        {
+            <div class="d-flex flex-wrap align-center gap-2 mt-3">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                           OnClick="@(() => _openKey = _openKey == definition.ButtonKey ? null : definition.ButtonKey)">
+                    @(string.IsNullOrWhiteSpace(definition.CustomName)
+                        ? T.T(BuiltinExpenseButtons.NameKey(definition.ButtonKey))
+                        : definition.CustomName)
+                </MudButton>
+                <MudSwitch T="bool" @bind-Value="definition.ShowInScreen" Color="Color.Primary"
+                           Label="@T.T("settings.builtin_show_in_screen")"
+                           Disabled="@(!CanEdit || _busy)" />
+                <MudTextField @bind-Value="definition.CustomName"
+                              Label="@T.T("settings.builtin_custom_name")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100"
+                              Disabled="@(!CanEdit || _busy)" Class="ubp-search" />
+            </div>
+            @if (_openKey == definition.ButtonKey)
+            {
+                <MudTable Items="definition.Cells" Dense="true" Elevation="0" Class="ubp-table mt-2">
+                    <HeaderContent>
+                        <MudTh>@T.T("expenses.custom_button_cells")</MudTh>
+                        <MudTh>@T.T("settings.builtin_default_value")</MudTh>
+                        <MudTh>@T.T("expenses.custom_button_cell_label")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        @{
+                            var catalog = BuiltinExpenseButtons.Cells(definition.ButtonKey)
+                                .First(c => c.Key == context.CellKey);
+                        }
+                        <MudTd>
+                            <MudCheckBox T="bool" @bind-Value="context.Show" Color="Color.Primary"
+                                         Label="@T.T(catalog.LabelKey)"
+                                         Disabled="@(!CanEdit || _busy)" />
+                        </MudTd>
+                        <MudTd>
+                            @if (catalog.Kind is "branch" or "treasury" or "supplier" or "employee"
+                                 or "item" or "warehouse" or "cost_center" or "account")
+                            {
+                                <MudSelect T="string" Value="context.DefaultValue" Clearable="true"
+                                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                                           Disabled="@(!CanEdit || _busy)"
+                                           ValueChanged="@(v => context.DefaultValue = v)">
+                                    @foreach (var option in GuidOptions(catalog.Kind))
+                                    {
+                                        <MudSelectItem T="string" Value="@option.Id.ToString()">
+                                            @option.Name
+                                        </MudSelectItem>
+                                    }
+                                </MudSelect>
+                            }
+                            else if (catalog.Kind == "bool")
+                            {
+                                <MudSelect T="string" Value="context.DefaultValue" Clearable="true"
+                                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                                           Disabled="@(!CanEdit || _busy)"
+                                           ValueChanged="@(v => context.DefaultValue = v)">
+                                    <MudSelectItem T="string" Value="@("true")">@T.T("common.yes")</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@("false")">@T.T("common.no")</MudSelectItem>
+                                </MudSelect>
+                            }
+                            else if (catalog.Kind == "choice")
+                            {
+                                <MudSelect T="string" Value="context.DefaultValue" Clearable="true"
+                                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                                           Disabled="@(!CanEdit || _busy)"
+                                           ValueChanged="@(v => context.DefaultValue = v)">
+                                    @foreach (var option in ChoiceOptions(definition.ButtonKey, context.CellKey))
+                                    {
+                                        <MudSelectItem T="string" Value="@option.Value">@option.Label</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            }
+                            else
+                            {
+                                <MudTextField @bind-Value="context.DefaultValue"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense"
+                                              Disabled="@(!CanEdit || _busy)" />
+                            }
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField @bind-Value="context.Label" MaxLength="100"
+                                          Placeholder="@T.T(catalog.LabelKey)"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense"
+                                          Disabled="@(!CanEdit || _busy)" />
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+            @if (CanEdit)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
+                           Disabled="@_busy" OnClick="@(() => SaveAsync(definition))">
+                    @T.T("settings.builtin_save")
+                </MudButton>
+            }
+        }
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public bool CanEdit { get; set; }
+
+    private IReadOnlyList<BuiltinButtonDefinition>? _definitions;
+    private string? _openKey;
+    private bool _busy;
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+    private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
+    private IReadOnlyList<Partner> _suppliers = Array.Empty<Partner>();
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private IReadOnlyList<ItemOption> _items = Array.Empty<ItemOption>();
+    private IReadOnlyList<Warehouse> _warehouses = Array.Empty<Warehouse>();
+    private IReadOnlyList<CostCenter> _costCenters = Array.Empty<CostCenter>();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+
+    private sealed record GuidOption(Guid Id, string Name);
+    private sealed record ChoiceOption(string Value, string Label);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _definitions = await BuiltinButtons.ListAsync(actor);
+            _branches = await BranchApi.CompanyOptionsAsync(actor);
+            _treasuries = await Lookup.TreasuriesAsync(actor, null);
+            _suppliers = await Lookup.PartnersAsync(actor, PartnerKind.Supplier, null);
+            _employees = await MasterData.EmployeeBranchOptionsAsync(actor, null);
+            _items = await Lookup.ItemsAsync(actor, null, 50, false);
+            _warehouses = await Lookup.WarehousesAsync(actor);
+            _costCenters = await Lookup.CostCentersAsync(actor, null);
+            _accounts = await Lookup.PostableAccountsAsync(actor);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private IEnumerable<GuidOption> GuidOptions(string kind) => kind switch
+    {
+        "branch" => _branches.Select(b => new GuidOption(b.Id, b.NameAr)),
+        "treasury" => _treasuries.Select(t => new GuidOption(t.Id, t.NameAr)),
+        "supplier" => _suppliers.Select(s => new GuidOption(s.Id, $"{s.Code} — {s.NameAr}")),
+        "employee" => _employees.Select(e => new GuidOption(e.Id, e.NameAr)),
+        "item" => _items.Select(i => new GuidOption(i.Id, $"{i.Code} — {i.NameAr}")),
+        "warehouse" => _warehouses.Select(w => new GuidOption(w.Id, w.NameAr)),
+        "cost_center" => _costCenters.Select(c => new GuidOption(c.Id, c.NameAr)),
+        _ => _accounts.Select(a => new GuidOption(a.Id, $"{a.Code} — {a.NameAr}"))
+    };
+
+    private IEnumerable<ChoiceOption> ChoiceOptions(string button, string cell) =>
+        (button, cell) switch
+        {
+            (BuiltinExpenseButtons.EmployeeAdvance, "source") => new[]
+            {
+                new ChoiceOption("treasury", T.T("payroll.loans.from_treasury")),
+                new ChoiceOption("account", T.T("payroll.loans.from_account"))
+            },
+            (BuiltinExpenseButtons.PurchaseReturn, "source_type") => new[]
+            {
+                new ChoiceOption(PurchaseReturnSourceTypes.OperatingExpense,
+                    T.T("screen.operating_expenses")),
+                new ChoiceOption(PurchaseReturnSourceTypes.Invoice, "فاتورة مشتريات")
+            },
+            _ => new[]
+            {
+                new ChoiceOption(PurchaseReturnMethods.Supplier, "خصم من حساب المورد"),
+                new ChoiceOption(PurchaseReturnMethods.Cash, "استرداد من خزينة")
+            }
+        };
+
+    private async Task SaveAsync(BuiltinButtonDefinition definition)
+    {
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            await BuiltinButtons.SaveAsync(actor, definition);
+            Snackbar.Add(T.T("common.saved"), Severity.Success);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

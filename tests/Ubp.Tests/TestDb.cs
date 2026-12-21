@@ -119,7 +119,7 @@ public sealed partial class TestDb
 
     public StockDocumentService StockDocumentService() => new(
         StockDocRepo, StockPostingRepo, ItemRepo, WarehouseRepo, Settings(), Permissions(),
-        new AuditService(AuditRepo), StockAccountingService());
+        new AuditService(AuditRepo), StockAccountingService(), BuiltinButtons());
 
     public AccountService AccountService() =>
         new(AccountRepo, Permissions(), new AuditService(AuditRepo));

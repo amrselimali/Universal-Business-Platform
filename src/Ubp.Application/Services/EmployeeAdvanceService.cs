@@ -15,14 +15,17 @@ public sealed partial class EmployeeAdvanceService
     private readonly IPayrollConfigurationRepository _configuration;
     private readonly SeniorVisibilityGuard? _seniorGuard;
     private readonly BranchLinkGuard? _branchLinks;
+    private readonly ISettingsService? _appSettings;
+    private readonly BuiltinExpenseButtonService? _builtin;
 
     public EmployeeAdvanceService(IEmployeeAdvanceRepository repo, PermissionService permissions,
         AuditService audit, IAccountingSettingsRepository settings,
         IPayrollConfigurationRepository configuration,
-        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null,
+        ISettingsService? appSettings = null, BuiltinExpenseButtonService? builtin = null)
     {
         _repo = repo; _permissions = permissions; _audit = audit;
-        _settings = settings; _configuration = configuration; _seniorGuard = seniorGuard; _branchLinks = branchLinks;
+        _settings = settings; _configuration = configuration; _seniorGuard = seniorGuard; _branchLinks = branchLinks; _appSettings = appSettings; _builtin = builtin;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -72,6 +75,35 @@ public sealed partial class EmployeeAdvanceService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        if (_builtin is not null)
+        {
+            await _builtin.EnsureShownAsync(actor, BuiltinExpenseButtons.EmployeeAdvance, ct);
+            input.BranchId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "branch", input.BranchId, ct)
+                ?? input.BranchId;
+            BranchScope.Ensure(actor, input.BranchId);
+            input.EmployeeId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "employee", input.EmployeeId, ct)
+                ?? input.EmployeeId;
+            var source = await _builtin.ResolveTextAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "source",
+                input.CreditAccountId is not null ? "account" : "treasury", ct);
+            input.CreditAccountId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "account", input.CreditAccountId, ct);
+            input.TreasuryId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "treasury", input.TreasuryId, ct);
+            if (source == "account") input.TreasuryId = Guid.Empty;
+            else input.CreditAccountId = null;
+            input.Amount = await _builtin.ResolveDecimalAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "amount", input.Amount, ct);
+            input.DocDate = await _builtin.ResolveDateAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "date", input.DocDate, ct);
+            input.RequestedInstallments = await _builtin.ResolveIntAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "installments",
+                input.RequestedInstallments, ct);
+            input.Notes = await _builtin.ResolveTextAsync(actor,
+                BuiltinExpenseButtons.EmployeeAdvance, "notes", input.Notes, ct);
+        }
         await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
         if (_branchLinks is not null)
             await _branchLinks.EnsureEmployeeLinkedAsync(input.EmployeeId, input.BranchId, ct);
