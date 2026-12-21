@@ -43,6 +43,11 @@ public sealed partial class TreasuryRepository
         await EmployeeSessionRepository.PostStockForShiftCoreAsync(connection, tx, shiftId,
             userId, ct);
 
+        // وحدات عداد جلسات الموظفين: قراءة مرتبطة بالجلسة وتحديث قيمة الجهاز
+        // الحالية الآن (0330) — وإعادة الاعتماد بعد إعادة الفتح لا تكررها.
+        await EmployeeSessionRepository.PostMeterForShiftCoreAsync(connection, tx, shiftId,
+            userId, ct);
+
         // الترحيل الفعلي لكل قيود الشفت المسودة (0220): لا يصل أي قيد للأستاذ قبل الاعتماد.
         await ShiftPostingGate.PostDeferredAsync(connection, tx, shiftId, userId, ct);
 

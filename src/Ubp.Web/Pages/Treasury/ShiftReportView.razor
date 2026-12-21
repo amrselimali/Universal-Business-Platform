@@ -171,7 +171,16 @@
             }
             <MudTd Class="ubp-shift-name-cell"><span class="ubp-shift-name-flex"><span class="ubp-ellipsis" title="@context.Code — @context.NameAr">@context.Code — @context.NameAr</span></span></MudTd>
             <MudTd Align="Right">@context.Opening.ToString("N2")</MudTd>
-            <MudTd Align="Right">@context.Consumed.ToString("N2")</MudTd>
+            <MudTd Align="Right">
+                @context.Consumed.ToString("N2")
+                @if (context.EmployeeSessionUnits != 0)
+                {
+                    <MudText Typo="Typo.caption" Class="ubp-muted">
+                        @string.Format(T.T("treasury.meter_employee_sessions_included"),
+                            context.EmployeeSessionUnits.ToString("N2"))
+                    </MudText>
+                }
+            </MudTd>
             <MudTd Align="Right">@context.Closing.ToString("N2")</MudTd>
             <MudTd Align="Right">
                 @if (Editable)

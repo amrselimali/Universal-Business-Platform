@@ -280,15 +280,21 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
                    es.item_name AS ItemName, CASE WHEN emp.is_senior_management AND NOT @canViewSenior THEN 'موظف إدارة عليا' ELSE es.employee_name END AS EmployeeName,
                    NULL::text AS TreasuryName, es.quantity AS Quantity, es.unit_price AS UnitPrice,
                    es.total_amount AS Amount, es.notes AS Description,
-                   'quantity,unit_price,employee' AS FieldsCsv,
+                   CASE WHEN es.metered_asset_id IS NULL
+                        THEN 'quantity,unit_price,employee'
+                        ELSE 'quantity,unit_price,employee,meter_asset,meter_units' END
+                       AS FieldsCsv,
                    NULL::uuid AS TreasuryId, es.account_id AS AccountId,
                    es.employee_id AS EmployeeId,
+                   es.meter_units AS MeterUnits, es.metered_asset_id AS MeteredAssetId,
+                   fa.name_ar AS MeteredAssetName,
                    CASE WHEN je.status = 'posted' THEN 'posted' ELSE 'draft' END AS DocStatus,
                    (je.status IS NULL OR je.status = 'draft') AS CanDelete
             FROM employee_sessions es
             LEFT JOIN customers c ON c.id = es.customer_id
             LEFT JOIN journal_entries je ON je.id = es.journal_entry_id
             LEFT JOIN employees emp ON emp.id = es.employee_id
+            LEFT JOIN fixed_assets fa ON fa.id = es.metered_asset_id
             WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
               AND (es.shift_id = @shiftId
                    OR (es.shift_id IS NULL AND es.created_at >= @openedAt

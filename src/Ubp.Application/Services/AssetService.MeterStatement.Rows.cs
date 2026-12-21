@@ -98,9 +98,13 @@ public sealed partial class AssetService
         movements.AddRange(drafts.Where(d => InRange(d.At, start, end))
             .Select(d => new AssetMeterMovement
             {
-                Kind = "DRAFT", At = d.At, Value = 0, Units = d.Units, Source = "DRAFT",
-                Note = string.Join(" — ", new[] { d.DocNo, d.ItemName }
-                    .Where(s => !string.IsNullOrWhiteSpace(s)))
+                Kind = "DRAFT", At = d.At, Value = 0, Units = d.Units, Source = d.Source,
+                Note = string.Join(" — ", new[]
+                    {
+                        d.Source == "EMPLOYEE_SESSION" ? "جلسة موظف" : null,
+                        d.DocNo, d.EmployeeName, d.ItemName,
+                        string.IsNullOrWhiteSpace(d.ShiftCode) ? null : "شفت " + d.ShiftCode
+                    }.Where(s => !string.IsNullOrWhiteSpace(s)))
             }));
         return movements.OrderBy(m => m.At).ToList();
     }

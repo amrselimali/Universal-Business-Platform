@@ -147,15 +147,20 @@ public sealed partial class TreasuryRepository
         NpgsqlConnection connection, Guid[] assetIds, DateTime end, CancellationToken ct) =>
         (await connection.QueryAsync<MeterReadingRow>(new CommandDefinition("""
             SELECT r.asset_id AS AssetId,
-                   COALESCE(sh.opened_at, be.created_at, r.reading_at) AS At,
+                   COALESCE(sh.opened_at, esh.opened_at, be.created_at, es.created_at,
+                            r.reading_at) AS At,
                    r.value AS Value, r.delta AS Delta, r.source AS Source
             FROM asset_meter_readings r
             LEFT JOIN booking_execution_lines el ON el.id = r.source_line_id
             LEFT JOIN booking_executions be ON be.id = el.execution_id
             LEFT JOIN cashier_shifts sh ON sh.id = be.shift_id
+            LEFT JOIN employee_sessions es ON es.id = r.source_line_id
+            LEFT JOIN cashier_shifts esh ON esh.id = es.shift_id
             WHERE r.asset_id = ANY(@assetIds)
-              AND COALESCE(sh.opened_at, be.created_at, r.reading_at) < @end
-            ORDER BY COALESCE(sh.opened_at, be.created_at, r.reading_at)
+              AND COALESCE(sh.opened_at, esh.opened_at, be.created_at, es.created_at,
+                           r.reading_at) < @end
+            ORDER BY COALESCE(sh.opened_at, esh.opened_at, be.created_at, es.created_at,
+                              r.reading_at)
             """, new { assetIds, end }, cancellationToken: ct))).ToList();
 
     private static async Task<IReadOnlyList<MeterAdjustmentRow>> LoadMeterAdjustmentsAsync(
@@ -178,6 +183,14 @@ public sealed partial class TreasuryRepository
             WHERE el.metered_asset_id = ANY(@assetIds)
               AND be.status = 'draft' AND NOT be.is_reversed
               AND COALESCE(sh.opened_at, be.created_at) < @end
-            ORDER BY COALESCE(sh.opened_at, be.created_at)
+            UNION ALL
+            SELECT es.metered_asset_id AS AssetId,
+                   COALESCE(sh.opened_at, es.created_at) AS At, es.meter_units AS Units
+            FROM employee_sessions es
+            LEFT JOIN cashier_shifts sh ON sh.id = es.shift_id
+            WHERE es.metered_asset_id = ANY(@assetIds) AND es.status <> 'cancelled'
+              AND es.meter_posted_at IS NULL
+              AND COALESCE(sh.opened_at, es.created_at) < @end
+            ORDER BY 2
             """, new { assetIds, end }, cancellationToken: ct))).ToList();
 }

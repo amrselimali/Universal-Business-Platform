@@ -44,6 +44,11 @@ public sealed class EmployeeSession
     public Guid? WarehouseId { get; set; }
     /// <summary>مستند صرف المخزون بعد اعتماد المراجعة — null قبل الخصم وللخدمات.</summary>
     public Guid? StockDocumentId { get; set; }
+    /// <summary>جهاز العداد المستخدم في الجلسة عند ارتباط الصنف بعداد (0330).</summary>
+    public Guid? MeteredAssetId { get; set; }
+    public string? MeteredAssetName { get; set; }
+    /// <summary>وحدات العداد المستهلكة — خلية مستقلة عن كمية الجلسة (0330).</summary>
+    public decimal MeterUnits { get; set; }
     /// <summary>تكلفة المخزون المصروفة للمنتج (تتحدث بفروق تعديل الكمية بعد الترحيل).</summary>
     public decimal StockCost { get; set; }
     /// <summary>draft = لم تُرحَّل بعد (تترحّل مع اعتماد الشفت)، posted = مُرحَّلة.</summary>
@@ -67,6 +72,10 @@ public sealed class EmployeeSessionInput
     public decimal UnitPrice { get; set; }
     /// <summary>مخزن نقطة البيع المختار — إجباري للمنتج (يُخصم منه عند اعتماد المراجعة).</summary>
     public Guid? WarehouseId { get; set; }
+    /// <summary>الجهاز المختار — إجباري فقط إن كان الصنف مرتبطاً بعداد (0330).</summary>
+    public Guid? MeteredAssetId { get; set; }
+    /// <summary>وحدات العداد — مستقلة عن Quantity ولا تُستنتج منها (0330).</summary>
+    public decimal MeterUnits { get; set; }
     /// <summary>رقم فاتورة نقطة البيع الحالية (يجمع جلسات نفس الفاتورة قبل الحفظ).</summary>
     public Guid? CartToken { get; set; }
     /// <summary>عميل الفاتورة إن اختير (يُربط بالجلسة للعرض في الشفت).</summary>

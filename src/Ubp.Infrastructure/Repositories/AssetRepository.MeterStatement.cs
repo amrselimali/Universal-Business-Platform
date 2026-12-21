@@ -20,15 +20,20 @@ public sealed partial class AssetRepository
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<AssetMeterReading>(new CommandDefinition("""
             SELECT r.id AS Id, r.asset_id AS AssetId,
-                   COALESCE(sh.opened_at, be.created_at, r.reading_at) AS ReadingAt,
+                   COALESCE(sh.opened_at, esh.opened_at, be.created_at, es.created_at,
+                            r.reading_at) AS ReadingAt,
                    r.value AS Value, r.delta AS Delta, r.source AS Source, r.note AS Note
             FROM asset_meter_readings r
             LEFT JOIN booking_execution_lines el ON el.id = r.source_line_id
             LEFT JOIN booking_executions be ON be.id = el.execution_id
             LEFT JOIN cashier_shifts sh ON sh.id = be.shift_id
+            LEFT JOIN employee_sessions es ON es.id = r.source_line_id
+            LEFT JOIN cashier_shifts esh ON esh.id = es.shift_id
             WHERE r.asset_id = @assetId
-              AND COALESCE(sh.opened_at, be.created_at, r.reading_at) < @to
-            ORDER BY COALESCE(sh.opened_at, be.created_at, r.reading_at)
+              AND COALESCE(sh.opened_at, esh.opened_at, be.created_at, es.created_at,
+                           r.reading_at) < @to
+            ORDER BY COALESCE(sh.opened_at, esh.opened_at, be.created_at, es.created_at,
+                              r.reading_at)
             """, new { assetId, to }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -59,7 +64,8 @@ public sealed partial class AssetRepository
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<AssetMeterDraftUsage>(new CommandDefinition("""
             SELECT COALESCE(sh.opened_at, be.created_at) AS At, el.meter_units AS Units,
-                   be.doc_no AS DocNo, i.name_ar AS ItemName
+                   be.doc_no AS DocNo, i.name_ar AS ItemName, 'DRAFT' AS Source,
+                   NULL::text AS EmployeeName, sh.code AS ShiftCode
             FROM booking_execution_lines el
             JOIN booking_executions be ON be.id = el.execution_id
             LEFT JOIN cashier_shifts sh ON sh.id = be.shift_id
@@ -67,7 +73,22 @@ public sealed partial class AssetRepository
             WHERE el.metered_asset_id = @assetId
               AND be.status = 'draft' AND NOT be.is_reversed
               AND COALESCE(sh.opened_at, be.created_at) < @to
-            ORDER BY COALESCE(sh.opened_at, be.created_at)
+            UNION ALL
+            -- جلسة موظف مسودة العداد (0330): تسمع في إدارة الأجهزة قبل الاعتماد
+            -- كحركة مسودة، وبعد الاعتماد كقراءة EMPLOYEE_SESSION فلا ازدواج.
+            SELECT COALESCE(sh.opened_at, es.created_at) AS At, es.meter_units AS Units,
+                   es.doc_no AS DocNo, es.item_name AS ItemName,
+                   'EMPLOYEE_SESSION' AS Source,
+                   CASE WHEN emp.is_senior_management THEN 'موظف إدارة عليا'
+                        ELSE es.employee_name END AS EmployeeName,
+                   sh.code AS ShiftCode
+            FROM employee_sessions es
+            LEFT JOIN cashier_shifts sh ON sh.id = es.shift_id
+            LEFT JOIN employees emp ON emp.id = es.employee_id
+            WHERE es.metered_asset_id = @assetId AND es.status <> 'cancelled'
+              AND es.meter_posted_at IS NULL
+              AND COALESCE(sh.opened_at, es.created_at) < @to
+            ORDER BY 1
             """, new { assetId, to }, cancellationToken: ct));
         return rows.ToList();
     }

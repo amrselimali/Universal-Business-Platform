@@ -119,7 +119,8 @@ public sealed partial class ItemRepository : IItemRepository
                    COALESCE(i.default_price,
                             (SELECT iu.sale_price FROM item_units iu
                              WHERE iu.item_id = i.id AND iu.unit_id = i.base_unit_id), 0) AS DefaultPrice,
-                   i.price_includes_tax AS PriceIncludesTax, i.is_consumable AS IsConsumable
+                   i.price_includes_tax AS PriceIncludesTax, i.is_consumable AS IsConsumable,
+                   i.is_metered AS IsMetered, i.metered_asset_id AS MeteredAssetId
             FROM items i
             WHERE i.is_active
               AND ((@sellableOnly = false AND i.item_type = 'GOODS')
@@ -167,7 +168,8 @@ public sealed partial class ItemRepository : IItemRepository
                    COALESCE(i.default_price,
                             (SELECT iu.sale_price FROM item_units iu
                              WHERE iu.item_id = i.id AND iu.unit_id = i.base_unit_id), 0) AS DefaultPrice,
-                   i.price_includes_tax AS PriceIncludesTax
+                   i.price_includes_tax AS PriceIncludesTax, i.is_metered AS IsMetered,
+                   i.metered_asset_id AS MeteredAssetId
             FROM items i
             WHERE i.is_active
               AND ((@includeGoods AND i.item_type IN ('GOODS', 'SERVICE'))

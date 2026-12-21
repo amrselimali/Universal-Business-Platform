@@ -98,6 +98,8 @@ public sealed class ShiftMeterMovementRow
     public string NameAr { get; set; } = "";
     public decimal Opening { get; set; }
     public decimal Consumed { get; set; }
+    /// <summary>من المستهلك: وحدات جلسات الموظفين (0330) — تمييز مصدر لا عمود جديد.</summary>
+    public decimal EmployeeSessionUnits { get; set; }
     public decimal Closing { get; set; }
     public decimal Actual { get; set; }
     public decimal Variance => Math.Round(Actual - Closing, 2, MidpointRounding.AwayFromZero);

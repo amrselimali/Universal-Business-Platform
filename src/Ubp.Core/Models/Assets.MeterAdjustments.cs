@@ -131,6 +131,10 @@ public sealed class AssetMeterDraftUsage
     public decimal Units { get; set; }
     public string? DocNo { get; set; }
     public string? ItemName { get; set; }
+    /// <summary>DRAFT لتنفيذ عميل، EMPLOYEE_SESSION لجلسة موظف (0330).</summary>
+    public string Source { get; set; } = "DRAFT";
+    public string? EmployeeName { get; set; }
+    public string? ShiftCode { get; set; }
 }
 
 /// <summary>حركة تفصيلية داخل الفترة: قراءة عدّاد أو تسوية.</summary>

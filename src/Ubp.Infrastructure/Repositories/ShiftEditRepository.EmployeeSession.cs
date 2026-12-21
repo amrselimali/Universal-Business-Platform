@@ -35,6 +35,11 @@ public sealed partial class ShiftEditRepository
         public Guid? CategoryId { get; set; }
         public decimal StockCost { get; set; }
         public bool StockPosted { get; set; }
+        public Guid? MeteredAssetId { get; set; }
+        public decimal MeterUnits { get; set; }
+        public bool ItemIsMetered { get; set; }
+        public Guid? ItemMeteredAssetId { get; set; }
+        public bool MeterPosted { get; set; }
     }
 
     private static async Task<bool> ApplyEmployeeSessionAsync(NpgsqlConnection connection,
@@ -50,7 +55,11 @@ public sealed partial class ShiftEditRepository
                    es.doc_no AS DocNo, es.item_id AS ItemId, es.unit_id AS UnitId,
                    es.warehouse_id AS WarehouseId, i.item_type AS ItemType,
                    i.category_id AS CategoryId, es.stock_cost AS StockCost,
-                   (es.stock_posted_at IS NOT NULL) AS StockPosted
+                   (es.stock_posted_at IS NOT NULL) AS StockPosted,
+                   es.metered_asset_id AS MeteredAssetId, es.meter_units AS MeterUnits,
+                   i.is_metered AS ItemIsMetered,
+                   i.metered_asset_id AS ItemMeteredAssetId,
+                   (es.meter_posted_at IS NOT NULL) AS MeterPosted
             FROM employee_sessions es JOIN items i ON i.id = es.item_id
             WHERE es.id = @id FOR UPDATE OF es
             """, new { id = input.DocId }, tx, cancellationToken: ct));
@@ -69,6 +78,8 @@ public sealed partial class ShiftEditRepository
         var employeeName = s.EmployeeName;
         var qty = s.Qty;
         var price = s.Price;
+        var meterAssetId = s.MeteredAssetId;
+        var meterUnits = s.MeterUnits;
         switch (input.Field)
         {
             case "employee":
@@ -95,6 +106,20 @@ public sealed partial class ShiftEditRepository
                 if (price <= 0)
                     throw new ValidationAppException("validation.employee_session_price");
                 break;
+            case "meter_asset":
+                if (!s.ItemIsMetered)
+                    throw new ValidationAppException("validation.item_not_metered");
+                meterAssetId = GuidOrNull(input.NewValue)
+                    ?? throw new ValidationAppException("validation.asset_meter_required");
+                break;
+            case "meter_units":
+                if (!s.ItemIsMetered || s.MeteredAssetId is null)
+                    throw new ValidationAppException("validation.item_not_metered");
+                meterUnits = Math.Round(Dec(input.NewValue), 2,
+                    MidpointRounding.AwayFromZero);
+                if (meterUnits <= 0)
+                    throw new ValidationAppException("validation.meter_units_required");
+                break;
             default:
                 throw new ValidationAppException("validation.review_field_not_editable");
         }
@@ -106,6 +131,21 @@ public sealed partial class ShiftEditRepository
             await EmployeeSessionRepository.EnsureStockAvailableAsync(connection, tx,
                 s.ItemId, s.ItemName, draftWarehouse, qty, ct);
 
+        // الجهاز الجديد لازم يكون جهاز عداد نشطاً في فرع الشفت ومرتبطاً بالصنف.
+        if (meterAssetId is { } chosenAsset && chosenAsset != s.MeteredAssetId)
+        {
+            var assetOk = await connection.ExecuteScalarAsync<bool>(
+                new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM fixed_assets
+                WHERE id = @id AND is_metered AND status = 'ACTIVE'
+                  AND branch_id = @branchId
+                  AND (CAST(@itemAssetId AS uuid) IS NULL OR id = @itemAssetId))
+                """, new { id = chosenAsset, branchId = s.BranchId,
+                    itemAssetId = s.ItemMeteredAssetId }, tx, cancellationToken: ct));
+            if (!assetOk)
+                throw new ValidationAppException("validation.asset_not_metered");
+        }
+
         var (net, tax, total) = EmployeeSessionRepository.Amounts(qty, price, s.Rate,
             s.IncludesTax);
         // نفس حارس الإنشاء: لا سطر بقيمة صفر في قيد اليومية (ck_journal_line_amounts).
@@ -115,10 +155,20 @@ public sealed partial class ShiftEditRepository
             UPDATE employee_sessions
             SET employee_id = @employeeId, employee_name = @employeeName, quantity = @qty,
                 unit_price = @price, net_amount = @net, tax_amount = @tax,
-                total_amount = @total, updated_by = @userId, updated_at = now()
+                total_amount = @total, metered_asset_id = @meterAssetId,
+                meter_units = @meterUnits, updated_by = @userId, updated_at = now()
             WHERE id = @id
-            """, new { employeeId, employeeName, qty, price, net, tax, total, userId,
+            """, new { employeeId, employeeName, qty, price, net, tax, total,
+                meterAssetId, meterUnits, userId,
                 id = input.DocId }, tx, cancellationToken: ct));
+
+        // جلسة مرحّلة العداد: فرق الوحدات/الجهاز يطبق فوراً بقراءات موقعة،
+        // والمسودة تكتفي بتحديث القيم فيدخل مستهلك التقرير الجديد (0330).
+        if (s.MeterPosted && (meterAssetId != s.MeteredAssetId ||
+                              meterUnits != s.MeterUnits))
+            await EmployeeSessionRepository.ApplyPostedMeterChangeAsync(connection, tx,
+                s.Id, s.MeteredAssetId, s.MeterUnits, meterAssetId, meterUnits,
+                s.DocNo, employeeName, userId, ct);
 
         if (s.EntryId is not { } entryId) return true;
 

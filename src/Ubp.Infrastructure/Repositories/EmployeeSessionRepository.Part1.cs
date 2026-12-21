@@ -22,6 +22,8 @@ public sealed partial class EmployeeSessionRepository
         es.total_amount AS TotalAmount, es.account_id AS AccountId,
         a.name_ar AS AccountName, es.journal_entry_id AS JournalEntryId,
         es.warehouse_id AS WarehouseId, es.stock_document_id AS StockDocumentId,
+        es.metered_asset_id AS MeteredAssetId, fa.name_ar AS MeteredAssetName,
+        es.meter_units AS MeterUnits,
         es.stock_cost AS StockCost,
         CASE WHEN je.status = 'posted' THEN 'posted' ELSE es.status END AS Status,
         es.notes AS Notes, es.created_at AS CreatedAt
@@ -33,6 +35,7 @@ public sealed partial class EmployeeSessionRepository
         LEFT JOIN accounts a ON a.id = es.account_id
         LEFT JOIN journal_entries je ON je.id = es.journal_entry_id
         LEFT JOIN employees emp ON emp.id = es.employee_id
+        LEFT JOIN fixed_assets fa ON fa.id = es.metered_asset_id
         """;
 
     public async Task<EmployeeSession?> GetAsync(Guid id, CancellationToken ct = default)

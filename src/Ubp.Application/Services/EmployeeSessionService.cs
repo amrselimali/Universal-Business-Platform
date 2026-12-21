@@ -50,8 +50,21 @@ public sealed class EmployeeSessionService
         var session = await _sessions.CreateAsync(input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "employee_sessions", session.Id.ToString(), "INSERT", null,
             new { session.DocNo, session.EmployeeName, session.ItemName, session.Quantity,
-                  session.TotalAmount, session.AccountId, session.ShiftId }, ct);
+                  session.TotalAmount, session.AccountId, session.ShiftId,
+                  session.MeteredAssetId, session.MeterUnits }, ct);
         return session;
+    }
+
+    /// <summary>أجهزة عداد فرع الشفت لخلية اختيار الجهاز في حوار الجلسة (0330).</summary>
+    public async Task<IReadOnlyList<ExecutionMeterAsset>> MeterAssetsAsync(
+        ActorContext actor, Guid branchId, CancellationToken ct = default)
+    {
+        if (!await _permissions.HasAsync(actor, ScreenCodes.PosTerminal, ActionCodes.View, ct)
+            && !await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.View, ct))
+            throw new ForbiddenException();
+        BranchScope.Ensure(actor, branchId);
+        return await _sessions.MeterAssetsAsync(branchId, ct);
     }
 
     /// <summary>جلسات فاتورة نقطة البيع الحالية (قبل الحفظ) — تُعرض داخل جزء الفاتورة.</summary>

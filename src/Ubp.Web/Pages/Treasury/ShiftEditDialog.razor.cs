@@ -31,6 +31,7 @@ public partial class ShiftEditDialog
         public Guid? Tre { get; set; }
         public Guid? Acc { get; set; }
         public decimal MeterUnits { get; set; }
+        public Guid? MeterAssetId { get; set; }
 
         public Row(ShiftEditableLine l)
         {
@@ -43,7 +44,7 @@ public partial class ShiftEditDialog
         {
             Qty = L.Quantity; Price = L.UnitPrice; Amount = L.Amount; Desc = L.Description;
             Emp = L.EmployeeId; Tre = L.TreasuryId; Acc = L.AccountId;
-            MeterUnits = L.MeterUnits;
+            MeterUnits = L.MeterUnits; MeterAssetId = L.MeteredAssetId;
         }
 
         public bool Can(string f) => _fields.Contains(f);
@@ -57,6 +58,7 @@ public partial class ShiftEditDialog
     private IReadOnlyList<Opt> _accounts = Array.Empty<Opt>();
     private IReadOnlyList<Opt> _treasuries = Array.Empty<Opt>();
     private IReadOnlyList<Opt> _employees = Array.Empty<Opt>();
+    private IReadOnlyList<Opt> _meterAssets = Array.Empty<Opt>();
     private readonly Dictionary<Guid, string> _accountNames = new();
     private bool _busy;
 
@@ -89,6 +91,8 @@ public partial class ShiftEditDialog
                 .Select(t => new Opt(t.Id, t.NameAr)).ToList();
             _employees = (await MasterData.EmployeeOptionsAsync(actor))
                 .Select(e => new Opt(e.Id, e.NameAr)).ToList();
+            _meterAssets = (await EmployeeSessions.MeterAssetsAsync(actor, BranchId))
+                .Select(a => new Opt(a.Id, $"{a.Code} — {a.NameAr}")).ToList();
             await ReloadAsync(actor);
         }
         catch (AppException ex) { Snackbar.Add(ErrorText(ex), Severity.Error); }
@@ -113,6 +117,8 @@ public partial class ShiftEditDialog
             changes.Add(("quantity", Num(row.Qty)));
         if (row.Can("unit_price") && row.Price != row.L.UnitPrice)
             changes.Add(("unit_price", Num(row.Price)));
+        if (row.Can("meter_asset") && row.MeterAssetId != row.L.MeteredAssetId)
+            changes.Add(("meter_asset", row.MeterAssetId?.ToString()));
         if (row.Can("meter_units") && row.MeterUnits != row.L.MeterUnits)
             changes.Add(("meter_units", Num(row.MeterUnits)));
         if (row.Can("amount") && row.Amount != row.L.Amount)

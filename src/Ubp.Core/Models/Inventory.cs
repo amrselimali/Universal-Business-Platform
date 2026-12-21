@@ -178,4 +178,7 @@ public sealed class ItemOption
     public decimal DefaultPrice { get; set; }
     public bool PriceIncludesTax { get; set; }
     public bool IsConsumable { get; set; }
+    /// <summary>الصنف مرتبط بعداد جهاز — جلسة الموظف تطلب جهازاً ووحدات (0330).</summary>
+    public bool IsMetered { get; set; }
+    public Guid? MeteredAssetId { get; set; }
 }

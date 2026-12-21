@@ -102,6 +102,7 @@
             <RowTemplate>
                 <MudTd>@Fmt.DateTime(context.At)</MudTd>
                 <MudTd>@T.T(context.IsAdjustment ? "assets.kind_adjustment"
+                    : context.Source == "EMPLOYEE_SESSION" ? "assets.kind_employee_session"
                     : context.IsDraft ? "assets.kind_draft" : "assets.kind_reading")</MudTd>
                 <MudTd Align="Right">@(context.IsAdjustment || context.IsDraft ? "—" : Fmt.Decimal(context.Value))</MudTd>
                 <MudTd Align="Right">@Fmt.Decimal(context.Units)</MudTd>

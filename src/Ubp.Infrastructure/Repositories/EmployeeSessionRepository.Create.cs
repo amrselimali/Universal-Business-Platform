@@ -42,7 +42,8 @@ public sealed partial class EmployeeSessionRepository
 
         var item = await connection.QuerySingleOrDefaultAsync<SessionItem>(new CommandDefinition("""
             SELECT i.id AS Id, i.name_ar AS NameAr, i.base_unit_id AS UnitId,
-                   i.item_type AS ItemType,
+                   i.item_type AS ItemType, i.is_metered AS IsMetered,
+                   i.metered_asset_id AS MeteredAssetId,
                    i.price_includes_tax AS PriceIncludesTax,
                    COALESCE(i.default_price,
                             (SELECT iu.sale_price FROM item_units iu
@@ -82,6 +83,38 @@ public sealed partial class EmployeeSessionRepository
                 selected, input.Quantity, ct);
         }
 
+        // عداد الجهاز (0330): خلية الجهاز وخلية وحدات العداد منفصلتان عن كمية
+        // الجلسة، ولا تُستنتج إحداهما من الأخرى — نفس آلية تنفيذ العميل.
+        Guid? meteredAssetId = null;
+        string? meteredAssetName = null;
+        var meterUnits = 0m;
+        if (item.IsMetered)
+        {
+            if (input.MeteredAssetId is not { } selectedAsset || selectedAsset == Guid.Empty)
+                throw new ValidationAppException("validation.asset_meter_required");
+            if (input.MeterUnits <= 0)
+                throw new ValidationAppException("validation.meter_units_required");
+            var asset = await connection.QuerySingleOrDefaultAsync<(Guid Id, string NameAr)>(
+                new CommandDefinition("""
+                SELECT id AS Id, name_ar AS NameAr FROM fixed_assets
+                WHERE id = @id AND is_metered AND status = 'ACTIVE'
+                  AND branch_id = @branchId
+                  AND (CAST(@itemAssetId AS uuid) IS NULL OR id = @itemAssetId)
+                """, new { id = selectedAsset, branchId = input.BranchId,
+                    itemAssetId = item.MeteredAssetId }, tx, cancellationToken: ct));
+            if (asset.Id == Guid.Empty)
+                throw new ValidationAppException("validation.asset_not_metered");
+            meteredAssetId = asset.Id;
+            meteredAssetName = asset.NameAr;
+            meterUnits = Math.Round(input.MeterUnits, 2, MidpointRounding.AwayFromZero);
+            if (meterUnits <= 0)
+                throw new ValidationAppException("validation.meter_units_required");
+        }
+        else if (input.MeteredAssetId is not null || input.MeterUnits != 0)
+        {
+            throw new ValidationAppException("validation.item_not_metered");
+        }
+
         var accountId = await NeedAccountAsync(connection, tx, PostingKeys.EmployeeSessions, ct);
         var price = input.UnitPrice > 0 ? input.UnitPrice : item.DefaultPrice;
         // السعر إجباري وأكبر من صفر (وإلا قد تُسجَّل جلسة بلا قيمة على حساب الموظف).
@@ -105,11 +138,11 @@ public sealed partial class EmployeeSessionRepository
                 (id, branch_id, shift_id, customer_id, cart_token, doc_no, session_date,
                  employee_id, employee_name, item_id, item_name, unit_id, quantity, unit_price,
                  tax_rate, price_includes_tax, net_amount, tax_amount, total_amount, account_id,
-                 status, notes, created_by, warehouse_id)
+                 status, notes, created_by, warehouse_id, metered_asset_id, meter_units)
             VALUES (@id, @branchId, @shiftId, @customerId, @cartToken, @docNo, @date,
                     @employeeId, @employeeName, @itemId, @itemName, @unitId, @quantity, @price,
                     @taxRate, @priceIncludesTax, @net, @tax, @total, @accountId,
-                    'draft', @notes, @userId, @warehouseId)
+                    'draft', @notes, @userId, @warehouseId, @meteredAssetId, @meterUnits)
             """, new
         {
             id, branchId = input.BranchId, shiftId = shiftId.Value,
@@ -120,7 +153,7 @@ public sealed partial class EmployeeSessionRepository
             quantity = input.Quantity, price, taxRate = item.TaxRate,
             priceIncludesTax = item.PriceIncludesTax, net, tax, total, accountId,
             notes = string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes!.Trim(), userId,
-            warehouseId
+            warehouseId, meteredAssetId, meterUnits
         }, tx, cancellationToken: ct));
 
         var entryId = await WriteEntryAsync(connection, tx, input.BranchId, shiftId.Value,
@@ -143,6 +176,8 @@ public sealed partial class EmployeeSessionRepository
             TaxRate = item.TaxRate, PriceIncludesTax = item.PriceIncludesTax,
             NetAmount = net, TaxAmount = tax, TotalAmount = total, AccountId = accountId,
             JournalEntryId = entryId, WarehouseId = warehouseId,
+            MeteredAssetId = meteredAssetId, MeteredAssetName = meteredAssetName,
+            MeterUnits = meterUnits,
             Status = EmployeeSessionStatuses.Draft,
             Notes = input.Notes, CreatedAt = DateTimeOffset.UtcNow
         };

@@ -25,6 +25,9 @@ public interface IEmployeeSessionRepository
     /// <summary>ربط جلسات الفاتورة بالحجز الناتج عند إتمام البيع.</summary>
     Task<int> AttachToBookingAsync(Guid cartToken, Guid bookingId, Guid customerId,
         CancellationToken ct = default);
+    /// <summary>أجهزة عداد فرع الشفت النشطة لاختيارها في جلسة الموظف (0330).</summary>
+    Task<IReadOnlyList<ExecutionMeterAsset>> MeterAssetsAsync(Guid branchId,
+        CancellationToken ct = default);
 }
 
 /// <summary>
@@ -54,6 +57,8 @@ public sealed partial class EmployeeSessionRepository : IEmployeeSessionReposito
         public decimal TaxRate { get; set; }
         public bool PriceIncludesTax { get; set; }
         public string ItemType { get; set; } = "";
+        public bool IsMetered { get; set; }
+        public Guid? MeteredAssetId { get; set; }
     }
 
     private sealed class SessionEmployee

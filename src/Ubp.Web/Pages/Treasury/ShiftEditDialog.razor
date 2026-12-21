@@ -1,4 +1,5 @@
 @inject ShiftEditService ShiftEdit
+@inject EmployeeSessionService EmployeeSessions
 @inject LookupService Lookup
 @inject MasterDataService MasterData
 @inject UserContext UserContext
@@ -110,9 +111,31 @@
                     <MudTd Align="Right">
                         @if (context.Editing && context.Can("meter_units"))
                         {
+                            @if (context.Can("meter_asset"))
+                            {
+                                <MudSelect T="Guid?" @bind-Value="context.MeterAssetId"
+                                           Dense="true" Variant="Variant.Outlined"
+                                           Label="@T.T("execution.meter_asset")">
+                                    @foreach (var o in _meterAssets)
+                                    {
+                                        <MudSelectItem T="Guid?" Value="@((Guid?)o.Id)">
+                                            @o.Name
+                                        </MudSelectItem>
+                                    }
+                                    @if (context.L.MeteredAssetId is { } currentAsset
+                                         && _meterAssets.All(o => o.Id != currentAsset))
+                                    {
+                                        <MudSelectItem T="Guid?" Value="@((Guid?)currentAsset)">
+                                            @context.L.MeteredAssetName
+                                        </MudSelectItem>
+                                    }
+                                </MudSelect>
+                            }
                             <MudNumericField T="decimal" @bind-Value="context.MeterUnits" Dense="true"
-                                             Variant="Variant.Outlined" Min="0m" Format="N2" />
-                            @if (!string.IsNullOrWhiteSpace(context.L.MeteredAssetName))
+                                             Variant="Variant.Outlined" Min="0m" Format="N2"
+                                             Label="@T.T("pos.meter_units")" />
+                            @if (!context.Can("meter_asset") &&
+                                 !string.IsNullOrWhiteSpace(context.L.MeteredAssetName))
                             {
                                 <MudText Typo="Typo.caption" Class="ubp-muted">
                                     @context.L.MeteredAssetName

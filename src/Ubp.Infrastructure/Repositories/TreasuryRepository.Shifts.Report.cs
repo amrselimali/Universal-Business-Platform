@@ -561,6 +561,7 @@ public sealed partial class TreasuryRepository
                                AND r.created_at < @openedAt
                              ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0) AS Opening,
                    COALESCE(cons.consumed, 0) AS Consumed,
+                   COALESCE(cons.employee_units, 0) AS EmployeeSessionUnits,
                    COALESCE((SELECT r.value FROM asset_meter_readings r
                              WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
                                AND r.created_at < @openedAt
@@ -595,16 +596,31 @@ public sealed partial class TreasuryRepository
                 WHERE a2.shift_id = @shiftId AND a2.asset_id = fa.id
             ) adj ON true
             LEFT JOIN LATERAL (
-                SELECT SUM(el.meter_units) AS consumed
-                FROM booking_execution_lines el
-                JOIN booking_executions be ON be.id = el.execution_id
-                -- نفس انتماء سطور التنفيذ للشفت أعلاه: المستند المعدّل المسودة يبقى محسوبًا
-                -- في مستهلك العداد بعد الإغلاق (0221).
-                WHERE el.metered_asset_id = fa.id AND be.status IN ('draft', 'posted')
-                  AND (be.shift_id = @shiftId
-                       OR (be.shift_id IS NULL AND be.created_at >= @openedAt
-                           AND (@until::timestamptz IS NULL
-                                OR be.created_at <= @until::timestamptz)))
+                SELECT SUM(units) AS consumed,
+                       SUM(units) FILTER (WHERE source = 'employee') AS employee_units
+                FROM (
+                    SELECT el.meter_units AS units, 'execution' AS source
+                    FROM booking_execution_lines el
+                    JOIN booking_executions be ON be.id = el.execution_id
+                    -- نفس انتماء سطور التنفيذ للشفت أعلاه: المستند المعدّل المسودة يبقى
+                    -- محسوبًا في مستهلك العداد بعد الإغلاق (0221).
+                    WHERE el.metered_asset_id = fa.id AND be.status IN ('draft', 'posted')
+                      AND (be.shift_id = @shiftId
+                           OR (be.shift_id IS NULL AND be.created_at >= @openedAt
+                               AND (@until::timestamptz IS NULL
+                                    OR be.created_at <= @until::timestamptz)))
+                    UNION ALL
+                    -- جلسات الموظفين (0330): وحداتها استهلاك مفسَّر في حركة العداد،
+                    -- مسودة أو مرحّلة، بنفس انتماء الشفت.
+                    SELECT es.meter_units AS units, 'employee' AS source
+                    FROM employee_sessions es
+                    WHERE es.metered_asset_id = fa.id AND es.status <> 'cancelled'
+                      AND (es.shift_id = @shiftId
+                           OR (es.shift_id IS NULL AND es.branch_id = @branchId
+                               AND es.created_at >= @openedAt
+                               AND (@until::timestamptz IS NULL
+                                    OR es.created_at <= @until::timestamptz)))
+                ) movement
             ) cons ON true
             WHERE fa.branch_id = @branchId AND fa.status <> 'DISPOSED'
               AND (fa.is_metered OR EXISTS (SELECT 1 FROM asset_meter_readings r

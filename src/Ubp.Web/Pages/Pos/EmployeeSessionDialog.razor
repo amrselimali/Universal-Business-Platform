@@ -31,6 +31,44 @@
             <MudNumericField T="decimal" @bind-Value="_price" Label="@T.T("inventory.unit_price")"
                              Min="0.01m" Format="N2" Variant="Variant.Outlined"
                              Margin="Margin.Dense" Required="true" />
+            @if (_service?.IsMetered == true)
+            {
+                @* ثلاث خلايا منفصلة: الجهاز، الكمية أعلاه، وحدات العداد — 0330. *@
+                @if (MeterCandidates.Count > 0)
+                {
+                    <MudSelect T="Guid?" @bind-Value="_meterAssetId" Clearable="true"
+                               Required="true" Label="@T.T("execution.meter_asset")"
+                               Variant="Variant.Outlined" Margin="Margin.Dense">
+                        @foreach (var asset in MeterCandidates)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)asset.Id)">
+                                @asset.Code — @asset.NameAr (@asset.MeterType)
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                else
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="ubp-span-2">
+                        @T.T("execution.no_meter_assets")
+                    </MudAlert>
+                }
+                <MudNumericField T="decimal" @bind-Value="_meterUnits"
+                                 Label="@T.T("pos.meter_units")"
+                                 Min="0.01m" Format="N2" Variant="Variant.Outlined"
+                                 Margin="Margin.Dense" Required="true" />
+                @if (SelectedMeterAsset is not null)
+                {
+                    <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
+                        @T.T("execution.current_meter"):
+                        @SelectedMeterAsset.CurrentMeterValue.ToString("N2")
+                        @SelectedMeterAsset.MeterType
+                    </MudText>
+                }
+                <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
+                    @T.T("execution.meter_required")
+                </MudText>
+            }
         </div>
         @if (_service is not null)
         {
@@ -62,7 +100,19 @@
     private decimal _quantity = 1;
     /// <summary>السعر إجباري وأكبر من صفر.</summary>
     private decimal _price;
+    private IReadOnlyList<ExecutionMeterAsset> _meterAssets =
+        Array.Empty<ExecutionMeterAsset>();
+    private Guid? _meterAssetId;
+    private decimal _meterUnits;
     private bool _busy;
+
+    private IReadOnlyList<ExecutionMeterAsset> MeterCandidates =>
+        _service?.MeteredAssetId is { } specific
+            ? _meterAssets.Where(a => a.Id == specific).ToList()
+            : _meterAssets;
+
+    private ExecutionMeterAsset? SelectedMeterAsset =>
+        _meterAssets.FirstOrDefault(a => a.Id == _meterAssetId);
 
     /// <summary>الإجمالي المعروض بنفس معادلة الخادم (بدون خصم).</summary>
     private decimal Total
@@ -80,7 +130,9 @@
     }
 
     private bool CannotSave => _busy || _employee is null || _service is null ||
-                               _quantity <= 0 || _price <= 0;
+                               _quantity <= 0 || _price <= 0 ||
+                               (_service.IsMetered &&
+                                (_meterAssetId is null || _meterUnits <= 0));
 
     protected override async Task OnInitializedAsync()
     {
@@ -93,6 +145,7 @@
                 .Where(e => e.BranchIds.Contains(BranchId))
                 .OrderBy(e => e.NameAr)
                 .ToList();
+            _meterAssets = await Sessions.MeterAssetsAsync(_actor, BranchId);
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
@@ -131,6 +184,11 @@
         _service = service;
         // السعر المقترح = سعر الصنف/الخدمة الافتراضي (ويبقى إجباريًا أكبر من صفر).
         _price = service?.DefaultPrice ?? 0m;
+        // الجهاز ووحدات العداد يُصفَّران مع كل صنف، ولا يُستنتجان من الكمية.
+        _meterUnits = 0;
+        _meterAssetId = service?.IsMetered == true && MeterCandidates.Count == 1
+            ? MeterCandidates[0].Id
+            : null;
     }
 
     private void Cancel() => MudDialog.Cancel();
@@ -147,7 +205,9 @@
                 BranchId = BranchId, EmployeeId = _employee!.Id, ItemId = _service!.Id,
                 Quantity = _quantity, UnitPrice = _price, CartToken = CartToken,
                 CustomerId = CustomerId, DocDate = DateTime.Today,
-                WarehouseId = WarehouseId == Guid.Empty ? null : WarehouseId
+                WarehouseId = WarehouseId == Guid.Empty ? null : WarehouseId,
+                MeteredAssetId = _service.IsMetered ? _meterAssetId : null,
+                MeterUnits = _service.IsMetered ? _meterUnits : 0
             });
             MudDialog.Close(DialogResult.Ok(session));
         }
