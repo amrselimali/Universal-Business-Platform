@@ -25,6 +25,7 @@ public partial class OperatingExpenses
     private string? _customError;
 
     // خلايا سطر التسجيل الحالي.
+    private Guid? _cbBranchId;
     private DateTime? _cbDate = DateTime.Today;
     private string? _cbDescription;
     private decimal? _cbAmount;
@@ -55,32 +56,70 @@ public partial class OperatingExpenses
             }
             _activeButton = button;
             _customError = null;
+            // الفرع افتراضياً فرع الشاشة/الشفت الحالي، والتاريخ يوم التسجيل.
+            _cbBranchId = _branchId ?? Actor!.CurrentBranchId
+                          ?? _branches.FirstOrDefault()?.Id;
             _cbDate = DateTime.Today;
             _cbDescription = button.DefaultDescription;
-            _cbAmount = null;
+            _cbAmount = button.DefaultAmount;
             _cbOnCredit = button.DefaultOnCredit;
             _cbSupplier = button.DefaultSupplierId is { } supplierId
                 ? await Lookup.PartnerAsync(Actor!, PartnerKind.Supplier, supplierId)
                 : null;
             _cbEmployee = null;
-            _cbItem = null;
-            _cbQuantity = 1;
-            _cbUnitPrice = null;
-            _cbCostCenterId = null;
-            _cbNotes = null;
+            _cbItem = button.DefaultItemId is { } itemId
+                ? new ItemOption
+                {
+                    Id = itemId, Code = button.DefaultItemCode ?? "",
+                    NameAr = button.DefaultItemName ?? "", ItemType = "GOODS"
+                }
+                : null;
+            _cbQuantity = button.DefaultQuantity ?? 1;
+            _cbUnitPrice = button.DefaultUnitPrice;
+            _cbCostCenterId = button.DefaultCostCenterId;
+            _cbNotes = button.DefaultNotes;
+            _cbDate = DateTime.Today;
 
-            var branchId = _branchId ?? Actor!.CurrentBranchId;
+            var branchId = _cbBranchId;
             _cbTreasuries = await Lookup.TreasuriesAsync(Actor!, branchId);
             _cbTreasuryId = button.DefaultTreasuryId is { } treasuryId
                             && _cbTreasuries.Any(t => t.Id == treasuryId)
                 ? treasuryId
                 : _cbTreasuries.FirstOrDefault()?.Id;
-            _cbCostCenters = button.ShowCostCenter
+            _cbCostCenters = button.ShowCostCenter || button.CanShowDefaults
                 ? await Lookup.CostCentersAsync(Actor!, branchId)
                 : Array.Empty<CostCenter>();
-            _cbEmployees = button.ShowEmployee
+            _cbEmployees = button.ShowEmployee || button.CanShowDefaults
                 ? await MasterData.EmployeeBranchOptionsAsync(Actor!, branchId)
                 : Array.Empty<Employee>();
+            _cbEmployee = button.DefaultEmployeeId is { } employeeId
+                ? _cbEmployees.FirstOrDefault(e => e.Id == employeeId)
+                : null;
+        });
+
+    /// <summary>
+    /// تغيير فرع سطر التسجيل (يظهر فقط لصاحب أكثر من فرع مصرّح به):
+    /// خزائن الفرع وموظفوه ومراكز تكلفته تُعاد قراءتها لفرعه الجديد.
+    /// </summary>
+    private async Task OnCustomBranchChanged(Guid? branchId) =>
+        await RunAsync(async () =>
+        {
+            _cbBranchId = branchId;
+            if (_activeButton is not { } button) return;
+            _cbTreasuries = await Lookup.TreasuriesAsync(Actor!, branchId);
+            _cbTreasuryId = button.DefaultTreasuryId is { } treasuryId
+                            && _cbTreasuries.Any(t => t.Id == treasuryId)
+                ? treasuryId
+                : _cbTreasuries.FirstOrDefault()?.Id;
+            _cbCostCenters = button.ShowCostCenter || button.CanShowDefaults
+                ? await Lookup.CostCentersAsync(Actor!, branchId)
+                : Array.Empty<CostCenter>();
+            _cbEmployees = button.ShowEmployee || button.CanShowDefaults
+                ? await MasterData.EmployeeBranchOptionsAsync(Actor!, branchId)
+                : Array.Empty<Employee>();
+            if (_cbEmployee is not null
+                && _cbEmployees.All(e => e.Id != _cbEmployee.Id))
+                _cbEmployee = null;
         });
 
     private void CloseCustomButton()
@@ -93,7 +132,7 @@ public partial class OperatingExpenses
     private async Task AddCustomExpenseAsync()
     {
         if (_activeButton is not { } button || _busy) return;
-        var branchId = _branchId ?? Actor!.CurrentBranchId;
+        var branchId = _cbBranchId ?? _branchId ?? Actor!.CurrentBranchId;
         if (branchId is null) return;
 
         _busy = true;
@@ -117,11 +156,11 @@ public partial class OperatingExpenses
                 Notes = _cbNotes
             });
             await LoadRowsAsync();
-            // تتفرغ خلايا القيمة ويبقى السطر مفتوحاً لتسجيل آخر مثل المتابعة.
-            _cbAmount = null;
-            _cbUnitPrice = null;
-            _cbItem = null;
-            _cbNotes = null;
+            // تعود خلايا القيمة لافتراضيات الزر ويبقى السطر لتسجيل آخر.
+            _cbAmount = button.DefaultAmount;
+            _cbUnitPrice = button.DefaultUnitPrice;
+            _cbQuantity = button.DefaultQuantity ?? 1;
+            _cbNotes = button.DefaultNotes;
             if (string.IsNullOrWhiteSpace(button.DefaultDescription)) _cbDescription = null;
             ShowSuccess("expenses.saved");
         }
@@ -135,6 +174,22 @@ public partial class OperatingExpenses
             _busy = false;
             await InvokeAsync(StateHasChanged);
         }
+    }
+
+    // تعديل صاحب صلاحية الافتراضيات للمبلغ يلغي سعر الوحدة الافتراضي
+    // والعكس، حتى تحكم القيمة التي غيّرها فعلاً.
+    private void OnCustomAmountChanged(decimal? value)
+    {
+        _cbAmount = value;
+        if (_activeButton is { CanShowDefaults: true, ShowUnitPrice: false })
+            _cbUnitPrice = null;
+    }
+
+    private void OnCustomUnitPriceChanged(decimal? value)
+    {
+        _cbUnitPrice = value;
+        if (_activeButton is { CanShowDefaults: true, ShowAmount: false })
+            _cbAmount = null;
     }
 
     private Task<IEnumerable<Partner>> SearchCustomSuppliers(string? search,

@@ -272,4 +272,6 @@ public static class ActionCodes
         "REPAIR_SETTLEMENT_DIFFERENCE";
     /// <summary>عرض موظفي الإدارة العليا المحجوبين — صلاحية مستقلة لا تُمنح افتراضياً — 0326.</summary>
     public const string ViewSeniorManagement = "VIEW_SENIOR_MANAGEMENT";
+    /// <summary>إظهار الخلايا الافتراضية غير المعلّمة في أزرار المصروفات المخصصة — 0335.</summary>
+    public const string ShowExpenseButtonDefaults = "SHOW_EXPENSE_BUTTON_DEFAULTS";
 }

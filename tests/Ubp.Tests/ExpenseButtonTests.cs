@@ -1,5 +1,8 @@
+using Dapper;
+using Ubp.Application.Services;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Core.Security;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -14,6 +17,36 @@ public sealed class ExpenseButtonTests : IClassFixture<TestDb>
 
     public ExpenseButtonTests(TestDb db) => _db = db;
 
+    private async Task<ActorContext> UserWithAsync(string suffix, Guid branch,
+        params string[] actions)
+    {
+        var userId = await _db.CreateUserAsync("btn-user-" + suffix, "Test-User!2026",
+            new[] { branch });
+        await using var connection = await _db.Factory.OpenAsync();
+        var roleId = await connection.ExecuteScalarAsync<Guid>(
+            "INSERT INTO roles (code, name_ar) VALUES (@code, @code) RETURNING id",
+            new { code = "BTN-R-" + suffix });
+        await connection.ExecuteAsync(
+            "INSERT INTO user_roles (user_id, role_id) VALUES (@userId, @roleId)",
+            new { userId, roleId });
+        foreach (var action in actions)
+            await connection.ExecuteAsync("""
+                INSERT INTO role_permissions (role_id, screen_code, action_code,
+                    is_allowed, scope)
+                VALUES (@roleId, @screen, @action, true, 2)
+                """, new
+            {
+                roleId, screen = ScreenCodes.OperatingExpenses, action
+            });
+        PermissionService.InvalidateAll();
+        return new ActorContext
+        {
+            UserId = userId, Username = "btn-user-" + suffix, Language = "ar",
+            CurrentBranchId = branch, AllowedBranchIds = new[] { branch },
+            AllBranchIds = new[] { branch }, TraceId = "test-trace"
+        };
+    }
+
     [Fact]
     public async Task Custom_button_saves_expense_with_its_account_and_cells_only()
     {
@@ -22,8 +55,6 @@ public sealed class ExpenseButtonTests : IClassFixture<TestDb>
         var branch = await _db.CreateBranchAsync("BTN-B-1", "فرع أزرار 1");
         var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier, new PartnerInput
         { Code = "BTN-S-1", NameAr = "مورد أزرار 1" });
-        var otherSupplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
-            new PartnerInput { Code = "BTN-S-2", NameAr = "مورد آخر 1" });
 
         // زر بخلايا: بيان ومبلغ فقط، مورد افتراضي وآجل افتراضياً.
         var button = await _db.ExpenseButtons().SaveAsync(actor, new ExpenseButtonDefinition
@@ -45,15 +76,10 @@ public sealed class ExpenseButtonTests : IClassFixture<TestDb>
         var active = await _db.ExpenseButtons().ListActiveAsync(actor);
         Assert.Contains(active, b => b.Id == button.Id);
 
-        // خلية مورد غير معرفة في الزر: قيمتها المرسلة لا تُقرأ.
+        // المدير الأعلى صاحب صلاحية الافتراضيات: خلايا المورد والموظف غير
+        // المعلّمة ظاهرة له بقيمها الافتراضية، وبلا تغيير تتطبق كما هي.
         var expense = await _db.ExpenseButtons().CreateExpenseAsync(actor, button.Id,
-            new CustomExpenseInput
-            {
-                BranchId = branch,
-                Amount = 250,
-                SupplierId = otherSupplier.Id,
-                EmployeeId = Guid.NewGuid()
-            });
+            new CustomExpenseInput { BranchId = branch, Amount = 250 });
         Assert.Equal(250m, expense.TotalAmount);
         Assert.Equal(supplier.Id, expense.SupplierId);
         Assert.Null(expense.TreasuryId);
@@ -97,5 +123,85 @@ public sealed class ExpenseButtonTests : IClassFixture<TestDb>
         await Assert.ThrowsAsync<ValidationAppException>(() =>
             _db.ExpenseButtons().CreateExpenseAsync(actor, button.Id,
                 new CustomExpenseInput { BranchId = branch, Amount = 10 }));
+    }
+
+    [Fact]
+    public async Task Unchecked_defaults_hidden_without_permission_and_editable_with_it()
+    {
+        var admin = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("BTN-B-3", "فرع أزرار 3");
+        var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "BTN-S-4", NameAr = "مورد أزرار 3" });
+        var otherSupplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "BTN-S-5", NameAr = "مورد آخر 3" });
+
+        // البيان فقط معلّم؛ المبلغ والمورد والخزينة/الآجل افتراضيات غير معلّمة.
+        var button = await _db.ExpenseButtons().SaveAsync(admin,
+            new ExpenseButtonDefinition
+            {
+                Name = "زر افتراضيات",
+                AccountId = chart["5300"].Id,
+                ShowDate = false,
+                ShowDescription = true,
+                ShowAmount = false,
+                ShowTreasury = false,
+                ShowSupplier = false,
+                DefaultSupplierId = supplier.Id,
+                DefaultOnCredit = true,
+                DefaultAmount = 300,
+                DefaultDescription = "بيان افتراضي"
+            });
+
+        var normal = await UserWithAsync("normal", branch,
+            ActionCodes.View, ActionCodes.Create);
+        var normalButtons = await _db.ExpenseButtons().ListActiveAsync(normal);
+        var seenByNormal = Assert.Single(normalButtons, b => b.Id == button.Id);
+        Assert.False(seenByNormal.CanShowDefaults);
+        Assert.Null(seenByNormal.DefaultAmount);
+        Assert.Null(seenByNormal.DefaultSupplierId);
+        Assert.False(seenByNormal.DefaultOnCredit);
+
+        // طلب مباشر بتغيير افتراضيات بلا صلاحية: تتطبق قيم التعريف.
+        var expense = await _db.ExpenseButtons().CreateExpenseAsync(normal, button.Id,
+            new CustomExpenseInput
+            {
+                BranchId = branch, Description = "تسجيل عادي",
+                Amount = 999, SupplierId = otherSupplier.Id,
+                OnCredit = false, TreasuryId = Guid.CreateVersion7()
+            });
+        Assert.Equal(300m, expense.TotalAmount);
+        Assert.Equal(DateTime.Today, expense.DocDate.Date);
+        // فرع غير مصرّح به للمستخدم يرفضه السيرفر.
+        var otherBranch = await _db.CreateBranchAsync("BTN-B-4", "فرع آخر 3");
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _db.ExpenseButtons().CreateExpenseAsync(normal, button.Id,
+                new CustomExpenseInput { BranchId = otherBranch }));
+        Assert.Equal(supplier.Id, expense.SupplierId);
+        Assert.Null(expense.TreasuryId);
+
+        var holder = await UserWithAsync("holder", branch,
+            ActionCodes.View, ActionCodes.Create,
+            ActionCodes.ShowExpenseButtonDefaults);
+        var holderButtons = await _db.ExpenseButtons().ListActiveAsync(holder);
+        var seenByHolder = Assert.Single(holderButtons, b => b.Id == button.Id);
+        Assert.True(seenByHolder.CanShowDefaults);
+        Assert.Equal(300m, seenByHolder.DefaultAmount);
+        Assert.Equal(supplier.Id, seenByHolder.DefaultSupplierId);
+        Assert.True(seenByHolder.DefaultOnCredit);
+
+        // صاحب الصلاحية يغيّر الافتراضيات لهذا التسجيل فقط.
+        var changed = await _db.ExpenseButtons().CreateExpenseAsync(holder, button.Id,
+            new CustomExpenseInput
+            {
+                BranchId = branch, Description = "تسجيل صاحب صلاحية",
+                Amount = 450, SupplierId = otherSupplier.Id, OnCredit = true
+            });
+        Assert.Equal(450m, changed.TotalAmount);
+        Assert.Equal(otherSupplier.Id, changed.SupplierId);
+        var definition = Assert.Single(
+            await _db.ExpenseButtons().ListAllAsync(admin), b => b.Id == button.Id);
+        Assert.Equal(300m, definition.DefaultAmount);
+        Assert.Equal(supplier.Id, definition.DefaultSupplierId);
     }
 }

@@ -28,14 +28,69 @@ public sealed class ExpenseButtonService
         _audit = audit;
     }
 
-    /// <summary>الأزرار النشطة بترتيبها لشاشة المصروفات التشغيلية.</summary>
+    /// <summary>
+    /// الأزرار النشطة بترتيبها لشاشة المصروفات التشغيلية: تظهر لكل مستخدم
+    /// له صلاحية الشاشة. قيم الخلايا غير المعلّمة لا تصل إلى واجهة من بلا
+    /// صلاحية إظهار الخلايا الافتراضية (0335)، وتتطبق في السيرفر عند الحفظ.
+    /// </summary>
     public async Task<IReadOnlyList<ExpenseButtonDefinition>> ListActiveAsync(
         ActorContext actor, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
             ActionCodes.View, ct: ct);
-        try { return await _buttons.ListAsync(activeOnly: true, ct); }
+        var canShowDefaults = await CanShowDefaultsAsync(actor, ct);
+        try
+        {
+            var buttons = await _buttons.ListAsync(activeOnly: true, ct);
+            foreach (var button in buttons)
+            {
+                button.CanShowDefaults = canShowDefaults;
+                if (!canShowDefaults) StripHiddenDefaults(button);
+            }
+            return buttons;
+        }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+    }
+
+    private Task<bool> CanShowDefaultsAsync(ActorContext actor, CancellationToken ct) =>
+        _permissions.HasAsync(actor, ScreenCodes.OperatingExpenses,
+            ActionCodes.ShowExpenseButtonDefaults, ct);
+
+    /// <summary>حجب قيم الخلايا غير المعلّمة عمن بلا صلاحية إظهارها.</summary>
+    private static void StripHiddenDefaults(ExpenseButtonDefinition b)
+    {
+        if (!b.ShowDescription) b.DefaultDescription = null;
+        if (!b.ShowAmount) b.DefaultAmount = null;
+        if (!b.ShowTreasury)
+        {
+            b.DefaultTreasuryId = null;
+            b.DefaultTreasuryName = null;
+            b.DefaultOnCredit = false;
+        }
+        if (!b.ShowSupplier)
+        {
+            b.DefaultSupplierId = null;
+            b.DefaultSupplierName = null;
+        }
+        if (!b.ShowEmployee)
+        {
+            b.DefaultEmployeeId = null;
+            b.DefaultEmployeeName = null;
+        }
+        if (!b.ShowItem)
+        {
+            b.DefaultItemId = null;
+            b.DefaultItemCode = null;
+            b.DefaultItemName = null;
+        }
+        if (!b.ShowQuantity) b.DefaultQuantity = null;
+        if (!b.ShowUnitPrice) b.DefaultUnitPrice = null;
+        if (!b.ShowCostCenter)
+        {
+            b.DefaultCostCenterId = null;
+            b.DefaultCostCenterName = null;
+        }
+        if (!b.ShowNotes) b.DefaultNotes = null;
     }
 
     /// <summary>كل الأزرار للإعدادات (نشطة وغير نشطة).</summary>
@@ -83,8 +138,10 @@ public sealed class ExpenseButtonService
         // التسجيل وجب مورد افتراضي في تعريف الزر.
         if (!d.ShowSupplier && (d.DefaultSupplierId is null || d.DefaultSupplierId == Guid.Empty))
             throw new ValidationAppException("validation.expense_button_supplier");
-        // قيمة المصروف تأتي من خلية المبلغ أو من الكمية × سعر الوحدة.
-        if (!d.ShowAmount && !(d.ShowQuantity && d.ShowUnitPrice))
+        // قيمة المصروف تأتي من خلية مبلغ/سعر وحدة معلّمة، أو من قيمة
+        // افتراضية لخلية غير معلّمة تتطبق في السيرفر (0335).
+        if (!d.ShowAmount && !d.ShowUnitPrice
+            && d.DefaultAmount is not > 0 && d.DefaultUnitPrice is not > 0)
             throw new ValidationAppException("validation.expense_button_amount");
     }
 
@@ -109,56 +166,74 @@ public sealed class ExpenseButtonService
         if (!button.IsActive)
             throw new ValidationAppException("validation.expense_button_inactive");
 
-        var supplierId = (button.ShowSupplier ? input.SupplierId : null)
+        // الخلية المعلّمة تظهر للكل؛ غير المعلّمة لا يراها ولا يغيّرها إلا
+        // صاحب صلاحية إظهار الخلايا الافتراضية، وبغيرها تتطبق قيمة التعريف
+        // في السيرفر مهما أرسل الطلب (0335).
+        var canShowDefaults = await CanShowDefaultsAsync(actor, ct);
+        bool Visible(bool shown) => shown || canShowDefaults;
+
+        var supplierId = (Visible(button.ShowSupplier) ? input.SupplierId : null)
                          ?? button.DefaultSupplierId;
         if (supplierId is null || supplierId == Guid.Empty)
             throw new ValidationAppException("validation.expense_supplier_required");
-        if (button.ShowEmployee && (input.EmployeeId is null || input.EmployeeId == Guid.Empty))
+        var employeeId = (Visible(button.ShowEmployee) ? input.EmployeeId : null)
+                         ?? button.DefaultEmployeeId;
+        if (button.ShowEmployee && (employeeId is null || employeeId == Guid.Empty))
             throw new ValidationAppException("validation.expense_button_employee");
 
-        var onCredit = button.ShowTreasury
+        var onCredit = Visible(button.ShowTreasury)
             ? input.OnCredit ?? button.DefaultOnCredit
             : button.DefaultOnCredit;
         var treasuryId = onCredit
             ? null
-            : (button.ShowTreasury ? input.TreasuryId : null) ?? button.DefaultTreasuryId;
+            : (Visible(button.ShowTreasury) ? input.TreasuryId : null)
+              ?? button.DefaultTreasuryId;
         if (!onCredit && (treasuryId is null || treasuryId == Guid.Empty))
             throw new ValidationAppException("validation.expense_payment_incomplete");
 
-        var quantity = button.ShowQuantity ? input.Quantity ?? 0 : 1;
+        var quantity = (Visible(button.ShowQuantity) ? input.Quantity : null)
+                       ?? button.DefaultQuantity ?? 1;
+        var amount = (Visible(button.ShowAmount) ? input.Amount : null)
+                     ?? button.DefaultAmount;
+        var unitPriceInput = (Visible(button.ShowUnitPrice) ? input.UnitPrice : null)
+                             ?? button.DefaultUnitPrice;
+        // سعر وحدة معلّم يحكم القيمة؛ بغيره المبلغ (معلّماً أو افتراضياً أو
+        // غيّره صاحب الصلاحية) يقسم على الكمية، وبغيابهما سعر الوحدة الافتراضي.
         var unitPrice = button.ShowUnitPrice
-            ? input.UnitPrice ?? 0
-            : button.ShowAmount ? input.Amount ?? 0 : 0;
-        if (button.ShowAmount && !button.ShowUnitPrice)
-            unitPrice = quantity > 0 ? Math.Round((input.Amount ?? 0) / quantity, 4) : 0;
+            ? unitPriceInput ?? 0
+            : amount is { } amountValue
+                ? quantity > 0 ? Math.Round(amountValue / quantity, 4) : 0
+                : unitPriceInput ?? 0;
         if (quantity <= 0 || unitPrice <= 0)
             throw new ValidationAppException("validation.expense_amount_required");
 
         Guid? itemId = null, unitId = null, warehouseId = null;
-        if (button.ShowItem)
+        var chosenItemId = (Visible(button.ShowItem) ? input.ItemId : null)
+                           ?? button.DefaultItemId;
+        if (button.ShowItem && (chosenItemId is null || chosenItemId == Guid.Empty))
+            throw new ValidationAppException("validation.expense_button_item");
+        if (chosenItemId is { } chosenItem && chosenItem != Guid.Empty)
         {
-            if (input.ItemId is null || input.ItemId == Guid.Empty)
-                throw new ValidationAppException("validation.expense_button_item");
             var defaults = await _buttons.ItemStockDefaultsAsync(
-                input.BranchId, input.ItemId.Value, ct);
+                input.BranchId, chosenItem, ct);
             if (defaults.ItemType != "GOODS" || defaults.WarehouseId is null
                 || defaults.UnitId is null)
                 throw new ValidationAppException("validation.expense_stock_line_incomplete");
-            itemId = input.ItemId;
+            itemId = chosenItem;
             unitId = defaults.UnitId;
             warehouseId = defaults.WarehouseId;
         }
 
-        var description = (button.ShowDescription ? input.Description : null)
+        var description = (Visible(button.ShowDescription) ? input.Description : null)
                           ?? button.DefaultDescription ?? button.Name;
         var expenseInput = new OperatingExpenseInput
         {
             BranchId = input.BranchId,
-            DocDate = (button.ShowDate ? input.DocDate : null) ?? DateTime.Today,
+            DocDate = (Visible(button.ShowDate) ? input.DocDate : null) ?? DateTime.Today,
             SupplierId = supplierId.Value,
             TreasuryId = treasuryId,
-            Notes = button.ShowNotes ? input.Notes : null,
-            EmployeeId = button.ShowEmployee ? input.EmployeeId : null,
+            Notes = Visible(button.ShowNotes) ? input.Notes : button.DefaultNotes,
+            EmployeeId = employeeId,
             CustomButtonId = button.Id,
             Lines = new List<OperatingExpenseLineInput>
             {
@@ -169,7 +244,8 @@ public sealed class ExpenseButtonService
                     ItemId = itemId,
                     UnitId = unitId,
                     WarehouseId = warehouseId,
-                    CostCenterId = button.ShowCostCenter ? input.CostCenterId : null,
+                    CostCenterId = Visible(button.ShowCostCenter)
+                        ? input.CostCenterId : button.DefaultCostCenterId,
                     Description = description,
                     Quantity = quantity,
                     UnitPrice = unitPrice

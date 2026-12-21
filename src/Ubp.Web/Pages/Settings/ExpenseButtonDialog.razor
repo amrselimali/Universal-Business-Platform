@@ -1,6 +1,7 @@
 @inherits ComponentBase
 @inject ExpenseButtonService Buttons
 @inject LookupService Lookup
+@inject MasterDataService MasterData
 @inject UserContext UserContext
 @inject UiCulture T
 @inject ISnackbar Snackbar
@@ -23,6 +24,7 @@
         </div>
 
         <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("expenses.custom_button_cells")</MudText>
+        <MudText Typo="Typo.caption">@T.T("expenses.custom_button_cells_hint")</MudText>
         <div class="ubp-form-grid">
             <MudCheckBox @bind-Value="_model.ShowDate" Label="@T.T("expenses.cell_date")" />
             <MudCheckBox @bind-Value="_model.ShowDescription" Label="@T.T("expenses.cell_description")" />
@@ -57,6 +59,36 @@
                           Variant="Variant.Outlined" MaxLength="300" />
             <MudSwitch T="bool" @bind-Value="_model.DefaultOnCredit" Color="Color.Warning"
                        Label="@T.T("expenses.on_credit")" />
+            <MudNumericField T="decimal?" @bind-Value="_model.DefaultAmount"
+                             Label="@T.T("expenses.custom_button_default_amount")"
+                             Variant="Variant.Outlined" Min="0" Format="N2" />
+            <MudNumericField T="decimal?" @bind-Value="_model.DefaultQuantity"
+                             Label="@T.T("expenses.custom_button_default_quantity")"
+                             Variant="Variant.Outlined" Min="0" Format="N2" />
+            <MudNumericField T="decimal?" @bind-Value="_model.DefaultUnitPrice"
+                             Label="@T.T("expenses.custom_button_default_unit_price")"
+                             Variant="Variant.Outlined" Min="0" Format="N2" />
+            <MudAutocomplete T="Employee" @bind-Value="_defaultEmployee"
+                             Label="@T.T("expenses.custom_button_default_employee")"
+                             SearchFunc="SearchEmployees" ToStringFunc="@EmployeeLabel"
+                             Variant="Variant.Outlined" Dense="true" Clearable="true"
+                             CoerceText="true" CoerceValue="true" />
+            <MudAutocomplete T="ItemOption" @bind-Value="_defaultItem"
+                             Label="@T.T("expenses.custom_button_default_item")"
+                             SearchFunc="SearchItems" ToStringFunc="@ItemLabel"
+                             Variant="Variant.Outlined" Dense="true" Clearable="true"
+                             CoerceText="true" CoerceValue="true" />
+            <MudSelect T="Guid?" @bind-Value="_model.DefaultCostCenterId"
+                       Label="@T.T("expenses.custom_button_default_cost_center")"
+                       Variant="Variant.Outlined" Clearable="true">
+                @foreach (var center in _costCenters)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)center.Id)">@center.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudTextField @bind-Value="_model.DefaultNotes"
+                          Label="@T.T("expenses.custom_button_default_notes")"
+                          Variant="Variant.Outlined" MaxLength="1000" />
         </div>
         @if (!string.IsNullOrWhiteSpace(_error))
         {
@@ -77,6 +109,10 @@
     private ExpenseButtonDefinition _model = new();
     private Account? _account;
     private Partner? _defaultSupplier;
+    private Employee? _defaultEmployee;
+    private ItemOption? _defaultItem;
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private IReadOnlyList<CostCenter> _costCenters = Array.Empty<CostCenter>();
     private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
     private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
     private bool _busy;
@@ -91,6 +127,17 @@
         _treasuries = await Lookup.TreasuriesAsync(actor, null);
         if (_model.DefaultSupplierId is { } supplierId)
             _defaultSupplier = await Lookup.PartnerAsync(actor, PartnerKind.Supplier, supplierId);
+        _employees = await MasterData.EmployeeOptionsAsync(actor);
+        _defaultEmployee = _model.DefaultEmployeeId is { } employeeId
+            ? _employees.FirstOrDefault(e => e.Id == employeeId) : null;
+        _defaultItem = _model.DefaultItemId is { } itemId
+            ? new ItemOption
+            {
+                Id = itemId, Code = _model.DefaultItemCode ?? "",
+                NameAr = _model.DefaultItemName ?? "", ItemType = "GOODS"
+            }
+            : null;
+        _costCenters = await Lookup.CostCentersAsync(actor, null);
     }
 
     private async Task SaveAsync()
@@ -101,6 +148,8 @@
         {
             _model.AccountId = _account?.Id ?? Guid.Empty;
             _model.DefaultSupplierId = _defaultSupplier?.Id;
+            _model.DefaultEmployeeId = _defaultEmployee?.Id;
+            _model.DefaultItemId = _defaultItem?.Id;
             var saved = await Buttons.SaveAsync(await UserContext.RequireAsync(), _model);
             MudDialog.Close(DialogResult.Ok(saved));
         }
@@ -121,12 +170,35 @@
                 || a.Code.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase))
                 .Take(50).ToList());
 
+    private Task<IEnumerable<Employee>> SearchEmployees(string? search,
+        CancellationToken ct) => Task.FromResult<IEnumerable<Employee>>(
+        string.IsNullOrWhiteSpace(search)
+            ? _employees.Take(50).ToList()
+            : _employees.Where(e => e.NameAr.Contains(search.Trim(),
+                    StringComparison.OrdinalIgnoreCase)
+                || e.Code.Contains(search.Trim(), StringComparison.OrdinalIgnoreCase))
+                .Take(50).ToList());
+
+    private async Task<IEnumerable<ItemOption>> SearchItems(string? search,
+        CancellationToken ct)
+    {
+        var items = await Lookup.ItemsAsync(await UserContext.RequireAsync(),
+            search, 50, false, ct: ct);
+        return items.Where(i => i.ItemType == "GOODS").ToList();
+    }
+
     private async Task<IEnumerable<Partner>> SearchSuppliers(string? search, CancellationToken ct) =>
         await Lookup.PartnersAsync(await UserContext.RequireAsync(),
             PartnerKind.Supplier, search, ct);
 
     private static string AccountLabel(Account? account) =>
         account is null ? string.Empty : $"{account.Code} — {account.NameAr}";
+
+    private static string EmployeeLabel(Employee? employee) =>
+        employee?.NameAr ?? string.Empty;
+
+    private static string ItemLabel(ItemOption? item) =>
+        item is null ? string.Empty : $"{item.Code} — {item.NameAr}";
 
     private static string SupplierLabel(Partner? partner) =>
         partner is null ? string.Empty : $"{partner.Code} — {partner.NameAr}";

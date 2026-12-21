@@ -36,7 +36,14 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
         d.show_notes AS ShowNotes,
         d.default_treasury_id AS DefaultTreasuryId, t.name_ar AS DefaultTreasuryName,
         d.default_supplier_id AS DefaultSupplierId, s.name_ar AS DefaultSupplierName,
-        d.default_on_credit AS DefaultOnCredit, d.default_description AS DefaultDescription
+        d.default_on_credit AS DefaultOnCredit, d.default_description AS DefaultDescription,
+        d.default_amount AS DefaultAmount, d.default_quantity AS DefaultQuantity,
+        d.default_unit_price AS DefaultUnitPrice,
+        d.default_employee_id AS DefaultEmployeeId, e.name_ar AS DefaultEmployeeName,
+        d.default_item_id AS DefaultItemId, i.code AS DefaultItemCode,
+        i.name_ar AS DefaultItemName,
+        d.default_cost_center_id AS DefaultCostCenterId,
+        cc.name_ar AS DefaultCostCenterName, d.default_notes AS DefaultNotes
         """;
 
     private const string Joins = """
@@ -44,6 +51,9 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
         JOIN accounts a ON a.id = d.account_id
         LEFT JOIN treasuries t ON t.id = d.default_treasury_id
         LEFT JOIN suppliers s ON s.id = d.default_supplier_id
+        LEFT JOIN employees e ON e.id = d.default_employee_id
+        LEFT JOIN items i ON i.id = d.default_item_id
+        LEFT JOIN cost_centers cc ON cc.id = d.default_cost_center_id
         """;
 
     public async Task<IReadOnlyList<ExpenseButtonDefinition>> ListAsync(bool activeOnly,
@@ -76,13 +86,17 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
                  show_date, show_description, show_amount, show_treasury, show_supplier,
                  show_employee, show_item, show_quantity, show_unit_price, show_cost_center,
                  show_notes, default_treasury_id, default_supplier_id, default_on_credit,
-                 default_description, created_by)
+                 default_description, default_amount, default_quantity, default_unit_price,
+                 default_employee_id, default_item_id, default_cost_center_id, default_notes,
+                 created_by)
             VALUES
                 (@id, @name, @accountId, @sortOrder, @isActive,
                  @showDate, @showDescription, @showAmount, @showTreasury, @showSupplier,
                  @showEmployee, @showItem, @showQuantity, @showUnitPrice, @showCostCenter,
                  @showNotes, @defaultTreasuryId, @defaultSupplierId, @defaultOnCredit,
-                 @defaultDescription, @userId)
+                 @defaultDescription, @defaultAmount, @defaultQuantity, @defaultUnitPrice,
+                 @defaultEmployeeId, @defaultItemId, @defaultCostCenterId, @defaultNotes,
+                 @userId)
             """, Params(id, d, userId), cancellationToken: ct));
         return id;
     }
@@ -104,6 +118,12 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
                 default_supplier_id = @defaultSupplierId,
                 default_on_credit = @defaultOnCredit,
                 default_description = @defaultDescription,
+                default_amount = @defaultAmount, default_quantity = @defaultQuantity,
+                default_unit_price = @defaultUnitPrice,
+                default_employee_id = @defaultEmployeeId,
+                default_item_id = @defaultItemId,
+                default_cost_center_id = @defaultCostCenterId,
+                default_notes = @defaultNotes,
                 updated_at = now(), updated_by = @userId
             WHERE id = @id
             """, Params(d.Id, d, userId), cancellationToken: ct)) > 0;
@@ -147,6 +167,15 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
         defaultOnCredit = d.DefaultOnCredit,
         defaultDescription = string.IsNullOrWhiteSpace(d.DefaultDescription)
             ? null : d.DefaultDescription.Trim(),
+        defaultAmount = d.DefaultAmount,
+        defaultQuantity = d.DefaultQuantity,
+        defaultUnitPrice = d.DefaultUnitPrice,
+        defaultEmployeeId = d.DefaultEmployeeId == Guid.Empty ? null : d.DefaultEmployeeId,
+        defaultItemId = d.DefaultItemId == Guid.Empty ? null : d.DefaultItemId,
+        defaultCostCenterId = d.DefaultCostCenterId == Guid.Empty
+            ? null : d.DefaultCostCenterId,
+        defaultNotes = string.IsNullOrWhiteSpace(d.DefaultNotes)
+            ? null : d.DefaultNotes.Trim(),
         userId
     };
 }

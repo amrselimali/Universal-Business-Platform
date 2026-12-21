@@ -35,6 +35,23 @@ public sealed class ExpenseButtonDefinition
     public string? DefaultSupplierName { get; set; }
     public bool DefaultOnCredit { get; set; }
     public string? DefaultDescription { get; set; }
+    public decimal? DefaultAmount { get; set; }
+    public decimal? DefaultQuantity { get; set; }
+    public decimal? DefaultUnitPrice { get; set; }
+    public Guid? DefaultEmployeeId { get; set; }
+    public string? DefaultEmployeeName { get; set; }
+    public Guid? DefaultItemId { get; set; }
+    public string? DefaultItemCode { get; set; }
+    public string? DefaultItemName { get; set; }
+    public Guid? DefaultCostCenterId { get; set; }
+    public string? DefaultCostCenterName { get; set; }
+    public string? DefaultNotes { get; set; }
+
+    /// <summary>
+    /// هل يحمل المستخدم الحالي صلاحية إظهار الخلايا الافتراضية غير المعلّمة
+    /// (0335)؟ تُعبَّأ عند عرض الأزرار في الشاشة ولا تُحفظ في قاعدة البيانات.
+    /// </summary>
+    public bool CanShowDefaults { get; set; }
 
     public ExpenseButtonDefinition Clone() => (ExpenseButtonDefinition)MemberwiseClone();
 }

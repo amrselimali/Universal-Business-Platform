@@ -9,7 +9,7 @@
 else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
 else
 {
-    <PageHeader Title="@T.T("screen.operating_expenses")" Subtitle="@T.T("expenses.hint")">
+    <PageHeader Title="@T.T("screen.operating_expenses")">
         <Actions>
             @if (Can(ActionCodes.Create))
             {
@@ -44,54 +44,65 @@ else
     {
         <MudPaper Elevation="0" Class="ubp-card mb-3">
             <div class="ubp-toolbar ubp-custom-expense-row">
-                @if (activeButton.ShowDate)
+                @if (_branches.Count > 1)
+                {
+                    <MudSelect T="Guid?" Value="_cbBranchId" Label="@T.T("common.branch")"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               ToStringFunc="@BranchLabel" ValueChanged="OnCustomBranchChanged">
+                        @foreach (var branch in _branches)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                @if (activeButton.ShowDate || activeButton.CanShowDefaults)
                 {
                     <MudDatePicker @bind-Date="_cbDate" Label="@T.T("common.date")"
                                    Variant="Variant.Outlined" Margin="Margin.Dense"
                                    DateFormat="yyyy-MM-dd" Editable="true" />
                 }
-                @if (activeButton.ShowDescription)
+                @if (activeButton.ShowDescription || activeButton.CanShowDefaults)
                 {
                     <MudTextField @bind-Value="_cbDescription" Label="@T.T("expenses.line_description")"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 }
-                @if (activeButton.ShowSupplier)
+                @if (activeButton.ShowSupplier || activeButton.CanShowDefaults)
                 {
                     <MudAutocomplete T="Partner" @bind-Value="_cbSupplier" Label="@T.T("expenses.supplier")"
                                      SearchFunc="SearchCustomSuppliers" ToStringFunc="@CustomSupplierLabel"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
                                      CoerceText="true" CoerceValue="true" />
                 }
-                @if (activeButton.ShowEmployee)
+                @if (activeButton.ShowEmployee || activeButton.CanShowDefaults)
                 {
                     <MudAutocomplete T="Employee" @bind-Value="_cbEmployee" Label="@T.T("expenses.employee")"
                                      SearchFunc="SearchCustomEmployees" ToStringFunc="@CustomEmployeeLabel"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
                                      CoerceText="true" CoerceValue="true" />
                 }
-                @if (activeButton.ShowItem)
+                @if (activeButton.ShowItem || activeButton.CanShowDefaults)
                 {
                     <MudAutocomplete T="ItemOption" @bind-Value="_cbItem" Label="@T.T("expenses.cell_item")"
                                      SearchFunc="SearchCustomItems" ToStringFunc="@CustomItemLabel"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
                                      CoerceText="true" CoerceValue="true" />
                 }
-                @if (activeButton.ShowQuantity)
+                @if (activeButton.ShowQuantity || activeButton.CanShowDefaults)
                 {
                     <MudNumericField T="decimal?" @bind-Value="_cbQuantity" Label="@T.T("expenses.quantity")"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
                 }
-                @if (activeButton.ShowUnitPrice)
+                @if (activeButton.ShowUnitPrice || activeButton.CanShowDefaults)
                 {
-                    <MudNumericField T="decimal?" @bind-Value="_cbUnitPrice" Label="@T.T("expenses.unit_price")"
+                    <MudNumericField T="decimal?" Value="_cbUnitPrice" ValueChanged="OnCustomUnitPriceChanged" Label="@T.T("expenses.unit_price")"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
                 }
-                @if (activeButton.ShowAmount)
+                @if (activeButton.ShowAmount || activeButton.CanShowDefaults)
                 {
-                    <MudNumericField T="decimal?" @bind-Value="_cbAmount" Label="@T.T("expenses.amount")"
+                    <MudNumericField T="decimal?" Value="_cbAmount" ValueChanged="OnCustomAmountChanged" Label="@T.T("expenses.amount")"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
                 }
-                @if (activeButton.ShowTreasury)
+                @if (activeButton.ShowTreasury || activeButton.CanShowDefaults)
                 {
                     <MudSwitch T="bool" @bind-Value="_cbOnCredit" Color="Color.Warning"
                                Label="@T.T("expenses.on_credit")" />
@@ -106,7 +117,7 @@ else
                         </MudSelect>
                     }
                 }
-                @if (activeButton.ShowCostCenter)
+                @if (activeButton.ShowCostCenter || activeButton.CanShowDefaults)
                 {
                     <MudSelect T="Guid?" @bind-Value="_cbCostCenterId" Label="@T.T("expenses.cost_center")"
                                Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
@@ -116,7 +127,7 @@ else
                         }
                     </MudSelect>
                 }
-                @if (activeButton.ShowNotes)
+                @if (activeButton.ShowNotes || activeButton.CanShowDefaults)
                 {
                     <MudTextField @bind-Value="_cbNotes" Label="@T.T("expenses.notes")"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
