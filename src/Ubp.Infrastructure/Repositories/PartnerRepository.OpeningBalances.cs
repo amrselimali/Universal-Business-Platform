@@ -55,6 +55,7 @@ public sealed partial class PartnerRepository
         await using var tx = await connection.BeginTransactionAsync(ct);
 
         var customerId = await InsertPartnerAsync(connection, tx, PartnerKind.Customer, input, ct);
+        await SyncCustomerBranchesAsync(connection, tx, customerId, input, branchId, ct);
 
         var warehouseId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition("""
             SELECT w.id FROM warehouses w

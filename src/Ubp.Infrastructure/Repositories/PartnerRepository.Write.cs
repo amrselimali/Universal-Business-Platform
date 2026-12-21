@@ -64,14 +64,29 @@ public sealed partial class PartnerRepository
     private async Task SyncCustomerBranchesAsync(Guid id, PartnerInput input,
         CancellationToken ct)
     {
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await SyncCustomerBranchesAsync(connection, tx, id, input, null, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    /// <summary>
+    /// مزامنة روابط الفروع داخل معاملة قائمة، حتى يبقى إنشاء العميل مع
+    /// أرصدته الافتتاحية وربطه بفروعه عملاً واحداً لا يتجزأ — 0343.
+    /// </summary>
+    private static async Task SyncCustomerBranchesAsync(
+        Npgsql.NpgsqlConnection connection, Npgsql.NpgsqlTransaction tx,
+        Guid id, PartnerInput input, Guid? extraBranchId, CancellationToken ct)
+    {
         var branches = input.ScopeType == "COMPANY"
             ? new List<Guid>()
             : input.BranchIds.Where(b => b != Guid.Empty).Distinct().ToList();
         if (input.ScopeType != "COMPANY" && input.BranchId is { } primary
             && !branches.Contains(primary))
             branches.Add(primary);
-        await using var connection = await _factory.OpenAsync(ct);
-        await using var tx = await connection.BeginTransactionAsync(ct);
+        if (input.ScopeType != "COMPANY" && extraBranchId is { } extra
+            && extra != Guid.Empty && !branches.Contains(extra))
+            branches.Add(extra);
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM customer_branches WHERE customer_id = @id " +
             "AND NOT (branch_id = ANY(@branches))",
@@ -81,7 +96,6 @@ public sealed partial class PartnerRepository
                 INSERT INTO customer_branches (customer_id, branch_id)
                 VALUES (@id, @branchId) ON CONFLICT DO NOTHING
                 """, new { id, branchId }, tx, cancellationToken: ct));
-        await tx.CommitAsync(ct);
     }
 
     public async Task<bool> DeleteAsync(PartnerKind kind, Guid id, CancellationToken ct = default)
