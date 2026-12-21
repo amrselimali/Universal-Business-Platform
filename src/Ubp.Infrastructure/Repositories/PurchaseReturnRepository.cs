@@ -8,7 +8,8 @@ namespace Ubp.Infrastructure.Repositories;
 public interface IPurchaseReturnRepository
 {
     Task<IReadOnlyList<PurchaseReturn>> ListAsync(Guid? branchId, Guid? supplierId,
-        string? status, int limit, CancellationToken ct = default);
+        string? status, DateTime? from, DateTime? to, int limit,
+        CancellationToken ct = default);
     Task<PurchaseReturn?> GetAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<PurchaseReturnInvoiceOption>> ListInvoicesAsync(Guid branchId,
         Guid supplierId, string? search, CancellationToken ct = default);
@@ -51,7 +52,8 @@ public sealed partial class PurchaseReturnRepository : IPurchaseReturnRepository
         """;
 
     public async Task<IReadOnlyList<PurchaseReturn>> ListAsync(Guid? branchId,
-        Guid? supplierId, string? status, int limit, CancellationToken ct = default)
+        Guid? supplierId, string? status, DateTime? from, DateTime? to, int limit,
+        CancellationToken ct = default)
     {
         var take = limit is < 1 or > 500 ? 200 : limit;
         await using var connection = await _factory.OpenAsync(ct);
@@ -60,9 +62,14 @@ public sealed partial class PurchaseReturnRepository : IPurchaseReturnRepository
             WHERE (@branchId::uuid IS NULL OR r.branch_id = @branchId::uuid)
               AND (@supplierId::uuid IS NULL OR r.supplier_id = @supplierId::uuid)
               AND (@status::varchar IS NULL OR r.status = @status::varchar)
+              AND (@from::date IS NULL OR r.doc_date >= @from::date)
+              AND (@to::date IS NULL OR r.doc_date <= @to::date)
             ORDER BY r.doc_date DESC, r.created_at DESC
             LIMIT @take
-            """, new { branchId, supplierId, status, take }, cancellationToken: ct))).ToList();
+            """, new
+            {
+                branchId, supplierId, status, from = from?.Date, to = to?.Date, take
+            }, cancellationToken: ct))).ToList();
         foreach (var row in rows) row.Lines = await LoadLinesAsync(connection, row.Id, ct);
         return rows;
     }

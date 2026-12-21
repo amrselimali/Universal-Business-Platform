@@ -29,14 +29,15 @@ public sealed class PurchaseReturnService
     }
 
     public async Task<IReadOnlyList<PurchaseReturn>> ListAsync(ActorContext actor,
-        Guid? branchId, Guid? supplierId, string? status, CancellationToken ct = default)
+        Guid? branchId, Guid? supplierId, string? status, DateTime? from = null,
+        DateTime? to = null, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.View,
             ct: ct);
         var scoped = branchId ?? actor.CurrentBranchId ?? actor.AllowedBranchIds.FirstOrDefault();
         if (scoped == Guid.Empty) return Array.Empty<PurchaseReturn>();
         BranchScope.Ensure(actor, scoped);
-        return await _returns.ListAsync(scoped, supplierId, status, 200, ct);
+        return await _returns.ListAsync(scoped, supplierId, status, from, to, 200, ct);
     }
 
     public async Task<IReadOnlyList<PurchaseReturnInvoiceOption>> ListInvoicesAsync(

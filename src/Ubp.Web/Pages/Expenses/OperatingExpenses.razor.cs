@@ -12,8 +12,7 @@ public partial class OperatingExpenses
     [Inject] private BranchService BranchApi { get; set; } = default!;
     [Inject] private PurchaseReturnService PurchaseReturns { get; set; } = default!;
 
-    private IReadOnlyList<OperatingExpense> _items = Array.Empty<OperatingExpense>();
-    private IReadOnlyList<PurchaseReturn> _returns = Array.Empty<PurchaseReturn>();
+    private IReadOnlyList<DisplayRow> _rows = Array.Empty<DisplayRow>();
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private Guid? _branchId;
     private DateTime? _from;
@@ -27,16 +26,40 @@ public partial class OperatingExpenses
     {
         _branches = await BranchApi.OptionsAsync(Actor!);
         _branchId = Actor!.CurrentBranchId ?? _branches.FirstOrDefault()?.Id;
-        _items = await Expenses.ListAsync(Actor!, _branchId, null, _from, _to, _status);
-        _returns = await PurchaseReturns.ListAsync(Actor!, _branchId, null, null);
+        await LoadRowsAsync();
     }
 
-    private async Task ReloadAsync() =>
-        await RunAsync(async () =>
-        {
-            _items = await Expenses.ListAsync(Actor!, _branchId, null, _from, _to, _status);
-            _returns = await PurchaseReturns.ListAsync(Actor!, _branchId, null, null);
-        });
+    private async Task LoadRowsAsync()
+    {
+        var expenses = await Expenses.ListAsync(Actor!, _branchId, null, _from, _to, _status);
+        var returns = await PurchaseReturns.ListAsync(
+            Actor!, _branchId, null, _status, _from, _to);
+        _rows = MergeRows(expenses, returns);
+    }
+
+    private async Task ReloadAsync() => await RunAsync(LoadRowsAsync);
+
+    /// <summary>صف عرض واحد للمصروف أو مرتجع المشتريات في جدول الشاشة الموحّد.</summary>
+    public sealed record DisplayRow(OperatingExpense? Expense, PurchaseReturn? Return)
+    {
+        public bool IsReturn => Return is not null;
+        public Guid Id => Expense?.Id ?? Return!.Id;
+        public string? DocNo => Expense?.DocNo ?? Return!.DocNo;
+        public DateTime DocDate => Expense?.DocDate ?? Return!.DocDate;
+        public string SupplierName => Expense?.SupplierName ?? Return!.SupplierName;
+        public decimal TotalAmount => Expense?.TotalAmount ?? Return!.TotalAmount;
+        public bool IsDraft => Expense?.IsDraft ?? Return!.IsDraft;
+        public Guid? JournalEntryId => Expense?.JournalEntryId ?? Return!.JournalEntryId;
+        public DateTimeOffset CreatedAt => Expense?.CreatedAt ?? Return!.CreatedAt;
+    }
+
+    public static IReadOnlyList<DisplayRow> MergeRows(
+        IEnumerable<OperatingExpense> expenses, IEnumerable<PurchaseReturn> returns) =>
+        expenses.Select(e => new DisplayRow(e, null))
+            .Concat(returns.Select(r => new DisplayRow(null, r)))
+            .OrderByDescending(r => r.DocDate)
+            .ThenByDescending(r => r.CreatedAt)
+            .ToList();
 
     private async Task OnBranchChanged(Guid? branchId)
     {

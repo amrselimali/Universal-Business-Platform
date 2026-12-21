@@ -54,10 +54,11 @@ else
             <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="ReloadAsync">@T.T("common.refresh")</MudButton>
         </div>
 
-        <MudTable Items="_items" Dense="true" Hover="true" Striped="true" Elevation="0"
+        <MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0"
                   RowsPerPage="25" Class="ubp-table">
             <HeaderContent>
                 <MudTh>@T.T("expenses.doc_no")</MudTh>
+                <MudTh>@T.T("expenses.document_type")</MudTh>
                 <MudTh>@T.T("common.date")</MudTh>
                 <MudTh>@T.T("expenses.supplier")</MudTh>
                 <MudTh>@T.T("expenses.payment")</MudTh>
@@ -67,12 +68,29 @@ else
             </HeaderContent>
             <RowTemplate>
                 <MudTd><span class="ubp-code">@(context.DocNo ?? "—")</span></MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                             Color="@(context.IsReturn ? Color.Secondary : Color.Primary)">
+                        @T.T(context.IsReturn ? "expenses.type_purchase_return" : "expenses.type_expense")
+                    </MudChip>
+                </MudTd>
                 <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
                 <MudTd>@context.SupplierName</MudTd>
                 <MudTd>
-                    @if (context.IsPaid)
+                    @if (context.Return is { } purchaseReturn)
                     {
-                        <span>@context.TreasuryName</span>
+                        <div>@T.T(purchaseReturn.IsCash ? "expenses.return_cash" : "expenses.return_supplier")</div>
+                        @if (!string.IsNullOrWhiteSpace(purchaseReturn.OriginalDocNo))
+                        {
+                            <div class="ubp-muted">
+                                @T.T("expenses.original_document"):
+                                <span class="ubp-code">@purchaseReturn.OriginalDocNo</span>
+                            </div>
+                        }
+                    }
+                    else if (context.Expense!.IsPaid)
+                    {
+                        <span>@context.Expense.TreasuryName</span>
                     }
                     else
                     {
@@ -89,7 +107,7 @@ else
                     </MudChip>
                 </MudTd>
                 <MudTd Align="Right">
-                    @if (context.IsDraft)
+                    @if (!context.IsReturn && context.IsDraft)
                     {
                         @if (Can(ActionCodes.Create))
                         {
@@ -101,14 +119,14 @@ else
                         @if (Can(ActionCodes.Post))
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Success"
-                                       Disabled="@_busy" OnClick="@(() => PostAsync(context))">
+                                       Disabled="@_busy" OnClick="@(() => PostAsync(context.Expense!))">
                                 @T.T("expenses.post")
                             </MudButton>
                         }
                         @if (Can(ActionCodes.Delete))
                         {
                             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
-                                       Disabled="@_busy" OnClick="@(() => DeleteAsync(context))">
+                                       Disabled="@_busy" OnClick="@(() => DeleteAsync(context.Expense!))">
                                 @T.T("common.delete")
                             </MudButton>
                         }
@@ -127,32 +145,6 @@ else
             <PagerContent>
                 <MudTablePager PageSizeOptions="new[] { 25 }" RowsPerPageString="@T.T("common.rows_per_page")" />
             </PagerContent>
-        </MudTable>
-    </MudPaper>
-
-    <MudPaper Elevation="0" Class="ubp-card mt-3">
-        <MudText Typo="Typo.subtitle2" Class="pa-3">مرتجعات مشتريات (مسودة — تُرحَّل مع الشفت)</MudText>
-        <MudTable Items="_returns" Dense="true" Hover="true" Elevation="0" Class="ubp-table">
-            <HeaderContent>
-                <MudTh>المستند</MudTh><MudTh>التاريخ</MudTh><MudTh>المورد</MudTh>
-                <MudTh>الفاتورة الأصلية</MudTh><MudTh>طريقة الارتجاع</MudTh>
-                <MudTh Align="Right">القيمة</MudTh><MudTh>الحالة</MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd><span class="ubp-code">@(context.DocNo ?? "—")</span></MudTd>
-                <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
-                <MudTd>@context.SupplierName</MudTd>
-                <MudTd>@context.OriginalDocNo</MudTd>
-                <MudTd>@(context.IsCash ? "استرداد خزينة" : "خصم من حساب المورد")</MudTd>
-                <MudTd Align="Right">@context.TotalAmount.ToString("N2")</MudTd>
-                <MudTd>
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                             Color="@(context.IsDraft ? Color.Default : Color.Success)">
-                        @T.T(context.IsDraft ? "accounting.status_draft" : "accounting.status_posted")
-                    </MudChip>
-                </MudTd>
-            </RowTemplate>
-            <NoRecordsContent><MudText Class="ubp-muted pa-4">لا توجد مرتجعات</MudText></NoRecordsContent>
         </MudTable>
     </MudPaper>
 }

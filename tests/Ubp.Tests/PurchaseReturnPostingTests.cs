@@ -82,9 +82,22 @@ public sealed class PurchaseReturnPostingTests : IClassFixture<TestDb>
             }
         });
 
+        var draftRows = await _db.PurchaseReturns().ListAsync(
+            actor, branch, null, PurchaseReturnStatuses.Draft, DateTime.Today, DateTime.Today);
+        Assert.Contains(draftRows, r => r.Id == created.Id);
+        var outsideDate = await _db.PurchaseReturns().ListAsync(
+            actor, branch, null, null, DateTime.Today.AddDays(1), null);
+        Assert.DoesNotContain(outsideDate, r => r.Id == created.Id);
+
         var posted = await _db.PurchaseReturns().PostAsync(actor, created.Id);
 
         Assert.Equal(PurchaseReturnStatuses.Posted, posted.Status);
+        var postedRows = await _db.PurchaseReturns().ListAsync(
+            actor, branch, null, PurchaseReturnStatuses.Posted, DateTime.Today, DateTime.Today);
+        Assert.Contains(postedRows, r => r.Id == created.Id);
+        var stillDraft = await _db.PurchaseReturns().ListAsync(
+            actor, branch, null, PurchaseReturnStatuses.Draft, DateTime.Today, DateTime.Today);
+        Assert.DoesNotContain(stillDraft, r => r.Id == created.Id);
         Assert.NotNull(posted.JournalEntryId);
         Assert.Equal(6m, await _db.OnHandAsync(item.Id, warehouse));
 
