@@ -2,14 +2,6 @@
 @inherits ComponentBase
 
 <MudDialog>
-    <TitleContent>
-        <MudText Typo="Typo.h6">
-            @T.T("treasury.shift_report") — @Shift.Code — @T.T("treasury.opened_at"):
-            @Shift.OpenedAt.ToString("yyyy-MM-dd HH:mm") — @T.T("treasury.closed_at"):
-            @(Shift.ClosedAt?.ToString("yyyy-MM-dd HH:mm") ?? "—") — @Shift.Username —
-            @Shift.BranchName
-        </MudText>
-    </TitleContent>
     <DialogContent>
         @if (_report is null)
         {

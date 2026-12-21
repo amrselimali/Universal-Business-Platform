@@ -221,13 +221,15 @@ else
     private async Task ReportAsync(Shift shift)
     {
         await Dialogs.ShowAsync<CloseShiftDialog>(T.T("treasury.shift_report"),
-            new DialogParameters { ["Shift"] = shift, ["ReadOnly"] = true });
+            new DialogParameters { ["Shift"] = shift, ["ReadOnly"] = true },
+            new DialogOptions { NoHeader = true });
     }
 
     private async Task CloseAsync(Shift shift)
     {
         var dialog = await Dialogs.ShowAsync<CloseShiftDialog>(T.T("treasury.close_shift"),
-            new DialogParameters { ["Shift"] = shift });
+            new DialogParameters { ["Shift"] = shift },
+            new DialogOptions { NoHeader = true });
         if ((await dialog.Result) is { Canceled: false })
         {
             await RunAsync(ReloadAsync);
