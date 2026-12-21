@@ -30,7 +30,7 @@
                     @foreach (var employee in _employees)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
-                            @employee.Code — @employee.NameAr
+                            @employee.NameAr
                         </MudSelectItem>
                     }
                     @if (Model?.AssignedEmployeeId is { } assignedId

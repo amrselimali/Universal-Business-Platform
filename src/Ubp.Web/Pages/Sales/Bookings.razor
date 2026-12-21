@@ -53,7 +53,7 @@ else
                     @foreach (var employee in _addEmployees)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
-                            @employee.Code — @employee.NameAr
+                            @employee.NameAr
                         </MudSelectItem>
                     }
                 </MudSelect>

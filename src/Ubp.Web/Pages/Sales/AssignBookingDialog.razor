@@ -10,7 +10,7 @@
                     @foreach (var employee in _employees)
                     {
                         <MudSelectItem T="Guid" Value="@employee.Id">
-                            @employee.Code — @employee.NameAr
+                            @employee.NameAr
                         </MudSelectItem>
                     }
                     @if (Booking.AssignedEmployeeId is { } currentId
