@@ -22,6 +22,14 @@
     gap: 18px; flex-wrap: wrap; margin-bottom: 14px;
 }
 .ubp-search { max-width: 360px; min-width: 240px; }
+/* كل الفلاتر في صف واحد على سطح المكتب، وتلف على الضيق فقط. */
+.ubp-filters-row { flex-wrap: nowrap; justify-content: flex-start; gap: 12px; }
+.ubp-filters-row > * { flex: 1 1 0; min-width: 0; }
+.ubp-filters-row .ubp-search { flex: 1.6 1 0; min-width: 0; max-width: none; }
+@media (max-width: 960px) {
+    .ubp-filters-row { flex-wrap: wrap; }
+    .ubp-filters-row > *, .ubp-filters-row .ubp-search { flex: 1 1 200px; }
+}
 .ubp-table { border-radius: 10px; overflow: hidden; }
 .ubp-table .mud-table-head th { background: #F8FAFC; font-weight: 700; color: #334155; }
 .ubp-code {
