@@ -46,7 +46,7 @@ else
             <div class="ubp-toolbar ubp-custom-expense-row">
                 @if (_branches.Count > 1)
                 {
-                    <MudSelect T="Guid?" Value="_cbBranchId" Label="@T.T("common.branch")"
+                    <MudSelect T="Guid?" Value="_cbBranchId" Label="@CellLabel(activeButton.LabelBranch, "common.branch")"
                                Variant="Variant.Outlined" Margin="Margin.Dense"
                                ToStringFunc="@BranchLabel" ValueChanged="OnCustomBranchChanged">
                         @foreach (var branch in _branches)
@@ -57,49 +57,49 @@ else
                 }
                 @if (activeButton.ShowDate || activeButton.CanShowDefaults)
                 {
-                    <MudDatePicker @bind-Date="_cbDate" Label="@T.T("common.date")"
+                    <MudDatePicker @bind-Date="_cbDate" Label="@CellLabel(activeButton.LabelDate, "common.date")"
                                    Variant="Variant.Outlined" Margin="Margin.Dense"
                                    DateFormat="yyyy-MM-dd" Editable="true" />
                 }
                 @if (activeButton.ShowDescription || activeButton.CanShowDefaults)
                 {
-                    <MudTextField @bind-Value="_cbDescription" Label="@T.T("expenses.line_description")"
+                    <MudTextField @bind-Value="_cbDescription" Label="@CellLabel(activeButton.LabelDescription, "expenses.line_description")"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 }
                 @if (activeButton.ShowSupplier || activeButton.CanShowDefaults)
                 {
-                    <MudAutocomplete T="Partner" @bind-Value="_cbSupplier" Label="@T.T("expenses.supplier")"
+                    <MudAutocomplete T="Partner" @bind-Value="_cbSupplier" Label="@CellLabel(activeButton.LabelSupplier, "expenses.supplier")"
                                      SearchFunc="SearchCustomSuppliers" ToStringFunc="@CustomSupplierLabel"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
                                      CoerceText="true" CoerceValue="true" />
                 }
                 @if (activeButton.ShowEmployee || activeButton.CanShowDefaults)
                 {
-                    <MudAutocomplete T="Employee" @bind-Value="_cbEmployee" Label="@T.T("expenses.employee")"
+                    <MudAutocomplete T="Employee" @bind-Value="_cbEmployee" Label="@CellLabel(activeButton.LabelEmployee, "expenses.employee")"
                                      SearchFunc="SearchCustomEmployees" ToStringFunc="@CustomEmployeeLabel"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
                                      CoerceText="true" CoerceValue="true" />
                 }
                 @if (activeButton.ShowItem || activeButton.CanShowDefaults)
                 {
-                    <MudAutocomplete T="ItemOption" @bind-Value="_cbItem" Label="@T.T("expenses.cell_item")"
+                    <MudAutocomplete T="ItemOption" @bind-Value="_cbItem" Label="@CellLabel(activeButton.LabelItem, "expenses.cell_item")"
                                      SearchFunc="SearchCustomItems" ToStringFunc="@CustomItemLabel"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
                                      CoerceText="true" CoerceValue="true" />
                 }
                 @if (activeButton.ShowQuantity || activeButton.CanShowDefaults)
                 {
-                    <MudNumericField T="decimal?" @bind-Value="_cbQuantity" Label="@T.T("expenses.quantity")"
+                    <MudNumericField T="decimal?" @bind-Value="_cbQuantity" Label="@CellLabel(activeButton.LabelQuantity, "expenses.quantity")"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
                 }
                 @if (activeButton.ShowUnitPrice || activeButton.CanShowDefaults)
                 {
-                    <MudNumericField T="decimal?" Value="_cbUnitPrice" ValueChanged="OnCustomUnitPriceChanged" Label="@T.T("expenses.unit_price")"
+                    <MudNumericField T="decimal?" Value="_cbUnitPrice" ValueChanged="OnCustomUnitPriceChanged" Label="@CellLabel(activeButton.LabelUnitPrice, "expenses.unit_price")"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
                 }
                 @if (activeButton.ShowAmount || activeButton.CanShowDefaults)
                 {
-                    <MudNumericField T="decimal?" Value="_cbAmount" ValueChanged="OnCustomAmountChanged" Label="@T.T("expenses.amount")"
+                    <MudNumericField T="decimal?" Value="_cbAmount" ValueChanged="OnCustomAmountChanged" Label="@CellLabel(activeButton.LabelAmount, "expenses.amount")"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
                 }
                 @if (activeButton.ShowTreasury || activeButton.CanShowDefaults)
@@ -108,7 +108,7 @@ else
                                Label="@T.T("expenses.on_credit")" />
                     @if (!_cbOnCredit)
                     {
-                        <MudSelect T="Guid?" @bind-Value="_cbTreasuryId" Label="@T.T("treasury.treasury")"
+                        <MudSelect T="Guid?" @bind-Value="_cbTreasuryId" Label="@CellLabel(activeButton.LabelTreasury, "treasury.treasury")"
                                    Variant="Variant.Outlined" Margin="Margin.Dense">
                             @foreach (var treasury in _cbTreasuries)
                             {
@@ -119,7 +119,7 @@ else
                 }
                 @if (activeButton.ShowCostCenter || activeButton.CanShowDefaults)
                 {
-                    <MudSelect T="Guid?" @bind-Value="_cbCostCenterId" Label="@T.T("expenses.cost_center")"
+                    <MudSelect T="Guid?" @bind-Value="_cbCostCenterId" Label="@CellLabel(activeButton.LabelCostCenter, "expenses.cost_center")"
                                Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
                         @foreach (var center in _cbCostCenters)
                         {
@@ -129,7 +129,7 @@ else
                 }
                 @if (activeButton.ShowNotes || activeButton.CanShowDefaults)
                 {
-                    <MudTextField @bind-Value="_cbNotes" Label="@T.T("expenses.notes")"
+                    <MudTextField @bind-Value="_cbNotes" Label="@CellLabel(activeButton.LabelNotes, "expenses.notes")"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 }
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"

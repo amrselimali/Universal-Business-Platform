@@ -43,7 +43,8 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
         d.default_item_id AS DefaultItemId, i.code AS DefaultItemCode,
         i.name_ar AS DefaultItemName,
         d.default_cost_center_id AS DefaultCostCenterId,
-        cc.name_ar AS DefaultCostCenterName, d.default_notes AS DefaultNotes
+        cc.name_ar AS DefaultCostCenterName, d.default_notes AS DefaultNotes,
+        d.label_date AS LabelDate, d.label_description AS LabelDescription, d.label_amount AS LabelAmount, d.label_treasury AS LabelTreasury, d.label_supplier AS LabelSupplier, d.label_employee AS LabelEmployee, d.label_item AS LabelItem, d.label_quantity AS LabelQuantity, d.label_unit_price AS LabelUnitPrice, d.label_cost_center AS LabelCostCenter, d.label_notes AS LabelNotes, d.label_branch AS LabelBranch
         """;
 
     private const string Joins = """
@@ -88,6 +89,7 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
                  show_notes, default_treasury_id, default_supplier_id, default_on_credit,
                  default_description, default_amount, default_quantity, default_unit_price,
                  default_employee_id, default_item_id, default_cost_center_id, default_notes,
+                 label_date, label_description, label_amount, label_treasury, label_supplier, label_employee, label_item, label_quantity, label_unit_price, label_cost_center, label_notes, label_branch,
                  created_by)
             VALUES
                 (@id, @name, @accountId, @sortOrder, @isActive,
@@ -96,6 +98,7 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
                  @showNotes, @defaultTreasuryId, @defaultSupplierId, @defaultOnCredit,
                  @defaultDescription, @defaultAmount, @defaultQuantity, @defaultUnitPrice,
                  @defaultEmployeeId, @defaultItemId, @defaultCostCenterId, @defaultNotes,
+                 @labelDate, @labelDescription, @labelAmount, @labelTreasury, @labelSupplier, @labelEmployee, @labelItem, @labelQuantity, @labelUnitPrice, @labelCostCenter, @labelNotes, @labelBranch,
                  @userId)
             """, Params(id, d, userId), cancellationToken: ct));
         return id;
@@ -124,6 +127,7 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
                 default_item_id = @defaultItemId,
                 default_cost_center_id = @defaultCostCenterId,
                 default_notes = @defaultNotes,
+                label_date = @labelDate, label_description = @labelDescription, label_amount = @labelAmount, label_treasury = @labelTreasury, label_supplier = @labelSupplier, label_employee = @labelEmployee, label_item = @labelItem, label_quantity = @labelQuantity, label_unit_price = @labelUnitPrice, label_cost_center = @labelCostCenter, label_notes = @labelNotes, label_branch = @labelBranch,
                 updated_at = now(), updated_by = @userId
             WHERE id = @id
             """, Params(d.Id, d, userId), cancellationToken: ct)) > 0;
@@ -176,6 +180,18 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
             ? null : d.DefaultCostCenterId,
         defaultNotes = string.IsNullOrWhiteSpace(d.DefaultNotes)
             ? null : d.DefaultNotes.Trim(),
-        userId
+        userId,
+        labelDate = string.IsNullOrWhiteSpace(d.LabelDate) ? null : d.LabelDate.Trim(),
+        labelDescription = string.IsNullOrWhiteSpace(d.LabelDescription) ? null : d.LabelDescription.Trim(),
+        labelAmount = string.IsNullOrWhiteSpace(d.LabelAmount) ? null : d.LabelAmount.Trim(),
+        labelTreasury = string.IsNullOrWhiteSpace(d.LabelTreasury) ? null : d.LabelTreasury.Trim(),
+        labelSupplier = string.IsNullOrWhiteSpace(d.LabelSupplier) ? null : d.LabelSupplier.Trim(),
+        labelEmployee = string.IsNullOrWhiteSpace(d.LabelEmployee) ? null : d.LabelEmployee.Trim(),
+        labelItem = string.IsNullOrWhiteSpace(d.LabelItem) ? null : d.LabelItem.Trim(),
+        labelQuantity = string.IsNullOrWhiteSpace(d.LabelQuantity) ? null : d.LabelQuantity.Trim(),
+        labelUnitPrice = string.IsNullOrWhiteSpace(d.LabelUnitPrice) ? null : d.LabelUnitPrice.Trim(),
+        labelCostCenter = string.IsNullOrWhiteSpace(d.LabelCostCenter) ? null : d.LabelCostCenter.Trim(),
+        labelNotes = string.IsNullOrWhiteSpace(d.LabelNotes) ? null : d.LabelNotes.Trim(),
+        labelBranch = string.IsNullOrWhiteSpace(d.LabelBranch) ? null : d.LabelBranch.Trim()
     };
 }

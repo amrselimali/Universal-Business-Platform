@@ -42,6 +42,11 @@ public partial class OperatingExpenses
     private IReadOnlyList<CostCenter> _cbCostCenters = Array.Empty<CostCenter>();
     private IReadOnlyList<Employee> _cbEmployees = Array.Empty<Employee>();
 
+
+    /// <summary>اسم عرض الخلية المخصص في سطر تسجيل الزر فقط (0336)، وفارغاً الاسم الأصلي.</summary>
+    private string CellLabel(string? custom, string key) =>
+        string.IsNullOrWhiteSpace(custom) ? T.T(key) : custom.Trim();
+
     private async Task LoadCustomButtonsAsync() =>
         _customButtons = await ExpenseButtons.ListActiveAsync(Actor!);
 

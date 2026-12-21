@@ -204,4 +204,59 @@ public sealed class ExpenseButtonTests : IClassFixture<TestDb>
         Assert.Equal(300m, definition.DefaultAmount);
         Assert.Equal(supplier.Id, definition.DefaultSupplierId);
     }
+    [Fact]
+    public async Task Cell_display_labels_saved_and_blank_stays_original()
+    {
+        var admin = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("BTN-B-5", "فرع أسماء عرض");
+        var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "BTN-S-6", NameAr = "مورد أسماء عرض" });
+
+        // الكمية معلّمة باسم عرض، والمبلغ غير معلّم باسم عرض وافتراضي،
+        // وباقي الخلايا بلا اسم عرض فتبقى بأسمائها الأصلية.
+        var button = await _db.ExpenseButtons().SaveAsync(admin,
+            new ExpenseButtonDefinition
+            {
+                Name = "زر أسماء عرض",
+                AccountId = chart["5300"].Id,
+                ShowQuantity = true,
+                LabelQuantity = "عدد الجلسات",
+                ShowAmount = false,
+                LabelAmount = "قيمة الجلسات",
+                DefaultAmount = 200,
+                ShowSupplier = false,
+                DefaultSupplierId = supplier.Id,
+                DefaultOnCredit = true,
+                LabelDescription = "   "
+            });
+        Assert.Equal("عدد الجلسات", button.LabelQuantity);
+        Assert.Equal("قيمة الجلسات", button.LabelAmount);
+        Assert.Null(button.LabelDescription);
+        Assert.Null(button.LabelNotes);
+
+        // صاحب صلاحية الافتراضيات يرى اسم عرض الخلية غير المعلّمة،
+        // ومن بلا الصلاحية لا يصله اسمها ولا قيمتها.
+        var holder = await UserWithAsync("labels-holder", branch,
+            ActionCodes.View, ActionCodes.Create,
+            ActionCodes.ShowExpenseButtonDefaults);
+        var seenByHolder = Assert.Single(
+            await _db.ExpenseButtons().ListActiveAsync(holder), b => b.Id == button.Id);
+        Assert.Equal("عدد الجلسات", seenByHolder.LabelQuantity);
+        Assert.Equal("قيمة الجلسات", seenByHolder.LabelAmount);
+
+        var normal = await UserWithAsync("labels-normal", branch,
+            ActionCodes.View, ActionCodes.Create);
+        var seenByNormal = Assert.Single(
+            await _db.ExpenseButtons().ListActiveAsync(normal), b => b.Id == button.Id);
+        Assert.Equal("عدد الجلسات", seenByNormal.LabelQuantity);
+        Assert.Null(seenByNormal.LabelAmount);
+        Assert.Null(seenByNormal.DefaultAmount);
+
+        // تعديل اسم العرض وإفراغه يعيد الاسم الأصلي.
+        button.LabelQuantity = null;
+        var updated = await _db.ExpenseButtons().SaveAsync(admin, button);
+        Assert.Null(updated.LabelQuantity);
+        Assert.Equal("قيمة الجلسات", updated.LabelAmount);
+    }
 }

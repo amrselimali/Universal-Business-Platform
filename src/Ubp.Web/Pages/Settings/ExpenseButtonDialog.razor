@@ -26,17 +26,90 @@
         <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("expenses.custom_button_cells")</MudText>
         <MudText Typo="Typo.caption">@T.T("expenses.custom_button_cells_hint")</MudText>
         <div class="ubp-form-grid">
-            <MudCheckBox @bind-Value="_model.ShowDate" Label="@T.T("expenses.cell_date")" />
-            <MudCheckBox @bind-Value="_model.ShowDescription" Label="@T.T("expenses.cell_description")" />
-            <MudCheckBox @bind-Value="_model.ShowAmount" Label="@T.T("expenses.cell_amount")" />
-            <MudCheckBox @bind-Value="_model.ShowTreasury" Label="@T.T("expenses.cell_treasury")" />
-            <MudCheckBox @bind-Value="_model.ShowSupplier" Label="@T.T("expenses.cell_supplier")" />
-            <MudCheckBox @bind-Value="_model.ShowEmployee" Label="@T.T("expenses.cell_employee")" />
-            <MudCheckBox @bind-Value="_model.ShowItem" Label="@T.T("expenses.cell_item")" />
-            <MudCheckBox @bind-Value="_model.ShowQuantity" Label="@T.T("expenses.cell_quantity")" />
-            <MudCheckBox @bind-Value="_model.ShowUnitPrice" Label="@T.T("expenses.cell_unit_price")" />
-            <MudCheckBox @bind-Value="_model.ShowCostCenter" Label="@T.T("expenses.cell_cost_center")" />
-            <MudCheckBox @bind-Value="_model.ShowNotes" Label="@T.T("expenses.cell_notes")" />
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowDate" Label="@T.T("expenses.cell_date")" />
+                <MudTextField @bind-Value="_model.LabelDate"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_date")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowDescription" Label="@T.T("expenses.cell_description")" />
+                <MudTextField @bind-Value="_model.LabelDescription"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_description")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowAmount" Label="@T.T("expenses.cell_amount")" />
+                <MudTextField @bind-Value="_model.LabelAmount"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_amount")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowTreasury" Label="@T.T("expenses.cell_treasury")" />
+                <MudTextField @bind-Value="_model.LabelTreasury"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_treasury")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowSupplier" Label="@T.T("expenses.cell_supplier")" />
+                <MudTextField @bind-Value="_model.LabelSupplier"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_supplier")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowEmployee" Label="@T.T("expenses.cell_employee")" />
+                <MudTextField @bind-Value="_model.LabelEmployee"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_employee")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowItem" Label="@T.T("expenses.cell_item")" />
+                <MudTextField @bind-Value="_model.LabelItem"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_item")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowQuantity" Label="@T.T("expenses.cell_quantity")" />
+                <MudTextField @bind-Value="_model.LabelQuantity"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_quantity")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowUnitPrice" Label="@T.T("expenses.cell_unit_price")" />
+                <MudTextField @bind-Value="_model.LabelUnitPrice"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_unit_price")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowCostCenter" Label="@T.T("expenses.cell_cost_center")" />
+                <MudTextField @bind-Value="_model.LabelCostCenter"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_cost_center")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudCheckBox @bind-Value="_model.ShowNotes" Label="@T.T("expenses.cell_notes")" />
+                <MudTextField @bind-Value="_model.LabelNotes"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.cell_notes")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
+                <MudText Typo="Typo.body2" Class="py-2">@T.T("common.branch")</MudText>
+                <MudTextField @bind-Value="_model.LabelBranch"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("common.branch")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
         </div>
 
         <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("expenses.custom_button_defaults")</MudText>

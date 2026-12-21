@@ -59,38 +59,44 @@ public sealed class ExpenseButtonService
     /// <summary>حجب قيم الخلايا غير المعلّمة عمن بلا صلاحية إظهارها.</summary>
     private static void StripHiddenDefaults(ExpenseButtonDefinition b)
     {
-        if (!b.ShowDescription) b.DefaultDescription = null;
-        if (!b.ShowAmount) b.DefaultAmount = null;
+        if (!b.ShowDate) b.LabelDate = null;
+        if (!b.ShowDescription) { b.DefaultDescription = null; b.LabelDescription = null; }
+        if (!b.ShowAmount) { b.DefaultAmount = null; b.LabelAmount = null; }
         if (!b.ShowTreasury)
         {
             b.DefaultTreasuryId = null;
             b.DefaultTreasuryName = null;
             b.DefaultOnCredit = false;
+            b.LabelTreasury = null;
         }
         if (!b.ShowSupplier)
         {
             b.DefaultSupplierId = null;
             b.DefaultSupplierName = null;
+            b.LabelSupplier = null;
         }
         if (!b.ShowEmployee)
         {
             b.DefaultEmployeeId = null;
             b.DefaultEmployeeName = null;
+            b.LabelEmployee = null;
         }
         if (!b.ShowItem)
         {
             b.DefaultItemId = null;
             b.DefaultItemCode = null;
             b.DefaultItemName = null;
+            b.LabelItem = null;
         }
-        if (!b.ShowQuantity) b.DefaultQuantity = null;
-        if (!b.ShowUnitPrice) b.DefaultUnitPrice = null;
+        if (!b.ShowQuantity) { b.DefaultQuantity = null; b.LabelQuantity = null; }
+        if (!b.ShowUnitPrice) { b.DefaultUnitPrice = null; b.LabelUnitPrice = null; }
         if (!b.ShowCostCenter)
         {
             b.DefaultCostCenterId = null;
             b.DefaultCostCenterName = null;
+            b.LabelCostCenter = null;
         }
-        if (!b.ShowNotes) b.DefaultNotes = null;
+        if (!b.ShowNotes) { b.DefaultNotes = null; b.LabelNotes = null; }
     }
 
     /// <summary>كل الأزرار للإعدادات (نشطة وغير نشطة).</summary>

@@ -28,6 +28,20 @@ public sealed class ExpenseButtonDefinition
     public bool ShowCostCenter { get; set; }
     public bool ShowNotes { get; set; }
 
+    // أسماء عرض مخصصة لخلايا سطر التسجيل فقط (0336): فارغ يعني الاسم الأصلي.
+    public string? LabelDate { get; set; }
+    public string? LabelDescription { get; set; }
+    public string? LabelAmount { get; set; }
+    public string? LabelTreasury { get; set; }
+    public string? LabelSupplier { get; set; }
+    public string? LabelEmployee { get; set; }
+    public string? LabelItem { get; set; }
+    public string? LabelQuantity { get; set; }
+    public string? LabelUnitPrice { get; set; }
+    public string? LabelCostCenter { get; set; }
+    public string? LabelNotes { get; set; }
+    public string? LabelBranch { get; set; }
+
     // قيم افتراضية تُعبَّأ في سطر التسجيل.
     public Guid? DefaultTreasuryId { get; set; }
     public string? DefaultTreasuryName { get; set; }
