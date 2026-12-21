@@ -122,7 +122,7 @@ public partial class Bookings
         ShowSuccess("sales.confirmed");
     });
 
-    /// <summary>تعديل حجز مسودة: التاريخ/الوقت/الخدمة/الموظف/الملاحظات.</summary>
+    /// <summary>تعديل حجز موعد مسودة: التاريخ/الوقت/الموظف/الملاحظات، بلا صنف.</summary>
     private async Task EditAsync(Booking booking)
     {
         var dialog = await Dialogs.ShowAsync<BookingDialog>("تعديل الحجز",

@@ -157,6 +157,71 @@ public sealed class AppointmentServiceSeparationTests : IClassFixture<TestDb>
         await AssertAppointmentOnlyAsync(second.Id, branch, customer.Id);
     }
 
+
+    /// <summary>موعد قديم بصنف: يفتح ويُعدَّل ويُؤكَّد بلا صنف في الواجهة،
+    /// وبنده التاريخي وإجماليه يبقيان في القاعدة دون دخول رصيد الخدمات.</summary>
+    [Fact]
+    public async Task Old_appointment_with_item_edits_without_item_keeping_history()
+    {
+        var actor = await _db.AdminActorAsync();
+        await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("OLDIT-B", "فرع موعد قديم بصنف");
+        var warehouse = await _db.CreateWarehouseAsync("OLDIT-W", "مخزن موعد قديم", branch);
+        var item = await _db.CreateItemAsync("OLDIT-IT", "صنف موعد قديم");
+        await _db.PostReceiptAsync(item, branch, warehouse, 10, 50);
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer,
+            new PartnerInput { Code = "OLDIT-C", NameAr = "عميلة موعد قديم" });
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        {
+            Code = "OLDIT-E", NameAr = "موظفة موعد قديم", IsServiceExecutor = true
+        }, actor.UserId);
+
+        var date = new DateTime(2027, 1, 4);
+        var start = new DateTimeOffset(date.AddHours(10), TimeSpan.Zero);
+        await _db.AppointmentRepo.CreateAsync(Guid.CreateVersion7(), new AppointmentInput
+        {
+            BranchId = branch, EmployeeId = employeeId,
+            StartsAt = start.AddHours(-1), EndsAt = start.AddHours(3)
+        }, actor.UserId);
+
+        // موعد تاريخي أُنشئ بصنف مسعّر قبل إلغاء الصنف من الشاشة.
+        var old = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = branch, BookingDate = date, CustomerId = customer.Id,
+            AssignedEmployeeId = employeeId, StartsAt = start, EndsAt = start.AddMinutes(30),
+            Lines =
+            {
+                new BookingLineInput
+                {
+                    ItemId = item.Id, UnitId = item.BaseUnitId, WarehouseId = warehouse,
+                    Quantity = 1, UnitPrice = 50
+                }
+            }
+        });
+        Assert.Single(old.Lines);
+        Assert.Equal(50m, old.TotalAmount);
+
+        // التعديل كما ترسله الشاشة الآن: بلا بنود إطلاقاً.
+        var edited = await _db.BookingService().UpdateAsync(actor, old.Id, old.Version,
+            new BookingInput
+            {
+                BranchId = branch, BookingDate = date, CustomerId = customer.Id,
+                AssignedEmployeeId = employeeId, StartsAt = start.AddHours(1),
+                EndsAt = start.AddHours(1).AddMinutes(30), Notes = "تعديل بلا صنف"
+            });
+        Assert.Equal("تعديل بلا صنف", edited.Notes);
+        var kept = Assert.Single(edited.Lines);
+        Assert.Equal(item.Id, kept.ItemId);
+        Assert.Equal(50m, edited.TotalAmount);
+        await AssertAppointmentOnlyAsync(old.Id, branch, customer.Id);
+
+        var confirmed = await _db.BookingService().ConfirmAsync(actor, old.Id);
+        Assert.Equal(BookingStatuses.Confirmed, confirmed.Status);
+        Assert.Single(confirmed.Lines);
+        await AssertAppointmentOnlyAsync(old.Id, branch, customer.Id);
+    }
+
     private async Task<PagedResult<ReservationRow>> ReservationsAsync(Guid branch, Guid customerId)
     {
         var actor = await _db.AdminActorAsync();

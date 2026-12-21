@@ -1212,7 +1212,6 @@
   "sales.invoiceable_qty": "القابل للفوترة",
   "sales.invoices_hint": "فاتورة مبيعات من بنود حجز منفذة؛ الترحيل يثبت الإيراد ويقاص الدفعات المقدمة",
   "sales.item": "الصنف",
-  "sales.item_optional": "الصنف (اختياري)",
   "sales.item_type_goods": "مخزني",
   "sales.item_type_service": "خدمة",
   "sales.month": "الشهر",

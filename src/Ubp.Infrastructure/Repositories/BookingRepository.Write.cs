@@ -110,12 +110,19 @@ public sealed partial class BookingRepository
             await EnsureNoDuplicateDailyBookingAsync(connection, tx, input.CustomerId, dupEmpC,
                 input.BookingDate.Date, id, ct);
 
-        // الموظف المسؤول الحالي (لتسجيل الإسناد الافتراضي عند تغييره مع كل حفظ).
-        var currentEmployee = await connection.QuerySingleOrDefaultAsync<Guid?>(
+        // الموظف المسؤول الحالي (لتسجيل الإسناد الافتراضي عند تغييره مع كل حفظ)،
+        // وهل الحجز موعد وإجماليه الحالي لحفظ بنوده التاريخية عند تعديل بلا بنود.
+        var current = await connection.QuerySingleOrDefaultAsync<(
+            Guid? AssignedEmployeeId, bool IsAppointment, decimal TotalAmount)>(
             new CommandDefinition(
-                "SELECT assigned_employee_id FROM bookings " +
+                "SELECT assigned_employee_id, " +
+                "(source = 'appointment' OR starts_at IS NOT NULL) AS is_appointment, " +
+                "total_amount FROM bookings " +
                 "WHERE id = @id AND version = @version AND status = 'draft'",
                 new { id, version }, tx, cancellationToken: ct));
+        // حجز الموعد بلا صنف: التعديل لا يرسل بنوداً، وبنود موعد قديم بصنف
+        // تبقى تاريخية كما هي ولا تُحذف ولا يتغير إجماليها.
+        var keepHistoricalLines = current.IsAppointment && input.Lines.Count == 0;
 
         var updated = await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE bookings SET booking_date = @BookingDate, customer_id = @CustomerId,
@@ -131,13 +138,14 @@ public sealed partial class BookingRepository
             StartsAt = DbTime.Utc(input.StartsAt), EndsAt = DbTime.Utc(input.EndsAt),
             ExpiresAt = DbTime.Utc(input.ExpiresAt), input.AssignedEmployeeId, input.Notes,
             input.RelatedBookingId,
-            total = lines.Sum(l => l.TotalAmount), userId
+            total = keepHistoricalLines ? current.TotalAmount : lines.Sum(l => l.TotalAmount),
+            userId
         }, tx, cancellationToken: ct));
 
         if (updated == 0) throw new ConflictException();
 
         // الإسناد الافتراضي: الموظف المسؤول يُسجَّل بدور owner عند كل حفظ يتغير فيه الموظف.
-        if (input.AssignedEmployeeId != currentEmployee)
+        if (input.AssignedEmployeeId != current.AssignedEmployeeId)
         {
             await connection.ExecuteAsync(new CommandDefinition("""
                 UPDATE booking_assignments SET unassigned_at = now()
@@ -150,10 +158,13 @@ public sealed partial class BookingRepository
                     """, new { id, employeeId, userId }, tx, cancellationToken: ct));
         }
 
-        await connection.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM booking_lines WHERE booking_id = @id", new { id }, tx,
-            cancellationToken: ct));
-        await InsertLinesAsync(connection, tx, id, lines, ct);
+        if (!keepHistoricalLines)
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "DELETE FROM booking_lines WHERE booking_id = @id", new { id }, tx,
+                cancellationToken: ct));
+            await InsertLinesAsync(connection, tx, id, lines, ct);
+        }
 
         await tx.CommitAsync(ct);
         return (await GetAsync(id, ct))!;

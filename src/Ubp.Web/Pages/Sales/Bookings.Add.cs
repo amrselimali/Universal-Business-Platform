@@ -5,8 +5,8 @@ namespace Ubp.Web.Pages.Sales;
 
 /// <summary>
 /// إضافة حجز الموعد ظاهرة في الشاشة نفسها بنفس منطق إضافة متابعة العملاء:
-/// خلايا إدخال وزر «إضافة» بجانبها في نفس السطر. الصنف اختياري: بلا صنف
-/// يُحفظ الموعد بلا بنود ويبقى في شاشة حجز موعد فقط.
+/// خلايا إدخال وزر «إضافة» بجانبها في نفس السطر. بلا صنف أصلاً: يُحفظ
+/// الموعد بلا بنود ويبقى في شاشة حجز موعد فقط.
 /// </summary>
 public partial class Bookings
 {
@@ -16,12 +16,9 @@ public partial class Bookings
     private TimeSpan? _addFrom = new(10, 0, 0);
     private TimeSpan? _addTo = new(10, 30, 0);
     private Guid? _addEmployeeId;
-    private Guid? _addItemId;
     private string? _addNotes;
     private bool _addBusy;
     private IReadOnlyList<Employee> _addEmployees = Array.Empty<Employee>();
-    private IReadOnlyList<ItemOption> _addItems = Array.Empty<ItemOption>();
-    private IReadOnlyList<Warehouse> _addWarehouses = Array.Empty<Warehouse>();
 
     private async Task LoadAddOptionsAsync()
     {
@@ -30,8 +27,6 @@ public partial class Bookings
         _addDate ??= Fmt.Today;
         if (!Can(Ubp.Core.Security.ActionCodes.Create)) return;
         _addEmployees = await MasterData.EmployeeOptionsAsync(Actor!);
-        _addItems = await Lookup.ItemsAsync(Actor!, null, 100, true);
-        _addWarehouses = await Lookup.WarehousesAsync(Actor!);
     }
 
     private async Task<IEnumerable<Partner>> SearchAddCustomers(string? search,
@@ -54,18 +49,12 @@ public partial class Bookings
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
             return;
         }
-        var item = _addItems.FirstOrDefault(i => i.Id == _addItemId);
-        var warehouseId = _addWarehouses.FirstOrDefault()?.Id ?? Guid.Empty;
-        if (item is not null && warehouseId == Guid.Empty)
-        {
-            Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
-            return;
-        }
 
         _addBusy = true;
         try
         {
-            var input = new BookingInput
+            // بلا صنف ولا بنود: موعد فقط، لا يدخل الخدمات المحجوزة أو رصيد العميل.
+            await BookingApi.CreateSessionAsync(Actor!, new BookingInput
             {
                 BranchId = _addBranchId,
                 CustomerId = _addCustomer.Id,
@@ -75,25 +64,10 @@ public partial class Bookings
                 EndsAt = Fmt.At(_addDate.Value, _addTo.Value),
                 AssignedEmployeeId = _addEmployeeId,
                 Notes = _addNotes
-            };
-            if (item is null)
-            {
-                // بلا صنف: موعد بلا بنود، لا يدخل الخدمات المحجوزة أو رصيد العميل.
-                await BookingApi.CreateSessionAsync(Actor!, input);
-            }
-            else
-            {
-                input.Lines.Add(new BookingLineInput
-                {
-                    ItemId = item.Id, UnitId = item.BaseUnitId,
-                    WarehouseId = warehouseId, Quantity = 1, UnitPrice = 0
-                });
-                await BookingApi.CreateAsync(Actor!, input);
-            }
+            });
 
-            // بعد التسجيل: تفريغ العميل والصنف والملاحظات، وبقاء الفرع والتاريخ والوقت.
+            // بعد التسجيل: تفريغ العميل والملاحظات، وبقاء الفرع والتاريخ والوقت.
             _addCustomer = null;
-            _addItemId = null;
             _addNotes = null;
             await _table.ReloadServerData();
             ShowSuccess("common.saved");

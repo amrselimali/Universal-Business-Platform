@@ -1212,7 +1212,6 @@
   "sales.invoiceable_qty": "Invoiceable",
   "sales.invoices_hint": "Sales invoice from delivered booking lines; posting books revenue and consumes advances",
   "sales.item": "Item",
-  "sales.item_optional": "Item (optional)",
   "sales.item_type_goods": "Stock",
   "sales.item_type_service": "Service",
   "sales.month": "Month",

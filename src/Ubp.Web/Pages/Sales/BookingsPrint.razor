@@ -28,7 +28,6 @@ else
                 <MudTh>@T.T("sales.booking_no")</MudTh>
                 <MudTh>@T.T("sales.booking_date")</MudTh>
                 <MudTh>@T.T("sales.appointment_time")</MudTh>
-                <MudTh>@T.T("sales.reserved_service")</MudTh>
                 <MudTh>@T.T("common.notes")</MudTh>
                 <MudTh>@T.T("sales.booking_created_by")</MudTh>
                 <MudTh>@T.T("sales.assigned_employee")</MudTh>
@@ -45,7 +44,6 @@ else
                     }
                     else { <text>—</text> }
                 </MudTd>
-                <MudTd>@(string.IsNullOrWhiteSpace(context.ItemsSummary) ? "—" : context.ItemsSummary)</MudTd>
                 <MudTd>@(string.IsNullOrWhiteSpace(context.Notes) ? "—" : context.Notes)</MudTd>
                 <MudTd>@(context.CreatedByName ?? "—")</MudTd>
                 <MudTd>@(context.EmployeeName ?? "—")</MudTd>

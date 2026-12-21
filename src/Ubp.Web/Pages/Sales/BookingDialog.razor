@@ -47,32 +47,6 @@
             </div>
         </MudForm>
 
-        <MudTable Items="_lines" Dense="true" Elevation="0" Class="ubp-table my-2">
-            <HeaderContent>
-                <MudTh>@T.T("sales.item")</MudTh>
-                <MudTh></MudTh>
-            </HeaderContent>
-            <RowTemplate>
-                <MudTd>
-                    <MudSelect T="Guid" Value="context.ItemId" Dense="true"
-                               ValueChanged="@(v => PickItem(context, v))">
-                        @foreach (var item in _items)
-                        {
-                            <MudSelectItem T="Guid" Value="@item.Id">
-                                @item.Code — @item.NameAr (@T.T("sales.item_type_" + item.ItemType.ToLowerInvariant()))
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudTd>
-                <MudTd>
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
-                                   OnClick="@(() => RemoveLine(context))" />
-                </MudTd>
-            </RowTemplate>
-        </MudTable>
-
-        <MudButton Size="Size.Small" Variant="Variant.Outlined"
-                   StartIcon="@Icons.Material.Filled.Add" OnClick="AddLine">@T.T("sales.add_line")</MudButton>
     </DialogContent>
     <DialogActions>
         <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
@@ -82,19 +56,10 @@
 </MudDialog>
 
 @code {
-    private sealed class LineModel
-    {
-        public Guid ItemId { get; set; }
-        public Guid BaseUnitId { get; set; }
-        public Guid WarehouseId { get; set; }
-        public decimal Quantity { get; set; } = 1;
-        public decimal UnitPrice { get; set; }
-    }
-
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public IReadOnlyList<Branch> Branches { get; set; } = Array.Empty<Branch>();
     [Parameter] public Guid? DefaultBranchId { get; set; }
-    /// <summary>عند تمريره: الحوار يعدّل حجزًا مسودة (تاريخ/وقت/خدمة/موظف/ملاحظات).</summary>
+    /// <summary>عند تمريره: الحوار يعدّل حجز موعد مسودة (تاريخ/وقت/موظف/ملاحظات، بلا صنف).</summary>
     [Parameter] public Booking? Model { get; set; }
 
     [Inject] private BookingService Bookings { get; set; } = default!;
@@ -110,12 +75,9 @@
     private DateTime? _date;
     private TimeSpan? _startTime = new(10, 0, 0);
     private TimeSpan? _endTime = new(10, 30, 0);
-    private List<LineModel> _lines = new();
     private IReadOnlyList<Partner> _customers = Array.Empty<Partner>();
     private Partner? _selectedCustomer;
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
-    private IReadOnlyList<ItemOption> _items = Array.Empty<ItemOption>();
-    private IReadOnlyList<Warehouse> _warehouses = Array.Empty<Warehouse>();
     private bool _busy;
 
     protected override async Task OnInitializedAsync()
@@ -124,8 +86,6 @@
         var actor = await UserContext.GetAsync();
         if (actor is null) return;
 
-        _items = await Lookup.ItemsAsync(actor, null, 100, true);
-        _warehouses = await Lookup.WarehousesAsync(actor);
         _employees = await MasterData.EmployeeOptionsAsync(actor);
         _customers = await Lookup.PartnersAsync(actor, PartnerKind.Customer);
 
@@ -139,11 +99,6 @@
             // القراءة بتوقيت الإعدادات (لا توقيت السيرفر) حتى لا يظهر الوقت متأخرًا ساعتين.
             if (Model.StartsAt is { } s) _startTime = Fmt.ToUserTime(s).TimeOfDay;
             if (Model.EndsAt is { } e) _endTime = Fmt.ToUserTime(e).TimeOfDay;
-            _lines = Model.Lines.Select(l => new LineModel
-            {
-                ItemId = l.ItemId, BaseUnitId = l.UnitId, WarehouseId = l.WarehouseId,
-                Quantity = l.Quantity <= 0 ? 1 : l.Quantity, UnitPrice = l.UnitPrice
-            }).ToList();
         }
         _date ??= Fmt.Today;
         if (_input.CustomerId != Guid.Empty)
@@ -153,7 +108,7 @@
                     Id = _input.CustomerId, Code = "",
                     NameAr = Model?.CustomerName ?? ""
                 };
-        // الصنف اختياري في حجز الموعد: لا بند افتراضياً، والإضافة بزر «إضافة بند».
+        // بلا صنف أصلاً في حجز الموعد: بنود موعد قديم تبقى تاريخية في القاعدة ولا تظهر ولا تُرسل.
     }
 
     private async Task<IEnumerable<Partner>> SearchCustomers(string? search,
@@ -182,43 +137,14 @@
         return label;
     }
 
-    private async Task OnBranchChanged(Guid value)
-    {
-        _input.BranchId = value;
-        var actor = await UserContext.RequireAsync();
-        _warehouses = await Lookup.WarehousesAsync(actor);
-        StateHasChanged();
-    }
-
-    private void AddLine()
-    {
-        var item = _items.FirstOrDefault();
-        _lines.Add(new LineModel
-        { ItemId = item?.Id ?? Guid.Empty, BaseUnitId = item?.BaseUnitId ?? Guid.Empty });
-        StateHasChanged();
-    }
-
-    private void PickItem(LineModel line, Guid itemId)
-    {
-        line.ItemId = itemId;
-        line.BaseUnitId = _items.FirstOrDefault(i => i.Id == itemId)?.BaseUnitId ?? Guid.Empty;
-    }
-
-    private void RemoveLine(LineModel line)
-    {
-        _lines.Remove(line);
-        StateHasChanged();
-    }
+    private void OnBranchChanged(Guid value) => _input.BranchId = value;
 
     private void Cancel() => MudDialog.Cancel();
 
     private async Task SaveAsync()
     {
         await _form.Validate();
-        var warehouseId = _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
         if (!_form.IsValid || _input.CustomerId == Guid.Empty ||
-            (_lines.Count > 0 && warehouseId == Guid.Empty) ||
-            _lines.Any(l => l.ItemId == Guid.Empty) ||
             _date is null || _startTime is null || _endTime is null)
         {
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
@@ -233,12 +159,7 @@
             // التكوين بتوقيت الإعدادات: بدونها كان الوقت يُحفظ كـ UTC فيظهر متأخرًا ساعتين.
             _input.StartsAt = Fmt.At(_date.Value, _startTime.Value);
             _input.EndsAt = Fmt.At(_date.Value, _endTime.Value);
-            _input.Lines = _lines.Select(l => new BookingLineInput
-            {
-                ItemId = l.ItemId, UnitId = l.BaseUnitId,
-                WarehouseId = l.WarehouseId == Guid.Empty ? warehouseId : l.WarehouseId,
-                Quantity = l.Quantity <= 0 ? 1 : l.Quantity, UnitPrice = l.UnitPrice
-            }).ToList();
+            _input.Lines = new List<BookingLineInput>();
 
             var saved = Model is null
                 ? await Bookings.CreateAsync(actor, _input)
