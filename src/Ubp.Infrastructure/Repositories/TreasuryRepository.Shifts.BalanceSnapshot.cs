@@ -228,8 +228,12 @@ public sealed partial class TreasuryRepository
                        l.due_to_customer AS DueToCustomer
                 FROM shift_customer_balance_snapshot_lines l
                 JOIN shift_customer_balance_snapshots h ON h.id = l.snapshot_id
+                JOIN bookings bk ON bk.id = l.booking_id
                 WHERE h.shift_id = @shiftId AND h.customer_id = @customerId
                   AND h.is_current
+                  -- لقطة قديمة قبل استبعاد المواعيد: سطور الموعد لا تُعرض
+                  -- ولا تدخل الإجمالي، دون حذفها أو مساس بحساب الشفت.
+                  AND bk.source <> 'appointment' AND bk.starts_at IS NULL
                 ORDER BY l.item_name, l.item_code, l.booking_date, l.booking_no
                 """, new { shiftId, customerId }, cancellationToken: ct));
         head.Rows = CustomerBalanceSql.Aggregate(lines);

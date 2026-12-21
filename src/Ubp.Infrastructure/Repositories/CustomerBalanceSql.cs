@@ -39,10 +39,15 @@ internal static class CustomerBalanceSql
             LEFT JOIN v_customer_line_paid u
                    ON u.booking_line_id = r.booking_line_id
             JOIN booking_lines l ON l.id = r.booking_line_id
+            JOIN bookings bk ON bk.id = r.booking_id
             JOIN v_customer_booking_balances bb ON bb.booking_id = r.booking_id
             LEFT JOIN transfer_out t
                    ON t.source_booking_line_id = r.booking_line_id
             WHERE r.branch_id = @branchId AND r.customer_id = ANY(@customerIds)
+              -- حجز الموعد لا يدخل رصيد الخدمات أبداً: مصدر appointment،
+              -- ومعه الموعد القديم manual بوقت بداية (مسعّراً كان أو لا)
+              -- كما تعرّفه شاشة «حجز موعد» نفسها.
+              AND bk.source <> 'appointment' AND bk.starts_at IS NULL
         ), booking_excess AS (
             SELECT booking_id,
                    GREATEST(MAX(booking_paid) - SUM(retained_value)
