@@ -572,6 +572,23 @@ a { color: inherit; text-decoration: none; }
 .pos-line-amounts { flex: 0 0 84px; width: 84px; display: flex; flex-direction: column; gap: 2px; }
 .pos-amount .mud-input { text-align: end; direction: ltr; font-variant-numeric: tabular-nums; font-size: .82rem; }
 .pos-amount-total .mud-input { font-weight: 800; }
+/* أرقام الفاتورة على الشاشات الصغيرة: قاعدة حاوية تعمل فقط عندما عرض
+   لوحة الفاتورة 400px أو أقل، وفوق ذلك كل الأبعاد الحالية كما هي.
+   حشو الخلية 14 إلى 6px وخط الكمية/السعر نحو 12px، وخلية السعر
+   84 إلى 98px على حساب اسم الصنف، وحشو البطاقة الجانبي 22 إلى 14px. */
+.pos-invoice-col { container-type: inline-size; }
+@container (max-width: 400px) {
+    .pos-invoice { padding-inline: 14px !important; }
+    .pos-line-amounts { flex: 0 0 98px; width: 98px; }
+    .pos-invoice .pos-qty .mud-input { font-size: 11.5px; }
+    .pos-invoice .pos-amount .mud-input { font-size: 12px; }
+    .pos-invoice .pos-qty .mud-input > input.mud-input-root {
+        padding-inline: 6px; font-size: 11.5px;
+    }
+    .pos-invoice .pos-amount .mud-input > input.mud-input-root {
+        padding-inline: 6px; font-size: 12px;
+    }
+}
 .pos-invoice-foot { flex: none; }
 /* جلسات الموظفين داخل جزء الفاتورة — 0280 (ستايل مستقل، لا يعدّل أي ستايل قائم) */
 .pos-sessions { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
