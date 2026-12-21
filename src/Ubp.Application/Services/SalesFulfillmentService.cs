@@ -13,13 +13,14 @@ public sealed class SalesFulfillmentService
     private readonly AuditService _audit;
     private readonly ISettingsService _settings;
     private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly BranchLinkGuard? _branchLinks;
 
     public SalesFulfillmentService(IAppointmentRepository appointments,
         PermissionService permissions, AuditService audit, ISettingsService settings,
-        SeniorVisibilityGuard? seniorGuard = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
     {
         _appointments = appointments; _permissions = permissions; _audit = audit;
-        _settings = settings; _seniorGuard = seniorGuard;
+        _settings = settings; _seniorGuard = seniorGuard; _branchLinks = branchLinks;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -46,6 +47,8 @@ public sealed class SalesFulfillmentService
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
+        if (_branchLinks is not null)
+            await _branchLinks.EnsureEmployeeLinkedAsync(input.EmployeeId, input.BranchId, ct);
         var id = Guid.CreateVersion7();
         await _appointments.CreateAsync(id, input, actor.UserId, ct);
         await _audit.WriteAsync(actor, "appointments", id.ToString(), "INSERT", null, input, ct);

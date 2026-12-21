@@ -84,17 +84,23 @@ public sealed partial class BookingExecutionRepository
                 PostingKeys.EmployeePenalties, ct);
 
         var direct = ItemExecutionModes.IsDirect(line.ExecutionMode);
-        // 0214: الموظف المسؤول أو المنفّذ المختار يجب أن ينتمي لفرع التنفيذ (موظف الشركة بلا فرع مقبول).
-        if (!BookingExecutionRules.EmployeeBelongsToBranch(line.EmployeeBranchId, line.BranchId))
-            throw new ValidationAppException(BookingExecutionRules.BranchMismatchCode);
-        if (input.EmployeeId is { } executorId)
+        // 0327: المسؤول/المنفّذ مرتبط بفرع التنفيذ أساسياً أو إضافياً،
+        // أو موظف شركة بلا روابط.
+        async Task EnsureLinkedAsync(Guid? employeeId)
         {
-            var executorBranch = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-                "SELECT branch_id FROM employees WHERE id = @id",
-                new { id = executorId }, tx, cancellationToken: ct));
-            if (!BookingExecutionRules.EmployeeBelongsToBranch(executorBranch, line.BranchId))
+            if (employeeId is not { } id) return;
+            var linked = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM employees e WHERE e.id = @id
+                    AND ((e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb
+                            WHERE eb.employee_id = e.id))
+                         OR EXISTS (SELECT 1 FROM employee_branches eb
+                            WHERE eb.employee_id = e.id AND eb.branch_id = @branchId)))
+                """, new { id, branchId = line.BranchId }, tx, cancellationToken: ct));
+            if (!linked)
                 throw new ValidationAppException(BookingExecutionRules.BranchMismatchCode);
         }
+        await EnsureLinkedAsync(line.EmployeeId);
+        await EnsureLinkedAsync(input.EmployeeId);
         // حجز الموعد لا يُنفذ من رصيد الخدمات ولو تأكد، ومسودة حجز الخدمة
         // لا تُنفذ قبل تأكيدها، علاجياً كانت أو مباشرة. التنفيذ المباشر داخل
         // معاملة POS له مساره الداخلي وحجزه مؤكد أصلاً.

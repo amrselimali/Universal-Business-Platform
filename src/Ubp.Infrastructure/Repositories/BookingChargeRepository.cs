@@ -252,7 +252,11 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
             new CommandDefinition("""
             SELECT id AS Id, name_ar AS Name FROM employees
             WHERE id = @id AND is_active
-              AND (branch_id = @branchId OR branch_id IS NULL)
+              AND ((branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = employees.id))
+                   OR EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = employees.id
+                          AND eb.branch_id = @branchId))
             """, new { id = input.EmployeeId, branchId = input.BranchId }, tx,
             cancellationToken: ct));
         if (employee.Id == Guid.Empty)

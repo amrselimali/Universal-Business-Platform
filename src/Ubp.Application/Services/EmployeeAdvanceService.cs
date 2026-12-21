@@ -14,14 +14,15 @@ public sealed partial class EmployeeAdvanceService
     private readonly IAccountingSettingsRepository _settings;
     private readonly IPayrollConfigurationRepository _configuration;
     private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly BranchLinkGuard? _branchLinks;
 
     public EmployeeAdvanceService(IEmployeeAdvanceRepository repo, PermissionService permissions,
         AuditService audit, IAccountingSettingsRepository settings,
         IPayrollConfigurationRepository configuration,
-        SeniorVisibilityGuard? seniorGuard = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
     {
         _repo = repo; _permissions = permissions; _audit = audit;
-        _settings = settings; _configuration = configuration; _seniorGuard = seniorGuard;
+        _settings = settings; _configuration = configuration; _seniorGuard = seniorGuard; _branchLinks = branchLinks;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -72,6 +73,8 @@ public sealed partial class EmployeeAdvanceService
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
+        if (_branchLinks is not null)
+            await _branchLinks.EnsureEmployeeLinkedAsync(input.EmployeeId, input.BranchId, ct);
         return await CreateDraftAndMaybeDisburseAsync(actor, input,
             ScreenCodes.OperatingExpenses, ct);
     }

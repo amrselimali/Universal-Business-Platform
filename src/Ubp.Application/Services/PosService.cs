@@ -16,14 +16,15 @@ public sealed class PosService
     private readonly AuditService _audit;
     private readonly IReceiptNotifier _notifier;
     private readonly SeniorVisibilityGuard? _seniorGuard;
+    private readonly BranchLinkGuard? _branchLinks;
 
     public PosService(IPosRepository pos, ITreasuryRepository treasury,
         ISettingsService settings, PermissionService permissions,
         AuditService audit, IReceiptNotifier notifier,
-        SeniorVisibilityGuard? seniorGuard = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
     {
         _pos = pos; _treasury = treasury; _settings = settings; _permissions = permissions;
-        _audit = audit; _notifier = notifier; _seniorGuard = seniorGuard;
+        _audit = audit; _notifier = notifier; _seniorGuard = seniorGuard; _branchLinks = branchLinks;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -51,7 +52,11 @@ public sealed class PosService
                      .Select(l => l.EmployeeId)
                      .Where(id => id is { } e && e != Guid.Empty)
                      .Select(id => id!.Value).Distinct())
+        {
             await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
+            if (_branchLinks is not null)
+                await _branchLinks.EnsureEmployeeLinkedAsync(employeeId, input.BranchId, ct);
+        }
         PosReceipt receipt;
         try
         {

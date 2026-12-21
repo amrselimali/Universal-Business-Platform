@@ -32,8 +32,10 @@ public sealed partial class PartnerService
 
     private static void EnsureAccess(ActorContext actor, Partner partner)
     {
-        if (partner.ScopeType == "BRANCH" && partner.BranchId.HasValue &&
-            !actor.CanAccessBranch(partner.BranchId.Value))
+        // يكفي أن يكون أحد الفروع المرتبطة ضمن فروع المستخدم — 0327.
+        if (partner.ScopeType == "BRANCH"
+            && !(partner.BranchId is { } primary && actor.CanAccessBranch(primary))
+            && !partner.BranchIds.Any(actor.CanAccessBranch))
             throw new ForbiddenException("error.branch_not_allowed");
     }
 

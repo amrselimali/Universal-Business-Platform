@@ -42,6 +42,7 @@ public sealed class LookupService
         if (branchId is not { } selectedBranch) return page.Items;
         return page.Items
             .Where(p => string.Equals(p.ScopeType, "COMPANY", StringComparison.OrdinalIgnoreCase)
+                        || p.BranchIds.Contains(selectedBranch)
                         || p.BranchId == selectedBranch)
             .ToList();
     }

@@ -19,10 +19,15 @@ public sealed partial class BookingRepository
         NpgsqlTransaction tx, Guid branchId, Guid? employeeId, CancellationToken ct)
     {
         if (employeeId is not { } id) return;
-        var employeeBranch = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
-            "SELECT branch_id FROM employees WHERE id = @id", new { id }, tx,
-            cancellationToken: ct));
-        if (!BookingExecutionRules.EmployeeBelongsToBranch(employeeBranch, branchId))
+        // مرتبط بفرع الحجز أساسياً أو إضافياً، أو شركة بلا روابط — 0327.
+        var linked = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS (SELECT 1 FROM employees e WHERE e.id = @id
+                AND ((e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = e.id))
+                     OR EXISTS (SELECT 1 FROM employee_branches eb
+                        WHERE eb.employee_id = e.id AND eb.branch_id = @branchId)))
+            """, new { id, branchId }, tx, cancellationToken: ct));
+        if (!linked)
             throw new ValidationAppException(BookingExecutionRules.BranchMismatchCode);
     }
 

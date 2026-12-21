@@ -87,9 +87,10 @@
         try
         {
             _actor = await UserContext.RequireAsync();
-            // الموظفون النشطون في **فرع الشفت** فقط (بدون موظفي الشركة بلا فرع).
+            // الموظفون المرتبطون بفرع الشفت (أساسي أو إضافي — 0327)،
+            // بدون موظفي الشركة بلا روابط كما كان.
             _employees = (await MasterData.EmployeeBranchOptionsAsync(_actor, BranchId))
-                .Where(e => e.BranchId == BranchId)
+                .Where(e => e.BranchIds.Contains(BranchId))
                 .OrderBy(e => e.NameAr)
                 .ToList();
         }

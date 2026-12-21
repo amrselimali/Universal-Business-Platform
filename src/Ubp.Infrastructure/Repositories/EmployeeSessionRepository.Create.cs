@@ -28,11 +28,14 @@ public sealed partial class EmployeeSessionRepository
             """, new { branchId = input.BranchId }, tx, cancellationToken: ct));
         if (shiftId is null) throw new ValidationAppException("pos.open_shift_first");
 
-        // الموظف النشط في **فرع الشفت** فقط (موظفو الشركة بلا فرع لا يظهرون هنا).
+        // الموظف المرتبط بفرع الشفت (أساسي أو إضافي — 0327).
         var employee = await connection.QuerySingleOrDefaultAsync<SessionEmployee>(
             new CommandDefinition("""
             SELECT id AS Id, name_ar AS NameAr FROM employees
-            WHERE id = @id AND is_active AND branch_id = @branchId
+            WHERE id = @id AND is_active
+              AND EXISTS (SELECT 1 FROM employee_branches eb
+                          WHERE eb.employee_id = employees.id
+                            AND eb.branch_id = @branchId)
             """, new { id = input.EmployeeId, branchId = input.BranchId }, tx,
             cancellationToken: ct))
             ?? throw new ValidationAppException("validation.employee_not_found");
