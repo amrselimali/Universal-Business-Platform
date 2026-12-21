@@ -12,6 +12,8 @@ public sealed class BuiltinButtonDefinition
     public string ButtonKey { get; set; } = "";
     public bool ShowInScreen { get; set; } = true;
     public string? CustomName { get; set; }
+    /// <summary>ترتيب الظهور بين كل أزرار الشاشة، حالية ومخصصة (0341).</summary>
+    public int SortOrder { get; set; }
     public List<BuiltinButtonCell> Cells { get; set; } = new();
     public BuiltinButtonCell Cell(string key) =>
         Cells.FirstOrDefault(c => c.CellKey == key)
@@ -45,6 +47,13 @@ public static class BuiltinExpenseButtons
     public static readonly string[] Keys =
         { Expense, CashHandover, EmployeeAdvance, ItemTransfer, PurchaseReturn,
           DeferredPayment };
+
+    /// <summary>الترتيب الحالي افتراضياً: الحالية أولاً ثم المخصصة من 100.</summary>
+    public static int DefaultSortOrder(string button) => button switch
+    {
+        Expense => 10, CashHandover => 20, EmployeeAdvance => 30,
+        ItemTransfer => 40, PurchaseReturn => 50, _ => 60
+    };
 
     public static string NameKey(string button) => button switch
     {
@@ -110,11 +119,17 @@ public static class BuiltinExpenseButtons
         },
         _ => new BuiltinCellCatalog[]
         {
+            // سطر الاختيار: قائمة غير المسددة وبجانبها بيانات الاستلام،
+            // ثم سطر السداد تحته. كل خلية بتعليم وافتراضي واسم عرض.
             new("expense", "expenses.deferred_expense", "deferred_expense"),
+            new("receipt_date", "expenses.receipt_date", "info"),
+            new("quantity", "common.quantity", "info"),
+            new("due", "expenses.due_amount", "info"),
+            new("receipt_notes", "expenses.receipt_notes", "info"),
             new("amount", "expenses.payment_amount", "decimal"),
             new("treasury", "expenses.payment_treasury", "treasury"),
-            new("date", "common.date", "date"),
-            new("notes", "expenses.line_description", "text")
+            new("notes", "common.notes", "text"),
+            new("register", "expenses.register_payment", "button")
         }
     };
 }

@@ -41,24 +41,25 @@ public sealed partial class OperatingExpenseService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
             ActionCodes.Create, ct: ct);
-        var option = await _expenses.GetDeferredAsync(input.ExpenseId, ct)
-                     ?? throw new NotFoundAppException();
-        BranchScope.Ensure(actor, option.BranchId);
-
         if (_builtin is not null)
         {
             await _builtin.EnsureShownAsync(actor,
                 BuiltinExpenseButtons.DeferredPayment, ct);
             var b = _builtin;
             var key = BuiltinExpenseButtons.DeferredPayment;
+            // خلية اختيار غير معلّمة: المصروف الافتراضي من التعريف يفرضه
+            // السيرفر قبل قراءة المصروف، فلا يحتاج المستخدم اختياره.
             input.ExpenseId = await b.ResolveGuidAsync(actor, key, "expense",
                 input.ExpenseId, ct) ?? input.ExpenseId;
-            if (input.ExpenseId != option.Id)
-            {
-                option = await _expenses.GetDeferredAsync(input.ExpenseId, ct)
-                         ?? throw new NotFoundAppException();
-                BranchScope.Ensure(actor, option.BranchId);
-            }
+        }
+        var option = await _expenses.GetDeferredAsync(input.ExpenseId, ct)
+                     ?? throw new NotFoundAppException();
+        BranchScope.Ensure(actor, option.BranchId);
+
+        if (_builtin is not null)
+        {
+            var b = _builtin;
+            var key = BuiltinExpenseButtons.DeferredPayment;
             // مبلغ غير معلّم: بقيمة افتراضية مضبوطة يعمل بها، وبلا قيمة
             // يعني المستحق كله كما في سطر السداد.
             var (amountHidden, amountDefault) =

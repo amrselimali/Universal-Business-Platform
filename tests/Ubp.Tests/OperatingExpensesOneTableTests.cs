@@ -13,7 +13,8 @@ public sealed class OperatingExpensesOneTableTests
         var expense = new OperatingExpense
         {
             Id = Guid.NewGuid(), DocNo = "EXP-1", DocDate = new DateTime(2026, 12, 20),
-            SupplierName = "مورد", TotalAmount = 100, Status = OperatingExpenseStatuses.Draft,
+            SupplierName = "مورد", TotalAmount = 100, PaidAmount = 30,
+            Notes = "ملاحظة استلام", Status = OperatingExpenseStatuses.Posted,
             CreatedAt = DateTimeOffset.Parse("2026-12-20T10:00:00Z")
         };
         var purchaseReturn = new PurchaseReturn
@@ -38,7 +39,22 @@ public sealed class OperatingExpensesOneTableTests
         Assert.True(rows[0].IsReturn);
         Assert.Equal("PINV-1", rows[0].Return!.OriginalDocNo);
         Assert.False(rows[1].IsReturn);
-        Assert.True(rows[1].IsDraft);
+        Assert.False(rows[1].IsDraft);
+        Assert.Equal(30m, rows[1].PaidAmount);
+        Assert.Equal(70m, rows[1].DueAmount);
+        Assert.Equal("ملاحظة استلام", rows[1].Notes);
+        Assert.Equal(new[] { "EXP-1", "EXP-0" },
+            OperatingExpenses.FilterRows(rows, "expense").Select(r => r.DocNo));
+        Assert.Equal(new[] { "PR-1" },
+            OperatingExpenses.FilterRows(rows, "purchase_return").Select(r => r.DocNo));
+        Assert.Equal(3, OperatingExpenses.FilterRows(rows, null).Count);
+        var allowed = new[] { new Branch { Id = Guid.NewGuid() } };
+        Assert.Equal(allowed[0].Id,
+            OperatingExpenses.ChooseBranchId(allowed, Guid.NewGuid()));
+        Assert.Equal(allowed[0].Id,
+            OperatingExpenses.ChooseBranchId(allowed, allowed[0].Id));
+        Assert.Null(OperatingExpenses.ChooseBranchId(
+            Array.Empty<Branch>(), Guid.NewGuid()));
         Assert.NotNull(rows[2].JournalEntryId);
     }
 }

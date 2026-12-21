@@ -13,43 +13,45 @@ else
         <Actions>
             @if (Can(ActionCodes.Create))
             {
-                @if (Def(BuiltinExpenseButtons.Expense).ShowInScreen)
+                @foreach (var entry in OrderedButtons())
+                {
+                @if (entry.Key == BuiltinExpenseButtons.Expense && Def(BuiltinExpenseButtons.Expense).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Expense ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Expense))">@ButtonTitle(BuiltinExpenseButtons.Expense)</MudButton>
                 }
-                @if (Def(BuiltinExpenseButtons.CashHandover).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.CashHandover && Def(BuiltinExpenseButtons.CashHandover).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Handover ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Warning" StartIcon="@Icons.Material.Filled.Payments"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Handover))">@ButtonTitle(BuiltinExpenseButtons.CashHandover)</MudButton>
                 }
-                @if (Def(BuiltinExpenseButtons.EmployeeAdvance).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.EmployeeAdvance && Def(BuiltinExpenseButtons.EmployeeAdvance).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Advance ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Tertiary" StartIcon="@Icons.Material.Filled.AccountBalanceWallet"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Advance))">@ButtonTitle(BuiltinExpenseButtons.EmployeeAdvance)</MudButton>
                 }
-                @if (Def(BuiltinExpenseButtons.ItemTransfer).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.ItemTransfer && Def(BuiltinExpenseButtons.ItemTransfer).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Transfer ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Info" StartIcon="@Icons.Material.Filled.SwapHoriz"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Transfer))">@ButtonTitle(BuiltinExpenseButtons.ItemTransfer)</MudButton>
                 }
-                @if (Def(BuiltinExpenseButtons.PurchaseReturn).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.PurchaseReturn && Def(BuiltinExpenseButtons.PurchaseReturn).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Return ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Undo"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Return))">@ButtonTitle(BuiltinExpenseButtons.PurchaseReturn)</MudButton>
                 }
-                @if (Def(BuiltinExpenseButtons.DeferredPayment).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.DeferredPayment && Def(BuiltinExpenseButtons.DeferredPayment).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Deferred ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Success" StartIcon="@Icons.Material.Filled.PriceCheck"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Deferred))">@ButtonTitle(BuiltinExpenseButtons.DeferredPayment)</MudButton>
                 }
-                @foreach (var customButton in _customButtons)
+                @if (entry.Custom is { } customButton)
                 {
                     <MudButton Variant="@(_activeButton?.Id == customButton.Id
                                              ? Variant.Filled : Variant.Outlined)"
@@ -57,6 +59,7 @@ else
                                OnClick="@(() => OpenCustomButtonAsync(customButton))">
                         @customButton.Name
                     </MudButton>
+                }
                 }
             }
         </Actions>
@@ -583,22 +586,54 @@ else
             }
             else if (_inlineKind == InlineKind.Deferred)
             {
+                @* سطر الاختيار: قائمة غير المسددة وبجانبها بيانات الاستلام
+                   في سطر واحد، وتحته سطر السداد. *@
                 <div class="ubp-toolbar ubp-custom-expense-row">
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "expense"))
                     {
-                        <MudAutocomplete T="DeferredExpenseOption" Value="_dpExpense"
-                                         ValueChanged="OnDeferredChanged"
-                                         SearchFunc="SearchDeferred"
-                                         ToStringFunc="@DeferredLabel"
-                                         Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "expense")"
-                                         Placeholder="@T.T("expenses.deferred_search_hint")"
-                                         Adornment="Adornment.Start"
-                                         AdornmentIcon="@Icons.Material.Filled.Search"
-                                         Variant="Variant.Outlined" Margin="Margin.Dense"
-                                         MinCharacters="0" DebounceInterval="300"
-                                         OpenOnFocus="true" ResetValueOnEmptyText="true"
-                                         CoerceValue="true" Dense="true" />
+                        <MudSelect T="Guid?" Value="@(_dpExpense?.Id)"
+                                   ValueChanged="OnDeferredSelected"
+                                   Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "expense")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   Clearable="true">
+                            @foreach (var option in _dpOptions)
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)option.Id)">
+                                    @DeferredLabel(option)
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
                     }
+                    @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "receipt_date"))
+                    {
+                        <MudTextField T="string" ReadOnly="true"
+                                      Value="@DpInfo("receipt_date", _dpExpense?.DocDate.ToString("yyyy-MM-dd"))"
+                                      Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "receipt_date")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "quantity"))
+                    {
+                        <MudTextField T="string" ReadOnly="true"
+                                      Value="@DpInfo("quantity", _dpExpense?.Quantity.ToString("0.##"))"
+                                      Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "quantity")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "due"))
+                    {
+                        <MudTextField T="string" ReadOnly="true"
+                                      Value="@DpInfo("due", _dpExpense?.DueAmount.ToString("N2"))"
+                                      Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "due")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "receipt_notes"))
+                    {
+                        <MudTextField T="string" ReadOnly="true"
+                                      Value="@DpInfo("receipt_notes", _dpExpense?.ReceiptNotes)"
+                                      Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "receipt_notes")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                </div>
+                <div class="ubp-toolbar ubp-custom-expense-row mt-2">
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "amount"))
                     {
                         <MudNumericField T="decimal" @bind-Value="_dpAmount"
@@ -617,13 +652,6 @@ else
                             }
                         </MudSelect>
                     }
-                    @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "date"))
-                    {
-                        <MudDatePicker @bind-Date="_dpDate"
-                                       Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "date")"
-                                       Variant="Variant.Outlined" Margin="Margin.Dense"
-                                       DateFormat="yyyy-MM-dd" Editable="true" />
-                    }
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "notes"))
                     {
                         <MudTextField @bind-Value="_dpNotes"
@@ -631,49 +659,31 @@ else
                                       Variant="Variant.Outlined" Margin="Margin.Dense"
                                       MaxLength="500" />
                     }
-                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
-                               StartIcon="@Icons.Material.Filled.Add"
-                               OnClick="AddDeferredInlineAsync">@T.T("common.add")</MudButton>
+                    @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "register"))
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
+                                   StartIcon="@Icons.Material.Filled.Add"
+                                   OnClick="AddDeferredInlineAsync">@CellTitle(BuiltinExpenseButtons.DeferredPayment, "register")</MudButton>
+                    }
                     <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="CloseInline">@T.T("common.cancel")</MudButton>
                 </div>
-                @if (_dpExpense is { } deferred)
+                @if (_dpExpense is { Payments.Count: > 0 } deferred)
                 {
-                    <MudPaper Elevation="0" Class="ubp-card mt-2 pa-3">
-                        <div class="d-flex flex-wrap gap-4">
-                            <span>@T.T("expenses.doc_no"): <b class="ubp-code">@deferred.DocNo</b></span>
-                            <span>@T.T("common.date"): <b>@deferred.DocDate.ToString("yyyy-MM-dd")</b></span>
-                            <span>@T.T("expenses.supplier"): <b>@deferred.SupplierName</b></span>
-                            @if (!string.IsNullOrWhiteSpace(deferred.Description))
-                            {
-                                <span>@T.T("expenses.line_description"): <b>@deferred.Description</b></span>
-                            }
-                            <span>@T.T("expenses.deferred_total"): <b>@deferred.TotalAmount.ToString("N2")</b></span>
-                            <span>@T.T("expenses.deferred_paid"): <b>@deferred.PaidAmount.ToString("N2")</b></span>
-                            <span>@T.T("expenses.deferred_due"): <b>@deferred.DueAmount.ToString("N2")</b></span>
-                        </div>
-                        <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("expenses.deferred_history")</MudText>
-                        @if (deferred.Payments.Count == 0)
-                        {
-                            <MudText Typo="Typo.body2" Class="ubp-muted">@T.T("expenses.deferred_no_history")</MudText>
-                        }
-                        else
-                        {
-                            <MudTable Items="deferred.Payments" Dense="true" Elevation="0" Class="ubp-table">
-                                <HeaderContent>
-                                    <MudTh>@T.T("common.date")</MudTh>
-                                    <MudTh Align="Right">@T.T("expenses.payment_amount")</MudTh>
-                                    <MudTh>@T.T("expenses.payment_treasury")</MudTh>
-                                    <MudTh>@T.T("expenses.doc_no")</MudTh>
-                                </HeaderContent>
-                                <RowTemplate>
-                                    <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
-                                    <MudTd Align="Right">@context.Amount.ToString("N2")</MudTd>
-                                    <MudTd>@context.TreasuryName</MudTd>
-                                    <MudTd><span class="ubp-code">@context.VoucherNo</span></MudTd>
-                                </RowTemplate>
-                            </MudTable>
-                        }
-                    </MudPaper>
+                    <MudText Typo="Typo.subtitle2" Class="mt-3">@T.T("expenses.deferred_history")</MudText>
+                    <MudTable Items="deferred.Payments" Dense="true" Elevation="0" Class="ubp-table">
+                        <HeaderContent>
+                            <MudTh>@T.T("common.date")</MudTh>
+                            <MudTh Align="Right">@T.T("expenses.payment_amount")</MudTh>
+                            <MudTh>@T.T("expenses.payment_treasury")</MudTh>
+                            <MudTh>@T.T("expenses.doc_no")</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+                            <MudTd Align="Right">@context.Amount.ToString("N2")</MudTd>
+                            <MudTd>@context.TreasuryName</MudTd>
+                            <MudTd><span class="ubp-code">@context.VoucherNo</span></MudTd>
+                        </RowTemplate>
+                    </MudTable>
                 }
             }
             @if (!string.IsNullOrWhiteSpace(_inlineError))
@@ -693,33 +703,37 @@ else
                     <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
                 }
             </MudSelect>
-            <MudDatePicker @bind-Date="_from" Label="@T.T("expenses.from")" Variant="Variant.Outlined"
-                           Margin="Margin.Dense" DateFormat="yyyy-MM-dd" Editable="true" />
-            <MudDatePicker @bind-Date="_to" Label="@T.T("expenses.to")" Variant="Variant.Outlined"
-                           Margin="Margin.Dense" DateFormat="yyyy-MM-dd" Editable="true" />
-            <MudSelect T="string?" Value="_status" Label="@T.T("common.status")"
+            <MudDatePicker Date="_from" DateChanged="OnFromChanged" Label="@T.T("expenses.from")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateFormat="yyyy-MM-dd" Editable="true" Clearable="true" />
+            <MudDatePicker Date="_to" DateChanged="OnToChanged" Label="@T.T("expenses.to")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateFormat="yyyy-MM-dd" Editable="true" Clearable="true" />
+            <MudSelect T="string?" Value="_typeFilter" Label="@T.T("expenses.document_type")"
                        Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
-                       ValueChanged="OnStatusChanged">
-                <MudSelectItem T="string?" Value="@OperatingExpenseStatuses.Draft">@T.T("accounting.status_draft")</MudSelectItem>
-                <MudSelectItem T="string?" Value="@OperatingExpenseStatuses.Posted">@T.T("accounting.status_posted")</MudSelectItem>
+                       ValueChanged="OnTypeChanged">
+                @foreach (var option in TypeOptions())
+                {
+                    <MudSelectItem T="string?" Value="@option.Key">@option.Label</MudSelectItem>
+                }
             </MudSelect>
-            <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="ReloadAsync">@T.T("common.refresh")</MudButton>
         </div>
 
         <MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0"
                   RowsPerPage="25" Class="ubp-table">
             <HeaderContent>
-                <MudTh>@T.T("expenses.doc_no")</MudTh>
                 <MudTh>@T.T("expenses.document_type")</MudTh>
                 <MudTh>@T.T("common.date")</MudTh>
                 <MudTh>@T.T("expenses.supplier")</MudTh>
                 <MudTh>@T.T("expenses.payment")</MudTh>
-                <MudTh Align="Right">@T.T("accounting.total")</MudTh>
+                <MudTh Align="Right">@T.T("expenses.value")</MudTh>
+                <MudTh Align="Right">@T.T("expenses.paid_amount")</MudTh>
+                <MudTh Align="Right">@T.T("expenses.due_amount")</MudTh>
+                <MudTh>@T.T("common.notes")</MudTh>
                 <MudTh>@T.T("common.status")</MudTh>
                 <MudTh Align="Right">@T.T("common.actions")</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd><span class="ubp-code">@(context.DocNo ?? "—")</span></MudTd>
                 <MudTd>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                              Color="@(context.IsReturn ? Color.Secondary : Color.Primary)">
@@ -771,6 +785,9 @@ else
                     }
                 </MudTd>
                 <MudTd Align="Right">@context.TotalAmount.ToString("N2")</MudTd>
+                <MudTd Align="Right">@context.PaidAmount.ToString("N2")</MudTd>
+                <MudTd Align="Right">@context.DueAmount.ToString("N2")</MudTd>
+                <MudTd>@(string.IsNullOrWhiteSpace(context.Notes) ? "—" : context.Notes)</MudTd>
                 <MudTd>
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                              Color="@(context.IsDraft ? Color.Default : Color.Success)">

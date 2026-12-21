@@ -38,7 +38,11 @@ public sealed class BuiltinExpenseButtonService
         return BuiltinExpenseButtons.Keys.Select(key =>
         {
             var definition = saved.FirstOrDefault(d => d.ButtonKey == key)
-                             ?? new BuiltinButtonDefinition { ButtonKey = key };
+                             ?? new BuiltinButtonDefinition
+                             {
+                                 ButtonKey = key,
+                                 SortOrder = BuiltinExpenseButtons.DefaultSortOrder(key)
+                             };
             // إظهار الشاشة من تعريف الزر، وبغياب التعريف من مفتاح الإعدادات.
             if (saved.All(d => d.ButtonKey != key))
                 definition.ShowInScreen = key switch

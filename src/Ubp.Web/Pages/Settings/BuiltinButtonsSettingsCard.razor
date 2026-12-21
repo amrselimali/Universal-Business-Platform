@@ -1,5 +1,6 @@
 @inherits ComponentBase
 @inject BuiltinExpenseButtonService BuiltinButtons
+@inject OperatingExpenseService OperatingExpensesApi
 @inject LookupService Lookup
 @inject MasterDataService MasterData
 @inject BranchService BranchApi
@@ -31,6 +32,10 @@
                 <MudSwitch T="bool" @bind-Value="definition.ShowInScreen" Color="Color.Primary"
                            Label="@T.T("settings.builtin_show_in_screen")"
                            Disabled="@(!CanEdit || _busy)" />
+                <MudNumericField T="int" @bind-Value="definition.SortOrder"
+                                 Label="@T.T("expenses.custom_button_order")"
+                                 Variant="Variant.Outlined" Margin="Margin.Dense"
+                                 Disabled="@(!CanEdit || _busy)" Style="max-width:130px" />
                 <MudTextField @bind-Value="definition.CustomName"
                               Label="@T.T("settings.builtin_custom_name")"
                               Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100"
@@ -56,7 +61,8 @@
                         </MudTd>
                         <MudTd>
                             @if (catalog.Kind is "branch" or "treasury" or "supplier" or "employee"
-                                 or "item" or "warehouse" or "cost_center" or "account")
+                                 or "item" or "warehouse" or "cost_center" or "account"
+                                 or "deferred_expense")
                             {
                                 <MudSelect T="string" Value="context.DefaultValue" Clearable="true"
                                            Variant="Variant.Outlined" Margin="Margin.Dense"
@@ -133,6 +139,8 @@
     private IReadOnlyList<Warehouse> _warehouses = Array.Empty<Warehouse>();
     private IReadOnlyList<CostCenter> _costCenters = Array.Empty<CostCenter>();
     private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+    private IReadOnlyList<DeferredExpenseOption> _deferred =
+        Array.Empty<DeferredExpenseOption>();
 
     private sealed record GuidOption(Guid Id, string Name);
     private sealed record ChoiceOption(string Value, string Label);
@@ -151,6 +159,10 @@
             _warehouses = await Lookup.WarehousesAsync(actor);
             _costCenters = await Lookup.CostCentersAsync(actor, null);
             _accounts = await Lookup.PostableAccountsAsync(actor);
+            // قائمة افتراضي سداد الآجل اختيارية: صلاحية الإعدادات وحدها
+            // لا تشترط صلاحية مصروفات تشغيلية، فلا ينهار كارت التعريفات.
+            try { _deferred = await OperatingExpensesApi.ListDeferredAsync(actor, null, 200); }
+            catch (AppException) { _deferred = Array.Empty<DeferredExpenseOption>(); }
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
@@ -164,6 +176,8 @@
         "item" => _items.Select(i => new GuidOption(i.Id, $"{i.Code} — {i.NameAr}")),
         "warehouse" => _warehouses.Select(w => new GuidOption(w.Id, w.NameAr)),
         "cost_center" => _costCenters.Select(c => new GuidOption(c.Id, c.NameAr)),
+        "deferred_expense" => _deferred.Select(d => new GuidOption(d.Id,
+            $"{d.DocNo} — {d.SupplierName} — {d.DueAmount:N2}")),
         _ => _accounts.Select(a => new GuidOption(a.Id, $"{a.Code} — {a.NameAr}"))
     };
 

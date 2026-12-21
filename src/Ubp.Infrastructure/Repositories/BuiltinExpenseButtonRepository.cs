@@ -22,7 +22,7 @@ public sealed class BuiltinExpenseButtonRepository : IBuiltinExpenseButtonReposi
         var definitions = (await connection.QueryAsync<BuiltinButtonDefinition>(
             new CommandDefinition("""
                 SELECT button_key AS ButtonKey, show_in_screen AS ShowInScreen,
-                       custom_name AS CustomName
+                       custom_name AS CustomName, sort_order AS SortOrder
                 FROM builtin_expense_button_definitions
                 """, cancellationToken: ct))).ToList();
         var cells = (await connection.QueryAsync<BuiltinButtonCell>(
@@ -42,11 +42,12 @@ public sealed class BuiltinExpenseButtonRepository : IBuiltinExpenseButtonReposi
         await using var connection = await _factory.OpenAsync(ct);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO builtin_expense_button_definitions
-                (button_key, show_in_screen, custom_name, updated_at)
-            VALUES (@ButtonKey, @ShowInScreen, @CustomName, now())
+                (button_key, show_in_screen, custom_name, sort_order, updated_at)
+            VALUES (@ButtonKey, @ShowInScreen, @CustomName, @SortOrder, now())
             ON CONFLICT (button_key) DO UPDATE SET
                 show_in_screen = EXCLUDED.show_in_screen,
-                custom_name = EXCLUDED.custom_name, updated_at = now()
+                custom_name = EXCLUDED.custom_name,
+                sort_order = EXCLUDED.sort_order, updated_at = now()
             """, definition, cancellationToken: ct));
         foreach (var cell in definition.Cells)
             await connection.ExecuteAsync(new CommandDefinition("""

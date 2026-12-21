@@ -114,6 +114,10 @@ public sealed class DeferredExpenseOption
     public Guid SupplierId { get; set; }
     public string SupplierName { get; set; } = "";
     public string? Description { get; set; }
+    /// <summary>إجمالي كميات سطور المصروف المسجلة مع الاستلام.</summary>
+    public decimal Quantity { get; set; }
+    /// <summary>ملاحظات رأس المستند المسجلة مع الاستلام.</summary>
+    public string? ReceiptNotes { get; set; }
     public decimal TotalAmount { get; set; }
     public decimal PaidAmount { get; set; }
     public decimal DueAmount { get; set; }

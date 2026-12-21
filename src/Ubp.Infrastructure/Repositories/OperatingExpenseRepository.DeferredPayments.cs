@@ -22,6 +22,9 @@ public sealed partial class OperatingExpenseRepository
                                ORDER BY l.line_no)
              FROM operating_expense_lines l WHERE l.expense_id = e.id),
             e.notes)), '') AS Description,
+        COALESCE((SELECT SUM(l.quantity) FROM operating_expense_lines l
+                  WHERE l.expense_id = e.id), 0) AS Quantity,
+        e.notes AS ReceiptNotes,
         e.total_amount AS TotalAmount,
         COALESCE(pay.paid, 0) AS PaidAmount,
         e.total_amount - COALESCE(pay.paid, 0) AS DueAmount

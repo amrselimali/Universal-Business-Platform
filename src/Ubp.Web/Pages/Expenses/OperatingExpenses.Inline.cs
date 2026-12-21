@@ -43,6 +43,20 @@ public partial class OperatingExpenses
         var label = Def(button).Cell(cell).Label;
         return string.IsNullOrWhiteSpace(label) ? T.T(catalog.LabelKey) : label;
     }
+    private sealed record OrderedButton(string? Key,
+        ExpenseButtonDefinition? Custom, int SortOrder, int Sequence);
+
+    /// <summary>كل أزرار الشاشة حالية ومخصصة بترتيب أرقام تعريفاتها (0341)،
+    /// وعند التساوي الترتيب الحالي.</summary>
+    private IReadOnlyList<OrderedButton> OrderedButtons()
+    {
+        var entries = BuiltinExpenseButtons.Keys
+            .Select((key, i) => new OrderedButton(key, null, Def(key).SortOrder, i))
+            .Concat(_customButtons.Select((custom, i) => new OrderedButton(
+                null, custom, custom.SortOrder, 100 + i)));
+        return entries.OrderBy(e => e.SortOrder).ThenBy(e => e.Sequence).ToList();
+    }
+
     private string ButtonTitle(string button)
     {
         var name = Def(button).CustomName;
@@ -69,8 +83,7 @@ public partial class OperatingExpenses
     private IReadOnlyList<Account> _inAccounts = Array.Empty<Account>();
     private IReadOnlyList<Branch> _inCompanyBranches = Array.Empty<Branch>();
 
-    private Guid? ScreenBranchId => _branchId ?? Actor!.CurrentBranchId
-                                     ?? _branches.FirstOrDefault()?.Id;
+    private Guid? ScreenBranchId => _branchId ?? _branches.FirstOrDefault()?.Id;
 
     private async Task LoadScreenSettingsAsync()
     {
@@ -102,6 +115,7 @@ public partial class OperatingExpenses
         _inCanControl = await PermissionsApi.HasAsync(Actor!,
             ScreenCodes.OperatingExpenses, ActionCodes.AdvanceSourceControl);
         ResetInline(kind);
+        if (kind == InlineKind.Deferred) await LoadDeferredOptionsAsync();
     });
 
     private void CloseInline()
@@ -168,9 +182,6 @@ public partial class OperatingExpenses
         _dpTreasuryId = CellDefaultGuid(BuiltinExpenseButtons.DeferredPayment,
                             "treasury")
                         ?? _inTreasuries.FirstOrDefault()?.Id;
-        _dpDate = DateTime.TryParse(
-            CellDefault(BuiltinExpenseButtons.DeferredPayment, "date"),
-            out var dpDate) ? dpDate : DateTime.Today;
         _dpNotes = CellDefault(BuiltinExpenseButtons.DeferredPayment, "notes");
         _ = kind;
     }
@@ -601,19 +612,37 @@ public partial class OperatingExpenses
 
     // ---------- سداد مصروف آجل ----------
     private DeferredExpenseOption? _dpExpense;
+    private IReadOnlyList<DeferredExpenseOption> _dpOptions =
+        Array.Empty<DeferredExpenseOption>();
     private decimal _dpAmount;
     private Guid? _dpTreasuryId;
-    private DateTime? _dpDate = DateTime.Today;
     private string? _dpNotes;
 
     private static string DeferredLabel(DeferredExpenseOption? option) =>
         option is null ? ""
-        : $"{option.DocNo} — {option.DocDate:yyyy-MM-dd} — {option.SupplierName}"
-          + $" — {option.TotalAmount:N2} — مستحق: {option.DueAmount:N2}";
+        : $"{option.DocNo} — {option.SupplierName}"
+          + $" — {option.DueAmount:N2}";
 
-    private Task<IEnumerable<DeferredExpenseOption>> SearchDeferred(
-        string? search, CancellationToken ct) =>
-        SearchAsync(() => Expenses.ListDeferredAsync(Actor!, search, 50, ct));
+    /// <summary>قائمة المصروفات الآجلة غير المسددة للاختيار منها.</summary>
+    private async Task LoadDeferredOptionsAsync()
+    {
+        _dpOptions = await Expenses.ListDeferredAsync(Actor!, null, 200);
+        var defaultId = CellDefaultGuid(BuiltinExpenseButtons.DeferredPayment,
+            "expense");
+        if (_dpExpense is null && defaultId is { } id
+            && _dpOptions.Any(o => o.Id == id))
+            await OnDeferredChanged(_dpOptions.First(o => o.Id == id));
+    }
+
+    private async Task OnDeferredSelected(Guid? id) =>
+        await OnDeferredChanged(id is { } value
+            ? _dpOptions.FirstOrDefault(o => o.Id == value) : null);
+
+    // بيانات الاستلام بجانب الاختيار؛ الافتراضي المضبوط يظهر قبل الاختيار
+    // أو عند فراغ القيمة، والقيمة الفعلية من المصروف المختار دائماً.
+    private string DpInfo(string cell, string? actual) =>
+        !string.IsNullOrWhiteSpace(actual) ? actual
+        : CellDefault(BuiltinExpenseButtons.DeferredPayment, cell) ?? "—";
 
     private async Task OnDeferredChanged(DeferredExpenseOption? option)
     {
@@ -634,8 +663,10 @@ public partial class OperatingExpenses
     private async Task AddDeferredInlineAsync()
     {
         if (_busy) return;
-        if (_dpExpense is null || _dpTreasuryId is null || _dpAmount <= 0
-            || _dpDate is null)
+        var key = BuiltinExpenseButtons.DeferredPayment;
+        if ((CellVisible(key, "expense") && _dpExpense is null)
+            || (CellVisible(key, "treasury") && _dpTreasuryId is null)
+            || (CellVisible(key, "amount") && _dpAmount <= 0))
         {
             InlineError("validation.deferred_payment_amount");
             return;
@@ -644,19 +675,21 @@ public partial class OperatingExpenses
         _inlineError = null;
         try
         {
+            var expenseId = _dpExpense?.Id ?? Guid.Empty;
             await Expenses.PayDeferredAsync(Actor!, new OperatingExpensePaymentInput
             {
-                ExpenseId = _dpExpense.Id, TreasuryId = _dpTreasuryId.Value,
-                Amount = _dpAmount, DocDate = _dpDate.Value, Notes = _dpNotes
+                ExpenseId = expenseId,
+                TreasuryId = _dpTreasuryId ?? Guid.Empty,
+                Amount = _dpAmount, DocDate = DateTime.Today, Notes = _dpNotes
             });
-            var expenseId = _dpExpense.Id;
             await LoadRowsAsync();
-            var refreshed = await Expenses.GetDeferredAsync(Actor!, expenseId);
-            if (refreshed.DueAmount > 0)
+            await LoadDeferredOptionsAsync();
+            var refreshed = expenseId == Guid.Empty ? null
+                : await Expenses.GetDeferredAsync(Actor!, expenseId);
+            if (refreshed is { DueAmount: > 0 })
             {
                 _dpExpense = refreshed;
                 _dpAmount = refreshed.DueAmount;
-                _dpDate = DateTime.Today;
                 _dpNotes = CellDefault(BuiltinExpenseButtons.DeferredPayment,
                     "notes");
             }

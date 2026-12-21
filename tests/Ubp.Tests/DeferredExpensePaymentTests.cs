@@ -17,18 +17,22 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
 
     public DeferredExpensePaymentTests(TestDb db) => _db = db;
 
-    private async Task<ActorContext> NormalUserAsync(Guid branch)
+    private async Task<ActorContext> NormalUserAsync(Guid branch,
+        params string[] actions)
     {
-        var userId = await _db.CreateUserAsync("deferred-user", "Test-User!2026",
+        var userId = await _db.CreateUserAsync(
+            $"deferred-user-{Guid.NewGuid():N}"[..24], "Test-User!2026",
             new[] { branch });
         await using var connection = await _db.Factory.OpenAsync();
+        var roleCode = $"DEFERRED-{Guid.NewGuid():N}"[..20];
         var roleId = await connection.ExecuteScalarAsync<Guid>(
-            "INSERT INTO roles (code, name_ar) VALUES ('DEFERRED-R', 'DEFERRED-R') " +
-            "RETURNING id");
+            "INSERT INTO roles (code, name_ar) VALUES (@roleCode, @roleCode) " +
+            "RETURNING id", new { roleCode });
         await connection.ExecuteAsync(
             "INSERT INTO user_roles (user_id, role_id) VALUES (@userId, @roleId)",
             new { userId, roleId });
-        foreach (var action in new[] { ActionCodes.View, ActionCodes.Create })
+        foreach (var action in actions.Length > 0
+                     ? actions : new[] { ActionCodes.View, ActionCodes.Create })
             await connection.ExecuteAsync("""
                 INSERT INTO role_permissions (role_id, screen_code, action_code,
                     is_allowed, scope)
@@ -60,31 +64,37 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
         await _db.AccountingSettings().SetDefaultAsync(actor,
             PostingKeys.SupplierPayable, chart["2100"].Id);
 
-        async Task<OperatingExpense> DeferredAsync(decimal amount, string description)
+        async Task<OperatingExpense> DeferredAsync(decimal amount, string description,
+            decimal quantity = 1, string? notes = null)
         {
             var draft = await _db.OperatingExpenses().CreateAsync(actor,
                 new OperatingExpenseInput
                 {
                     BranchId = branch, DocDate = DateTime.Today,
-                    SupplierId = supplier.Id,
+                    SupplierId = supplier.Id, Notes = notes,
                     Lines =
                     {
                         new OperatingExpenseLineInput
                         {
-                            Description = description, Quantity = 1,
-                            UnitPrice = amount
+                            Description = description, Quantity = quantity,
+                            UnitPrice = amount / quantity
                         }
                     }
                 });
             return await _db.OperatingExpenses().PostAsync(actor, draft.Id);
         }
 
-        var expense = await DeferredAsync(500, "فاتورة آجلة أولى");
+        var expense = await DeferredAsync(500, "فاتورة آجلة أولى", 4,
+            "استلام جزئي بمحضر");
         var listed = await _db.OperatingExpenses().ListDeferredAsync(actor, "أولى");
         var option = Assert.Single(listed, x => x.Id == expense.Id);
         Assert.Equal(500m, option.TotalAmount);
         Assert.Equal(0m, option.PaidAmount);
         Assert.Equal(500m, option.DueAmount);
+        // بيانات سطر الاختيار: الكمية وملاحظات الاستلام وتاريخه.
+        Assert.Equal(4m, option.Quantity);
+        Assert.Equal("استلام جزئي بمحضر", option.ReceiptNotes);
+        Assert.Equal(DateTime.Today, option.DocDate.Date);
 
         // سداد جزئي.
         var first = await _db.OperatingExpenses().PayDeferredAsync(actor,
@@ -162,6 +172,17 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
                 }));
         Assert.Equal("validation.expense_treasury_balance", guard.Code);
 
+        // خلايا سطر الاختيار وسطر السداد كلها في تعريف الزر بالإعدادات.
+        Assert.Equal(
+            new[] { "expense", "receipt_date", "quantity", "due", "receipt_notes",
+                    "amount", "treasury", "notes", "register" },
+            BuiltinExpenseButtons.Cells(BuiltinExpenseButtons.DeferredPayment)
+                .Select(c => c.Key).ToArray());
+        // الترتيب الافتراضي الحالي، ورقم ترتيب محفوظ في التعريف.
+        var defaults = await _db.BuiltinButtons().ListAsync(actor);
+        Assert.Equal(new[] { 10, 20, 30, 40, 50, 60 },
+            defaults.Select(d => d.SortOrder).ToArray());
+
         // تعريف الزر: اسم مخصص ومبلغ غير معلّم بافتراضي 100 واسم عرض.
         var definitions = await _db.BuiltinButtons().ListAsync(actor);
         Assert.Equal(6, definitions.Count);
@@ -171,7 +192,7 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
         {
             ButtonKey = BuiltinExpenseButtons.DeferredPayment,
             ShowInScreen = true,
-            CustomName = "سداد موردين",
+            CustomName = "سداد موردين", SortOrder = 5,
             Cells =
             {
                 new BuiltinButtonCell
@@ -179,6 +200,17 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
                     ButtonKey = BuiltinExpenseButtons.DeferredPayment,
                     CellKey = "amount", Show = false, DefaultValue = "100",
                     Label = "دفعة السداد"
+                },
+                new BuiltinButtonCell
+                {
+                    ButtonKey = BuiltinExpenseButtons.DeferredPayment,
+                    CellKey = "receipt_notes", Show = false,
+                    DefaultValue = "بلا ملاحظات", Label = "ملاحظة المحضر"
+                },
+                new BuiltinButtonCell
+                {
+                    ButtonKey = BuiltinExpenseButtons.DeferredPayment,
+                    CellKey = "register", Show = true, Label = "سدّد الآن"
                 }
             }
         });
@@ -188,6 +220,11 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
         Assert.Equal("سداد موردين", forNormal.CustomName);
         Assert.False(forNormal.Cell("amount").Visible);
         Assert.Null(forNormal.Cell("amount").DefaultValue);
+        Assert.False(forNormal.Cell("receipt_notes").Visible);
+        Assert.Null(forNormal.Cell("receipt_notes").DefaultValue);
+        Assert.Null(forNormal.Cell("receipt_notes").Label);
+        Assert.Equal("سدّد الآن", forNormal.Cell("register").Label);
+        Assert.Equal(5, forNormal.SortOrder);
 
         // طلب مباشر بمبلغ آخر يعمل بالافتراضي 100.
         var forced = await _db.OperatingExpenses().PayDeferredAsync(normal,
@@ -197,6 +234,36 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
                 DocDate = DateTime.Today
             });
         Assert.Equal(100m, forced.Amount);
+
+        // خلية اختيار غير معلّمة بافتراضي مصروف: السيرفر يفرضه ولو وصل
+        // الطلب بلا اختيار، والمبلغ الافتراضي 100 يبقى.
+        await _db.BuiltinButtons().SaveAsync(actor, new BuiltinButtonDefinition
+        {
+            ButtonKey = BuiltinExpenseButtons.DeferredPayment, ShowInScreen = true,
+            SortOrder = 5,
+            Cells =
+            {
+                new BuiltinButtonCell
+                {
+                    ButtonKey = BuiltinExpenseButtons.DeferredPayment,
+                    CellKey = "expense", Show = false,
+                    DefaultValue = big.Id.ToString()
+                },
+                new BuiltinButtonCell
+                {
+                    ButtonKey = BuiltinExpenseButtons.DeferredPayment,
+                    CellKey = "amount", Show = false, DefaultValue = "100"
+                }
+            }
+        });
+        var byDefault = await _db.OperatingExpenses().PayDeferredAsync(normal,
+            new OperatingExpensePaymentInput
+            {
+                ExpenseId = Guid.Empty, TreasuryId = treasuryId, Amount = 999,
+                DocDate = DateTime.Today
+            });
+        Assert.Equal(big.Id, byDefault.ExpenseId);
+        Assert.Equal(100m, byDefault.Amount);
 
         // إطفاء الزر يرفض السداد بطلب مباشر بلا صلاحية إعدادات.
         await _db.BuiltinButtons().SaveAsync(actor, new BuiltinButtonDefinition
@@ -211,6 +278,30 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
                     DocDate = DateTime.Today
                 }));
         Assert.Equal("validation.expense_button_hidden", hidden.Code);
+    }
+
+    [Fact]
+    public async Task Screen_load_path_works_with_screen_permission_only()
+    {
+        var admin = await _db.AdminActorAsync();
+        var branch = await _db.CreateBranchAsync("DP-B-3", "فرع تحميل الشاشة");
+        // مستخدم بصلاحية عرض الشاشة فقط: لا إعدادات ولا افتراضيات.
+        var viewer = await NormalUserAsync(branch, ActionCodes.View);
+        Assert.Equal(6, (await _db.BuiltinButtons().ListAsync(viewer)).Count);
+        Assert.NotNull(await _db.ExpenseButtons().ListActiveAsync(viewer));
+        Assert.NotNull(await _db.OperatingExpenses().ListAsync(
+            viewer, branch, null, null, null, null));
+        Assert.NotNull(await _db.PurchaseReturns().ListAsync(
+            viewer, branch, null, null));
+        Assert.NotNull(await _db.OperatingExpenses().ListDeferredAsync(viewer, null));
+        Assert.Single(await _db.BranchService().OptionsAsync(viewer));
+        // وبلا صلاحية الشاشة يرفض التحميل رفضاً واضحاً لا انهياراً.
+        var outsider = await NormalUserAsync(branch, ActionCodes.Print);
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _db.BuiltinButtons().ListAsync(outsider));
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            _db.OperatingExpenses().ListAsync(outsider, branch, null, null, null, null));
+        _ = admin;
     }
 
     [Fact]
