@@ -85,6 +85,26 @@ public sealed class OperatingExpenseService
         if (!existing.IsDraft)
             throw new ValidationAppException("validation.expense_not_draft");
 
+        // مسودة زر مصروف مخصص تُعدَّل من حوار إضافة مصروف الذي لا يرسل
+        // حساب الزر ولا الملاحظات: يبقيان كما هما، ولا يعود الحساب إلى
+        // الافتراضي العام ولا تُمسح الملاحظات. ربط الزر والموظف لا يمسهما
+        // التحديث أصلاً. مصروف عادي بلا زر كما هو.
+        if (existing.CustomButtonId is not null)
+        {
+            input.CustomButtonId = existing.CustomButtonId;
+            input.EmployeeId = existing.EmployeeId;
+            input.Notes ??= existing.Notes;
+            for (var i = 0; i < input.Lines.Count; i++)
+            {
+                var line = input.Lines[i];
+                if (line.AccountId != Guid.Empty || line.ItemId is not null) continue;
+                var stored = i < existing.Lines.Count
+                    ? existing.Lines[i]
+                    : existing.Lines.FirstOrDefault(l => l.ItemId is null);
+                if (stored is not null) line.AccountId = stored.AccountId;
+            }
+        }
+
         try
         {
             await _expenses.UpdateAsync(id, input, actor.UserId, ct);

@@ -259,4 +259,144 @@ public sealed class ExpenseButtonTests : IClassFixture<TestDb>
         Assert.Null(updated.LabelQuantity);
         Assert.Equal("قيمة الجلسات", updated.LabelAmount);
     }
+    [Fact]
+    public async Task New_button_date_and_treasury_unchecked_and_draft_edit_keeps_account_and_notes()
+    {
+        // زر جديد: التاريخ وطريقة السداد غير معلّمتين افتراضياً.
+        var fresh = new ExpenseButtonDefinition();
+        Assert.False(fresh.ShowDate);
+        Assert.False(fresh.ShowTreasury);
+
+        var admin = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("BTN-B-6", "فرع تعديل مسودة");
+        var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "BTN-S-7", NameAr = "مورد تعديل مسودة" });
+        var employeeId = Guid.CreateVersion7();
+        await using (var connection = await _db.Factory.OpenAsync())
+            await connection.ExecuteAsync(
+                "INSERT INTO employees (id, code, name_ar) VALUES (@employeeId, 'BTN-E-1', 'موظف زر')",
+                new { employeeId });
+
+        var button = await _db.ExpenseButtons().SaveAsync(admin,
+            new ExpenseButtonDefinition
+            {
+                Name = "حساب دكتور دروب",
+                AccountId = chart["5300"].Id,
+                ShowAmount = true,
+                ShowEmployee = true,
+                ShowNotes = true,
+                DefaultSupplierId = supplier.Id,
+                DefaultOnCredit = true
+            });
+        Assert.False(button.ShowDate);
+        Assert.False(button.ShowTreasury);
+
+        var draft = await _db.ExpenseButtons().CreateExpenseAsync(admin, button.Id,
+            new CustomExpenseInput
+            {
+                BranchId = branch, Amount = 400, EmployeeId = employeeId,
+                Notes = "ملاحظة الزر الأصلية"
+            });
+        Assert.Equal(DateTime.Today, draft.DocDate.Date);
+        Assert.Null(draft.TreasuryId);
+
+        // تعديل من حوار إضافة مصروف: لا حساب سطر ولا ملاحظات في الطلب.
+        var edited = await _db.OperatingExpenses().UpdateAsync(admin, draft.Id,
+            new OperatingExpenseInput
+            {
+                BranchId = branch,
+                DocDate = draft.DocDate,
+                SupplierId = supplier.Id,
+                TreasuryId = null,
+                Lines = new List<OperatingExpenseLineInput>
+                {
+                    new() { Description = "بيان معدّل", Quantity = 1, UnitPrice = 450 }
+                }
+            });
+        Assert.Equal(450m, edited.TotalAmount);
+        Assert.Equal("ملاحظة الزر الأصلية", edited.Notes);
+        Assert.Equal(button.Id, edited.CustomButtonId);
+        Assert.Equal(employeeId, edited.EmployeeId);
+        var line = Assert.Single(edited.Lines);
+        Assert.Equal(chart["5300"].Id, line.AccountId);
+    }
+    [Fact]
+    public async Task On_credit_cell_is_separate_from_treasury_cell_four_combinations()
+    {
+        var admin = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("BTN-B-7", "فرع آجل مستقل");
+        var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "BTN-S-8", NameAr = "مورد آجل مستقل" });
+        var treasuryId = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateTreasuryAsync(treasuryId, new TreasuryInput
+        {
+            BranchId = branch, Code = "BTN-T-1", NameAr = "خزينة زر",
+            TreasuryType = TreasuryTypes.Cash, AccountId = chart["1101"].Id
+        }, admin.UserId);
+        await _db.TreasuryRepo.CreateMethodAsync(Guid.CreateVersion7(),
+            new TreasuryMethodInput
+            { TreasuryId = treasuryId, Code = "CASH", NameAr = "نقدي" }, admin.UserId);
+        await _db.PostBalancedEntryAsync(branch, DateTime.Today, chart["1101"].Id,
+            chart["4100"].Id, 100000);
+        var normal = await UserWithAsync("credit-normal", branch,
+            ActionCodes.View, ActionCodes.Create);
+
+        async Task<ExpenseButtonDefinition> MakeButton(string name, bool showTreasury,
+            bool showOnCredit, bool defaultOnCredit) =>
+            await _db.ExpenseButtons().SaveAsync(admin, new ExpenseButtonDefinition
+            {
+                Name = name, AccountId = chart["5300"].Id, ShowAmount = true,
+                ShowTreasury = showTreasury, ShowOnCredit = showOnCredit,
+                LabelOnCredit = "آجل مخصص", LabelTreasury = "خزينة مخصصة",
+                DefaultSupplierId = supplier.Id, DefaultOnCredit = defaultOnCredit,
+                DefaultTreasuryId = treasuryId
+            });
+
+        // ١) الخزينة وآجل ظاهران: يختار آجل فلا تُطلب خزينة.
+        var both = await MakeButton("زر الاثنين", true, true, false);
+        var seenBoth = Assert.Single(
+            await _db.ExpenseButtons().ListActiveAsync(normal), b => b.Id == both.Id);
+        Assert.Equal("آجل مخصص", seenBoth.LabelOnCredit);
+        Assert.Equal("خزينة مخصصة", seenBoth.LabelTreasury);
+        var e1 = await _db.ExpenseButtons().CreateExpenseAsync(normal, both.Id,
+            new CustomExpenseInput { BranchId = branch, Amount = 10, OnCredit = true });
+        Assert.Null(e1.TreasuryId);
+
+        // ٢) الخزينة ظاهرة وآجل مخفي وافتراضيه آجل: لا يظهر ولا يقدر يطفئه،
+        //    ولا تُطلب خزينة رغم ظهور خليتها.
+        var treasuryOnly = await MakeButton("زر خزينة فقط", true, false, true);
+        var seenTreasury = Assert.Single(
+            await _db.ExpenseButtons().ListActiveAsync(normal), b => b.Id == treasuryOnly.Id);
+        Assert.Null(seenTreasury.LabelOnCredit);
+        Assert.False(seenTreasury.DefaultOnCredit);
+        Assert.Equal("خزينة مخصصة", seenTreasury.LabelTreasury);
+        var e2 = await _db.ExpenseButtons().CreateExpenseAsync(normal, treasuryOnly.Id,
+            new CustomExpenseInput
+            { BranchId = branch, Amount = 20, OnCredit = false, TreasuryId = treasuryId });
+        Assert.Null(e2.TreasuryId);
+
+        // ٣) آجل ظاهر والخزينة مخفية: يطفئ آجل فتُطلب الخزينة الافتراضية.
+        var creditOnly = await MakeButton("زر آجل فقط", false, true, true);
+        var seenCredit = Assert.Single(
+            await _db.ExpenseButtons().ListActiveAsync(normal), b => b.Id == creditOnly.Id);
+        Assert.Equal("آجل مخصص", seenCredit.LabelOnCredit);
+        Assert.Null(seenCredit.LabelTreasury);
+        Assert.Null(seenCredit.DefaultTreasuryId);
+        var e3 = await _db.ExpenseButtons().CreateExpenseAsync(normal, creditOnly.Id,
+            new CustomExpenseInput { BranchId = branch, Amount = 30, OnCredit = false });
+        Assert.Equal(treasuryId, e3.TreasuryId);
+
+        // ٤) الاثنان مخفيان وافتراضي آجل مطفي: مدفوع من الخزينة الافتراضية،
+        //    وطلب آجل مباشر لا يغيّر الافتراضي.
+        var neither = await MakeButton("زر مخفي الاثنين", false, false, false);
+        var seenNeither = Assert.Single(
+            await _db.ExpenseButtons().ListActiveAsync(normal), b => b.Id == neither.Id);
+        Assert.Null(seenNeither.LabelOnCredit);
+        Assert.Null(seenNeither.LabelTreasury);
+        var e4 = await _db.ExpenseButtons().CreateExpenseAsync(normal, neither.Id,
+            new CustomExpenseInput { BranchId = branch, Amount = 40, OnCredit = true });
+        Assert.Equal(treasuryId, e4.TreasuryId);
+    }
 }

@@ -55,6 +55,13 @@
                               Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
             </div>
             <div>
+                <MudCheckBox @bind-Value="_model.ShowOnCredit" Label="@T.T("expenses.on_credit")" />
+                <MudTextField @bind-Value="_model.LabelOnCredit"
+                              Label="@T.T("expenses.custom_button_cell_label")"
+                              Placeholder="@T.T("expenses.on_credit")"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="100" />
+            </div>
+            <div>
                 <MudCheckBox @bind-Value="_model.ShowSupplier" Label="@T.T("expenses.cell_supplier")" />
                 <MudTextField @bind-Value="_model.LabelSupplier"
                               Label="@T.T("expenses.custom_button_cell_label")"

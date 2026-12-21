@@ -45,8 +45,13 @@ public partial class OperatingExpenseDialog
                 DocDate = _docDate.Value,
                 SupplierId = _supplier.Id,
                 TreasuryId = _onCredit ? null : _treasuryId,
+                // مسودة زر مخصص: الحوار لا يعرض حساب الزر ولا الملاحظات،
+                // فيرسلهما كما حُمّلا حتى لا يعود الحساب للافتراضي العام
+                // ولا تُمسح الملاحظات. مصروف عادي كما هو.
+                Notes = _customButtonId is null ? null : _notes,
                 Lines = lines.Select(l => new OperatingExpenseLineInput
                 {
+                    AccountId = _customButtonId is null ? Guid.Empty : l.AccountId,
                     ItemId = l.Item?.Id,
                     UnitId = l.Item?.BaseUnitId,
                     WarehouseId = l.Item is null ? null : l.WarehouseId,

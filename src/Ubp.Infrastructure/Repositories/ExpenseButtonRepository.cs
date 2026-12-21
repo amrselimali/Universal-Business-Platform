@@ -30,6 +30,7 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
         d.sort_order AS SortOrder, d.is_active AS IsActive,
         d.show_date AS ShowDate, d.show_description AS ShowDescription,
         d.show_amount AS ShowAmount, d.show_treasury AS ShowTreasury,
+        d.show_on_credit AS ShowOnCredit,
         d.show_supplier AS ShowSupplier, d.show_employee AS ShowEmployee,
         d.show_item AS ShowItem, d.show_quantity AS ShowQuantity,
         d.show_unit_price AS ShowUnitPrice, d.show_cost_center AS ShowCostCenter,
@@ -44,7 +45,8 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
         i.name_ar AS DefaultItemName,
         d.default_cost_center_id AS DefaultCostCenterId,
         cc.name_ar AS DefaultCostCenterName, d.default_notes AS DefaultNotes,
-        d.label_date AS LabelDate, d.label_description AS LabelDescription, d.label_amount AS LabelAmount, d.label_treasury AS LabelTreasury, d.label_supplier AS LabelSupplier, d.label_employee AS LabelEmployee, d.label_item AS LabelItem, d.label_quantity AS LabelQuantity, d.label_unit_price AS LabelUnitPrice, d.label_cost_center AS LabelCostCenter, d.label_notes AS LabelNotes, d.label_branch AS LabelBranch
+        d.label_date AS LabelDate, d.label_description AS LabelDescription, d.label_amount AS LabelAmount, d.label_treasury AS LabelTreasury, d.label_supplier AS LabelSupplier, d.label_employee AS LabelEmployee, d.label_item AS LabelItem, d.label_quantity AS LabelQuantity, d.label_unit_price AS LabelUnitPrice, d.label_cost_center AS LabelCostCenter, d.label_notes AS LabelNotes, d.label_branch AS LabelBranch,
+        d.label_on_credit AS LabelOnCredit
         """;
 
     private const string Joins = """
@@ -85,20 +87,20 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
             INSERT INTO expense_button_definitions
                 (id, name, account_id, sort_order, is_active,
                  show_date, show_description, show_amount, show_treasury, show_supplier,
-                 show_employee, show_item, show_quantity, show_unit_price, show_cost_center,
+                 show_on_credit, show_employee, show_item, show_quantity, show_unit_price, show_cost_center,
                  show_notes, default_treasury_id, default_supplier_id, default_on_credit,
                  default_description, default_amount, default_quantity, default_unit_price,
                  default_employee_id, default_item_id, default_cost_center_id, default_notes,
-                 label_date, label_description, label_amount, label_treasury, label_supplier, label_employee, label_item, label_quantity, label_unit_price, label_cost_center, label_notes, label_branch,
+                 label_date, label_description, label_amount, label_treasury, label_supplier, label_employee, label_item, label_quantity, label_unit_price, label_cost_center, label_notes, label_branch, label_on_credit,
                  created_by)
             VALUES
                 (@id, @name, @accountId, @sortOrder, @isActive,
                  @showDate, @showDescription, @showAmount, @showTreasury, @showSupplier,
-                 @showEmployee, @showItem, @showQuantity, @showUnitPrice, @showCostCenter,
+                 @showOnCredit, @showEmployee, @showItem, @showQuantity, @showUnitPrice, @showCostCenter,
                  @showNotes, @defaultTreasuryId, @defaultSupplierId, @defaultOnCredit,
                  @defaultDescription, @defaultAmount, @defaultQuantity, @defaultUnitPrice,
                  @defaultEmployeeId, @defaultItemId, @defaultCostCenterId, @defaultNotes,
-                 @labelDate, @labelDescription, @labelAmount, @labelTreasury, @labelSupplier, @labelEmployee, @labelItem, @labelQuantity, @labelUnitPrice, @labelCostCenter, @labelNotes, @labelBranch,
+                 @labelDate, @labelDescription, @labelAmount, @labelTreasury, @labelSupplier, @labelEmployee, @labelItem, @labelQuantity, @labelUnitPrice, @labelCostCenter, @labelNotes, @labelBranch, @labelOnCredit,
                  @userId)
             """, Params(id, d, userId), cancellationToken: ct));
         return id;
@@ -114,6 +116,7 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
                 is_active = @isActive,
                 show_date = @showDate, show_description = @showDescription,
                 show_amount = @showAmount, show_treasury = @showTreasury,
+                show_on_credit = @showOnCredit,
                 show_supplier = @showSupplier, show_employee = @showEmployee,
                 show_item = @showItem, show_quantity = @showQuantity,
                 show_unit_price = @showUnitPrice, show_cost_center = @showCostCenter,
@@ -127,7 +130,7 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
                 default_item_id = @defaultItemId,
                 default_cost_center_id = @defaultCostCenterId,
                 default_notes = @defaultNotes,
-                label_date = @labelDate, label_description = @labelDescription, label_amount = @labelAmount, label_treasury = @labelTreasury, label_supplier = @labelSupplier, label_employee = @labelEmployee, label_item = @labelItem, label_quantity = @labelQuantity, label_unit_price = @labelUnitPrice, label_cost_center = @labelCostCenter, label_notes = @labelNotes, label_branch = @labelBranch,
+                label_date = @labelDate, label_description = @labelDescription, label_amount = @labelAmount, label_treasury = @labelTreasury, label_supplier = @labelSupplier, label_employee = @labelEmployee, label_item = @labelItem, label_quantity = @labelQuantity, label_unit_price = @labelUnitPrice, label_cost_center = @labelCostCenter, label_notes = @labelNotes, label_branch = @labelBranch, label_on_credit = @labelOnCredit,
                 updated_at = now(), updated_by = @userId
             WHERE id = @id
             """, Params(d.Id, d, userId), cancellationToken: ct)) > 0;
@@ -159,6 +162,7 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
         showDescription = d.ShowDescription,
         showAmount = d.ShowAmount,
         showTreasury = d.ShowTreasury,
+        showOnCredit = d.ShowOnCredit,
         showSupplier = d.ShowSupplier,
         showEmployee = d.ShowEmployee,
         showItem = d.ShowItem,
@@ -192,6 +196,7 @@ public sealed class ExpenseButtonRepository : IExpenseButtonRepository
         labelUnitPrice = string.IsNullOrWhiteSpace(d.LabelUnitPrice) ? null : d.LabelUnitPrice.Trim(),
         labelCostCenter = string.IsNullOrWhiteSpace(d.LabelCostCenter) ? null : d.LabelCostCenter.Trim(),
         labelNotes = string.IsNullOrWhiteSpace(d.LabelNotes) ? null : d.LabelNotes.Trim(),
-        labelBranch = string.IsNullOrWhiteSpace(d.LabelBranch) ? null : d.LabelBranch.Trim()
+        labelBranch = string.IsNullOrWhiteSpace(d.LabelBranch) ? null : d.LabelBranch.Trim(),
+        labelOnCredit = string.IsNullOrWhiteSpace(d.LabelOnCredit) ? null : d.LabelOnCredit.Trim()
     };
 }

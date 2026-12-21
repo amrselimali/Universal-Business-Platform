@@ -102,12 +102,13 @@ else
                     <MudNumericField T="decimal?" Value="_cbAmount" ValueChanged="OnCustomAmountChanged" Label="@CellLabel(activeButton.LabelAmount, "expenses.amount")"
                                      Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
                 }
-                @if (activeButton.ShowTreasury || activeButton.CanShowDefaults)
+                @if (activeButton.ShowOnCredit || activeButton.CanShowDefaults)
                 {
                     <MudSwitch T="bool" @bind-Value="_cbOnCredit" Color="Color.Warning"
-                               Label="@T.T("expenses.on_credit")" />
-                    @if (!_cbOnCredit)
-                    {
+                               Label="@CellLabel(activeButton.LabelOnCredit, "expenses.on_credit")" />
+                }
+                @if ((activeButton.ShowTreasury || activeButton.CanShowDefaults) && !_cbOnCredit)
+                {
                         <MudSelect T="Guid?" @bind-Value="_cbTreasuryId" Label="@CellLabel(activeButton.LabelTreasury, "treasury.treasury")"
                                    Variant="Variant.Outlined" Margin="Margin.Dense">
                             @foreach (var treasury in _cbTreasuries)
@@ -115,7 +116,6 @@ else
                                 <MudSelectItem T="Guid?" Value="@((Guid?)treasury.Id)">@treasury.NameAr</MudSelectItem>
                             }
                         </MudSelect>
-                    }
                 }
                 @if (activeButton.ShowCostCenter || activeButton.CanShowDefaults)
                 {

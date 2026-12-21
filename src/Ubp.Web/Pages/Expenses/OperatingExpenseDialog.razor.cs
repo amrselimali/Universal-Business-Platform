@@ -24,6 +24,7 @@ public partial class OperatingExpenseDialog : ComponentBase
 
     private sealed class LineModel
     {
+        public Guid AccountId { get; set; }
         public string? Description { get; set; }
         public Guid? CostCenterId { get; set; }
         public ItemOption? Item { get; set; }
@@ -46,6 +47,8 @@ public partial class OperatingExpenseDialog : ComponentBase
     private bool _onCredit;
     private bool _busy;
     private bool _canPost;
+    private Guid? _customButtonId;
+    private string? _notes;
 
     private bool IsEditMode => ExpenseId.HasValue && ExpenseId.Value != Guid.Empty;
 
@@ -72,6 +75,8 @@ public partial class OperatingExpenseDialog : ComponentBase
                 _branchId = BranchId ?? expense.BranchId;
                 _docDate = expense.DocDate;
                 _onCredit = !expense.IsPaid;
+                _customButtonId = expense.CustomButtonId;
+                _notes = expense.Notes;
 
                 await ReloadBranchAsync(preserveTreasury: true);
                 if (expense.TreasuryId.HasValue)
@@ -88,6 +93,7 @@ public partial class OperatingExpenseDialog : ComponentBase
                 {
                     _lines.Add(new LineModel
                     {
+                        AccountId = line.AccountId,
                         Description = line.Description,
                         CostCenterId = line.CostCenterId,
                         Item = line.ItemId.HasValue

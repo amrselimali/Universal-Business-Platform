@@ -66,8 +66,12 @@ public sealed class ExpenseButtonService
         {
             b.DefaultTreasuryId = null;
             b.DefaultTreasuryName = null;
-            b.DefaultOnCredit = false;
             b.LabelTreasury = null;
+        }
+        if (!b.ShowOnCredit)
+        {
+            b.DefaultOnCredit = false;
+            b.LabelOnCredit = null;
         }
         if (!b.ShowSupplier)
         {
@@ -187,7 +191,9 @@ public sealed class ExpenseButtonService
         if (button.ShowEmployee && (employeeId is null || employeeId == Guid.Empty))
             throw new ValidationAppException("validation.expense_button_employee");
 
-        var onCredit = Visible(button.ShowTreasury)
+        // آجل خلية مستقلة عن الخزينة: تفعيله لا يطلب خزينة، وإطفاؤه يطلب
+        // خزينة مدفوعاً بها (معلّمة أو افتراضية).
+        var onCredit = Visible(button.ShowOnCredit)
             ? input.OnCredit ?? button.DefaultOnCredit
             : button.DefaultOnCredit;
         var treasuryId = onCredit
