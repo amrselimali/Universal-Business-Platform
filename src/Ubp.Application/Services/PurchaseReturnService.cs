@@ -39,7 +39,18 @@ public sealed class PurchaseReturnService
         var scoped = branchId ?? actor.CurrentBranchId ?? actor.AllowedBranchIds.FirstOrDefault();
         if (scoped == Guid.Empty) return Array.Empty<PurchaseReturn>();
         BranchScope.Ensure(actor, scoped);
-        return await _returns.ListAsync(scoped, supplierId, status, from, to, 200, ct);
+        var rows = await _returns.ListAsync(scoped, supplierId, status, from, to, 200, ct);
+        // نفس تقنيع عمودي الحالة والإجراءات في جدول الشاشة الموحّد (0342).
+        var showStatus = await _permissions.HasAsync(actor,
+            ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseStatusColumn, ct);
+        var showActions = await _permissions.HasAsync(actor,
+            ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseActionsColumn, ct);
+        foreach (var row in rows)
+        {
+            if (!showActions) row.JournalEntryId = null;
+            if (!showStatus && !showActions) row.Status = "";
+        }
+        return rows;
     }
 
     public async Task<IReadOnlyList<PurchaseReturnInvoiceOption>> ListInvoicesAsync(

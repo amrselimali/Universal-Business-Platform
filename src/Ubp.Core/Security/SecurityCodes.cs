@@ -274,4 +274,8 @@ public static class ActionCodes
     public const string ViewSeniorManagement = "VIEW_SENIOR_MANAGEMENT";
     /// <summary>إظهار الخلايا الافتراضية غير المعلّمة في أزرار المصروفات المخصصة — 0335.</summary>
     public const string ShowExpenseButtonDefaults = "SHOW_EXPENSE_BUTTON_DEFAULTS";
+    /// <summary>إظهار عمود الحالة في جدول مصروفات تشغيلية — صلاحية مستقلة لا تُمنح افتراضياً — 0342.</summary>
+    public const string ShowExpenseStatusColumn = "SHOW_EXPENSE_STATUS_COLUMN";
+    /// <summary>إظهار عمود الإجراءات في جدول مصروفات تشغيلية — صلاحية مستقلة لا تُمنح افتراضياً — 0342.</summary>
+    public const string ShowExpenseActionsColumn = "SHOW_EXPENSE_ACTIONS_COLUMN";
 }

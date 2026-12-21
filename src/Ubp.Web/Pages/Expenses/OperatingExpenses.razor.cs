@@ -16,9 +16,13 @@ public partial class OperatingExpenses
     private IReadOnlyList<DisplayRow> _rows = Array.Empty<DisplayRow>();
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private Guid? _branchId;
+    /// <summary>فروع فلتر الجدول: اختيار متعدد من المصرح بها، افتراضياً كلها.</summary>
+    private HashSet<Guid> _filterBranchIds = new();
     private DateTime? _from;
     private DateTime? _to;
     private string? _typeFilter;
+    private decimal? _dueMin;
+    private decimal? _dueMax;
     private bool _busy;
 
     protected override string ScreenCode => ScreenCodes.OperatingExpenses;
@@ -27,6 +31,7 @@ public partial class OperatingExpenses
     {
         _branches = await BranchApi.OptionsAsync(Actor!);
         _branchId = ChooseBranchId(_branches, Actor!.CurrentBranchId);
+        _filterBranchIds = DefaultFilterBranchIds(_branches);
         await LoadScreenSettingsAsync();
         await LoadCustomButtonsAsync();
         await LoadRowsAsync();
@@ -40,13 +45,34 @@ public partial class OperatingExpenses
         branches.Any(b => b.Id == currentBranchId)
             ? currentBranchId : branches.FirstOrDefault()?.Id;
 
+    /// <summary>افتراضي فلتر الفروع: كل الفروع المصرح بها محددة (0342).</summary>
+    public static HashSet<Guid> DefaultFilterBranchIds(
+        IReadOnlyList<Branch> authorized) =>
+        authorized.Select(b => b.Id).ToHashSet();
+
+    /// <summary>المحدد من فلتر الفروع مقصوراً على المصرح بها وبترتيبها،
+    /// فلا يصل فرع غير مصرح إلى الخدمة التي ترفضه بدورها.</summary>
+    public static IReadOnlyList<Guid> SelectedFilterBranches(
+        IEnumerable<Guid> selected, IReadOnlyList<Branch> authorized)
+    {
+        var chosen = selected.ToHashSet();
+        return authorized.Where(b => chosen.Contains(b.Id))
+            .Select(b => b.Id).ToList();
+    }
+
     private async Task LoadRowsAsync()
     {
-        var expenses = await Expenses.ListAsync(Actor!, _branchId, null, _from, _to, null);
-        var returns = await PurchaseReturns.ListAsync(
-            Actor!, _branchId, null, null, _from, _to);
+        var expenses = new List<OperatingExpense>();
+        var returns = new List<PurchaseReturn>();
+        foreach (var branchId in SelectedFilterBranches(_filterBranchIds, _branches))
+        {
+            expenses.AddRange(await Expenses.ListAsync(
+                Actor!, branchId, null, _from, _to, null));
+            returns.AddRange(await PurchaseReturns.ListAsync(
+                Actor!, branchId, null, null, _from, _to));
+        }
         _allRows = MergeRows(expenses, returns);
-        _rows = FilterRows(_allRows, _typeFilter);
+        ApplyFilters();
     }
 
     private async Task ReloadAsync() => await RunAsync(LoadRowsAsync);
@@ -64,11 +90,28 @@ public partial class OperatingExpenses
         public Guid? JournalEntryId => Expense?.JournalEntryId ?? Return!.JournalEntryId;
         public DateTimeOffset CreatedAt => Expense?.CreatedAt ?? Return!.CreatedAt;
         /// <summary>نوع الصف للفلتر: مصروف أو مرتجع أو زر مخصص باسمه.</summary>
-        public string TypeKey => IsReturn ? "purchase_return"
-            : Expense!.CustomButtonId is { } id ? $"custom:{id}" : "expense";
-        public decimal PaidAmount => IsReturn ? TotalAmount
-            : Expense!.IsPaid && !Expense.IsDraft ? TotalAmount
-            : Expense.PaidAmount;
+        public string TypeKey => IsReturn ? BuiltinExpenseButtons.PurchaseReturn
+            : Expense!.CustomButtonId is { } id ? $"custom:{id}"
+            : BuiltinExpenseButtons.Expense;
+
+        /// <summary>مطابقة نوع فلتر من أزرار الصفحة (0342): سداد مصروف آجل
+        /// مستنداته المصروفات الآجلة التي سُدد منها شيء، وأزرار التسليم
+        /// والسلفة وتحويل الصنف مستنداتها ليست في هذا الجدول فلا صفوف لها.</summary>
+        public bool MatchesType(string? type) => type switch
+        {
+            null or "" => true,
+            BuiltinExpenseButtons.DeferredPayment =>
+                Expense is { PaidAmount: > 0 },
+            BuiltinExpenseButtons.CashHandover
+                or BuiltinExpenseButtons.EmployeeAdvance
+                or BuiltinExpenseButtons.ItemTransfer => false,
+            _ => TypeKey == type
+        };
+        /// <summary>المسدد: مرتجع أو مصروف بخزينة (نقدي أو وسيط) مسدد
+        /// بقيمته مسودةً كان أو مرحّلاً، والآجل مسدده سداداته اللاحقة فقط
+        /// فمستحقه الباقي — 0342.</summary>
+        public decimal PaidAmount => IsReturn || Expense!.IsPaid
+            ? TotalAmount : Expense.PaidAmount;
         public decimal DueAmount => Math.Max(0, TotalAmount - PaidAmount);
         public string? Notes => Expense?.Notes ?? Return?.Notes
             ?? (Expense is { Lines.Count: > 0 }
@@ -78,23 +121,56 @@ public partial class OperatingExpenses
                 : null);
     }
 
+    /// <summary>فلتر الجدول الديناميكي: النوع ونطاق القيمة المستحقة
+    /// (حد أدنى/أقصى شاملان، وفارغ يعني بلا حد) — 0342.</summary>
     public static IReadOnlyList<DisplayRow> FilterRows(
-        IEnumerable<DisplayRow> rows, string? type) =>
-        string.IsNullOrWhiteSpace(type) ? rows.ToList()
-        : rows.Where(r => r.TypeKey == type).ToList();
+        IEnumerable<DisplayRow> rows, string? type,
+        decimal? dueMin = null, decimal? dueMax = null) =>
+        rows.Where(r => r.MatchesType(type)
+                        && (dueMin is null || r.DueAmount >= dueMin.Value)
+                        && (dueMax is null || r.DueAmount <= dueMax.Value))
+            .ToList();
 
-    /// <summary>أنواع الفلتر: كل الأنواع الظاهرة في الجدول وأزراره المخصصة.</summary>
+    private void ApplyFilters() =>
+        _rows = FilterRows(_allRows, _typeFilter, _dueMin, _dueMax);
+
+    /// <summary>مفاتيح أنواع الفلتر من أزرار الصفحة نفسها (0342): كل زر
+    /// حالي ظاهر في الشاشة وكل زر مخصص نشط، بترتيب ظهورها في الصفحة،
+    /// فأي زر يضاف جديداً يظهر في الفلتر تلقائياً دون تعديل كود.
+    /// التسمية: اسم الزر المخصص، وللحالي اسمه المخصص إن وُجد وإلا null
+    /// ليترجم في الشاشة.</summary>
+    public static IReadOnlyList<(string Key, string? Label)> TypeOptionEntries(
+        IReadOnlyList<BuiltinButtonDefinition> builtinDefs,
+        IReadOnlyList<ExpenseButtonDefinition> customButtons)
+    {
+        BuiltinButtonDefinition? DefOf(string key) =>
+            builtinDefs.FirstOrDefault(d => d.ButtonKey == key);
+        var entries = BuiltinExpenseButtons.Keys
+            .Select((key, i) => (Key: key, Label: DefOf(key)?.CustomName,
+                Show: DefOf(key)?.ShowInScreen ?? true,
+                Sort: DefOf(key)?.SortOrder
+                      ?? BuiltinExpenseButtons.DefaultSortOrder(key),
+                Sequence: i))
+            .Where(e => e.Show)
+            .Select(e => (e.Key, e.Label, e.Sort, e.Sequence))
+            .Concat(customButtons.Select((b, i) =>
+                (Key: $"custom:{b.Id}", Label: (string?)b.Name,
+                 Sort: b.SortOrder, Sequence: 100 + i)));
+        return entries.OrderBy(e => e.Sort).ThenBy(e => e.Sequence)
+            .Select(e => (e.Key, e.Label)).ToList();
+    }
+
+    /// <summary>أنواع الفلتر بتسمياتها: أزرار الصفحة كلها، ثم نوع صف
+    /// لزر مخصص لم يعد نشطاً حتى لا يختفي مستنده من الفلتر.</summary>
     private IReadOnlyList<(string Key, string Label)> TypeOptions()
     {
-        var options = new List<(string, string)>
-        {
-            ("expense", T.T("expenses.type_expense")),
-            ("purchase_return", T.T("expenses.type_purchase_return"))
-        };
-        options.AddRange(_customButtons.Select(b => ($"custom:{b.Id}", b.Name)));
+        var options = TypeOptionEntries(_builtinDefs, _customButtons)
+            .Select(e => (e.Key, Label: string.IsNullOrWhiteSpace(e.Label)
+                ? ButtonTitle(e.Key) : e.Label!))
+            .ToList();
         foreach (var row in _allRows.Where(r =>
                      r.TypeKey.StartsWith("custom:")
-                     && options.All(o => o.Item1 != r.TypeKey)))
+                     && options.All(o => o.Key != r.TypeKey)))
             options.Add((row.TypeKey, row.Expense!.CustomButtonName ?? row.TypeKey));
         return options;
     }
@@ -107,13 +183,22 @@ public partial class OperatingExpenses
             .ThenByDescending(r => r.CreatedAt)
             .ToList();
 
-    private async Task OnBranchChanged(Guid? branchId)
+    private async Task OnFilterBranchesChanged(IEnumerable<Guid> branchIds)
     {
-        _branchId = branchId;
-        CloseCustomButton();
-        CloseInline();
+        _filterBranchIds = branchIds.ToHashSet();
         await ReloadAsync();
+        // قائمة سداد الآجل على الفروع المختارة فقط وتتحدث ديناميكياً.
+        if (_inlineKind == InlineKind.Deferred)
+        {
+            await LoadDeferredOptionsAsync();
+            if (_dpExpense is not null
+                && _dpOptions.All(o => o.Id != _dpExpense.Id))
+                await OnDeferredChanged(null);
+        }
     }
+
+    private string BranchName(Guid id) =>
+        _branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
 
     private string BranchLabel(Guid? id) =>
         id is null ? "—" : _branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
@@ -121,7 +206,19 @@ public partial class OperatingExpenses
     private void OnTypeChanged(string? type)
     {
         _typeFilter = type;
-        _rows = FilterRows(_allRows, _typeFilter);
+        ApplyFilters();
+    }
+
+    private void OnDueMinChanged(decimal? dueMin)
+    {
+        _dueMin = dueMin;
+        ApplyFilters();
+    }
+
+    private void OnDueMaxChanged(decimal? dueMax)
+    {
+        _dueMax = dueMax;
+        ApplyFilters();
     }
 
     private async Task OnFromChanged(DateTime? from)

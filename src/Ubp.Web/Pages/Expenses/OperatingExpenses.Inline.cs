@@ -618,15 +618,18 @@ public partial class OperatingExpenses
     private Guid? _dpTreasuryId;
     private string? _dpNotes;
 
+    /// <summary>تسمية خيار الآجل في القائمة: المستند وفرعه والمورد
+    /// والمستحق، والقائمة من كل الفروع المصرح بها (0342).</summary>
     private static string DeferredLabel(DeferredExpenseOption? option) =>
         option is null ? ""
-        : $"{option.DocNo} — {option.SupplierName}"
+        : $"{option.DocNo} — {option.BranchName} — {option.SupplierName}"
           + $" — {option.DueAmount:N2}";
 
     /// <summary>قائمة المصروفات الآجلة غير المسددة للاختيار منها.</summary>
     private async Task LoadDeferredOptionsAsync()
     {
-        _dpOptions = await Expenses.ListDeferredAsync(Actor!, null, 200);
+        _dpOptions = await Expenses.ListDeferredAsync(Actor!, null, 200,
+            selectedBranchIds: SelectedFilterBranches(_filterBranchIds, _branches));
         var defaultId = CellDefaultGuid(BuiltinExpenseButtons.DeferredPayment,
             "expense");
         if (_dpExpense is null && defaultId is { } id

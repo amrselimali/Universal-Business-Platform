@@ -122,6 +122,7 @@ public static class BuiltinExpenseButtons
             // سطر الاختيار: قائمة غير المسددة وبجانبها بيانات الاستلام،
             // ثم سطر السداد تحته. كل خلية بتعليم وافتراضي واسم عرض.
             new("expense", "expenses.deferred_expense", "deferred_expense"),
+            new("branch", "common.branch", "info"),
             new("receipt_date", "expenses.receipt_date", "info"),
             new("quantity", "common.quantity", "info"),
             new("due", "expenses.due_amount", "info"),

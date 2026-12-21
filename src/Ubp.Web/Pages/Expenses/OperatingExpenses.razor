@@ -604,6 +604,13 @@ else
                             }
                         </MudSelect>
                     }
+                    @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "branch"))
+                    {
+                        <MudTextField T="string" ReadOnly="true"
+                                      Value="@DpInfo("branch", _dpExpense?.BranchName)"
+                                      Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "branch")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "receipt_date"))
                     {
                         <MudTextField T="string" ReadOnly="true"
@@ -695,12 +702,15 @@ else
 
     <MudPaper Elevation="0" Class="ubp-card">
         <div class="ubp-toolbar">
-            <MudSelect T="Guid?" Value="_branchId" Label="@T.T("common.branch")"
-                       Variant="Variant.Outlined" Margin="Margin.Dense"
-                       ToStringFunc="@BranchLabel" ValueChanged="OnBranchChanged">
+            <MudSelect T="Guid" SelectedValues="_filterBranchIds" MultiSelection="true"
+                       Label="@T.T("common.branch")" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" SelectAll="true"
+                       SelectAllText="@T.T("common.select_all")"
+                       ToStringFunc="@BranchName"
+                       SelectedValuesChanged="OnFilterBranchesChanged">
                 @foreach (var branch in _branches)
                 {
-                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                    <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
                 }
             </MudSelect>
             <MudDatePicker Date="_from" DateChanged="OnFromChanged" Label="@T.T("expenses.from")"
@@ -717,6 +727,14 @@ else
                     <MudSelectItem T="string?" Value="@option.Key">@option.Label</MudSelectItem>
                 }
             </MudSelect>
+            <MudNumericField T="decimal?" Value="_dueMin" ValueChanged="OnDueMinChanged"
+                             Label="@T.T("expenses.due_from")" Clearable="true"
+                             Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Min="0" Format="N2" />
+            <MudNumericField T="decimal?" Value="_dueMax" ValueChanged="OnDueMaxChanged"
+                             Label="@T.T("expenses.due_to")" Clearable="true"
+                             Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Min="0" Format="N2" />
         </div>
 
         <MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0"
@@ -730,8 +748,14 @@ else
                 <MudTh Align="Right">@T.T("expenses.paid_amount")</MudTh>
                 <MudTh Align="Right">@T.T("expenses.due_amount")</MudTh>
                 <MudTh>@T.T("common.notes")</MudTh>
-                <MudTh>@T.T("common.status")</MudTh>
-                <MudTh Align="Right">@T.T("common.actions")</MudTh>
+                @if (Can(ActionCodes.ShowExpenseStatusColumn))
+                {
+                    <MudTh>@T.T("common.status")</MudTh>
+                }
+                @if (Can(ActionCodes.ShowExpenseActionsColumn))
+                {
+                    <MudTh Align="Right">@T.T("common.actions")</MudTh>
+                }
             </HeaderContent>
             <RowTemplate>
                 <MudTd>
@@ -788,12 +812,17 @@ else
                 <MudTd Align="Right">@context.PaidAmount.ToString("N2")</MudTd>
                 <MudTd Align="Right">@context.DueAmount.ToString("N2")</MudTd>
                 <MudTd>@(string.IsNullOrWhiteSpace(context.Notes) ? "—" : context.Notes)</MudTd>
-                <MudTd>
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
-                             Color="@(context.IsDraft ? Color.Default : Color.Success)">
-                        @T.T(context.IsDraft ? "accounting.status_draft" : "accounting.status_posted")
-                    </MudChip>
-                </MudTd>
+                @if (Can(ActionCodes.ShowExpenseStatusColumn))
+                {
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@(context.IsDraft ? Color.Default : Color.Success)">
+                            @T.T(context.IsDraft ? "accounting.status_draft" : "accounting.status_posted")
+                        </MudChip>
+                    </MudTd>
+                }
+                @if (Can(ActionCodes.ShowExpenseActionsColumn))
+                {
                 <MudTd Align="Right">
                     @if (!context.IsReturn && context.IsDraft)
                     {
@@ -826,6 +855,7 @@ else
                         </MudLink>
                     }
                 </MudTd>
+                }
             </RowTemplate>
             <NoRecordsContent>
                 <MudText Class="ubp-muted pa-4">@T.T("common.no_records")</MudText>

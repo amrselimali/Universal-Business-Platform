@@ -41,12 +41,28 @@ public sealed partial class OperatingExpenseService
         var branchIds = actor.IsSuperAdmin
             ? Array.Empty<Guid>()
             : actor.AllowedBranchIds.Distinct().ToArray();
+        IReadOnlyList<OperatingExpense> rows;
         try
         {
-            return await _expenses.ListAsync(branchId, branchIds, supplierId, from, to, status,
+            rows = await _expenses.ListAsync(branchId, branchIds, supplierId, from, to, status,
                 limit, ct);
         }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+        // عمودا الحالة والإجراءات بصلاحيتين مستقلتين (0342): من بلا صلاحية
+        // العمود لا تصله بياناته. رابط القيد من بيانات الإجراءات فيُحجب
+        // بلا صلاحيتها، والحالة تُحجب إن غابت صلاحيتاها معاً (صلاحية
+        // الإجراءات وحدها تحتاج معرفة المسودة لعرض تعديل/ترحيل/حذف،
+        // وعمود الحالة نفسه لا يُرسم بلا صلاحيته).
+        var showStatus = await _permissions.HasAsync(actor,
+            ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseStatusColumn, ct);
+        var showActions = await _permissions.HasAsync(actor,
+            ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseActionsColumn, ct);
+        foreach (var row in rows)
+        {
+            if (!showActions) row.JournalEntryId = null;
+            if (!showStatus && !showActions) row.Status = "";
+        }
+        return rows;
     }
 
     public async Task<OperatingExpense> GetAsync(ActorContext actor, Guid id,

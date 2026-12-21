@@ -136,7 +136,9 @@ public static partial class AppRegistry
             new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Post),
                     A(ActionCodes.Delete), A(ActionCodes.Print),
                     A(ActionCodes.AdvanceSourceControl),
-                    A(ActionCodes.ShowExpenseButtonDefaults) }),
+                    A(ActionCodes.ShowExpenseButtonDefaults),
+                    A(ActionCodes.ShowExpenseStatusColumn),
+                    A(ActionCodes.ShowExpenseActionsColumn) }),
 
         new(ScreenCodes.LedgerReport, "/reports/accounting/ledger", "FormatListNumbered",
             "screen.ledger", GroupReports,

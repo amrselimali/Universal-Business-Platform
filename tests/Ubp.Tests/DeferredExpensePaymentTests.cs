@@ -174,7 +174,7 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
 
         // خلايا سطر الاختيار وسطر السداد كلها في تعريف الزر بالإعدادات.
         Assert.Equal(
-            new[] { "expense", "receipt_date", "quantity", "due", "receipt_notes",
+            new[] { "expense", "branch", "receipt_date", "quantity", "due", "receipt_notes",
                     "amount", "treasury", "notes", "register" },
             BuiltinExpenseButtons.Cells(BuiltinExpenseButtons.DeferredPayment)
                 .Select(c => c.Key).ToArray());

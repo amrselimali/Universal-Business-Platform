@@ -12,15 +12,31 @@ namespace Ubp.Application.Services;
 /// </summary>
 public sealed partial class OperatingExpenseService
 {
+    /// <summary>قائمة غير المسددة من الفروع المختارة في فلتر الشاشة فقط
+    /// (افتراضياً كل المصرح بها)، ولا يقبل فرعاً غير مصرح — 0342.</summary>
     public async Task<IReadOnlyList<DeferredExpenseOption>> ListDeferredAsync(
         ActorContext actor, string? search, int limit = 50,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        IReadOnlyCollection<Guid>? selectedBranchIds = null)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
             ActionCodes.View, ct: ct);
-        var branchIds = actor.IsSuperAdmin
-            ? Array.Empty<Guid>()
-            : actor.AllowedBranchIds.Distinct().ToArray();
+        Guid[] branchIds;
+        if (selectedBranchIds is null)
+        {
+            branchIds = actor.IsSuperAdmin
+                ? Array.Empty<Guid>()
+                : actor.AllowedBranchIds.Distinct().ToArray();
+        }
+        else
+        {
+            branchIds = actor.IsSuperAdmin
+                ? selectedBranchIds.Distinct().ToArray()
+                : selectedBranchIds.Intersect(actor.AllowedBranchIds)
+                    .Distinct().ToArray();
+            if (branchIds.Length == 0)
+                return Array.Empty<DeferredExpenseOption>();
+        }
         try { return await _expenses.ListDeferredAsync(branchIds, search, limit, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
     }
