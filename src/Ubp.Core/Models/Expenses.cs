@@ -80,6 +80,8 @@ public sealed class OperatingExpense
     public string? EmployeeName { get; set; }
     public Guid? CustomButtonId { get; set; }
     public string? CustomButtonName { get; set; }
+    /// <summary>بيان سطور المصروف مجمعاً لعرضه مع الملاحظات.</summary>
+    public string? Description { get; set; }
     public string? Notes { get; set; }
     public decimal TotalAmount { get; set; }
     public string Status { get; set; } = OperatingExpenseStatuses.Draft;
@@ -114,6 +116,8 @@ public sealed class DeferredExpenseOption
     public Guid SupplierId { get; set; }
     public string SupplierName { get; set; } = "";
     public string? Description { get; set; }
+    /// <summary>أصناف سطور المصروف المسجلة مع الاستلام.</summary>
+    public string? ItemName { get; set; }
     /// <summary>إجمالي كميات سطور المصروف المسجلة مع الاستلام.</summary>
     public decimal Quantity { get; set; }
     /// <summary>ملاحظات رأس المستند المسجلة مع الاستلام.</summary>

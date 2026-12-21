@@ -618,12 +618,47 @@ public partial class OperatingExpenses
     private Guid? _dpTreasuryId;
     private string? _dpNotes;
 
+    /// <summary>الحد الأعلى لخلية قيمة السداد هو المستحق على المصروف
+    /// المختار، وحارس الشاشة يمنع التسجيل فوقه قبل الوصول للسيرفر
+    /// الذي يرفضه بدوره، بخلاف حارس نقد الخزينة المتاح.</summary>
+    private decimal DeferredAmountMax => _dpExpense?.DueAmount ?? decimal.MaxValue;
+
+    private bool DeferredAmountExceedsDue => _dpExpense is not null
+        && Math.Round(_dpAmount, 2, MidpointRounding.AwayFromZero)
+           > Math.Round(_dpExpense.DueAmount, 2, MidpointRounding.AwayFromZero);
+
+    private string? DeferredAmountError => DeferredAmountExceedsDue
+        ? T.T("validation.deferred_payment_exceeds_due")
+            .Replace("{amount}", _dpAmount.ToString("N2"))
+            .Replace("{due}", _dpExpense!.DueAmount.ToString("N2"))
+        : null;
+
     /// <summary>تسمية خيار الآجل في القائمة: المستند وفرعه والمورد
-    /// والمستحق، والقائمة من كل الفروع المصرح بها (0342).</summary>
+    /// والصنف والمستحق، والقائمة من الفروع المختارة (0342).</summary>
     private static string DeferredLabel(DeferredExpenseOption? option) =>
         option is null ? ""
         : $"{option.DocNo} — {option.BranchName} — {option.SupplierName}"
+          + (string.IsNullOrWhiteSpace(option.ItemName)
+              ? "" : $" — {option.ItemName}")
           + $" — {option.DueAmount:N2}";
+
+    /// <summary>بحث بالكتابة في قائمة الآجل بالمستند أو الفرع أو المورد
+    /// أو الصنف أو البيان.</summary>
+    private Task<IEnumerable<DeferredExpenseOption>> SearchDeferredOptions(
+        string? text, CancellationToken ct)
+    {
+        IEnumerable<DeferredExpenseOption> options = _dpOptions;
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            var term = text.Trim();
+            options = options.Where(o =>
+                DeferredLabel(o).Contains(term,
+                    StringComparison.OrdinalIgnoreCase)
+                || (o.Description?.Contains(term,
+                    StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+        return Task.FromResult(options);
+    }
 
     /// <summary>قائمة المصروفات الآجلة غير المسددة للاختيار منها.</summary>
     private async Task LoadDeferredOptionsAsync()
@@ -637,15 +672,12 @@ public partial class OperatingExpenses
             await OnDeferredChanged(_dpOptions.First(o => o.Id == id));
     }
 
-    private async Task OnDeferredSelected(Guid? id) =>
-        await OnDeferredChanged(id is { } value
-            ? _dpOptions.FirstOrDefault(o => o.Id == value) : null);
-
-    // بيانات الاستلام بجانب الاختيار؛ الافتراضي المضبوط يظهر قبل الاختيار
-    // أو عند فراغ القيمة، والقيمة الفعلية من المصروف المختار دائماً.
+    // سطر المعلومات يتملى آلياً من المصروف المختار وللقراءة فقط؛
+    // الافتراضي المضبوط يظهر قبل الاختيار فقط ولا يغطي فراغ قيمة فعلية.
     private string DpInfo(string cell, string? actual) =>
-        !string.IsNullOrWhiteSpace(actual) ? actual
-        : CellDefault(BuiltinExpenseButtons.DeferredPayment, cell) ?? "—";
+        _dpExpense is not null
+            ? (!string.IsNullOrWhiteSpace(actual) ? actual : "—")
+            : CellDefault(BuiltinExpenseButtons.DeferredPayment, cell) ?? "—";
 
     private async Task OnDeferredChanged(DeferredExpenseOption? option)
     {
@@ -672,6 +704,11 @@ public partial class OperatingExpenses
             || (CellVisible(key, "amount") && _dpAmount <= 0))
         {
             InlineError("validation.deferred_payment_amount");
+            return;
+        }
+        if (DeferredAmountExceedsDue)
+        {
+            _inlineError = DeferredAmountError;
             return;
         }
         _busy = true;

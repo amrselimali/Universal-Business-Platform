@@ -23,6 +23,7 @@ public partial class OperatingExpenses
     private string? _typeFilter;
     private decimal? _dueMin;
     private decimal? _dueMax;
+    private string? _notesSearch;
     private bool _busy;
 
     protected override string ScreenCode => ScreenCodes.OperatingExpenses;
@@ -113,26 +114,46 @@ public partial class OperatingExpenses
         public decimal PaidAmount => IsReturn || Expense!.IsPaid
             ? TotalAmount : Expense.PaidAmount;
         public decimal DueAmount => Math.Max(0, TotalAmount - PaidAmount);
-        public string? Notes => Expense?.Notes ?? Return?.Notes
-            ?? (Expense is { Lines.Count: > 0 }
-                ? string.Join(" — ", Expense.Lines
-                    .Select(l => l.Description)
-                    .Where(d => !string.IsNullOrWhiteSpace(d)))
-                : null);
+        /// <summary>عمود الملاحظات: البيان ثم الملاحظات جنب بعض،
+        /// بلا تكرار إن تطابقا أو فرغ أحدهما.</summary>
+        public string? Notes
+        {
+            get
+            {
+                var description = Expense?.Description
+                    ?? (Expense is { Lines.Count: > 0 }
+                        ? string.Join(" — ", Expense.Lines
+                            .Select(l => l.Description)
+                            .Where(d => !string.IsNullOrWhiteSpace(d)))
+                        : null);
+                var notes = Expense?.Notes ?? Return?.Notes;
+                var parts = new[] { description, notes }
+                    .Select(x => x?.Trim())
+                    .Where(x => !string.IsNullOrWhiteSpace(x))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                return parts.Length == 0 ? null : string.Join(" — ", parts);
+            }
+        }
     }
 
     /// <summary>فلتر الجدول الديناميكي: النوع ونطاق القيمة المستحقة
     /// (حد أدنى/أقصى شاملان، وفارغ يعني بلا حد) — 0342.</summary>
     public static IReadOnlyList<DisplayRow> FilterRows(
         IEnumerable<DisplayRow> rows, string? type,
-        decimal? dueMin = null, decimal? dueMax = null) =>
+        decimal? dueMin = null, decimal? dueMax = null,
+        string? notesSearch = null) =>
         rows.Where(r => r.MatchesType(type)
                         && (dueMin is null || r.DueAmount >= dueMin.Value)
-                        && (dueMax is null || r.DueAmount <= dueMax.Value))
+                        && (dueMax is null || r.DueAmount <= dueMax.Value)
+                        && (string.IsNullOrWhiteSpace(notesSearch)
+                            || (r.Notes?.Contains(notesSearch.Trim(),
+                                StringComparison.OrdinalIgnoreCase) ?? false)))
             .ToList();
 
     private void ApplyFilters() =>
-        _rows = FilterRows(_allRows, _typeFilter, _dueMin, _dueMax);
+        _rows = FilterRows(_allRows, _typeFilter, _dueMin, _dueMax,
+            _notesSearch);
 
     /// <summary>مفاتيح أنواع الفلتر من أزرار الصفحة نفسها (0342): كل زر
     /// حالي ظاهر في الشاشة وكل زر مخصص نشط، بترتيب ظهورها في الصفحة،
@@ -218,6 +239,12 @@ public partial class OperatingExpenses
     private void OnDueMaxChanged(decimal? dueMax)
     {
         _dueMax = dueMax;
+        ApplyFilters();
+    }
+
+    private void OnNotesSearchChanged(string? notesSearch)
+    {
+        _notesSearch = notesSearch;
         ApplyFilters();
     }
 

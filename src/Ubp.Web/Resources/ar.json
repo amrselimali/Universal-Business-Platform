@@ -3818,6 +3818,7 @@
   "expenses.due_amount": "القيمة المستحقة",
   "expenses.due_from": "المستحق من",
   "expenses.due_to": "المستحق إلى",
+  "expenses.notes_search": "بحث في البيان والملاحظات",
   "expenses.receipt_notes": "ملاحظات الاستلام",
   "expenses.register_payment": "تسجيل",
   "expenses.payment_amount": "قيمة السداد",

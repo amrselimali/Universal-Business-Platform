@@ -591,18 +591,15 @@ else
                 <div class="ubp-toolbar ubp-custom-expense-row">
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "expense"))
                     {
-                        <MudSelect T="Guid?" Value="@(_dpExpense?.Id)"
-                                   ValueChanged="OnDeferredSelected"
-                                   Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "expense")"
-                                   Variant="Variant.Outlined" Margin="Margin.Dense"
-                                   Clearable="true">
-                            @foreach (var option in _dpOptions)
-                            {
-                                <MudSelectItem T="Guid?" Value="@((Guid?)option.Id)">
-                                    @DeferredLabel(option)
-                                </MudSelectItem>
-                            }
-                        </MudSelect>
+                        <MudAutocomplete T="DeferredExpenseOption" Value="@_dpExpense"
+                                         ValueChanged="OnDeferredChanged"
+                                         SearchFunc="SearchDeferredOptions"
+                                         ToStringFunc="DeferredLabel"
+                                         Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "expense")"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         Dense="true" Clearable="true" MinCharacters="0"
+                                         DebounceInterval="300" OpenOnFocus="true"
+                                         ResetValueOnEmptyText="true" CoerceValue="true" />
                     }
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "branch"))
                     {
@@ -616,6 +613,13 @@ else
                         <MudTextField T="string" ReadOnly="true"
                                       Value="@DpInfo("receipt_date", _dpExpense?.DocDate.ToString("yyyy-MM-dd"))"
                                       Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "receipt_date")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "item"))
+                    {
+                        <MudTextField T="string" ReadOnly="true"
+                                      Value="@DpInfo("item", _dpExpense?.ItemName)"
+                                      Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "item")"
                                       Variant="Variant.Outlined" Margin="Margin.Dense" />
                     }
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "quantity"))
@@ -646,7 +650,10 @@ else
                         <MudNumericField T="decimal" @bind-Value="_dpAmount"
                                          Label="@CellTitle(BuiltinExpenseButtons.DeferredPayment, "amount")"
                                          Variant="Variant.Outlined" Margin="Margin.Dense"
-                                         Min="0.01m" Format="N2" />
+                                         Min="0.01m" Max="@DeferredAmountMax"
+                                         Error="@DeferredAmountExceedsDue"
+                                         ErrorText="@DeferredAmountError"
+                                         Format="N2" />
                     }
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "treasury"))
                     {
@@ -668,7 +675,8 @@ else
                     }
                     @if (CellVisible(BuiltinExpenseButtons.DeferredPayment, "register"))
                     {
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   Disabled="@(_busy || DeferredAmountExceedsDue)"
                                    StartIcon="@Icons.Material.Filled.Add"
                                    OnClick="AddDeferredInlineAsync">@CellTitle(BuiltinExpenseButtons.DeferredPayment, "register")</MudButton>
                     }
@@ -701,7 +709,7 @@ else
     }
 
     <MudPaper Elevation="0" Class="ubp-card">
-        <div class="ubp-toolbar">
+        <div class="ubp-toolbar ubp-filters-row">
             <MudSelect T="Guid" SelectedValues="_filterBranchIds" MultiSelection="true"
                        Label="@T.T("common.branch")" Variant="Variant.Outlined"
                        Margin="Margin.Dense" SelectAll="true"
@@ -735,6 +743,11 @@ else
                              Label="@T.T("expenses.due_to")" Clearable="true"
                              Variant="Variant.Outlined" Margin="Margin.Dense"
                              Min="0" Format="N2" />
+            <MudTextField T="string?" Value="_notesSearch"
+                          ValueChanged="OnNotesSearchChanged"
+                          Label="@T.T("expenses.notes_search")" Clearable="true"
+                          Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Immediate="true" DebounceInterval="300" />
         </div>
 
         <MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0"

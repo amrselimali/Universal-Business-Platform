@@ -86,12 +86,24 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
 
         var expense = await DeferredAsync(500, "فاتورة آجلة أولى", 4,
             "استلام جزئي بمحضر");
-        var listed = await _db.OperatingExpenses().ListDeferredAsync(actor, "أولى");
+        var item = await _db.CreateItemAsync("DP-IT-1", "صنف آجل للبحث");
+        var warehouse = await _db.CreateWarehouseAsync("DP-W-1",
+            "مخزن سداد آجل", branch);
+        await using (var connection = await _db.Factory.OpenAsync())
+            await connection.ExecuteAsync(
+                "UPDATE operating_expense_lines SET item_id = @itemId, " +
+                "unit_id = @unitId, warehouse_id = @warehouseId " +
+                "WHERE expense_id = @expenseId",
+                new { itemId = item.Id, unitId = item.BaseUnitId,
+                      warehouseId = warehouse, expenseId = expense.Id });
+        var listed = await _db.OperatingExpenses().ListDeferredAsync(actor,
+            "صنف آجل للبحث");
         var option = Assert.Single(listed, x => x.Id == expense.Id);
         Assert.Equal(500m, option.TotalAmount);
         Assert.Equal(0m, option.PaidAmount);
         Assert.Equal(500m, option.DueAmount);
         // بيانات سطر الاختيار: الكمية وملاحظات الاستلام وتاريخه.
+        Assert.Equal("صنف آجل للبحث", option.ItemName);
         Assert.Equal(4m, option.Quantity);
         Assert.Equal("استلام جزئي بمحضر", option.ReceiptNotes);
         Assert.Equal(DateTime.Today, option.DocDate.Date);
@@ -174,7 +186,8 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
 
         // خلايا سطر الاختيار وسطر السداد كلها في تعريف الزر بالإعدادات.
         Assert.Equal(
-            new[] { "expense", "branch", "receipt_date", "quantity", "due", "receipt_notes",
+            new[] { "expense", "branch", "receipt_date", "item", "quantity", "due",
+                    "receipt_notes",
                     "amount", "treasury", "notes", "register" },
             BuiltinExpenseButtons.Cells(BuiltinExpenseButtons.DeferredPayment)
                 .Select(c => c.Key).ToArray());

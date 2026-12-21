@@ -22,6 +22,9 @@ public sealed partial class OperatingExpenseRepository
                                ORDER BY l.line_no)
              FROM operating_expense_lines l WHERE l.expense_id = e.id),
             e.notes)), '') AS Description,
+        (SELECT string_agg(DISTINCT i.name_ar, ' — ')
+         FROM operating_expense_lines l JOIN items i ON i.id = l.item_id
+         WHERE l.expense_id = e.id) AS ItemName,
         COALESCE((SELECT SUM(l.quantity) FROM operating_expense_lines l
                   WHERE l.expense_id = e.id), 0) AS Quantity,
         e.notes AS ReceiptNotes,
@@ -56,8 +59,11 @@ public sealed partial class OperatingExpenseRepository
                        OR e.doc_no ILIKE @text OR s.name_ar ILIKE @text
                        OR COALESCE(e.notes, '') ILIKE @text
                        OR EXISTS (SELECT 1 FROM operating_expense_lines l
+                                  LEFT JOIN items i ON i.id = l.item_id
                                   WHERE l.expense_id = e.id
-                                    AND COALESCE(l.description, '') ILIKE @text))
+                                    AND (COALESCE(l.description, '') ILIKE @text
+                                         OR COALESCE(i.name_ar, '') ILIKE @text
+                                         OR COALESCE(i.code, '') ILIKE @text)))
                 ORDER BY e.doc_date, e.created_at
                 LIMIT @take
                 """, new

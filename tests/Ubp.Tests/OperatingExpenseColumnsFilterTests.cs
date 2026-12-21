@@ -20,11 +20,13 @@ public sealed class OperatingExpenseColumnsFilterTests : IClassFixture<TestDb>
 
     private static OperatingExpenses.DisplayRow Row(
         decimal total, Guid? treasuryId, string status, decimal paid = 0,
-        Guid? customButtonId = null) => new(new OperatingExpense
+        Guid? customButtonId = null, string? description = null,
+        string? notes = null) => new(new OperatingExpense
         {
             Id = Guid.NewGuid(), DocDate = DateTime.Today, SupplierName = "مورد",
             TotalAmount = total, TreasuryId = treasuryId, Status = status,
             PaidAmount = paid, CustomButtonId = customButtonId,
+            Description = description, Notes = notes,
             CreatedAt = DateTimeOffset.UtcNow
         }, null);
 
@@ -93,6 +95,27 @@ public sealed class OperatingExpenseColumnsFilterTests : IClassFixture<TestDb>
             rows, BuiltinExpenseButtons.EmployeeAdvance));
         Assert.Empty(OperatingExpenses.FilterRows(
             rows, BuiltinExpenseButtons.ItemTransfer));
+    }
+
+    [Fact]
+    public void Notes_column_shows_description_then_notes_and_searches_both()
+    {
+        var both = Row(100, null, OperatingExpenseStatuses.Posted,
+            description: "بيان الاستلام", notes: "ملاحظة المتابعة");
+        var duplicate = Row(100, null, OperatingExpenseStatuses.Posted,
+            description: "نفس النص", notes: "نفس النص");
+        var notesOnly = Row(100, null, OperatingExpenseStatuses.Posted,
+            notes: "ملاحظة فقط");
+        Assert.Equal("بيان الاستلام — ملاحظة المتابعة", both.Notes);
+        Assert.Equal("نفس النص", duplicate.Notes);
+        Assert.Equal("ملاحظة فقط", notesOnly.Notes);
+        var rows = new[] { both, duplicate, notesOnly };
+        Assert.Single(OperatingExpenses.FilterRows(rows, null,
+            notesSearch: "بيان الاستلام"));
+        Assert.Single(OperatingExpenses.FilterRows(rows, null,
+            notesSearch: "ملاحظة المتابعة"));
+        Assert.Empty(OperatingExpenses.FilterRows(rows, null,
+            notesSearch: "غير موجود"));
     }
 
     [Fact]

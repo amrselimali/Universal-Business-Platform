@@ -124,6 +124,7 @@ public static class BuiltinExpenseButtons
             new("expense", "expenses.deferred_expense", "deferred_expense"),
             new("branch", "common.branch", "info"),
             new("receipt_date", "expenses.receipt_date", "info"),
+            new("item", "common.item", "info"),
             new("quantity", "common.quantity", "info"),
             new("due", "expenses.due_amount", "info"),
             new("receipt_notes", "expenses.receipt_notes", "info"),

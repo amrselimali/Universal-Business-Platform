@@ -3818,6 +3818,7 @@
   "expenses.due_amount": "Due amount",
   "expenses.due_from": "Due from",
   "expenses.due_to": "Due to",
+  "expenses.notes_search": "Search description and notes",
   "expenses.receipt_notes": "Receipt notes",
   "expenses.register_payment": "Register",
   "expenses.payment_amount": "Payment amount",
