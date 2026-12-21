@@ -89,6 +89,8 @@ public sealed class Item
     public decimal? DefaultPrice { get; set; }
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>يظهر في شبكة وبحث نقطة البيع — 0332، الافتراضي مفعّل.</summary>
+    public bool ShowInPos { get; set; } = true;
     public Dictionary<string, object?> CustomFields { get; set; } = new();
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -115,6 +117,7 @@ public sealed class ItemInput
     public decimal? DefaultPrice { get; set; }
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool ShowInPos { get; set; } = true;
     public Dictionary<string, object?> CustomFields { get; set; } = new();
     public List<ItemUnitInput> Units { get; set; } = new();
     public List<string> Barcodes { get; set; } = new();

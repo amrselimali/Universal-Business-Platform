@@ -15,6 +15,7 @@ public sealed partial class PosRepository
         public Guid? TaxId { get; set; }
         public bool PriceIncludesTax { get; set; }
         public decimal DefaultPrice { get; set; }
+        public bool ShowInPos { get; set; } = true;
     }
 
     private static async Task<Dictionary<Guid, ItemInfo>> LoadItemInfoAsync(
@@ -25,7 +26,7 @@ public sealed partial class PosRepository
         return (await connection.QueryAsync<ItemInfo>(new CommandDefinition("""
             SELECT i.id AS Id, i.item_type AS ItemType, i.execution_mode AS ExecutionMode,
                    i.tax_id AS TaxId,
-                   i.price_includes_tax AS PriceIncludesTax,
+                   i.price_includes_tax AS PriceIncludesTax, i.show_in_pos AS ShowInPos,
                    COALESCE(i.default_price,
                             (SELECT iu.sale_price FROM item_units iu
                              WHERE iu.item_id = i.id AND iu.unit_id = i.base_unit_id), 0)
@@ -61,6 +62,10 @@ public sealed partial class PosRepository
                 throw new ValidationAppException("validation.booking_quantity");
             if (!items.TryGetValue(line.ItemId, out var item))
                 throw new ValidationAppException("validation.item_not_found");
+            // صنف مطفي من نقطة البيع لا يُباع منها بمعرف مباشر — 0332.
+            // المسودات/الفواتير القائمة لا تمر من هنا فلا تنكسر.
+            if (!item.ShowInPos)
+                throw new ValidationAppException("validation.item_not_in_pos");
 
             var price = line.UnitPrice > 0 ? line.UnitPrice : item.DefaultPrice;
             var gross = line.Quantity * price;

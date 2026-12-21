@@ -72,11 +72,12 @@ public sealed class LookupService
     /// <summary>أصناف للاختيار (حد أقصى آمن داخل المستودع)، مع فلتر تصنيف اختياري.</summary>
     public Task<IReadOnlyList<ItemOption>> ItemsAsync(ActorContext actor, string? search,
         int take = 50, bool sellableOnly = false, Guid? categoryId = null,
-        Guid? branchId = null, CancellationToken ct = default)
+        Guid? branchId = null, bool posVisibleOnly = false,
+        CancellationToken ct = default)
     {
         EnsureActor(actor);
         return _items.ListOptionsAsync(search, take, sellableOnly, categoryId,
-            ScopedBranch(actor, branchId), ct);
+            ScopedBranch(actor, branchId), posVisibleOnly, ct);
     }
 
     /// <summary>خدمات نشِطة للاختيار (للأرصدة الافتتاحية/الحجوزات) — 0104.</summary>

@@ -38,7 +38,7 @@ public sealed class ItemService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.Items, ActionCodes.View, ct: ct);
         var scoped = BranchScope.Effective(actor, branchId);
-        return await _items.ListOptionsAsync(search, 25, sellableOnly, null, scoped, ct);
+        return await _items.ListOptionsAsync(search, 25, sellableOnly, null, scoped, ct: ct);
     }
 
     public async Task<ItemDetail> GetDetailAsync(ActorContext actor, Guid id, CancellationToken ct = default)

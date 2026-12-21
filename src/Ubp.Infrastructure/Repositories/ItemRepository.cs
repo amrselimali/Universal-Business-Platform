@@ -11,7 +11,7 @@ public interface IItemRepository
         Guid? branchId = null, CancellationToken ct = default);
     Task<IReadOnlyList<ItemOption>> ListOptionsAsync(string? search, int take = 25,
         bool sellableOnly = false, Guid? categoryId = null, Guid? branchId = null,
-        CancellationToken ct = default);
+        bool posVisibleOnly = false, CancellationToken ct = default);
     /// <summary>خدمات نشِطة للاختيار (أرصدة افتتاحية/حجوزات) — 0104.</summary>
     Task<IReadOnlyList<ItemOption>> ListServiceOptionsAsync(string? search, int take = 100,
         Guid? branchId = null, CancellationToken ct = default);
@@ -46,6 +46,7 @@ public sealed partial class ItemRepository : IItemRepository
         i.base_unit_id AS BaseUnitId,
         (SELECT u.name_ar FROM units u WHERE u.id = i.base_unit_id) AS BaseUnitName,
         i.item_type AS ItemType, i.notes AS Notes, i.is_active AS IsActive,
+        i.show_in_pos AS ShowInPos,
         i.tax_id AS TaxId, (SELECT t.name_ar FROM taxes t WHERE t.id = i.tax_id) AS TaxName,
         i.price_includes_tax AS PriceIncludesTax, i.track_expiry AS TrackExpiry,
         i.is_consumable AS IsConsumable, i.is_metered AS IsMetered,
@@ -103,7 +104,7 @@ public sealed partial class ItemRepository : IItemRepository
 
     public async Task<IReadOnlyList<ItemOption>> ListOptionsAsync(string? search, int take = 25,
         bool sellableOnly = false, Guid? categoryId = null, Guid? branchId = null,
-        CancellationToken ct = default)
+        bool posVisibleOnly = false, CancellationToken ct = default)
     {
         // نقطة البيع تطلب دفعة كبيرة (500) لعرض أصناف التصنيفات كاملة — لا تُقصّ إلى 25.
         take = take is < 1 or > 500 ? 25 : take;
@@ -123,6 +124,7 @@ public sealed partial class ItemRepository : IItemRepository
                    i.is_metered AS IsMetered, i.metered_asset_id AS MeteredAssetId
             FROM items i
             WHERE i.is_active
+              AND (NOT @posVisibleOnly OR i.show_in_pos)
               AND ((@sellableOnly = false AND i.item_type = 'GOODS')
                    OR (@sellableOnly = true AND i.item_type IN ('GOODS', 'SERVICE')
                        AND NOT i.is_consumable))
@@ -136,7 +138,7 @@ public sealed partial class ItemRepository : IItemRepository
             """;
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<ItemOption>(new CommandDefinition(sql,
-            new { search, take, sellableOnly, categoryId, branchId }, cancellationToken: ct));
+            new { search, take, sellableOnly, categoryId, branchId, posVisibleOnly }, cancellationToken: ct));
         return rows.ToList();
     }
 
@@ -201,6 +203,7 @@ public sealed partial class ItemRepository : IItemRepository
         CategoryId = row.CategoryId, CategoryName = row.CategoryName,
         BaseUnitId = row.BaseUnitId, BaseUnitName = row.BaseUnitName,
         ItemType = row.ItemType, Notes = row.Notes, IsActive = row.IsActive,
+        ShowInPos = row.ShowInPos,
         IsMetered = row.IsMetered, MeteredAssetId = row.MeteredAssetId,
         MeteredAssetName = row.MeteredAssetName, ExecutionMode = row.ExecutionMode,
         TaxId = row.TaxId, TaxName = row.TaxName, PriceIncludesTax = row.PriceIncludesTax,
@@ -232,6 +235,7 @@ public sealed partial class ItemRepository : IItemRepository
         public decimal? DefaultPrice { get; set; }
         public string? Notes { get; set; }
         public bool IsActive { get; set; }
+        public bool ShowInPos { get; set; } = true;
         public bool IsMetered { get; set; }
         public string ExecutionMode { get; set; } = ItemExecutionModes.Reserved;
         public Guid? MeteredAssetId { get; set; }

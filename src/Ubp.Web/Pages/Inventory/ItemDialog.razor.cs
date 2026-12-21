@@ -59,6 +59,7 @@ public partial class ItemDialog
             CategoryId = detail.Item.CategoryId, BaseUnitId = detail.Item.BaseUnitId,
             ItemType = detail.Item.ItemType, Notes = detail.Item.Notes,
             IsMetered = detail.Item.IsMetered, IsActive = detail.Item.IsActive,
+            ShowInPos = detail.Item.ShowInPos,
             ExecutionMode = detail.Item.ExecutionMode,
             IsConsumable = detail.Item.IsConsumable, TrackExpiry = detail.Item.TrackExpiry,
             PriceIncludesTax = detail.Item.PriceIncludesTax, TaxId = detail.Item.TaxId,

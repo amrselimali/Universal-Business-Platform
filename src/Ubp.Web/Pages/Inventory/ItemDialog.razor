@@ -53,6 +53,10 @@
                         </MudText>
                         <MudTextField @bind-Value="_input.Notes" Label="@T.T("common.notes")" Variant="Variant.Outlined" Lines="2" Class="ubp-span-2" />
                         <MudSwitch @bind-Value="_input.IsActive" Label="@T.T("common.active")" Color="Color.Success" />
+                        <MudSwitch @bind-Value="_input.ShowInPos" Label="@T.T("items.show_in_pos")" Color="Color.Primary" />
+                        <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
+                            @T.T("items.show_in_pos_hint")
+                        </MudText>
                     </div>
 
                     @if (_fields.Count > 0)
