@@ -79,6 +79,12 @@ public sealed partial class TreasuryRepository
         if (input.CommissionAmount > 0 && !treasury.FollowInShift)
             throw new ValidationAppException("validation.handover_commission_requires_shift");
 
+        // حارس النقدية المتاحة على تسليم النقدية أيضاً، بالمبلغ والعمولة
+        // معاً، لكل خزينة في فرعها وبنفس رسالة المصروفات.
+        await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
+            input.TreasuryId, input.BranchId, input.Amount + input.CommissionAmount,
+            null, ct);
+
         var gl = new List<JournalLine>
         {
             new(input.ClearingAccountId, input.Amount, 0),

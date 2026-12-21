@@ -232,7 +232,8 @@ public sealed partial class OperatingExpenseRepository
     /// </summary>
     internal static async Task EnsureTreasuryCoversAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid? treasuryId, Guid branchId, decimal total,
-        Guid? excludeExpenseId, CancellationToken ct, Guid? treasuryMethodId = null)
+        Guid? excludeExpenseId, CancellationToken ct, Guid? treasuryMethodId = null,
+        decimal extraAvailable = 0)
     {
         if (treasuryId is not { } id) return;
         total = Math.Round(total, 2, MidpointRounding.AwayFromZero);
@@ -248,8 +249,10 @@ public sealed partial class OperatingExpenseRepository
             if (clearing is not null) return;
         }
 
+        // extraAvailable: قيمة مستند قائم يُعدَّل (تسليم نقدية) مستبعدة من
+        // الحجز حتى لا يحجز نفسه عند تعديل مبلغه أو عمولته.
         var available = (await CashAvailableBreakdownAsync(connection, tx, id, branchId,
-                            excludeExpenseId, ct)).Available;
+                            excludeExpenseId, ct)).Available + extraAvailable;
         if (available >= total) return;
 
         var name = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(

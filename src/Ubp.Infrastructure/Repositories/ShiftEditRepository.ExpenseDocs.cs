@@ -91,6 +91,12 @@ public sealed partial class ShiftEditRepository
         {
             var amount = Dec(input.NewValue);
             if (amount <= 0) throw new ValidationAppException("validation.voucher_amount");
+            // حارس النقدية على تعديل مبلغ التسليم بالمبلغ والعمولة معاً، مع
+            // استبعاد قيمة التسليم الحالي حتى لا يحجز نفسه.
+            if (amount + doc.CommissionAmount > doc.Amount + doc.CommissionAmount)
+                await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
+                    doc.TreasuryId, doc.BranchId, amount + doc.CommissionAmount, null, ct,
+                    extraAvailable: doc.Amount + doc.CommissionAmount);
             var delta = Math.Round(amount - doc.Amount, 2, MidpointRounding.AwayFromZero);
             if (delta != 0)
             {
@@ -115,6 +121,12 @@ public sealed partial class ShiftEditRepository
             throw new ValidationAppException("validation.review_field_not_editable");
         var commission = Dec(input.NewValue);
         if (commission < 0) throw new ValidationAppException("validation.payment_fee");
+        // حارس النقدية على تعديل عمولة التسليم بالمبلغ والعمولة معاً، مع
+        // استبعاد قيمة التسليم الحالي حتى لا يحجز نفسه.
+        if (doc.Amount + commission > doc.Amount + doc.CommissionAmount)
+            await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
+                doc.TreasuryId, doc.BranchId, doc.Amount + commission, null, ct,
+                extraAvailable: doc.Amount + doc.CommissionAmount);
         var feeDelta = Math.Round(commission - doc.CommissionAmount, 2,
             MidpointRounding.AwayFromZero);
         if (feeDelta == 0) return true;
