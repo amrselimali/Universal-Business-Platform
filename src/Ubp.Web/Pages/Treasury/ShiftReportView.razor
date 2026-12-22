@@ -198,7 +198,7 @@
                 @if (Editable)
                 {
                     <MudNumericField T="decimal?" Value="context.Actual" Min="0m" Format="N2"
-                                     Dense="true" HideSpinButtons="true"
+                                     Dense="true" HideSpinButtons="true" Class="ubp-entry-required-field"
                                      Placeholder="@T.T("treasury.entry_required")"
                                      ValueChanged="@(v => OnMeterChanged(context, v))" />
                 }
@@ -267,7 +267,7 @@
                 @if (Editable)
                 {
                     <MudNumericField T="decimal?" Value="context.CountedCash" Min="0m" Format="N2"
-                                     Dense="true" HideSpinButtons="true" Placeholder="@T.T("treasury.entry_required")"
+                                     Dense="true" HideSpinButtons="true" Class="ubp-entry-required-field" Placeholder="@T.T("treasury.entry_required")"
                                      ValueChanged="@(v => OnCountedCashChanged(context, v))" />
                 }
                 else

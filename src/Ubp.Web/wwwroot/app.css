@@ -306,6 +306,16 @@ a { color: inherit; text-decoration: none; }
 }
 .ubp-shift-report .mud-table-cell .mud-chip { white-space: nowrap; }
 .ubp-shift-report .mud-table-cell .mud-input-control { width: 96px; }
+/* تلميح «مطلوب الإدخال» في النقد المعدود وقراءة الجهاز: أحمر وصغير،
+   ويصغر مع عرض الخلية حتى يبقى كاملاً بلا قص عند ضيق العمود. */
+.ubp-shift-report .mud-table-cell .mud-input-control.ubp-entry-required-field {
+    container-type: inline-size; width: min(96px, 100%); min-width: 0;
+}
+.ubp-shift-report .ubp-entry-required-field .mud-input > input.mud-input-root::placeholder {
+    color: #D32F2F; opacity: 1; font-size: 11px; font-size: min(11px, 14cqw);
+}
+/* رسائل الرفض متعددة السطور (أسباب إقفال الشفت) تظهر بسطورها كما هي. */
+.mud-snackbar .mud-snackbar-content-message { white-space: pre-line; }
 @media print {
     .ubp-print-hide { display: none !important; }
     .ubp-print-page { padding: 0; background: #fff; }

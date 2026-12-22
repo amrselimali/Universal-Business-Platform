@@ -138,17 +138,43 @@ public sealed partial class TreasuryRepository
     /// النقد المعدود لكل خزينة متابَعة في الشفت (الخلية الفارغة null غير
     /// الصفر المدخل) وقراءة يدوية داخل الشفت لكل جهاز بعدّاد نشط في الفرع
     /// (الظاهر لمجرد قراءة قديمة وعدّاده ملغي لا يُطلب). رسالة الرفض تسمّي
-    /// الخزينة/الجهاز الناقص بالاسم.
+    /// الخزينة/الجهاز الناقص بالاسم. نفس قائمة الناقص لعرضها مع أسباب رفض الإقفال الأخرى في رسالة واحدة
+    /// (دوام اليوم التالي) بدل التوقف عند أول سبب — الفحص الحاسم يبقى داخل
+    /// معاملة الإقفال في EnsureShiftCloseEntriesAsync.
     /// </summary>
+    public async Task<IReadOnlyList<string>> ListMissingShiftCloseEntriesAsync(Guid shiftId,
+        IReadOnlyList<ShiftCashCountInput>? counts, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var shift = await connection.QuerySingleOrDefaultAsync<ShiftRow>(new CommandDefinition(
+            ShiftSelect + " WHERE s.id = @shiftId", new { shiftId },
+            cancellationToken: ct));
+        if (shift is null || shift.Status != ShiftStatuses.Open) return [];
+        return await MissingShiftCloseEntriesAsync(connection, null, shift, counts, ct);
+    }
+
     private static async Task EnsureShiftCloseEntriesAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, ShiftRow shift,
+        IReadOnlyList<ShiftCashCountInput>? counts, CancellationToken ct)
+    {
+        var missing = await MissingShiftCloseEntriesAsync(connection, tx, shift, counts, ct);
+        if (missing.Count > 0)
+            throw new ValidationAppException("validation.shift_close_entries_required",
+                new Dictionary<string, string>
+                {
+                    ["missing"] = string.Join("\n", missing.Select(m => "- " + m))
+                });
+    }
+
+    private static async Task<IReadOnlyList<string>> MissingShiftCloseEntriesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? tx, ShiftRow shift,
         IReadOnlyList<ShiftCashCountInput>? counts, CancellationToken ct)
     {
         var required = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
             "SELECT require_counted_cash_and_meter_reading_before_shift_close " +
             "FROM branches WHERE id = @branchId",
             new { branchId = shift.BranchId }, tx, cancellationToken: ct));
-        if (!required) return;
+        if (!required) return [];
 
         var missing = new List<string>();
         foreach (var row in await QueryCashCountsAsync(connection, shift.Id, tx, ct))
@@ -171,13 +197,7 @@ public sealed partial class TreasuryRepository
             """, new { branchId = shift.BranchId, openedAt = shift.OpenedAt }, tx,
             cancellationToken: ct));
         missing.AddRange(missingMeters.Select(name => $"قراءة جهاز «{name}»"));
-
-        if (missing.Count > 0)
-            throw new ValidationAppException("validation.shift_close_entries_required",
-                new Dictionary<string, string>
-                {
-                    ["missing"] = string.Join("، ", missing)
-                });
+        return missing;
     }
 
     /// <summary>

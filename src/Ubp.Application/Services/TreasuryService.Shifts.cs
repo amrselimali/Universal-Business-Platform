@@ -130,7 +130,35 @@ public sealed partial class TreasuryService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Close, ct: ct);
         var current = await _treasury.GetShiftAsync(shiftId, ct) ?? throw new NotFoundAppException();
-        await EnsureNextDayScheduleAsync(current, ct);
+        // كل أسباب رفض الإقفال اليدوي في رسالة واحدة بسطور: دوام اليوم
+        // التالي وإدخال النقد/العدادات — لا توقف عند أول سبب.
+        var nextDay = await NextDayScheduleBlockAsync(current, ct);
+        var missingEntries = current.Status == ShiftStatuses.Open
+            ? await _treasury.ListMissingShiftCloseEntriesAsync(shiftId, counts, ct)
+            : [];
+        if (nextDay is not null && missingEntries.Count > 0)
+            throw new ValidationAppException("validation.shift_close_blocked",
+                new Dictionary<string, string>
+                {
+                    ["date"] = nextDay.Value.Date,
+                    ["employees"] = string.Join("\n",
+                        nextDay.Value.Employees.Select(e => "- " + e)),
+                    ["missing"] = string.Join("\n", missingEntries.Select(m => "- " + m))
+                });
+        if (nextDay is not null)
+            throw new ValidationAppException("validation.shift_employees_next_day_schedule",
+                new Dictionary<string, string>
+                {
+                    ["date"] = nextDay.Value.Date,
+                    ["employees"] = string.Join("\n",
+                        nextDay.Value.Employees.Select(e => "- " + e))
+                });
+        if (missingEntries.Count > 0)
+            throw new ValidationAppException("validation.shift_close_entries_required",
+                new Dictionary<string, string>
+                {
+                    ["missing"] = string.Join("\n", missingEntries.Select(m => "- " + m))
+                });
 
         Shift shift;
         try
@@ -154,15 +182,16 @@ public sealed partial class TreasuryService
     /// المرتبي موعد أو إجازة تغطي اليوم التالي ليوم فتح الشفت حسب المنطقة
     /// الزمنية للإعدادات. من لا إدارة وقت له لا يمنع الإغلاق.
     /// </summary>
-    private async Task EnsureNextDayScheduleAsync(Shift shift, CancellationToken ct)
+    private async Task<(string Date, IReadOnlyList<string> Employees)?>
+        NextDayScheduleBlockAsync(Shift shift, CancellationToken ct)
     {
-        if (shift.Status != ShiftStatuses.Open) return;
+        if (shift.Status != ShiftStatuses.Open) return null;
         // إعداد الفرع (0329): عند إطفائه لا يُطلب دوام اليوم التالي ولا يمنع
         // الإقفال اليدوي في هذا الفرع؛ الافتراضي مفعّل كما كان، والإقفال
         // الآلي لا يمر بهذا الشرط أصلاً.
         if (!await _treasury.BranchRequiresNextDayScheduleBeforeShiftCloseAsync(
                 shift.BranchId, ct))
-            return;
+            return null;
         var localOpened = _formatter.ToUserTime(shift.OpenedAt);
         // اليوم التالي ليوم الفتح، ولا يقل عن يوم غد حتى لا يُغلق شفت قديم
         // بناءً على مواعيد يومٍ مضى.
@@ -175,13 +204,9 @@ public sealed partial class TreasuryService
         var to = from.AddDays(1);
         var missing = await _treasury.ListEmployeesWithoutDayScheduleAsync(shift.BranchId,
             from, to, ct);
-        if (missing.Count > 0)
-            throw new ValidationAppException("validation.shift_employees_next_day_schedule",
-                new Dictionary<string, string>
-                {
-                    ["date"] = targetDate.ToString("yyyy-MM-dd"),
-                    ["employees"] = string.Join("، ", missing)
-                });
+        return missing.Count > 0
+            ? (targetDate.ToString("yyyy-MM-dd"), missing)
+            : null;
     }
 
     /// <summary>إغلاق آلي لكل شفت تجاوزت الخامسة صباحاً (يستدعيه العامل الخلفي).</summary>

@@ -1,7 +1,9 @@
 using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
+using Ubp.Application.Services;
 using Ubp.Core.Results;
+using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -66,9 +68,51 @@ public sealed class ShiftCloseEntriesRequiredTests : IClassFixture<TestDb>
             VALUES (@id, 10, 0, 'MANUAL', @user)
             """, new { id = retiredMeterId, user = actor.UserId });
 
+        // موظفان خاضعان لإدارة الوقت بلا موعد/إجازة لليوم التالي: رفض
+        // الإقفال يجب أن يجمع سببي الدوام والإدخال في رسالة واحدة بسطور،
+        // كل موظف في سطر وكل إدخال ناقص في سطر.
+        var employeeIds = new List<Guid>();
+        foreach (var (code, name) in new[]
+                 { ("CE-E1", "موظف دوام أول"), ("CE-E2", "موظف دوام ثان") })
+        {
+            var employeeId = Guid.CreateVersion7();
+            employeeIds.Add(employeeId);
+            await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+            {
+                Code = code, NameAr = name, BranchId = branch
+            }, actor.UserId);
+            await new PayrollFoundationRepository(_db.Factory).SaveProfileAsync(employeeId,
+                new PayrollEmployeeProfileInput { TimeManagementEnabled = true });
+        }
+
         var treasury = _db.TreasuryService();
         var shift = await treasury.OpenShiftAsync(actor,
             new ShiftInput { NormalShift = true, BranchId = branch });
+
+        var combined = await Assert.ThrowsAsync<ValidationAppException>(
+            () => treasury.CloseShiftAsync(actor, shift.Id, counts: []));
+        Assert.Equal("validation.shift_close_blocked", combined.Code);
+        Assert.Contains("- CE-E1 — موظف دوام أول\n- CE-E2 — موظف دوام ثان",
+            combined.Args["employees"]);
+        Assert.Contains("- النقد المعدود لخزينة «خزينة شرط الإدخال»\n" +
+                        "- قراءة جهاز «CE-AS — جهاز شرط الإدخال»",
+            combined.Args["missing"]);
+
+        // تسجيل إجازة اليوم التالي للموظفين يزيل سبب الدوام وحده.
+        var formatter = new DisplayFormatter(_db.Settings());
+        var nextDay = formatter.ToUserTime(shift.OpenedAt).Date.AddDays(1);
+        var tomorrow = formatter.ToUserTime(DateTimeOffset.UtcNow).Date.AddDays(1);
+        if (tomorrow > nextDay) nextDay = tomorrow;
+        var starts = new DateTimeOffset(
+            DateTime.SpecifyKind(nextDay, DateTimeKind.Unspecified),
+            formatter.Zone.GetUtcOffset(nextDay));
+        foreach (var employeeId in employeeIds)
+            await _db.AppointmentRepo.CreateAsync(Guid.CreateVersion7(), new AppointmentInput
+            {
+                BranchId = branch, EmployeeId = employeeId, StartsAt = starts,
+                EndsAt = starts.AddDays(1).AddTicks(-1), IsLeave = true,
+                Notes = "إجازة اختبار شرط الإدخال"
+            }, actor.UserId);
 
         // الخليتان فارغتان قبل الإدخال — لا صفر.
         var open = await treasury.GetShiftReportAsync(actor, shift.Id);
