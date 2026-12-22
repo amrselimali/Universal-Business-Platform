@@ -1,5 +1,6 @@
 using Npgsql;
 using Ubp.Core.Models;
+using Ubp.Core.Paging;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
@@ -63,6 +64,54 @@ public sealed partial class OperatingExpenseService
             if (!showStatus && !showActions) row.Status = "";
         }
         return rows;
+    }
+
+    /// <summary>صفحة الجدول الموحّد من الخادم بنفس مجموعة الشاشة وفلاترها
+    /// وتقنيع عمودي الحالة والإجراءات (0342/0347).</summary>
+    public async Task<PagedResult<OperatingExpenseListRow>> ListPageAsync(
+        ActorContext actor, IReadOnlyCollection<Guid> branchIds, DateTime? from,
+        DateTime? to, string? type, decimal? dueMin, decimal? dueMax,
+        string? notesSearch, int page, int pageSize, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
+            ActionCodes.View, ct: ct);
+        foreach (var branchId in branchIds) BranchScope.Ensure(actor, branchId);
+        PagedResult<OperatingExpenseListRow> result;
+        try
+        {
+            result = await _expenses.ListPageAsync(branchIds, from, to, type,
+                dueMin, dueMax, notesSearch, page, pageSize, ct);
+        }
+        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+        var showStatus = await _permissions.HasAsync(actor,
+            ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseStatusColumn, ct);
+        var showActions = await _permissions.HasAsync(actor,
+            ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseActionsColumn, ct);
+        foreach (var row in result.Items)
+        {
+            if (row.Expense is { } expense)
+            {
+                if (!showActions) expense.JournalEntryId = null;
+                if (!showStatus && !showActions) expense.Status = "";
+            }
+            if (row.Return is { } purchaseReturn)
+            {
+                if (!showActions) purchaseReturn.JournalEntryId = null;
+                if (!showStatus && !showActions) purchaseReturn.Status = "";
+            }
+        }
+        return result;
+    }
+
+    public async Task<IReadOnlyList<(Guid Id, string Name)>>
+        ListRowCustomButtonsAsync(ActorContext actor,
+            IReadOnlyCollection<Guid> branchIds, DateTime? from, DateTime? to,
+            CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
+            ActionCodes.View, ct: ct);
+        foreach (var branchId in branchIds) BranchScope.Ensure(actor, branchId);
+        return await _expenses.ListRowCustomButtonsAsync(branchIds, from, to, ct);
     }
 
     public async Task<OperatingExpense> GetAsync(ActorContext actor, Guid id,

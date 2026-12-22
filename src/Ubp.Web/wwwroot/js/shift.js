@@ -21,6 +21,7 @@ window.ubpOpenPrint = function (url) {
    على التخطيط auto من الـ CSS (تدهور سليم). */
 (function () {
     var observed = new WeakMap(); // table -> ResizeObserver
+    var fitted = new WeakMap(); // table -> بصمة المحتوى والعرض آخر قياس (0347)
 
     /* قياس max-content لكل عمود (الهيدر + الخلايا معاً) من نسخة مخفية — النسخة لازم
        تتحط جوّا حاوية الجدول الحية (.mud-table-container) عشان تاخد نفس الـ CSS
@@ -62,12 +63,29 @@ window.ubpOpenPrint = function (url) {
         return { bases: bases, floors: floors };
     }
 
-    function fitTable(table) {
+    /* بصمة رخيصة لمحتوى الجدول وعرض حاويته: كتابة ملاحظة خارج الجداول
+       لا تغيّرها فلا يعاد نسخ الجداول وقياسها مع كل حرف، وأي تغيّر فعلي
+       في سطر أو قيمة أو عرض يعيد القياس بنفس النتيجة تماماً. */
+    function tableSignature(table, container) {
+        var text = table.textContent || '';
+        var hash = 5381;
+        for (var i = 0; i < text.length; i++)
+            hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+        var inputs = '';
+        table.querySelectorAll('input').forEach(function (input) {
+            inputs += input.value + '|';
+        });
+        return container.clientWidth + ':' + text.length + ':' + hash + ':' + inputs;
+    }
+
+    function fitTable(table, force) {
         /* العروض بتتحسب من مقاسات الشاشة بس — في وضع الطباعة متتعدّلش (الطباعة
            بتاخد نسب الشاشة زي ما هي؛ إعادة القياس بمقاس خط الطباعة كانت بتغيّر النسب). */
         if (window.matchMedia('print').matches) return;
         var container = table.closest('.mud-table-container');
         if (!container || container.clientWidth === 0) return;
+        var signature = tableSignature(table, container);
+        if (!force && fitted.get(table) === signature) return;
         var cols = table.querySelectorAll('colgroup col');
         var ths = table.querySelectorAll('thead th');
         if (!cols.length || cols.length !== ths.length) return;
@@ -147,6 +165,7 @@ window.ubpOpenPrint = function (url) {
            المكتوبة inline على الـ th (كروم بيخلطها مع عروض الـ <col> في الـ fixed
            layout فالنسب مبتطابقش الشاشة) — ومن غير العلَم ده الـ th بتفضل هي البديل. */
         table.classList.add('ubp-cols-fitted');
+        fitted.set(table, signature);
     }
 
     window.ubpFitShiftReportTables = function () {
@@ -170,7 +189,7 @@ window.ubpOpenPrint = function (url) {
     if (!window.__ubpShiftPrintHook) {
         window.__ubpShiftPrintHook = true;
         window.addEventListener('beforeprint', function () {
-            try { window.ubpFitShiftReportTables(); } catch (e) { /* تجاهل */ }
+            try { document.querySelectorAll('.ubp-shift-report table.mud-table-root').forEach(function (t) { fitTable(t, true); }); } catch (e) { /* تجاهل */ }
         });
     }
 })();

@@ -750,7 +750,7 @@ else
                           Immediate="true" DebounceInterval="300" />
         </div>
 
-        <MudTable Items="_rows" Dense="true" Hover="true" Striped="true" Elevation="0"
+        <MudTable @ref="_table" ServerData="LoadServerData" Dense="true" Hover="true" Striped="true" Elevation="0"
                   RowsPerPage="25" Class="ubp-table">
             <HeaderContent>
                 <MudTh>@T.T("expenses.document_type")</MudTh>

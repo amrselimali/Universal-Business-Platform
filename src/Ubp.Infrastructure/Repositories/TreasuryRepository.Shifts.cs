@@ -250,10 +250,9 @@ public sealed partial class TreasuryRepository
              LIMIT @limit
             """, new { branchId, from = from?.Date, to = to?.Date,
                 limit = Math.Clamp(limit, 1, 500) }, cancellationToken: ct));
-        // تحميل تفاصيل كل شفت (أرصدة الخزائن + عدادات الأجهزة) — 0097.
-        var result = new List<Shift>();
-        foreach (var row in rows) result.Add(await MaterializeAsync(connection, row, ct));
-        return result;
+        // تفاصيل القائمة كلها دفعة واحدة (أرصدة الخزائن + عدادات الأجهزة
+        // + الفئات) بنفس القيم والترتيب — 0097، تجميع الأداء 0347.
+        return await MaterializeManyAsync(connection, rows.ToList(), ct);
     }
 
     public async Task<IReadOnlyList<Shift>> ListShiftsDueForAutoCloseAsync(

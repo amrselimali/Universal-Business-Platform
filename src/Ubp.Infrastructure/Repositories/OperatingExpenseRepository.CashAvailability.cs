@@ -34,11 +34,22 @@ public sealed partial class OperatingExpenseRepository
         var parts = await connection.QuerySingleAsync<(decimal Ledger, decimal DraftJournal,
             decimal Vouchers, decimal DraftExpenses)>(new CommandDefinition("""
             SELECT
-                COALESCE((SELECT SUM(l.debit - l.credit)
+                -- رصيد الأستاذ المرحّل بنفس الرقم: الشهور الكاملة قبل الشهر
+                -- الحالي من المجمّعات الشهرية، وأيام الشهر الحالي من السطور
+                -- (0347) بدل جمع تاريخ الحساب كله في كل فحص.
+                COALESCE((SELECT SUM(g.debit - g.credit)
+                          FROM gl_balances g
+                          WHERE g.account_id = t.account_id
+                            AND g.branch_id = @branchId
+                            AND g.period_month
+                                < date_trunc('month', @today::date)::date), 0)
+                + COALESCE((SELECT SUM(l.debit - l.credit)
                           FROM journal_entry_lines l
                           JOIN journal_entries e ON e.id = l.entry_id
                           WHERE e.status = 'posted' AND l.account_id = t.account_id
                             AND e.branch_id = @branchId
+                            AND e.entry_date
+                                >= date_trunc('month', @today::date)::date
                             AND e.entry_date <= @today::date), 0) AS Ledger,
                 COALESCE((SELECT SUM(l.debit - l.credit)
                             FROM journal_entry_lines l

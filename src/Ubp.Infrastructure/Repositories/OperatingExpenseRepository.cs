@@ -1,6 +1,7 @@
 using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
+using Ubp.Core.Paging;
 using Ubp.Infrastructure.Data;
 
 namespace Ubp.Infrastructure.Repositories;
@@ -10,6 +11,13 @@ public interface IOperatingExpenseRepository
     Task<IReadOnlyList<OperatingExpense>> ListAsync(Guid? branchId,
         IReadOnlyCollection<Guid> branchIds, Guid? supplierId, DateTime? from, DateTime? to,
         string? status, int limit, CancellationToken ct = default);
+    Task<PagedResult<OperatingExpenseListRow>> ListPageAsync(
+        IReadOnlyCollection<Guid> branchIds, DateTime? from, DateTime? to,
+        string? type, decimal? dueMin, decimal? dueMax, string? notesSearch,
+        int page, int pageSize, CancellationToken ct = default);
+    Task<IReadOnlyList<(Guid Id, string Name)>> ListRowCustomButtonsAsync(
+        IReadOnlyCollection<Guid> branchIds, DateTime? from, DateTime? to,
+        CancellationToken ct = default);
     Task<OperatingExpense?> GetAsync(Guid id, CancellationToken ct = default);
     Task<Guid> CreateAsync(Guid id, OperatingExpenseInput input, Guid userId,
         CancellationToken ct = default);

@@ -1,6 +1,7 @@
 using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
+using Ubp.Core.Paging;
 using Ubp.Core.Results;
 using Ubp.Infrastructure.Data;
 
@@ -14,6 +15,9 @@ public interface IPosRepository
     /// <summary>إيصالات التحصيل للفرع مع فلتر التاريخ/اليوم وبحث باسم العميل أو كوده.</summary>
     Task<IReadOnlyList<CommercialDocument>> ListReceiptsAsync(Guid? branchId, DateTime? from,
         DateTime? to, int limit, string? search = null, CancellationToken ct = default);
+    Task<PagedResult<CommercialDocument>> ListReceiptsPageAsync(Guid? branchId,
+        DateTime? from, DateTime? to, string? search, int page, int pageSize,
+        CancellationToken ct = default);
     /// <summary>رأس إيصال قبض (عميل/رقم/إجمالي/فرع) لإعادة إرسال الإشعار.</summary>
     Task<(Guid? CustomerId, string? DocNo, decimal Total, Guid BranchId)> GetReceiptHeaderAsync(
         Guid voucherId, CancellationToken ct = default);

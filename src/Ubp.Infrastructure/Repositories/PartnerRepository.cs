@@ -124,10 +124,20 @@ public sealed partial class PartnerRepository : IPartnerRepository
                 : "(p.scope_type = 'COMPANY' OR p.branch_id = ANY(@branchIds))");
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
-            // يشمل البحث حقول العميل المخصصة (مثل «الكود الورقي») بجميع قيمها النصية.
-            where.Add("(p.search_text LIKE '%' || normalize_search(@search) || '%' " +
-                      "OR EXISTS (SELECT 1 FROM jsonb_each_text(p.custom_fields) cf " +
-                      "WHERE cf.value ILIKE '%' || @search || '%'))");
+            // يشمل البحث حقول العميل المخصصة (مثل «الكود الورقي») بجميع قيمها
+            // النصية. شرط مسبق مفهرس على نص الحقول (0347) مع إبقاء الشرط
+            // الأصلي حكماً، فالنتائج مطابقة تماماً؛ وإن احتوى البحث حرفاً
+            // يهرّبه تمثيل JSON (اقتباس/شرطة مائلة/تحكم) يُبنى الشرط القديم
+            // وحده حتى لا ينقص الشرط المسبق أي مطابقة.
+            var needsJsonEscape = request.Search.Any(c => c is '"' or '\\' || c < ' ');
+            where.Add(needsJsonEscape
+                ? "(p.search_text LIKE '%' || normalize_search(@search) || '%' " +
+                  "OR EXISTS (SELECT 1 FROM jsonb_each_text(p.custom_fields) cf " +
+                  "WHERE cf.value ILIKE '%' || @search || '%'))"
+                : "(p.search_text LIKE '%' || normalize_search(@search) || '%' " +
+                  "OR (p.custom_fields::text ILIKE '%' || @search || '%' " +
+                  "AND EXISTS (SELECT 1 FROM jsonb_each_text(p.custom_fields) cf " +
+                  "WHERE cf.value ILIKE '%' || @search || '%')))");
         }
 
         var whereSql = where.Count == 0 ? "WHERE true" : "WHERE " + string.Join(" AND ", where);

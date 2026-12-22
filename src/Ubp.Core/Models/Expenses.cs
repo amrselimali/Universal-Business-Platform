@@ -105,6 +105,10 @@ public sealed class OperatingExpense
         : 0;
 }
 
+/// <summary>صف جدول مصروفات التشغيل الموحّد: مصروف أو مرتجع مشتريات.</summary>
+public sealed record OperatingExpenseListRow(
+    OperatingExpense? Expense, PurchaseReturn? Return);
+
 /// <summary>مصروف آجل غير مسدد للاختيار في سطر سداد المصروفات الآجلة.</summary>
 public sealed class DeferredExpenseOption
 {

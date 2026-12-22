@@ -36,7 +36,7 @@ else
                            Editable="true" DateChanged="OnToChanged" />
         </div>
 
-        <MudTable Items="_items" Dense="true" Hover="true" Striped="true" Elevation="0"
+        <MudTable @ref="_table" ServerData="LoadServerData" Dense="true" Hover="true" Striped="true" Elevation="0"
                   RowsPerPage="25" Class="ubp-table">
             <HeaderContent>
                 <MudTh>@T.T("common.date")</MudTh>
@@ -108,7 +108,7 @@ else
 }
 
 @code {
-    private IReadOnlyList<CommercialDocument> _items = Array.Empty<CommercialDocument>();
+    private MudTable<CommercialDocument>? _table;
 
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private Guid? _branchId;
@@ -128,11 +128,21 @@ else
             ActionCodes.EditReceipt);
         _canDelete = await Permissions.HasAsync(Actor!, ScreenCodes.PosReceipts,
             ActionCodes.Delete) || _canEdit;
-        await ReloadAsync();
     }
 
-    private async Task ReloadAsync() =>
-        _items = await Pos.ListReceiptsAsync(Actor!, _branchId, _from, _to, 500, _search);
+    private async Task<TableData<CommercialDocument>> LoadServerData(
+        TableState state, CancellationToken ct)
+    {
+        var result = await Pos.ListReceiptsPageAsync(Actor!, _branchId, _from, _to,
+            _search, state.Page + 1, state.PageSize, ct);
+        return new TableData<CommercialDocument>
+            { Items = result.Items, TotalItems = result.Total };
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (_table is not null) await _table.ReloadServerData();
+    }
 
     private Task OnBranchChanged(Guid? value) { _branchId = value; return RunAsync(ReloadAsync); }
     private Task OnSearchAsync(string? value)

@@ -1,5 +1,6 @@
 using Npgsql;
 using Ubp.Core.Models;
+using Ubp.Core.Paging;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
@@ -90,6 +91,16 @@ public sealed class PosService
         // لا يبقى الفلتر فارغًا لغير السوبر أدمن (إلغاء الفلتر لا يعرض كل الفروع) — 0096.
         return await _pos.ListReceiptsAsync(BranchScope.Effective(actor, branchId), from, to,
             limit, search, ct);
+    }
+
+    /// <summary>صفحة إيصالات من الخادم بنفس مجموعة الشاشة وسقفها (0347).</summary>
+    public async Task<PagedResult<CommercialDocument>> ListReceiptsPageAsync(
+        ActorContext actor, Guid? branchId, DateTime? from, DateTime? to,
+        string? search, int page, int pageSize, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PosReceipts, ActionCodes.View, ct: ct);
+        return await _pos.ListReceiptsPageAsync(
+            BranchScope.Effective(actor, branchId), from, to, search, page, pageSize, ct);
     }
 
     /// <summary>تعديل إيصال POS مسودة داخل الشفت المفتوح (عكسي + معدّل).</summary>

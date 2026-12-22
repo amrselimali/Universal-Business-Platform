@@ -12,8 +12,9 @@ public partial class OperatingExpenses
     [Inject] private BranchService BranchApi { get; set; } = default!;
     [Inject] private PurchaseReturnService PurchaseReturns { get; set; } = default!;
 
-    private IReadOnlyList<DisplayRow> _allRows = Array.Empty<DisplayRow>();
-    private IReadOnlyList<DisplayRow> _rows = Array.Empty<DisplayRow>();
+    private MudTable<DisplayRow>? _table;
+    private IReadOnlyList<(Guid Id, string Name)> _rowCustomButtons =
+        Array.Empty<(Guid, string)>();
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private Guid? _branchId;
     /// <summary>فروع فلتر الجدول: اختيار متعدد من المصرح بها، افتراضياً كلها.</summary>
@@ -61,22 +62,36 @@ public partial class OperatingExpenses
             .Select(b => b.Id).ToList();
     }
 
+    /// <summary>صفحة الجدول من الخادم (0347) بنفس المجموعة والفلاتر
+    /// والترتيب؛ لا تصل الشاشة إلا صفوف الصفحة المعروضة.</summary>
+    private async Task<TableData<DisplayRow>> LoadServerData(
+        TableState state, CancellationToken ct)
+    {
+        var result = await Expenses.ListPageAsync(Actor!,
+            SelectedFilterBranches(_filterBranchIds, _branches), _from, _to,
+            _typeFilter, _dueMin, _dueMax, _notesSearch,
+            state.Page + 1, state.PageSize, ct);
+        return new TableData<DisplayRow>
+        {
+            Items = result.Items
+                .Select(r => new DisplayRow(r.Expense, r.Return)).ToList(),
+            TotalItems = result.Total
+        };
+    }
+
     private async Task LoadRowsAsync()
     {
-        var expenses = new List<OperatingExpense>();
-        var returns = new List<PurchaseReturn>();
-        foreach (var branchId in SelectedFilterBranches(_filterBranchIds, _branches))
-        {
-            expenses.AddRange(await Expenses.ListAsync(
-                Actor!, branchId, null, _from, _to, null));
-            returns.AddRange(await PurchaseReturns.ListAsync(
-                Actor!, branchId, null, null, _from, _to));
-        }
-        _allRows = MergeRows(expenses, returns);
-        ApplyFilters();
+        _rowCustomButtons = await Expenses.ListRowCustomButtonsAsync(Actor!,
+            SelectedFilterBranches(_filterBranchIds, _branches), _from, _to);
+        if (_table is not null) await _table.ReloadServerData();
     }
 
     private async Task ReloadAsync() => await RunAsync(LoadRowsAsync);
+
+    private async Task ReloadTableAsync()
+    {
+        if (_table is not null) await _table.ReloadServerData();
+    }
 
     /// <summary>صف عرض واحد للمصروف أو مرتجع المشتريات في جدول الشاشة الموحّد.</summary>
     public sealed record DisplayRow(OperatingExpense? Expense, PurchaseReturn? Return)
@@ -151,9 +166,6 @@ public partial class OperatingExpenses
                                 StringComparison.OrdinalIgnoreCase) ?? false)))
             .ToList();
 
-    private void ApplyFilters() =>
-        _rows = FilterRows(_allRows, _typeFilter, _dueMin, _dueMax,
-            _notesSearch);
 
     /// <summary>مفاتيح أنواع الفلتر من أزرار الصفحة نفسها (0342): كل زر
     /// حالي ظاهر في الشاشة وكل زر مخصص نشط، بترتيب ظهورها في الصفحة،
@@ -189,10 +201,9 @@ public partial class OperatingExpenses
             .Select(e => (e.Key, Label: string.IsNullOrWhiteSpace(e.Label)
                 ? ButtonTitle(e.Key) : e.Label!))
             .ToList();
-        foreach (var row in _allRows.Where(r =>
-                     r.TypeKey.StartsWith("custom:")
-                     && options.All(o => o.Key != r.TypeKey)))
-            options.Add((row.TypeKey, row.Expense!.CustomButtonName ?? row.TypeKey));
+        foreach (var button in _rowCustomButtons.Where(b =>
+                     options.All(o => o.Key != $"custom:{b.Id}")))
+            options.Add(($"custom:{button.Id}", button.Name));
         return options;
     }
 
@@ -224,28 +235,28 @@ public partial class OperatingExpenses
     private string BranchLabel(Guid? id) =>
         id is null ? "—" : _branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
 
-    private void OnTypeChanged(string? type)
+    private async Task OnTypeChanged(string? type)
     {
         _typeFilter = type;
-        ApplyFilters();
+        await ReloadTableAsync();
     }
 
-    private void OnDueMinChanged(decimal? dueMin)
+    private async Task OnDueMinChanged(decimal? dueMin)
     {
         _dueMin = dueMin;
-        ApplyFilters();
+        await ReloadTableAsync();
     }
 
-    private void OnDueMaxChanged(decimal? dueMax)
+    private async Task OnDueMaxChanged(decimal? dueMax)
     {
         _dueMax = dueMax;
-        ApplyFilters();
+        await ReloadTableAsync();
     }
 
-    private void OnNotesSearchChanged(string? notesSearch)
+    private async Task OnNotesSearchChanged(string? notesSearch)
     {
         _notesSearch = notesSearch;
-        ApplyFilters();
+        await ReloadTableAsync();
     }
 
     private async Task OnFromChanged(DateTime? from)

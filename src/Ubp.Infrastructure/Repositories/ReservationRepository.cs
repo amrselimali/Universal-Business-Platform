@@ -50,7 +50,19 @@ public sealed partial class ReservationRepository : IReservationRepository
         r.has_effective_price_variance AS HasEffectivePriceVariance
         """;
 
-    private const string Filter = """
+    // شرط مسبق مفهرس على نص الحقول المخصصة (0347) مع إبقاء الشرط الأصلي
+    // حكماً فالنتائج مطابقة؛ وبحث فيه حرف يهرّبه تمثيل JSON يرجع للصيغة
+    // القديمة وحدها حتى لا ينقص الشرط المسبق أي مطابقة.
+    private static string FilterFor(string? customerSearch)
+    {
+        var custom = customerSearch is not null &&
+                customerSearch.Any(c => c is '"' or '\\' || c < ' ')
+            ? "EXISTS (SELECT 1 FROM jsonb_each_text(c.custom_fields) cf " +
+              "WHERE cf.value ILIKE '%' || @customerSearch || '%')"
+            : "(c.custom_fields::text ILIKE '%' || @customerSearch || '%' " +
+              "AND EXISTS (SELECT 1 FROM jsonb_each_text(c.custom_fields) cf " +
+              "WHERE cf.value ILIKE '%' || @customerSearch || '%'))";
+        return $"""
         (@allBranches OR r.branch_id = ANY(@branchIds))
         AND (@customerId IS NULL OR r.customer_id = @customerId)
         AND (@customerSearch IS NULL OR @customerSearch = ''
@@ -58,12 +70,12 @@ public sealed partial class ReservationRepository : IReservationRepository
                         WHERE c.id = r.customer_id
                           AND (c.search_text LIKE '%' || normalize_search(@customerSearch) || '%'
                                -- حقول العميل المخصصة (مثل «الكود الورقي») — 0221.
-                               OR EXISTS (SELECT 1 FROM jsonb_each_text(c.custom_fields) cf
-                                          WHERE cf.value ILIKE '%' || @customerSearch || '%'))))
+                               OR {custom})))
         AND (NOT @onlyRemaining OR r.remaining_qty > 0)
         -- خدمات ما زالت مفتوحة: كمية متبقية أو مبلغ مستحق على العميل.
         AND (NOT @openOnly OR r.remaining_qty <> 0 OR COALESCE(u.uncollected_value, 0) <> 0)
         """;
+    }
 
     private readonly IDbConnectionFactory _factory;
     private readonly SeniorVisibilityContext _senior;
@@ -88,13 +100,13 @@ public sealed partial class ReservationRepository : IReservationRepository
             FROM v_customer_reservations r
             LEFT JOIN v_customer_line_paid u ON u.booking_line_id = r.booking_line_id
                    AND u.branch_id = r.branch_id AND u.customer_id = r.customer_id
-            WHERE {Filter}
+            WHERE {FilterFor(customerSearch)}
             ORDER BY r.booking_no NULLS LAST, r.booking_line_id
             LIMIT @take OFFSET @offset;
             SELECT count(*)::int FROM v_customer_reservations r
             LEFT JOIN v_customer_line_paid u ON u.booking_line_id = r.booking_line_id
                    AND u.branch_id = r.branch_id AND u.customer_id = r.customer_id
-            WHERE {Filter};
+            WHERE {FilterFor(customerSearch)};
             """;
         await using var connection = await _factory.OpenAsync(ct);
         using var multi = await connection.QueryMultipleAsync(new CommandDefinition(sql, new
