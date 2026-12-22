@@ -316,6 +316,14 @@ a { color: inherit; text-decoration: none; }
 }
 /* رسائل الرفض متعددة السطور (أسباب إقفال الشفت) تظهر بسطورها كما هي. */
 .mud-snackbar .mud-snackbar-content-message { white-space: pre-line; }
+/* تنبيهات فروق الشفت صفراء، كل فرق في سطر — أسباب الرفض حمراء. */
+.ubp-shift-report .ubp-shift-variance-warnings {
+    background: #FFFBEB; border: 1px solid #F59E0B; color: #92400E;
+    margin: 6px 0; padding: 6px 12px;
+}
+.ubp-shift-variance-warnings .mud-alert-message { display: block; }
+.ubp-shift-variance-title { display: block; font-weight: 700; }
+.ubp-shift-variance-line { display: block; line-height: 1.7; }
 @media print {
     .ubp-print-hide { display: none !important; }
     .ubp-print-page { padding: 0; background: #fff; }

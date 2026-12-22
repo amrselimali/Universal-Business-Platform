@@ -48,6 +48,41 @@ public partial class ShiftReportView : IDisposable
     private string PrintUrl => $"/treasury/shifts/{Report.Shift.Id}/print";
 
     /// <summary>عنوان عمود وحدات العدّاد = الاسم المسجل في الإعدادات العامة.</summary>
+    /// <summary>
+    /// تنبيهات صفراء بفروق الشفت: فرق نقد كل خزينة وفرق عداد كل جهاز،
+    /// كل فرق في سطر — تنبيه فقط لا يمنع الإقفال (أسباب الرفض حمراء).
+    /// </summary>
+    public IReadOnlyList<string> VarianceWarnings
+    {
+        get
+        {
+            var warnings = new List<string>();
+            foreach (var row in Report.CashCounts)
+            {
+                if (row.CountedCash is not { } counted) continue;
+                var variance = Math.Round(counted - row.ExpectedCash, 2,
+                    MidpointRounding.AwayFromZero);
+                if (variance == 0) continue;
+                warnings.Add(T.T("treasury.cash_variance_warning")
+                    .Replace("{treasury}", row.TreasuryName)
+                    .Replace("{expected}", row.ExpectedCash.ToString("N2"))
+                    .Replace("{counted}", counted.ToString("N2"))
+                    .Replace("{variance}", variance.ToString("N2")));
+            }
+            foreach (var row in Report.Meters)
+            {
+                if (row.Actual is not { } actual || row.Variance is not { } variance
+                    || variance == 0) continue;
+                warnings.Add(T.T("treasury.meter_variance_warning")
+                    .Replace("{device}", $"{row.Code} — {row.NameAr}")
+                    .Replace("{expected}", row.Closing.ToString("N2"))
+                    .Replace("{actual}", actual.ToString("N2"))
+                    .Replace("{variance}", variance.ToString("N2")));
+            }
+            return warnings;
+        }
+    }
+
     private string MeterUnitsLabel => string.IsNullOrWhiteSpace(_meterUnitsLabel)
         ? T.T("treasury.meter_units_default")
         : _meterUnitsLabel!;

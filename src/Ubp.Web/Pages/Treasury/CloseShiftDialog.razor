@@ -72,7 +72,9 @@
         @if (CanEdit)
         {
             <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ConfirmAsync"
-                       Disabled="@(_busy || _report is null)">@T.T("treasury.close_shift")</MudButton>
+                       Disabled="@(_busy || _report is null)">@(_varianceWarningConfirmed
+                           ? T.T("treasury.confirm_close_despite_variances")
+                           : T.T("treasury.close_shift"))</MudButton>
         }
     </DialogActions>
 </MudDialog>
@@ -93,6 +95,12 @@
     private ShiftReport? _report;
     private ShiftReportView? _view;
     private bool _busy;
+    // تنبيه الفروق الأصفر قبل الإغلاق: أول ضغطة تنبّه بسطور الفروق،
+    // والتالية تأكيد إغلاق رغمها — الفروق وحدها لا تمنع الإقفال.
+    private string? _confirmedVarianceSignature;
+    private bool _varianceWarningConfirmed => _confirmedVarianceSignature is not null
+        && _view is not null
+        && _confirmedVarianceSignature == string.Join("\n", _view.VarianceWarnings);
     private bool _canEditShift;
     private ExternalDoctorSettlementPreview? _settlement;
     private IReadOnlyList<TreasuryModel> _settlementTreasuries = Array.Empty<TreasuryModel>();
@@ -141,6 +149,7 @@
         {
             var actor = await UserContext.RequireAsync();
             _report = await Treasury.GetShiftReportAsync(actor, Shift.Id);
+            _confirmedVarianceSignature = null;
         }
     }
 
@@ -202,6 +211,16 @@
                     TreasuryAmount = _settlementMode == ShiftSettlementModes.Doctor
                         ? 0m : _settlementTreasuryAmount
                 };
+            }
+            var warnings = _view?.VarianceWarnings ?? [];
+            if (warnings.Count > 0 && !_varianceWarningConfirmed)
+            {
+                _confirmedVarianceSignature = string.Join("\n", warnings);
+                Snackbar.Add(T.T("treasury.shift_variance_warnings") + ":\n" +
+                    string.Join("\n", warnings.Select(w => "- " + w)) + "\n" +
+                    T.T("treasury.confirm_close_despite_variances"),
+                    Severity.Warning);
+                return;
             }
             var closed = await Treasury.CloseShiftAsync(actor, Shift.Id, counts, settlement);
             MudDialog.Close(DialogResult.Ok(closed));
