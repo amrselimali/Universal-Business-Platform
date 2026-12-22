@@ -50,13 +50,23 @@ public partial class PartnerOpeningBalancesDialog
         public ItemOption? Service { get; set; }
         public decimal Quantity { get; set; } = 1;
         public decimal UnitPrice { get; set; }
-        public decimal PaidAmount { get; set; }
+        private decimal _dueAmount;
+        private bool _dueTouched;
+        /// <summary>
+        /// المبلغ المستحق على العميل يُدخل مباشرة؛ للبند القائم يبدأ بالمستحق الحالي،
+        /// وللبند الجديد بالإجمالي كله قبل لمسه.
+        /// </summary>
+        public decimal DueAmount
+        {
+            get => _dueTouched ? _dueAmount : Total;
+            set { _dueAmount = value; _dueTouched = true; }
+        }
         public decimal Total => Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
-        public decimal Remaining => Math.Max(Total - PaidAmount, 0);
-        /// <summary>أقصى مسدد مسموح للصف: قيمة الخدمة، أو قيمتها ناقص الإيصالات للبند المقفل.</summary>
-        public decimal MaxPaid => IsLocked
-            ? MaxPaidAmount
-            : Total > 0 ? Total : decimal.MaxValue;
+        /// <summary>المسدد الداخلي المشتق من المستحق، لا يظهر في الشاشة.</summary>
+        public decimal PaidAmount =>
+            PartnerOpeningBalanceRules.PaidFromDue(Quantity, UnitPrice, DueAmount);
+        /// <summary>أدنى مستحق للبند المقفل: إجماليه ناقص أقصى مسدد مسموح (الإيصالات).</summary>
+        public decimal MinDue => IsLocked ? Math.Max(Total - MaxPaidAmount, 0) : 0;
     }
 
     protected override async Task OnInitializedAsync()
@@ -80,7 +90,8 @@ public partial class PartnerOpeningBalancesDialog
                         ItemType = "SERVICE", DefaultPrice = line.UnitPrice
                     },
                     Quantity = line.Quantity, UnitPrice = line.UnitPrice,
-                    PaidAmount = line.PaidAmount
+                    DueAmount = Math.Max(Math.Round(line.Quantity * line.UnitPrice, 2,
+                        MidpointRounding.AwayFromZero) - line.PaidAmount, 0)
                 });
             }
             _oldTotal = lines.Sum(l => l.TotalAmount);
@@ -94,7 +105,7 @@ public partial class PartnerOpeningBalancesDialog
         finally { _loading = false; }
     }
 
-    /// <summary>سطر جديد: المسدد مفتوح افتراضيًا (المسدد متاح دائمًا في التعديل).</summary>
+    /// <summary>سطر جديد: المستحق مفتوح افتراضيًا ويساوي الإجمالي قبل لمسه.</summary>
     private void AddRow() => _rows.Add(new Row { Quantity = 1, CanEditPaid = true });
 
     private void RemoveRow(Row row)
@@ -144,20 +155,20 @@ public partial class PartnerOpeningBalancesDialog
             }
             if (row.IsLocked)
             {
-                // بند مستخدم: يُرسل المسدد فقط، وبحد أقصى القيمة الأصلية ناقص الإيصالات،
+                // بند مستخدم: يُرسل المستحق فقط، بين حد أدنى تفرضه الإيصالات والإجمالي،
                 // مع التسامح مع فروق الكسور ≤ 0.001 (3 علامات عشرية) — 0220.
-                if (row.PaidAmount < 0 ||
-                    row.PaidAmount - row.MaxPaid > PartnerOpeningBalanceRules.Tolerance)
+                if (row.DueAmount < row.MinDue - PartnerOpeningBalanceRules.Tolerance ||
+                    row.DueAmount - row.Total > PartnerOpeningBalanceRules.Tolerance)
                 {
-                    Snackbar.Add($"{prefix}: {T.T("validation.paid_exceeds_total")}",
+                    Snackbar.Add($"{prefix}: {T.T("validation.due_exceeds_total")}",
                         Severity.Warning);
                     return;
                 }
             }
             else
             {
-                var error = PartnerOpeningBalanceRules.ValidateLine(row.Quantity, row.UnitPrice,
-                    row.PaidAmount);
+                var error = PartnerOpeningBalanceRules.ValidateDueLine(row.Quantity,
+                    row.UnitPrice, row.DueAmount);
                 if (error is not null)
                 {
                     Snackbar.Add($"{prefix}: {T.T(error)}", Severity.Warning);

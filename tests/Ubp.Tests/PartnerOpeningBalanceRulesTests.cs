@@ -45,4 +45,21 @@ public sealed class PartnerOpeningBalanceRulesTests
         Assert.Equal("validation.paid_exceeds_total",
             PartnerOpeningBalanceRules.ValidateLine(1, 100, -0.01m));
     }
+
+    [Fact]
+    public void Due_is_entered_directly_and_paid_is_derived()
+    {
+        // مستحق كامل: لا شيء مسدد. جزئي: الباقي مسدد داخليًا. صفر: مسدد كله.
+        Assert.Null(PartnerOpeningBalanceRules.ValidateDueLine(2, 50, 100));
+        Assert.Equal(0, PartnerOpeningBalanceRules.PaidFromDue(2, 50, 100));
+        Assert.Null(PartnerOpeningBalanceRules.ValidateDueLine(2, 50, 40));
+        Assert.Equal(60, PartnerOpeningBalanceRules.PaidFromDue(2, 50, 40));
+        Assert.Null(PartnerOpeningBalanceRules.ValidateDueLine(2, 50, 0));
+        Assert.Equal(100, PartnerOpeningBalanceRules.PaidFromDue(2, 50, 0));
+        // فوق الإجمالي أو سالب مرفوض.
+        Assert.Equal("validation.due_exceeds_total",
+            PartnerOpeningBalanceRules.ValidateDueLine(2, 50, 100.01m));
+        Assert.Equal("validation.due_exceeds_total",
+            PartnerOpeningBalanceRules.ValidateDueLine(2, 50, -0.01m));
+    }
 }

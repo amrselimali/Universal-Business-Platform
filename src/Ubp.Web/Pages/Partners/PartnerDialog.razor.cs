@@ -45,10 +45,17 @@ public partial class PartnerDialog
         public ItemOption? Service { get; set; }
         public decimal Quantity { get; set; } = 1;
         public decimal UnitPrice { get; set; }
-        public decimal Paid { get; set; }
+        private decimal _dueAmount;
+        private bool _dueTouched;
+        /// <summary>المبلغ المستحق على العميل يُدخل مباشرة؛ قبل لمسه يساوي الإجمالي كله.</summary>
+        public decimal DueAmount
+        {
+            get => _dueTouched ? _dueAmount : Total;
+            set { _dueAmount = value; _dueTouched = true; }
+        }
         public decimal Total => Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
-        public decimal Remaining => Math.Max(Math.Round(Total - Paid, 2,
-            MidpointRounding.AwayFromZero), 0);
+        /// <summary>المسدد الداخلي المشتق من المستحق، لا يظهر في الشاشة.</summary>
+        public decimal Paid => PartnerOpeningBalanceRules.PaidFromDue(Quantity, UnitPrice, DueAmount);
     }
 
     /// <summary>كود العميل يُولَّد آليًا لكل فرع (بداية من 1) ولا يُعدَّل.</summary>
@@ -217,14 +224,16 @@ public partial class PartnerDialog
         {
             var row = _balances[i];
             var prefix = $"{T.T("partners.opening_balance_row")} {i + 1}";
-            if (row.Service is null || row.Quantity <= 0 || row.UnitPrice < 0 || row.Paid < 0)
+            if (row.Service is null)
             {
                 Snackbar.Add($"{prefix}: {T.T("validation.required_fields")}", Severity.Warning);
                 return false;
             }
-            if (row.Paid > row.Total)
+            var error = PartnerOpeningBalanceRules.ValidateDueLine(row.Quantity,
+                row.UnitPrice, row.DueAmount);
+            if (error is not null)
             {
-                Snackbar.Add($"{prefix}: {T.T("validation.paid_exceeds_total")}", Severity.Warning);
+                Snackbar.Add($"{prefix}: {T.T(error)}", Severity.Warning);
                 return false;
             }
         }

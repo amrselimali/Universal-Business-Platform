@@ -130,6 +130,28 @@ public static class PartnerOpeningBalanceRules
             return "validation.paid_exceeds_total";
         return null;
     }
+
+    /// <summary>
+    /// إدخال الرصيد الافتتاحي بالمبلغ المستحق على العميل مباشرة: المستحق بين صفر
+    /// والإجمالي، والمسدد الداخلي (deposit_amount) يُشتق منه حتى لا يتغير منطق
+    /// التحصيل والخدمات المحجوزة.
+    /// </summary>
+    public static string? ValidateDueLine(decimal quantity, decimal unitPrice, decimal dueAmount)
+    {
+        if (quantity <= 0) return "validation.quantity_invalid";
+        if (unitPrice < 0) return "validation.price_invalid";
+        var total = Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
+        if (dueAmount < 0 || dueAmount - total > Tolerance)
+            return "validation.due_exceeds_total";
+        return null;
+    }
+
+    /// <summary>المسدد الداخلي المشتق من المستحق المدخل: الإجمالي ناقص المستحق.</summary>
+    public static decimal PaidFromDue(decimal quantity, decimal unitPrice, decimal dueAmount)
+    {
+        var total = Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
+        return Math.Max(Math.Round(total - dueAmount, 2, MidpointRounding.AwayFromZero), 0);
+    }
 }
 
 public sealed class ServiceOpeningBalanceInput

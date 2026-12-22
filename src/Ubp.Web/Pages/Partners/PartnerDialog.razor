@@ -117,11 +117,10 @@
                     <MudTable Items="_balances" Dense="true" Elevation="0" Class="ubp-table">
                         <HeaderContent>
                             <MudTh>@T.T("partners.service")</MudTh>
-                            <MudTh Align="Right">@T.T("common.quantity")</MudTh>
+                            <MudTh Align="Right">@T.T("partners.remaining_quantity")</MudTh>
                             <MudTh Align="Right">@T.T("inventory.unit_price")</MudTh>
                             <MudTh Align="Right">@T.T("accounting.total")</MudTh>
-                            <MudTh Align="Right">@T.T("partners.paid")</MudTh>
-                            <MudTh Align="Right">@T.T("partners.remaining")</MudTh>
+                            <MudTh Align="Right">@T.T("partners.due_on_customer")</MudTh>
                             <MudTh></MudTh>
                         </HeaderContent>
                         <RowTemplate>
@@ -145,11 +144,11 @@
                             </MudTd>
                             <MudTd Align="Right">@context.Total.ToString("N2")</MudTd>
                             <MudTd Align="Right">
-                                <MudNumericField T="decimal" @bind-Value="context.Paid" Min="0m"
+                                <MudNumericField T="decimal" @bind-Value="context.DueAmount" Min="0m"
+                                                 Max="@context.Total"
                                                  Format="N2" Margin="Margin.Dense"
-                                                 Variant="Variant.Outlined" />
+                                                 Variant="Variant.Outlined" Immediate="true" />
                             </MudTd>
-                            <MudTd Align="Right">@context.Remaining.ToString("N2")</MudTd>
                             <MudTd>
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
                                                Ripple="false" OnClick="@(() => RemoveBalance(context))" />

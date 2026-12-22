@@ -21,11 +21,10 @@
                         <tr>
                             <th>@T.T("opening_balances.doc_no")</th>
                             <th>@T.T("partners.service")</th>
-                            <th>@T.T("common.quantity")</th>
+                            <th>@T.T("partners.remaining_quantity")</th>
                             <th>@T.T("inventory.unit_price")</th>
                             <th>@T.T("accounting.total")</th>
-                            <th>@T.T("partners.paid")</th>
-                            <th>@T.T("partners.remaining")</th>
+                            <th>@T.T("partners.due_on_customer")</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -66,13 +65,12 @@
                                 </td>
                                 <td style="max-width:140px">@row.Total.ToString("N2")</td>
                                 <td style="max-width:140px">
-                                    <MudNumericField T="decimal" Value="row.PaidAmount"
-                                                     ValueChanged="@(v => row.PaidAmount = v)"
-                                                     Min="0m" Max="@row.MaxPaid" Format="N2"
+                                    <MudNumericField T="decimal" Value="row.DueAmount"
+                                                     ValueChanged="@(v => row.DueAmount = v)"
+                                                     Min="@row.MinDue" Max="@row.Total" Format="N2"
                                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                                      Disabled="@(!row.CanEditPaid)" Immediate="true" />
                                 </td>
-                                <td style="max-width:140px"><b>@Money(row.Remaining)</b></td>
                                 <td>
                                     @if (row.IsLocked)
                                     {
@@ -82,7 +80,7 @@
                                         @if (row.CanEditPaid)
                                         {
                                             <MudText Typo="Typo.caption" Class="ubp-muted d-block">
-                                                @T.T("opening_balances.paid_only_hint", row.MaxPaid)
+                                                @T.T("opening_balances.due_only_hint", row.MinDue)
                                             </MudText>
                                         }
                                     }
