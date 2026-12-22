@@ -204,14 +204,19 @@ else
                                     }
                                 </div>
                             </div>
-                            <MudNumericField T="decimal" @bind-Value="line.Quantity" Min="0.01m"
+                            <MudNumericField T="decimal?" Value="@(line.Quantity == 0 ? null : line.Quantity)"
+                                             ValueChanged="@(v => line.Quantity = v ?? 0)" Min="0m"
+                                             Placeholder="@T.T("pos.quantity")"
                                              Format="0.##" Dense="true" HideSpinButtons="true" Class="pos-qty" />
                             <div class="pos-line-amounts">
-                                <MudNumericField T="decimal" @bind-Value="line.UnitPrice" Min="0m"
+                                <MudNumericField T="decimal?" Value="@(line.UnitPrice == 0 ? null : line.UnitPrice)"
+                                                 ValueChanged="@(v => line.UnitPrice = v ?? 0)" Min="0m"
+                                                 Placeholder="@T.T("pos.unit_price")"
                                                  Format="N2" Dense="true" HideSpinButtons="true" Class="pos-amount" />
-                                <MudNumericField T="decimal" Value="line.Total" Min="0m" Format="N2"
+                                <MudNumericField T="decimal?" Value="@(line.Total == 0 ? null : line.Total)" Min="0m" Format="N2"
+                                                 Placeholder="@T.T("pos.total_value")"
                                                  Dense="true" HideSpinButtons="true" Class="pos-amount pos-amount-total"
-                                                 ValueChanged="@(v => SetLineTotal(line, v))" />
+                                                 ValueChanged="@(v => SetLineTotal(line, v ?? 0))" />
                             </div>
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
                                            OnClick="@(() => _cart.Remove(line))" />

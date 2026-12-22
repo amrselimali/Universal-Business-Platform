@@ -572,6 +572,12 @@ a { color: inherit; text-decoration: none; }
 .pos-line-amounts { flex: 0 0 84px; width: 84px; display: flex; flex-direction: column; gap: 2px; }
 .pos-amount .mud-input { text-align: end; direction: ltr; font-variant-numeric: tabular-nums; font-size: .82rem; }
 .pos-amount-total .mud-input { font-weight: 800; }
+/* تسمية خافتة داخل خلية صفرية في سطر الفاتورة، تختفي عند التحديد أو الإدخال */
+.pos-qty input.mud-input-root, .pos-amount input.mud-input-root { padding-inline: 6px; }
+.pos-qty input::placeholder, .pos-amount input::placeholder {
+    font-size: .64rem; font-weight: 400; opacity: .55;
+}
+.pos-qty input:focus::placeholder, .pos-amount input:focus::placeholder { color: transparent; }
 /* لوحة الفاتورة لا تنضغط: حد أدنى ثابت لعرضها، فإذا ضاق عمودها عن
    ذلك ظهر شريط تمرير أفقي لصف نقطة البيع بدل سحق الاسم والكمية والسعر
    والإجمالي وأزرار الدفع فوق بعضها. فوق الحد الأدنى الأبعاد الحالية
