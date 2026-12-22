@@ -212,6 +212,9 @@
                         ? 0m : _settlementTreasuryAmount
                 };
             }
+            // أسباب الرفض الحمراء من أول ضغطة حتى لو فيه فروق صفراء
+            // معاها: فحصها قبل تنبيه الفروق، ويرمي رسالتها المجمعة بسطور.
+            await Treasury.CheckShiftCloseBlockersAsync(actor, Shift.Id, counts);
             var warnings = _view?.VarianceWarnings ?? [];
             if (warnings.Count > 0 && !_varianceWarningConfirmed)
             {

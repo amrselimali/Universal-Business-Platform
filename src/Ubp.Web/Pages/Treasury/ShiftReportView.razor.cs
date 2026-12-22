@@ -51,11 +51,14 @@ public partial class ShiftReportView : IDisposable
     /// <summary>
     /// تنبيهات صفراء بفروق الشفت: فرق نقد كل خزينة وفرق عداد كل جهاز،
     /// كل فرق في سطر — تنبيه فقط لا يمنع الإقفال (أسباب الرفض حمراء).
+    /// للشفت المفتوح قبل الإغلاق بس: لا تظهر في تقارير الشفتات
+    /// المقفلة/المعتمدة المثبتة ولا في الطباعة/PDF.
     /// </summary>
     public IReadOnlyList<string> VarianceWarnings
     {
         get
         {
+            if (PrintMode || !Report.Shift.IsOpen) return [];
             var warnings = new List<string>();
             foreach (var row in Report.CashCounts)
             {

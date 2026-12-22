@@ -89,6 +89,14 @@ public sealed class ShiftCloseEntriesRequiredTests : IClassFixture<TestDb>
         var shift = await treasury.OpenShiftAsync(actor,
             new ShiftInput { NormalShift = true, BranchId = branch });
 
+        // فحص أسباب الرفض الحمراء وحده (قبل تنبيه الفروق الأصفر في
+        // الحوار) يرمي نفس الرسالة المجمعة من أول ضغطة ولا يُقفل الشفت.
+        var blockers = await Assert.ThrowsAsync<ValidationAppException>(
+            () => treasury.CheckShiftCloseBlockersAsync(actor, shift.Id, counts: []));
+        Assert.Equal("validation.shift_close_blocked", blockers.Code);
+        Assert.Equal(ShiftStatuses.Open,
+            (await treasury.GetShiftReportAsync(actor, shift.Id)).Shift.Status);
+
         var combined = await Assert.ThrowsAsync<ValidationAppException>(
             () => treasury.CloseShiftAsync(actor, shift.Id, counts: []));
         Assert.Equal("validation.shift_close_blocked", combined.Code);

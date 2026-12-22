@@ -128,6 +128,34 @@ public sealed partial class TreasuryService
         IReadOnlyList<ShiftCashCountInput>? counts = null,
         ShiftSettlementInput? settlement = null, CancellationToken ct = default)
     {
+        await CheckShiftCloseBlockersAsync(actor, shiftId, counts, ct);
+
+        Shift shift;
+        try
+        {
+            shift = await _treasury.CloseShiftAsync(shiftId, counts, settlement, actor.UserId,
+                autoClosed: false, ct);
+        }
+        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+
+        await _audit.WriteAsync(actor, "cashier_shifts", shiftId.ToString(), "UPDATE", null,
+            new
+            {
+                shift.Status, shift.ExpectedCash, shift.CountedCash, shift.Variance,
+                shift.ReviewStatus
+            }, ct);
+        return shift;
+    }
+
+    /// <summary>
+    /// أسباب رفض الإقفال اليدوي الحمراء مجمعة بسطور، بلا إقفال: تُستدعى
+    /// من حوار الإغلاق قبل تنبيه الفروق الأصفر حتى تظهر من أول ضغطة حتى
+    /// لو فيه فروق صفراء معاها، ويعيد الإقفال نفسه فحصها قبل التنفيذ.
+    /// </summary>
+    public async Task CheckShiftCloseBlockersAsync(ActorContext actor, Guid shiftId,
+        IReadOnlyList<ShiftCashCountInput>? counts = null,
+        CancellationToken ct = default)
+    {
         await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Close, ct: ct);
         var current = await _treasury.GetShiftAsync(shiftId, ct) ?? throw new NotFoundAppException();
         // كل أسباب رفض الإقفال اليدوي في رسالة واحدة بسطور: دوام اليوم
@@ -159,22 +187,6 @@ public sealed partial class TreasuryService
                 {
                     ["missing"] = string.Join("\n", missingEntries.Select(m => "- " + m))
                 });
-
-        Shift shift;
-        try
-        {
-            shift = await _treasury.CloseShiftAsync(shiftId, counts, settlement, actor.UserId,
-                autoClosed: false, ct);
-        }
-        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
-
-        await _audit.WriteAsync(actor, "cashier_shifts", shiftId.ToString(), "UPDATE", null,
-            new
-            {
-                shift.Status, shift.ExpectedCash, shift.CountedCash, shift.Variance,
-                shift.ReviewStatus
-            }, ct);
-        return shift;
     }
 
     /// <summary>
