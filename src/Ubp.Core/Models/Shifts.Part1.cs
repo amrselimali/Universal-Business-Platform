@@ -106,8 +106,10 @@ public sealed class ShiftMeterMovementRow
     /// <summary>من المستهلك: وحدات جلسات الموظفين (0330) — تمييز مصدر لا عمود جديد.</summary>
     public decimal EmployeeSessionUnits { get; set; }
     public decimal Closing { get; set; }
-    public decimal Actual { get; set; }
-    public decimal Variance => Math.Round(Actual - Closing, 2, MidpointRounding.AwayFromZero);
+    /// <summary>القراءة الفعلية المدخلة يدوياً داخل الشفت — فارغة (null) ما لم تُدخل، والصفر المدخل صفر صراحة — 0348.</summary>
+    public decimal? Actual { get; set; }
+    public decimal? Variance => Actual is { } actual
+        ? Math.Round(actual - Closing, 2, MidpointRounding.AwayFromZero) : null;
     /// <summary>سعر وحدة العدّاد الافتراضي من ملف الأصل — 0231.</summary>
     public decimal MeterUnitPrice { get; set; }
     /// <summary>عدد تسويات الفرق المسجَّلة على هذا الشفت لهذا الجهاز (موظفون) — 0233.</summary>

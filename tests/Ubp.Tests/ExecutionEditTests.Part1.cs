@@ -180,13 +180,13 @@ public sealed partial class ExecutionEditTests
         await _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
         { BookingLineId = line.Id, Quantity = 1, MeteredAssetId = assetId, MeterUnits = 3 });
 
-        // بلا إدخال قراءة: القراءة الفعلية = صفر (غير محسوبة من الاستهلاك).
+        // بلا إدخال قراءة: القراءة الفعلية فارغة (0348 — غير محسوبة من الاستهلاك ولا صفر).
         var noReadingMeter = MeterOf(await shifts.GetShiftReportAsync(actor, shift.Id), assetId);
         Assert.Equal(0m, noReadingMeter.Opening);
         Assert.Equal(3m, noReadingMeter.Consumed);
         Assert.Equal(3m, noReadingMeter.Closing);
-        Assert.Equal(0m, noReadingMeter.Actual);
-        Assert.Equal(-3m, noReadingMeter.Variance);
+        Assert.Null(noReadingMeter.Actual);
+        Assert.Null(noReadingMeter.Variance);
 
         // بعد إدخال القراءة الفعلية داخل الشفت = 3: تُعرض كما أُدخلت والفرق صفر.
         await shifts.SetMeterReadingAsync(actor, assetId, 3);
@@ -215,7 +215,7 @@ public sealed partial class ExecutionEditTests
         var nextMeter = MeterOf(await shifts.GetShiftReportAsync(actor, next.Id), assetId);
         Assert.Equal(3m, nextMeter.Opening);
         Assert.Equal(0m, nextMeter.Consumed);
-        Assert.Equal(0m, nextMeter.Actual);
+        Assert.Null(nextMeter.Actual);
 
         // الإغلاق الآلي بلا إدخال: القراءة الفعلية = آخر قراءة فعلية مسجَّلة قبل الشفت (3) لا صفر.
         await _db.TreasuryRepo.CloseShiftAsync(next.Id, null, null, actor.UserId, autoClosed: true);

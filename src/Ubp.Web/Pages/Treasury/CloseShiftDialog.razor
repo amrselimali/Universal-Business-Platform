@@ -123,9 +123,8 @@
                 _settlementTreasuries = await Lookup.TreasuriesAsync(actor, Shift.BranchId);
                 _settlementTreasuryId = _settlementTreasuries.FirstOrDefault()?.Id;
             }
-            if (CanEdit)
-                foreach (var row in _report.CashCounts)
-                    row.CountedCash ??= row.ExpectedCash;
+            // 0348: لا ملء تلقائي بالمتوقع — النقد المعدود يفضل فاضياً
+            // بتلميح «مطلوب الإدخال» لحد ما يُكتب فعلاً.
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
@@ -170,10 +169,15 @@
         try
         {
             var actor = await UserContext.RequireAsync();
+            // 0348: الحفظ المؤجل (700 مللي ثانية) ينفذ فوراً قبل التأكيد،
+            // ويُرسل المدخل فقط — الفاضي يفضل فاضياً فيفرّق الخادم بين
+            // «لم يُعدّ» و«عُدّ وطلع قد المتوقع».
+            if (_view is not null) await _view.FlushPendingAsync();
             var counts = _report!.CashCounts
+                .Where(c => c.CountedCash is not null)
                 .Select(c => new ShiftCashCountInput
                 {
-                    TreasuryId = c.TreasuryId, CountedCash = c.CountedCash ?? c.ExpectedCash
+                    TreasuryId = c.TreasuryId, CountedCash = c.CountedCash!.Value
                 })
                 .ToList();
             ShiftSettlementInput? settlement = null;

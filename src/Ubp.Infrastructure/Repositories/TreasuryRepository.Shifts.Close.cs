@@ -29,6 +29,13 @@ public sealed partial class TreasuryRepository
         if (shift.Status != ShiftStatuses.Open)
             throw new ValidationAppException("validation.shift_not_open");
 
+        // 0348: شرط إدخال النقد المعدود وقراءة الأجهزة قبل إقفال الشفت
+        // المفتوح يدوياً — إعداد لكل فرع افتراضيه مقفول، والفحص هنا على
+        // الخادم داخل معاملة الإقفال قبل أي كتابة، والإقفال الآلي بره
+        // الشرط تماماً فيقفل كما كان.
+        if (!autoClosed)
+            await EnsureShiftCloseEntriesAsync(connection, tx, shift, counts, ct);
+
         // إنشاء تسوية الدكتور قبل حساب النقد المتوقع حتى يدخل الجزء المسدد من الخزينة في الحركة.
         await CreateExternalDoctorSettlementAsync(connection, tx, shift, settlement, userId,
             autoClosed, ct);
@@ -124,6 +131,53 @@ public sealed partial class TreasuryRepository
 
         await tx.CommitAsync(ct);
         return (await GetShiftAsync(shiftId, ct))!;
+    }
+
+    /// <summary>
+    /// 0348: عند تفعيل إعداد الفرع لا يُقفل الشفت المفتوح يدوياً قبل إدخال
+    /// النقد المعدود لكل خزينة متابَعة في الشفت (الخلية الفارغة null غير
+    /// الصفر المدخل) وقراءة يدوية داخل الشفت لكل جهاز بعدّاد نشط في الفرع
+    /// (الظاهر لمجرد قراءة قديمة وعدّاده ملغي لا يُطلب). رسالة الرفض تسمّي
+    /// الخزينة/الجهاز الناقص بالاسم.
+    /// </summary>
+    private static async Task EnsureShiftCloseEntriesAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, ShiftRow shift,
+        IReadOnlyList<ShiftCashCountInput>? counts, CancellationToken ct)
+    {
+        var required = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+            "SELECT require_counted_cash_and_meter_reading_before_shift_close " +
+            "FROM branches WHERE id = @branchId",
+            new { branchId = shift.BranchId }, tx, cancellationToken: ct));
+        if (!required) return;
+
+        var missing = new List<string>();
+        foreach (var row in await QueryCashCountsAsync(connection, shift.Id, tx, ct))
+        {
+            if (!row.FollowInShift) continue;
+            var entered = counts?.Any(c => c.TreasuryId == row.TreasuryId) == true
+                          || row.CountedCash is not null;
+            if (!entered)
+                missing.Add($"النقد المعدود لخزينة «{row.TreasuryName}»");
+        }
+
+        var missingMeters = await connection.QueryAsync<string>(new CommandDefinition("""
+            SELECT fa.code || ' — ' || fa.name_ar
+            FROM fixed_assets fa
+            WHERE fa.branch_id = @branchId AND fa.is_metered AND fa.status = 'ACTIVE'
+              AND NOT EXISTS (SELECT 1 FROM asset_meter_readings r
+                              WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
+                                AND r.created_at >= @openedAt)
+            ORDER BY fa.code
+            """, new { branchId = shift.BranchId, openedAt = shift.OpenedAt }, tx,
+            cancellationToken: ct));
+        missing.AddRange(missingMeters.Select(name => $"قراءة جهاز «{name}»"));
+
+        if (missing.Count > 0)
+            throw new ValidationAppException("validation.shift_close_entries_required",
+                new Dictionary<string, string>
+                {
+                    ["missing"] = string.Join("، ", missing)
+                });
     }
 
     /// <summary>

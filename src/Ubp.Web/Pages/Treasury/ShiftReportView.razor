@@ -197,17 +197,19 @@
             <MudTd Align="Right">
                 @if (Editable)
                 {
-                    <MudNumericField T="decimal" Value="context.Actual" Min="0m" Format="N2"
-                                     Dense="true" HideSpinButtons="true" ValueChanged="@(v => OnMeterChanged(context, v))" />
+                    <MudNumericField T="decimal?" Value="context.Actual" Min="0m" Format="N2"
+                                     Dense="true" HideSpinButtons="true"
+                                     Placeholder="@T.T("treasury.entry_required")"
+                                     ValueChanged="@(v => OnMeterChanged(context, v))" />
                 }
                 else
                 {
-                    <b>@context.Actual.ToString("N2")</b>
+                    <b>@(context.Actual?.ToString("N2") ?? "—")</b>
                 }
             </MudTd>
             <MudTd Align="Right">
                 <MudText Color="@(context.Variance < 0 ? Color.Error : Color.Default)">
-                    @context.Variance.ToString("N2")
+                    @(context.Variance?.ToString("N2") ?? "—")
                 </MudText>
             </MudTd>
             <MudTd Align="Right">
@@ -224,7 +226,7 @@
                                        OnClick="@(() => AdjustMeterAsync(context))" />
                     }
                 }
-                else if (Editable && context.Variance != 0)
+                else if (Editable && context.Variance is { } variance && variance != 0)
                 {
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
                                OnClick="@(() => AdjustMeterAsync(context))">
@@ -265,7 +267,7 @@
                 @if (Editable)
                 {
                     <MudNumericField T="decimal?" Value="context.CountedCash" Min="0m" Format="N2"
-                                     Dense="true" HideSpinButtons="true" Placeholder="@context.ExpectedCash.ToString("N2")"
+                                     Dense="true" HideSpinButtons="true" Placeholder="@T.T("treasury.entry_required")"
                                      ValueChanged="@(v => OnCountedCashChanged(context, v))" />
                 }
                 else

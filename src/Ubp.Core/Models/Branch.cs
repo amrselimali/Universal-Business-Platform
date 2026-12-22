@@ -13,6 +13,8 @@ public sealed class Branch
     public bool RequireConfirmedBookingForExecution { get; set; }
     /// <summary>يشترط دوام/موعد اليوم التالي لموظفي إدارة الوقت قبل إقفال الشفت اليدوي — 0329. افتراضياً مفعّل كما كان.</summary>
     public bool RequireNextDayScheduleBeforeShiftClose { get; set; } = true;
+    /// <summary>يشترط إدخال النقد المعدود وقراءة الأجهزة قبل إقفال الشفت اليدوي — 0348. افتراضياً مقفول.</summary>
+    public bool RequireCountedCashAndMeterReadingBeforeShiftClose { get; set; }
     public Dictionary<string, object?> CustomFields { get; set; } = new();
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -29,5 +31,6 @@ public sealed class BranchInput
     public bool IsActive { get; set; } = true;
     public bool RequireConfirmedBookingForExecution { get; set; }
     public bool RequireNextDayScheduleBeforeShiftClose { get; set; } = true;
+    public bool RequireCountedCashAndMeterReadingBeforeShiftClose { get; set; }
     public Dictionary<string, object?> CustomFields { get; set; } = new();
 }

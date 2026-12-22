@@ -620,7 +620,7 @@ public sealed partial class TreasuryRepository
                              ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0)
                        + COALESCE(cons.consumed, 0) AS Closing,
                    -- القراءة الفعلية **غير محسوبة**: تُسجَّل فقط بالقيمة المُدخلة داخل الشفت
-                   -- (قراءة يدوية) والافتراضي صفر — فلا تتغيّر بعد «اعتماد المراجعة» عندما
+                   -- (قراءة يدوية) وبلا إدخال فارغة — فلا تتغيّر بعد «اعتماد المراجعة» عندما
                    -- يزيد ترحيل المسودات قيمة العداد الحالية للأصل. وفي **الإغلاق الآلي** بلا
                    -- إدخال: تُؤخذ آخر قراءة فعلية مسجَّلة قبل فتح الشفت أياً كانت حالة الشفت
                    -- السابق بدل الصفر.
@@ -635,7 +635,10 @@ public sealed partial class TreasuryRepository
                                           WHERE r.asset_id = fa.id AND r.source = 'MANUAL'
                                             AND r.created_at < @openedAt
                                           ORDER BY r.created_at DESC, r.value DESC LIMIT 1), 0)
-                            ELSE 0 END) AS Actual
+                            -- 0348: بلا قراءة يدوية داخل الشفت الخلية فارغة (null)
+                            -- لا صفر، فتفرّق «لم تُدخل» عن «أُدخلت صفراً»؛
+                            -- وتقارير الشفتات المقفلة المثبتة لقطة لا تتغير.
+                            ELSE NULL END) AS Actual
             FROM fixed_assets fa
             -- تسويات فرق الشفت لهذا الجهاز مجمَّعة (قد تكون لعدة موظفين) — 0233.
             LEFT JOIN LATERAL (

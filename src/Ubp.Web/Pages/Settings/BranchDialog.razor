@@ -34,6 +34,12 @@
             <MudText Typo="Typo.caption" Class="ubp-muted">
                 @T.T("branches.require_next_day_schedule_hint")
             </MudText>
+            <MudSwitch @bind-Value="_input.RequireCountedCashAndMeterReadingBeforeShiftClose"
+                       Label="@T.T("branches.require_counted_cash_and_meter_reading")"
+                       Color="Color.Primary" Class="mt-3" />
+            <MudText Typo="Typo.caption" Class="ubp-muted">
+                @T.T("branches.require_counted_cash_and_meter_reading_hint")
+            </MudText>
 
             @if (_fields.Count > 0)
             {

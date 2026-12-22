@@ -23,6 +23,7 @@ public sealed partial class BranchRepository : IBranchRepository
         b.address AS Address, b.phone AS Phone, b.is_active AS IsActive,
         b.require_confirmed_booking_for_execution AS RequireConfirmedBookingForExecution,
         b.require_next_day_schedule_before_shift_close AS RequireNextDayScheduleBeforeShiftClose,
+        b.require_counted_cash_and_meter_reading_before_shift_close AS RequireCountedCashAndMeterReadingBeforeShiftClose,
         b.custom_fields::text AS CustomFieldsJson,
         b.created_at AS CreatedAt, b.updated_at AS UpdatedAt, b.version AS Version
         """;

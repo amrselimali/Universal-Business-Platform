@@ -84,7 +84,8 @@ public partial class ShiftReportView : IDisposable
     }
 
     /// <summary>تنفيذ كل الحفظ المؤجل فوراً قبل الطباعة/التصدير.</summary>
-    private async Task FlushPendingAsync()
+    /// <summary>0348: ينفّذ الحفظ المؤجل فوراً قبل تأكيد الإقفال حتى لا تُرفض قيمة كُتبت للتو.</summary>
+    public async Task FlushPendingAsync()
     {
         foreach (var entry in _debounce.Values.ToList())
         {
@@ -104,20 +105,25 @@ public partial class ShiftReportView : IDisposable
             _actor!, Report.Shift.Id, Report.Notes));
     }
 
-    private void OnMeterChanged(ShiftMeterMovementRow row, decimal value)
+    private void OnMeterChanged(ShiftMeterMovementRow row, decimal? value)
     {
-        row.Actual = value;
+        // 0348: لمس الخلية الفارغة بلا كتابة لا يخلق قراءة صفر؛ ومسح قراءة
+        // مدخلة يُسجَّل صفراً صراحة كما كان.
+        if (value is null && row.Actual is null) return;
+        var entered = value ?? 0m;
+        row.Actual = entered;
         if (!Editable) return;
         var assetId = row.AssetId;
-        Debounce($"meter:{assetId}", () => Treasury.SetMeterReadingAsync(_actor!, assetId, value));
+        Debounce($"meter:{assetId}", () => Treasury.SetMeterReadingAsync(_actor!, assetId, entered));
     }
 
     /// <summary>النقد المعدود يُحفظ فور الكتابة حتى لا يضيع عند إعادة الفتح أو الطباعة — 0095.
-    /// الحقل nullable: فاضي لما مفيش عدّ مدخَل (والمتوقع ظاهر كتلميح باهت)؛ كتابة 0 أو مسح
-    /// الخلية (null) بيتسجّلوا 0 صراحةً، والقيمة اللي لم تُلمس تفضل null عشان الإغلاق
-    /// (يدوي وآلي) يحوّلها للمتوقع.</summary>
+    /// الحقل nullable: فاضي لما مفيش عدّ مدخَل والتلميح «مطلوب الإدخال» — 0348؛
+    /// كتابة 0 أو مسح قيمة مدخلة بيتسجّلوا 0 صراحةً، ولمس الخلية الفارغة بلا
+    /// كتابة لا يخلق صفراً، والقيمة اللي لم تُدخل تفضل null.</summary>
     private void OnCountedCashChanged(ShiftCashCount row, decimal? value)
     {
+        if (value is null && row.CountedCash is null) return;
         var counted = value ?? 0m;
         row.CountedCash = counted;
         if (!Editable) return;
@@ -183,7 +189,7 @@ public partial class ShiftReportView : IDisposable
                 ["ShiftId"] = Report.Shift.Id,
                 ["AssetId"] = row.AssetId,
                 ["AssetLabel"] = $"{row.Code} — {row.NameAr}",
-                ["Difference"] = row.Variance,
+                ["Difference"] = row.Variance ?? 0m,
                 ["DefaultUnitPrice"] = row.MeterUnitPrice,
                 ["DefaultDate"] = Report.Shift.OpenedAt.ToLocalTime().Date
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
