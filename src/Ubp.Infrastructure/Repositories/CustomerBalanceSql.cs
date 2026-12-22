@@ -38,6 +38,7 @@ internal static class CustomerBalanceSql
             FROM v_customer_reservations r
             LEFT JOIN v_customer_line_paid u
                    ON u.booking_line_id = r.booking_line_id
+                   AND u.branch_id = r.branch_id AND u.customer_id = r.customer_id
             JOIN booking_lines l ON l.id = r.booking_line_id
             JOIN bookings bk ON bk.id = r.booking_id
             JOIN v_customer_booking_balances bb ON bb.booking_id = r.booking_id
