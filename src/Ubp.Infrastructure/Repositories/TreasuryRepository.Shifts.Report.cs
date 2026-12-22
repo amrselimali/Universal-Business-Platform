@@ -50,7 +50,16 @@ public sealed partial class TreasuryRepository
                             ELSE 'تحصيل/قبض'::varchar END AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        CASE WHEN v.party_type = 'C' THEN v.party_id END AS CustomerId,
-                       'receipt:' || v.id AS AuditKey
+                       'receipt:' || v.id AS AuditKey,
+                       (SELECT CASE WHEN COUNT(DISTINCT bp.booking_id) = 1
+                                    THEN (array_agg(DISTINCT bp.booking_id))[1] END
+                        FROM booking_payments bp WHERE bp.voucher_id = v.id) AS BookingId,
+                       (SELECT CASE WHEN COUNT(DISTINCT bl.item_id) = 1
+                                    THEN (array_agg(DISTINCT bl.item_id))[1] END
+                        FROM booking_payments bp
+                        JOIN booking_lines bl ON bl.booking_id = bp.booking_id
+                        WHERE bp.voucher_id = v.id) AS ItemId,
+                       NULL::uuid AS EmployeeId
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'receipt'
@@ -66,7 +75,8 @@ public sealed partial class TreasuryRepository
                        NULL::text AS EmployeeName, NULL::text AS ItemName, 0::numeric AS UnitPrice,
                        'فاتورة بيع'::varchar AS Source, NULL::text AS ComplaintEmployeeName,
                        NULL::uuid AS BookingLineId, d.customer_id AS CustomerId,
-                       'sales_invoice:' || d.id AS AuditKey
+                       'sales_invoice:' || d.id AS AuditKey,
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId
                 FROM commercial_documents d
                 LEFT JOIN customers c ON c.id = d.customer_id
                 WHERE d.branch_id = @branchId AND d.doc_type = 'sales_invoice'
@@ -97,7 +107,8 @@ public sealed partial class TreasuryRepository
                                  OR COALESCE(be.is_reversed, false)
                             THEN NULL::uuid ELSE bl.id END AS BookingLineId,
                        b.customer_id AS CustomerId,
-                       'execution_line:' || el.id AS AuditKey
+                       'execution_line:' || el.id AS AuditKey,
+                       b.id AS BookingId, el.item_id AS ItemId, el.employee_id AS EmployeeId
                 FROM booking_executions be
                 JOIN booking_execution_lines el ON el.execution_id = be.id
                 JOIN booking_lines bl ON bl.id = el.booking_line_id
@@ -128,7 +139,8 @@ public sealed partial class TreasuryRepository
                        stl.unit_price AS UnitPrice, 'خدمات محولة'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        st.from_customer_id AS CustomerId,
-                       'transfer_line:' || stl.id || ':from' AS AuditKey
+                       'transfer_line:' || stl.id || ':from' AS AuditKey,
+                       NULL::uuid AS BookingId, stl.item_id AS ItemId, NULL::uuid AS EmployeeId
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
@@ -156,7 +168,8 @@ public sealed partial class TreasuryRepository
                        COALESCE(alloc.paid_amount, 0), 0::numeric,
                        stl.quantity, 0::numeric, NULL::text, i.name_ar, stl.unit_price,
                        'خدمات محولة'::varchar, NULL::text, NULL::uuid, st.to_customer_id,
-                       'transfer_line:' || stl.id || ':to'
+                       'transfer_line:' || stl.id || ':to',
+                       NULL::uuid, stl.item_id, NULL::uuid
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
@@ -197,7 +210,8 @@ public sealed partial class TreasuryRepository
                        'تصحيح تحويل خدمات قديم'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        NULL::uuid AS CustomerId,
-                       'transfer_correction:' || e.id AS AuditKey
+                       'transfer_correction:' || e.id AS AuditKey,
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId
                 FROM journal_entries e
                 JOIN service_transfers st ON st.id = e.source_id
                 JOIN customers fc ON fc.id = st.from_customer_id
@@ -259,7 +273,8 @@ public sealed partial class TreasuryRepository
                        0::numeric AS UnitPrice, 'تسوية حساب عميل'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        cash.customer_id AS CustomerId,
-                       'settlement_customer:' || cash.customer_id AS AuditKey
+                       'settlement_customer:' || cash.customer_id AS AuditKey,
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId
                 FROM settlement_cash cash
                 JOIN customers c ON c.id = cash.customer_id
                 LEFT JOIN settlement_totals tot ON tot.customer_id = cash.customer_id
@@ -274,7 +289,8 @@ public sealed partial class TreasuryRepository
                        0::numeric AS UnitPrice, 'تسوية دكتور خارجى'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        CASE WHEN v.party_type = 'C' THEN v.party_id END AS CustomerId,
-                       'doctor_refund:' || v.id AS AuditKey
+                       'doctor_refund:' || v.id AS AuditKey,
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'payment'
@@ -295,7 +311,8 @@ public sealed partial class TreasuryRepository
                        es.unit_price AS UnitPrice, 'جلسة موظف — إيراد'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        es.customer_id AS CustomerId,
-                       'employee_session:' || es.id || ':revenue' AS AuditKey
+                       'employee_session:' || es.id || ':revenue' AS AuditKey,
+                       NULL::uuid AS BookingId, es.item_id AS ItemId, es.employee_id AS EmployeeId
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
                 LEFT JOIN employees emp ON emp.id = es.employee_id
@@ -311,7 +328,8 @@ public sealed partial class TreasuryRepository
                             THEN 'موظف إدارة عليا' ELSE es.employee_name END,
                        es.item_name, es.unit_price,
                        'جلسة موظف — تحصيل'::varchar, NULL::text, NULL::uuid, es.customer_id,
-                       'employee_session:' || es.id || ':collection'
+                       'employee_session:' || es.id || ':collection',
+                       NULL::uuid, es.item_id, es.employee_id
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
                 LEFT JOIN employees emp ON emp.id = es.employee_id
@@ -352,7 +370,8 @@ public sealed partial class TreasuryRepository
                         END)::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName,
                        bc.booking_line_id AS BookingLineId, bc.customer_id AS CustomerId,
-                       'booking_charge:' || bc.id AS AuditKey
+                       'booking_charge:' || bc.id AS AuditKey,
+                       bc.booking_id AS BookingId, bl.item_id AS ItemId, bc.employee_id AS EmployeeId
                 FROM booking_charges bc
                 JOIN customers c ON c.id = bc.customer_id
                 LEFT JOIN booking_lines bl ON bl.id = bc.booking_line_id
@@ -395,6 +414,9 @@ public sealed partial class TreasuryRepository
             row.DueAmount = info.DueAmount;
             row.PurchaseDate = info.PurchaseDate;
         }
+
+        // تجميع العرض: نفس الحجز والخدمة والمنفّذ في سطر واحد (إيراد+تحصيل).
+        report.Lines = ShiftReportGrouping.Group(report.Lines);
 
         // الخدمات غير المسددة → قسم الملاحظات أسفل التقرير (لا تُضاف لجدول التحصيل/الإيراد).
         // المعيار على مستوى الحجز، والقائمة للسطور المستهلكة فقط من الحجز غير المسدد.

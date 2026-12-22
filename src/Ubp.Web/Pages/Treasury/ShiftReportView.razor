@@ -75,7 +75,7 @@
             </MudTd>
             <MudTd Align="Right">
                 <span class="ubp-cell-main">@context.Collected.ToString("N2")</span>
-                @{ var treasuryLabel = TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType); }
+                @{ var treasuryLabel = context.TreasuryBreakdown ?? TreasuryLabel(context.TreasuryCode, context.TreasuryName, context.TreasuryType); }
                 @if (!string.IsNullOrWhiteSpace(treasuryLabel) && treasuryLabel.Trim() != "—")
                 {
                     <span class="ubp-cell-sub" title="@treasuryLabel">@treasuryLabel</span>

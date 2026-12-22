@@ -30,6 +30,11 @@ public sealed class ShiftCollectionRow
     /// <summary>بند الحجز المرتبط بالسطر (لربط سطر التنفيذ بحالة سداده).</summary>
     public Guid? BookingLineId { get; set; }
     public Guid? BookingId { get; set; }
+    /// <summary>صنف/خدمة السطر ومنفّذه — مفتاح تجميع تقرير الشفت.</summary>
+    public Guid? ItemId { get; set; }
+    public Guid? EmployeeId { get; set; }
+    /// <summary>طرق الدفع تحت مبلغ التحصيل عند تعدد الخزائن في السطر المجمّع.</summary>
+    public string? TreasuryBreakdown { get; set; }
     /// <summary>paid / unpaid — يُحسب من: (المتبقي × سعر الوحدة) مقابل متبقي الحجز.</summary>
     public string? PaymentStatus { get; set; }
     /// <summary>المستحق على العميل لنفس الخدمة = متبقي الحجز بالكامل (كما اتُّفق).</summary>
