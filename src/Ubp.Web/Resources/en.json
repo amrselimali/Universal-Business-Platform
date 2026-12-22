@@ -679,7 +679,6 @@
   "partners.phone2": "Secondary phone",
   "partners.whatsapp": "WhatsApp",
   "partners.whatsapp_phone": "WhatsApp contact number",
-  "partners.whatsapp_phone_hint": "When more than one number exists, choose which one receives WhatsApp receipts; otherwise the primary number is used.",
   "partners.hint": "Customers and suppliers scoped to the company or a branch",
   "partners.scope": "Scope",
   "partners.scope_branch": "Branch-specific",
@@ -687,11 +686,9 @@
   "partners.tax_number": "Tax number",
   "partners.usage": "Parties count",
   "partners.opening_balances": "Service opening balances",
-  "partners.opening_balances_hint": "Each service is saved as a confirmed booking that appears in the reserved services screen, and the amount due from the customer is entered directly to appear in reserved-service collections.",
   "partners.add_opening_balance": "Add opening balance",
   "partners.no_opening_balances": "No opening balances recorded.",
   "partners.no_opening_balance": "No opening balance",
-  "partners.no_opening_balance_hint": "Enable this when the customer has no opening balances. It cannot be enabled while opening balance rows exist.",
   "partners.opening_balance_row": "Opening balance row",
   "partners.service": "Service",
   "partners.remaining_quantity": "Remaining quantity",
@@ -3838,5 +3835,9 @@
   "validation.deferred_payment_amount": "Choose the deferred expense, treasury and a payment amount above zero",
   "validation.deferred_payment_not_deferred": "This expense is not a posted deferred supplier expense",
   "validation.deferred_payment_settled": "This expense is fully paid",
-  "validation.deferred_payment_exceeds_due": "Payment {amount} exceeds the due amount {due} on this expense"
+  "validation.deferred_payment_exceeds_due": "Payment {amount} exceeds the due amount {due} on this expense",
+  "partners.external_doctor": "Link to external doctor",
+  "settings.customer_dialog_fields": "Add customer dialog fields",
+  "settings.customer_dialog_fields_hint": "Check the fields shown in the add customer dialog; unchecked fields are hidden. Fields required to save a customer cannot be hidden.",
+  "settings.customer_dialog_mandatory": "required"
 }

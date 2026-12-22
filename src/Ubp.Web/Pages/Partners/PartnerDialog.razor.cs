@@ -19,6 +19,7 @@ public partial class PartnerDialog
     [Inject] private LookupService Lookup { get; set; } = default!;
     [Inject] private PermissionService Permissions { get; set; } = default!;
     [Inject] private CustomFieldService CustomFields { get; set; } = default!;
+    [Inject] private SettingsService Settings { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
@@ -37,6 +38,7 @@ public partial class PartnerDialog
     private bool _canAddOpeningBalances;
     private bool _noOpeningBalance;
     private string? _nextCode;
+    private string _hiddenFields = "";
     private bool IsEdit => Model is not null;
 
     /// <summary>صف رصيد افتتاحي لخدمة داخل شاشة إضافة العميل — 0104.</summary>
@@ -68,6 +70,7 @@ public partial class PartnerDialog
         _branches = await Branches.OptionsAsync(actor);
         var entity = Kind == PartnerKind.Customer ? "customers" : "suppliers";
         _fields = (await CustomFields.ListActiveAsync(entity)).ToList();
+        _hiddenFields = (await Settings.GetAsync()).CustomerDialogHiddenFields;
 
         // نطاق «الشركة» متاح فقط لمن يملك كل الفروع؛ غيره يُقيَّد بفرع من فروعه.
         _canUseCompanyScope = actor.IsSuperAdmin;
@@ -75,6 +78,9 @@ public partial class PartnerDialog
         _canAddOpeningBalances = Kind == PartnerKind.Customer && !IsEdit &&
             await Permissions.HasAsync(actor, ScreenCodes.Customers,
                 ActionCodes.AddOpeningBalances);
+
+        if (Kind == PartnerKind.Customer && !IsEdit && !ShowField("opening_balances"))
+            _noOpeningBalance = true;
 
         if (Model is null)
         {
@@ -135,6 +141,33 @@ public partial class PartnerDialog
         _input.BranchId = branchId;
         await RefreshNextCodeAsync();
     }
+
+    /// <summary>إظهار خلايا إضافة عميل من الإعدادات؛ التعديل والمورد كما هما.</summary>
+    private bool ShowField(string key) =>
+        Kind != PartnerKind.Customer || IsEdit ||
+        CustomerDialogFieldRules.IsVisible(_hiddenFields, key);
+
+    private bool ShowCustomField(CustomFieldDefinition field) =>
+        Kind != PartnerKind.Customer || IsEdit ||
+        CustomerDialogFieldRules.IsVisible(_hiddenFields,
+            $"custom:{field.FieldKey}", field.IsRequired);
+
+    private CustomFieldDefinition? PaperField => Kind == PartnerKind.Customer
+        ? PartnerCustomFieldRules.FindPaperCode(_fields) : null;
+
+    private IReadOnlyList<CustomFieldDefinition> VisibleCustomFields => _fields
+        .Where(f => !ReferenceEquals(f, PaperField) && ShowCustomField(f)).ToList();
+
+    private string BranchLabel(Guid branchId)
+    {
+        var branch = _branches.FirstOrDefault(b => b.Id == branchId);
+        if (branch is null) return "";
+        return T.Language == "en" && !string.IsNullOrWhiteSpace(branch.NameEn)
+            ? branch.NameEn! : branch.NameAr;
+    }
+
+    private static string BranchSelectionText(IReadOnlyList<string> selectedNames) =>
+        string.Join("، ", selectedNames);
 
     private string CategoryName(PartnerCategory category) =>
         T.Language == "en" && !string.IsNullOrWhiteSpace(category.NameEn) ? category.NameEn! : category.NameAr;

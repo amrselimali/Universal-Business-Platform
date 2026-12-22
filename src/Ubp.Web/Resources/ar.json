@@ -679,7 +679,6 @@
   "partners.phone2": "رقم هاتف إضافي",
   "partners.whatsapp": "واتساب",
   "partners.whatsapp_phone": "رقم واتساب للتواصل",
-  "partners.whatsapp_phone_hint": "عند وجود أكثر من رقم، حدد الرقم الذي تُرسل إليه إيصالات واتساب؛ وإلا يُستخدم الرقم الأساسي.",
   "partners.hint": "العملاء والموردون بنطاق شركة أو فرع",
   "partners.scope": "النطاق",
   "partners.scope_branch": "خاص بفرع",
@@ -687,11 +686,9 @@
   "partners.tax_number": "الرقم الضريبي",
   "partners.usage": "عدد الأطراف",
   "partners.opening_balances": "الأرصدة الافتتاحية للخدمات",
-  "partners.opening_balances_hint": "تُسجَّل كل خدمة كحجز مؤكد يظهر في شاشة الخدمات المحجوزة، ويُدخل المبلغ المستحق على العميل مباشرة ليظهر في تحصيلات الخدمات المحجوزة.",
   "partners.add_opening_balance": "إضافة رصيد افتتاحي",
   "partners.no_opening_balances": "لا توجد أرصدة افتتاحية مسجلة.",
   "partners.no_opening_balance": "لا يوجد رصيد افتتاحي",
-  "partners.no_opening_balance_hint": "فعّل هذا الخيار إذا كان العميل بلا أرصدة افتتاحية. لا يمكن تفعيله مع وجود أرصدة افتتاحية.",
   "partners.opening_balance_row": "صف الرصيد الافتتاحي",
   "partners.service": "الخدمة",
   "partners.remaining_quantity": "الكمية المتبقية",
@@ -3838,5 +3835,9 @@
   "validation.deferred_payment_amount": "اختر المصروف الآجل والخزينة وقيمة سداد أكبر من صفر",
   "validation.deferred_payment_not_deferred": "هذا المصروف ليس آجلاً مرحّلاً على المورد",
   "validation.deferred_payment_settled": "هذا المصروف مسدد بالكامل",
-  "validation.deferred_payment_exceeds_due": "قيمة السداد {amount} أكبر من المستحق {due} على هذا المصروف"
+  "validation.deferred_payment_exceeds_due": "قيمة السداد {amount} أكبر من المستحق {due} على هذا المصروف",
+  "partners.external_doctor": "ربط بدكتور خارجى",
+  "settings.customer_dialog_fields": "خلايا شاشة إضافة عميل",
+  "settings.customer_dialog_fields_hint": "علّم على الخلايا التي تظهر في شاشة إضافة عميل جديد؛ غير المعلّمة لا تظهر. الخلايا الإلزامية لحفظ العميل لا يمكن إخفاؤها حتى لا يتعطل الحفظ.",
+  "settings.customer_dialog_mandatory": "إلزامية"
 }

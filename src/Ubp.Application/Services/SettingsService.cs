@@ -71,6 +71,8 @@ public sealed class SettingsService : ISettingsService
             !System.Text.RegularExpressions.Regex.IsMatch(input.ThemeColor, "^#[0-9A-Fa-f]{6}$"))
             throw new ValidationAppException("validation.theme_color");
 
+        input.CustomerDialogHiddenFields =
+            CustomerDialogFieldRules.Normalize(input.CustomerDialogHiddenFields);
         var updated = await _repository.UpdateAsync(input, ct)
             ?? throw new ConflictException("error.version_conflict");
 

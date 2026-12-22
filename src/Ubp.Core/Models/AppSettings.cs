@@ -44,6 +44,9 @@ public sealed class AppSettings
     public bool ShowEmployeeAdvanceButton { get; set; } = true;
     public bool ShowItemTransferButton { get; set; } = true;
     public bool ShowPurchaseReturnButton { get; set; } = true;
+    /// <summary>خلايا شاشة إضافة عميل المخفية من الإعدادات (0344)، مفصولة بفاصلة.
+    /// فارغ = كل الخلايا الحالية ظاهرة كما كانت قبل التحديث.</summary>
+    public string CustomerDialogHiddenFields { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public int Version { get; set; } = 1;

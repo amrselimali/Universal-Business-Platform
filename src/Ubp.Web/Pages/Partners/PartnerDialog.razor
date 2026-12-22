@@ -1,111 +1,162 @@
 @inherits ComponentBase
 
 <MudDialog>
-    <TitleContent><MudText Typo="Typo.h6">@(IsEdit ? T.T("common.edit") : T.T("common.add"))</MudText></TitleContent>
+    <TitleContent>
+        <div class="d-flex align-center justify-space-between" style="width:100%">
+            <MudText Typo="Typo.h6">@(IsEdit ? T.T("common.edit") : T.T("common.add"))</MudText>
+            @if (Kind == PartnerKind.Customer && ShowField("active"))
+            {
+                <MudSwitch @bind-Value="_input.IsActive" Label="@T.T("common.active")" Color="Color.Success" />
+            }
+        </div>
+    </TitleContent>
     <DialogContent>
         <MudForm @ref="_form">
             <div class="ubp-form-grid">
                 @if (Kind == PartnerKind.Customer)
                 {
-                    <MudTextField Value="@CodeDisplay" Label="@T.T("common.code")" ReadOnly="true"
-                                  Variant="Variant.Outlined" MaxLength="50"
-                                  HelperText="@T.T("common.auto_generated")" />
+                    @if (ShowField("code"))
+                    {
+                        <MudTextField Value="@CodeDisplay" Label="@T.T("common.code")" ReadOnly="true"
+                                      Variant="Variant.Outlined" MaxLength="50"
+                                      HelperText="@T.T("common.auto_generated")" />
+                    }
+                    @if (PaperField is { } paper && ShowCustomField(paper))
+                    {
+                        @CustomFieldControl(paper)
+                    }
                 }
                 else
                 {
                     <MudTextField @bind-Value="_input.Code" Label="@T.T("common.code")" Required="true" Variant="Variant.Outlined" MaxLength="50" />
                 }
-                <MudSelect T="Guid?" @bind-Value="_input.CategoryId" Label="@T.T("partners.category")" Variant="Variant.Outlined"
-                           Clearable="true" Required="@(Kind == PartnerKind.Customer)">
-                    @foreach (var category in _categories)
-                    {
-                        <MudSelectItem T="Guid?" Value="@((Guid?)category.Id)">@CategoryName(category)</MudSelectItem>
-                    }
-                </MudSelect>
-                <MudTextField @bind-Value="_input.NameAr" Label="@T.T("common.name_ar")" Required="true" Variant="Variant.Outlined" />
-                <MudTextField @bind-Value="_input.NameEn" Label="@T.T("common.name_en")" Variant="Variant.Outlined" />
-                <MudSelect T="string" Value="_input.ScopeType" Label="@T.T("partners.scope")"
-                           Variant="Variant.Outlined" ValueChanged="OnScopeChanged">
-                    @if (_canUseCompanyScope)
-                    {
-                        <MudSelectItem Value="@("COMPANY")">@T.T("partners.scope_company")</MudSelectItem>
-                    }
-                    <MudSelectItem Value="@("BRANCH")">@T.T("partners.scope_branch")</MudSelectItem>
-                </MudSelect>
-                @if (_input.ScopeType == "BRANCH" && Kind == PartnerKind.Customer)
+                @if (ShowField("category"))
+                {
+                    <MudSelect T="Guid?" @bind-Value="_input.CategoryId" Label="@T.T("partners.category")" Variant="Variant.Outlined"
+                               Clearable="true" Required="@(Kind == PartnerKind.Customer)">
+                        @foreach (var category in _categories)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)category.Id)">@CategoryName(category)</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                @if (ShowField("name_ar"))
+                {
+                    <MudTextField @bind-Value="_input.NameAr" Label="@T.T("common.name_ar")" Required="true" Variant="Variant.Outlined" />
+                }
+                @if (ShowField("name_en"))
+                {
+                    <MudTextField @bind-Value="_input.NameEn" Label="@T.T("common.name_en")" Variant="Variant.Outlined" />
+                }
+                @if (ShowField("scope"))
+                {
+                    <MudSelect T="string" Value="_input.ScopeType" Label="@T.T("partners.scope")"
+                               Variant="Variant.Outlined" ValueChanged="OnScopeChanged">
+                        @if (_canUseCompanyScope)
+                        {
+                            <MudSelectItem Value="@("COMPANY")">@T.T("partners.scope_company")</MudSelectItem>
+                        }
+                        <MudSelectItem Value="@("BRANCH")">@T.T("partners.scope_branch")</MudSelectItem>
+                    </MudSelect>
+                }
+                @if (_input.ScopeType == "BRANCH" && Kind == PartnerKind.Customer && ShowField("branches"))
                 {
                     <MudSelect T="Guid" SelectedValues="_branchIds" MultiSelection="true"
                                Label="@T.T("partners.branch_links")"
                                Variant="Variant.Outlined" Required="true"
                                HelperText="@T.T("partners.branch_links_hint")"
+                               ToStringFunc="@BranchLabel"
+                               MultiSelectionTextFunc="@BranchSelectionText"
                                SelectedValuesChanged="OnBranchesChanged">
                         @foreach (var branch in _branches)
                         {
-                            <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
+                            <MudSelectItem T="Guid" Value="@branch.Id">@BranchLabel(branch.Id)</MudSelectItem>
                         }
                     </MudSelect>
                 }
-                else if (_input.ScopeType == "BRANCH")
+                else if (_input.ScopeType == "BRANCH" && Kind != PartnerKind.Customer)
                 {
                     <MudSelect T="Guid?" Value="_input.BranchId" Label="@T.T("common.branch")"
                                Variant="Variant.Outlined" Required="true" ValueChanged="OnBranchChanged">
                         @foreach (var branch in _branches)
                         {
-                            <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                            <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@BranchLabel(branch.Id)</MudSelectItem>
                         }
                     </MudSelect>
                 }
-                <MudTextField @bind-Value="_input.Phone" Label="@T.T("common.phone")"
-                              Variant="Variant.Outlined" Required="@(Kind == PartnerKind.Customer)" />
-                <MudTextField @bind-Value="_input.Phone2" Label="@T.T("partners.phone2")" Variant="Variant.Outlined" />
-                <MudTextField @bind-Value="_input.WhatsAppPhone"
-                              Label="@T.T("partners.whatsapp_phone")" Variant="Variant.Outlined"
-                              Required="@(Kind == PartnerKind.Customer)" MaxLength="50" />
-                <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
-                    @T.T("partners.whatsapp_phone_hint")
-                </MudText>
-                <MudTextField @bind-Value="_input.Email" Label="@T.T("partners.email")" Variant="Variant.Outlined" />
-                <MudTextField @bind-Value="_input.TaxNumber" Label="@T.T("partners.tax_number")" Variant="Variant.Outlined" />
-                <MudNumericField T="decimal" @bind-Value="_input.CreditLimit" Label="@T.T("partners.credit_limit")" Variant="Variant.Outlined" Min="0m" />
-                <MudTextField @bind-Value="_input.Address" Label="@T.T("common.address")" Variant="Variant.Outlined" Class="ubp-span-2" />
-                <MudTextField @bind-Value="_input.Notes" Label="@T.T("common.notes")" Variant="Variant.Outlined" Lines="2" Class="ubp-span-2" />
-                <MudSwitch @bind-Value="_input.IsActive" Label="@T.T("common.active")" Color="Color.Success" />
-                @if (Kind == PartnerKind.Customer)
+                @if (ShowField("phone"))
+                {
+                    <MudTextField @bind-Value="_input.Phone" Label="@T.T("common.phone")"
+                                  Variant="Variant.Outlined" Required="@(Kind == PartnerKind.Customer)" />
+                }
+                @if (ShowField("phone2"))
+                {
+                    <MudTextField @bind-Value="_input.Phone2" Label="@T.T("partners.phone2")" Variant="Variant.Outlined" />
+                }
+                @if (ShowField("whatsapp"))
+                {
+                    <MudTextField @bind-Value="_input.WhatsAppPhone"
+                                  Label="@T.T("partners.whatsapp_phone")" Variant="Variant.Outlined"
+                                  Required="@(Kind == PartnerKind.Customer)" MaxLength="50" />
+                }
+                @if (ShowField("email"))
+                {
+                    <MudTextField @bind-Value="_input.Email" Label="@T.T("partners.email")" Variant="Variant.Outlined" />
+                }
+                @if (ShowField("tax_number"))
+                {
+                    <MudTextField @bind-Value="_input.TaxNumber" Label="@T.T("partners.tax_number")" Variant="Variant.Outlined" />
+                }
+                @if (ShowField("credit_limit"))
+                {
+                    <MudNumericField T="decimal" @bind-Value="_input.CreditLimit" Label="@T.T("partners.credit_limit")" Variant="Variant.Outlined" Min="0m" />
+                }
+                @if (ShowField("address"))
+                {
+                    <MudTextField @bind-Value="_input.Address" Label="@T.T("common.address")" Variant="Variant.Outlined" Class="ubp-span-2" />
+                }
+                @if (ShowField("notes"))
+                {
+                    <MudTextField @bind-Value="_input.Notes" Label="@T.T("common.notes")" Variant="Variant.Outlined" Lines="2" Class="ubp-span-2" />
+                }
+                @if (Kind != PartnerKind.Customer)
+                {
+                    <MudSwitch @bind-Value="_input.IsActive" Label="@T.T("common.active")" Color="Color.Success" />
+                }
+                @if (Kind == PartnerKind.Customer && ShowField("external_doctor"))
                 {
                     <MudSwitch T="bool" @bind-Value="_input.IsExternalDoctor"
-                               Label="ربط بدكتور خارجى" Color="Color.Info" />
-                    <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
-                        عميل مربوط بدكتور خارجى: يظهر فى شفت الدكتور الخارجى ويقبل دفعة مقدمة.
-                    </MudText>
+                               Label="@T.T("partners.external_doctor")" Color="Color.Info" />
                 }
-                @if (Kind == PartnerKind.Customer && !IsEdit)
+                @if (Kind == PartnerKind.Customer && !IsEdit && ShowField("opening_balances") && !_canAddOpeningBalances)
                 {
                     <MudSwitch T="bool" Value="_noOpeningBalance"
                                ValueChanged="OnNoOpeningBalanceChanged"
                                Disabled="_balances.Count > 0"
                                Label="@T.T("partners.no_opening_balance")"
                                Color="Color.Success" />
-                    <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
-                        @T.T("partners.no_opening_balance_hint")
-                    </MudText>
                 }
             </div>
 
-            @if (Kind == PartnerKind.Customer && !IsEdit && _canAddOpeningBalances)
+            @if (Kind == PartnerKind.Customer && !IsEdit && _canAddOpeningBalances && ShowField("opening_balances"))
             {
                 <MudDivider Class="my-4" />
                 <div @ref="_balancesSection" tabindex="-1" class="ubp-opening-balances">
                 <div class="d-flex align-center justify-space-between mb-2">
                     <MudText Typo="Typo.subtitle2">@T.T("partners.opening_balances")</MudText>
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
-                               StartIcon="@Icons.Material.Filled.Add" OnClick="AddBalanceAsync"
-                               Ripple="false" Disabled="_noOpeningBalance">
-                        @T.T("partners.add_opening_balance")
-                    </MudButton>
+                    <div class="d-flex align-center gap-3">
+                        <MudSwitch T="bool" Value="_noOpeningBalance"
+                                   ValueChanged="OnNoOpeningBalanceChanged"
+                                   Disabled="_balances.Count > 0"
+                                   Label="@T.T("partners.no_opening_balance")"
+                                   Color="Color.Success" />
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Add" OnClick="AddBalanceAsync"
+                                   Ripple="false" Disabled="_noOpeningBalance">
+                            @T.T("partners.add_opening_balance")
+                        </MudButton>
+                    </div>
                 </div>
-                <MudText Typo="Typo.caption" Class="ubp-muted d-block mb-2">
-                    @T.T("partners.opening_balances_hint")
-                </MudText>
                 @if (_balances.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="ubp-muted">
@@ -159,34 +210,14 @@
                 </div>
             }
 
-            @if (_fields.Count > 0)
+            @if (VisibleCustomFields.Count > 0)
             {
                 <MudDivider Class="my-4" />
                 <MudText Typo="Typo.subtitle2" Class="mb-2">@T.T("custom_fields.title")</MudText>
                 <div class="ubp-form-grid">
-                    @foreach (var field in _fields)
+                    @foreach (var field in VisibleCustomFields)
                     {
-                        var key = field.FieldKey;
-                        if (field.DataType == "bool")
-                        {
-                            <MudCheckBox T="bool" Value="@GetBool(key)" Label="@Label(field)"
-                                         ValueChanged="@(v => SetBool(key, v))" />
-                        }
-                        else if (field.DataType == "list")
-                        {
-                            <MudSelect T="string" Value="@Get(key)" Label="@Label(field)"
-                                       Variant="Variant.Outlined" ValueChanged="@(v => Set(key, v))">
-                                @foreach (var option in field.Options)
-                                {
-                                    <MudSelectItem Value="@option">@option</MudSelectItem>
-                                }
-                            </MudSelect>
-                        }
-                        else
-                        {
-                            <MudTextField T="string" Value="@Get(key)" Label="@Label(field)"
-                                          Variant="Variant.Outlined" ValueChanged="@(v => Set(key, v))" />
-                        }
+                        @CustomFieldControl(field)
                     }
                 </div>
             }
@@ -197,3 +228,30 @@
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync" Disabled="_busy">@T.T("common.save")</MudButton>
     </DialogActions>
 </MudDialog>
+
+@code {
+    private RenderFragment CustomFieldControl(CustomFieldDefinition field) => __builder =>
+    {
+        var key = field.FieldKey;
+        if (field.DataType == "bool")
+        {
+            <MudCheckBox T="bool" Value="@GetBool(key)" Label="@Label(field)"
+                         ValueChanged="@(v => SetBool(key, v))" />
+        }
+        else if (field.DataType == "list")
+        {
+            <MudSelect T="string" Value="@Get(key)" Label="@Label(field)"
+                       Variant="Variant.Outlined" ValueChanged="@(v => Set(key, v))">
+                @foreach (var option in field.Options)
+                {
+                    <MudSelectItem Value="@option">@option</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        else
+        {
+            <MudTextField T="string" Value="@Get(key)" Label="@Label(field)"
+                          Variant="Variant.Outlined" ValueChanged="@(v => Set(key, v))" />
+        }
+    };
+}

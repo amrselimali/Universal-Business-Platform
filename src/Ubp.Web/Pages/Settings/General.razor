@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @inherits SecurePageBase
 @inject SettingsService Settings
+@inject CustomFieldService CustomFields
 <PageTitle>@T.T("screen.settings_general")</PageTitle>
 
 @if (Denied)
@@ -117,6 +118,29 @@ else
                 </div>
             </div>
 
+                <div style="grid-column: 1 / -1;">
+                    <MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">@T.T("settings.customer_dialog_fields")</MudText>
+                    <MudText Typo="Typo.caption" Class="ubp-muted d-block mb-2">@T.T("settings.customer_dialog_fields_hint")</MudText>
+                    <div class="ubp-form-grid">
+                        @foreach (var field in CustomerDialogFields)
+                        {
+                            <MudCheckBox T="bool" Value="@IsCustomerFieldShown(field.Key)"
+                                         ValueChanged="@(v => SetCustomerFieldShown(field.Key, v))"
+                                         Label="@(T.T(field.LabelKey) + (field.Mandatory ? " — " + T.T("settings.customer_dialog_mandatory") : ""))"
+                                         Color="Color.Primary"
+                                         Disabled="@(!Can(ActionCodes.Edit) || field.Mandatory)" />
+                        }
+                        @foreach (var field in _customerCustomFields)
+                        {
+                            var key = $"custom:{field.FieldKey}";
+                            <MudCheckBox T="bool" Value="@IsCustomerFieldShown(key)"
+                                         ValueChanged="@(v => SetCustomerFieldShown(key, v))"
+                                         Label="@(CustomFieldLabel(field) + (field.IsRequired ? " — " + T.T("settings.customer_dialog_mandatory") : ""))"
+                                         Color="Color.Primary"
+                                         Disabled="@(!Can(ActionCodes.Edit) || field.IsRequired)" />
+                        }
+                    </div>
+                </div>
             <div class="ubp-form-footer">
                 <MudText Typo="Typo.caption" Class="ubp-muted">@T.T("settings.version") @_model.Version</MudText>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync"
@@ -151,6 +175,47 @@ else
     private int _dueDays = 30;
     private int _slotMinutes = 15;
     private bool _busy;
+    private IReadOnlyList<CustomFieldDefinition> _customerCustomFields =
+        Array.Empty<CustomFieldDefinition>();
+
+    private sealed record CustomerDialogField(string Key, string LabelKey, bool Mandatory = false);
+    private static readonly CustomerDialogField[] CustomerDialogFields =
+    {
+        new("code", "common.code"),
+        new("category", "partners.category", true),
+        new("name_ar", "common.name_ar", true),
+        new("name_en", "common.name_en"),
+        new("scope", "partners.scope"),
+        new("branches", "partners.branch_links"),
+        new("phone", "common.phone", true),
+        new("phone2", "partners.phone2"),
+        new("whatsapp", "partners.whatsapp_phone", true),
+        new("email", "partners.email"),
+        new("tax_number", "partners.tax_number"),
+        new("credit_limit", "partners.credit_limit"),
+        new("address", "common.address"),
+        new("notes", "common.notes"),
+        new("active", "common.active"),
+        new("external_doctor", "partners.external_doctor"),
+        new("opening_balances", "partners.opening_balances")
+    };
+
+    private bool IsCustomerFieldShown(string key) =>
+        CustomerDialogFieldRules.IsVisible(_model.CustomerDialogHiddenFields, key,
+            _customerCustomFields.Any(f => f.IsRequired &&
+                key == $"custom:{f.FieldKey}"));
+
+    private void SetCustomerFieldShown(string key, bool shown)
+    {
+        var hidden = CustomerDialogFieldRules.ParseHidden(_model.CustomerDialogHiddenFields);
+        if (shown) hidden.Remove(key); else hidden.Add(key);
+        _model.CustomerDialogHiddenFields =
+            CustomerDialogFieldRules.Normalize(string.Join(",", hidden));
+    }
+
+    private string CustomFieldLabel(CustomFieldDefinition field) =>
+        T.Language == "en" && !string.IsNullOrWhiteSpace(field.LabelEn)
+            ? field.LabelEn! : field.LabelAr;
 
     protected override async Task OnLoadAsync()
     {
@@ -161,6 +226,7 @@ else
         _lockoutMinutes = _model.LockoutMinutes;
         _dueDays = _model.BookingDefaultDueDays;
         _slotMinutes = _model.AppointmentSlotMinutes;
+        _customerCustomFields = await CustomFields.ListActiveAsync("customers");
     }
 
     private async Task SaveAsync()
