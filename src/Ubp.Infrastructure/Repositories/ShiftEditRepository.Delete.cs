@@ -21,7 +21,7 @@ public sealed partial class ShiftEditRepository
 
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
-        var s = await LoadShiftAsync(connection, input.ShiftId, tx, ct);
+        var s = await LoadShiftAsync(connection, input.ShiftId, tx, ct, forUpdate: true);
         if (s.Status != ShiftStatuses.Open && s.ReviewStatus != ShiftReviewStatuses.Pending)
             throw new ValidationAppException("validation.shift_edit_locked");
 
@@ -42,6 +42,9 @@ public sealed partial class ShiftEditRepository
             "employee_session" => await DeleteEmployeeSessionAsync(connection, tx, input, ct),
             _ => throw new ValidationAppException("validation.review_field_not_editable")
         };
+        if (result.Deleted)
+            await RefreshReportSnapshotAsync(connection, tx, input.ShiftId,
+                input.EntityType, "حذف", userId, ct);
         await tx.CommitAsync(ct);
         return result;
     }

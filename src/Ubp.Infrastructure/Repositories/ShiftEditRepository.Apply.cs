@@ -23,7 +23,7 @@ public sealed partial class ShiftEditRepository
 
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
-        var s = await LoadShiftAsync(connection, input.ShiftId, tx, ct);
+        var s = await LoadShiftAsync(connection, input.ShiftId, tx, ct, forUpdate: true);
         // تعديل خدمة منفذة يعمل بصلاحية مستقلة ولا يشترط أن يكون الشفت مفتوحًا أو الخدمة مسودة.
         if (input.EntityType != "booking_execution" &&
             s.Status != ShiftStatuses.Open && s.ReviewStatus != ShiftReviewStatuses.Pending)
@@ -46,6 +46,9 @@ public sealed partial class ShiftEditRepository
                 ct),
             _ => throw new ValidationAppException("validation.review_field_not_editable")
         };
+        if (applied)
+            await RefreshReportSnapshotAsync(connection, tx, input.ShiftId,
+                input.EntityType, $"تعديل ({input.Field})", userId, ct);
         await tx.CommitAsync(ct);
         return new ShiftEditOutcome { Applied = applied };
     }

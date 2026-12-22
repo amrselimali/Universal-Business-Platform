@@ -315,7 +315,7 @@ public sealed partial class ShiftReport
 
     public string? Notes { get; set; }
     /// <summary>لقطة التقرير المثبتة المعروضة (0345): وقت تثبيتها ومصدرها
-    /// (close/review/legacy_first_open/repair) وجيلها — فارغة للمفتوح الحي.</summary>
+    /// (close/review/legacy_first_open/repair/review_edit) وجيلها — فارغة للمفتوح الحي.</summary>
     public DateTimeOffset? SnapshotCapturedAt { get; set; }
     public string? SnapshotSource { get; set; }
     public int? SnapshotGeneration { get; set; }

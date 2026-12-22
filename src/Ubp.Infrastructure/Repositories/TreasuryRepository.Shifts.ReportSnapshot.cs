@@ -134,6 +134,33 @@ public sealed partial class TreasuryRepository
                 "repair", reason, userId, ct);
     }
 
+    /// <summary>
+    /// بعد تعديل أو حذف ناجح من «تعديل بيانات الشفت» لشفت مغلق مراجعته
+    /// معلقة: جيل جديد موثق من اللقطة داخل معاملة التعديل نفسها، حتى
+    /// يطابق التقرير المعروض المستندات الحية التي سيراجعها المحاسب،
+    /// مع بقاء جيل الإغلاق محفوظاً غير حالي. الشفت المفتوح حي بلا لقطة،
+    /// والمعتمد لا تُجدَّد لقطته هنا (تعديل الخدمة المنفذة بعده يُقيَّد
+    /// على الشفت المفتوح الحالي، لا على تقرير الشفت المعتمد).
+    /// </summary>
+    internal async Task CaptureReviewEditReportSnapshotAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid shiftId,
+        string reason, Guid userId, CancellationToken ct)
+    {
+        var row = await connection.QuerySingleOrDefaultAsync<ShiftRow>(
+            new CommandDefinition(ShiftSelect + " WHERE s.id = @shiftId FOR UPDATE OF s",
+                new { shiftId }, tx, cancellationToken: ct))
+            ?? throw new NotFoundAppException();
+        if (row.Status != ShiftStatuses.Closed ||
+            row.ReviewStatus != ShiftReviewStatuses.Pending) return;
+        var hasCurrent = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS (SELECT 1 FROM shift_report_snapshots
+                           WHERE shift_id = @shiftId AND is_current)
+            """, new { shiftId }, tx, cancellationToken: ct));
+        if (hasCurrent)
+            await CaptureShiftReportSnapshotAsync(connection, tx, row,
+                "review_edit", reason, userId, ct);
+    }
+
     /// <summary>علامات Audit طبقة مراجعة فوق التقرير لا جزء من لقطته.</summary>
     private static void StripAuditMarks(ShiftReport report)
     {

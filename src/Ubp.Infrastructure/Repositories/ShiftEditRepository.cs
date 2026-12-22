@@ -26,8 +26,41 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
 {
     private readonly IDbConnectionFactory _factory;
     private readonly SeniorVisibilityContext _senior;
+    private readonly TreasuryRepository _treasury;
     public ShiftEditRepository(IDbConnectionFactory factory, SeniorVisibilityContext? senior = null)
-    { _factory = factory; _senior = senior ?? new SeniorVisibilityContext(); }
+    {
+        _factory = factory;
+        _senior = senior ?? new SeniorVisibilityContext();
+        _treasury = new TreasuryRepository(factory, _senior);
+    }
+
+    /// <summary>
+    /// تجديد لقطة تقرير الشفت بعد تعديل/حذف ناجح أثناء المراجعة، داخل
+    /// معاملة التعديل نفسها وبسبب يوثق نوع المستند والعملية — حتى لا
+    /// يعرض التقرير المثبت عند الإغلاق سطراً حُذف أو قيمة عُدّلت.
+    /// </summary>
+    private Task RefreshReportSnapshotAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid shiftId, string entityType, string operation,
+        Guid userId, CancellationToken ct)
+    {
+        var label = entityType switch
+        {
+            "voucher" => "إيصال/سند",
+            "operating_expense" => "مصروف تشغيلي",
+            "commercial_document" => "مستند تجاري",
+            "booking" => "حجز خدمة",
+            "booking_execution" => "خدمة منفذة",
+            "service_transfer" => "تحويل خدمات",
+            "customer_settlement" => "تسوية حساب عميل",
+            "employee_advance" => "سلفة موظف",
+            "cash_handover" => "تسليم نقدية",
+            "clearing_settlement" => "تسوية حساب وسيط",
+            "employee_session" => "جلسة موظف",
+            _ => entityType
+        };
+        return _treasury.CaptureReviewEditReportSnapshotAsync(connection, tx, shiftId,
+            $"{operation} أثناء المراجعة: {label}", userId, ct);
+    }
 
     // رؤية موظفي الإدارة العليا (0326) — الافتراضي قبل الحسم هو الإخفاء.
     private bool CanViewSenior => _senior.CanViewSeniorManagement;
@@ -42,13 +75,14 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
     }
 
     private static async Task<ShiftWindow> LoadShiftAsync(NpgsqlConnection connection,
-        Guid shiftId, NpgsqlTransaction? tx, CancellationToken ct)
+        Guid shiftId, NpgsqlTransaction? tx, CancellationToken ct, bool forUpdate = false)
     {
         var shift = await connection.QuerySingleOrDefaultAsync<ShiftWindow>(new CommandDefinition("""
             SELECT branch_id AS BranchId, opened_at AS OpenedAt, closed_at AS ClosedAt,
                    status AS Status, review_status AS ReviewStatus
             FROM cashier_shifts WHERE id = @shiftId
-            """, new { shiftId }, tx, cancellationToken: ct));
+            """ + (forUpdate ? " FOR UPDATE" : ""), new { shiftId }, tx,
+            cancellationToken: ct));
         return shift ?? throw new NotFoundAppException();
     }
 

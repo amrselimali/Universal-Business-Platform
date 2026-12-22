@@ -1765,6 +1765,7 @@
   "treasury.report_snapshot_review": "تقرير مثبت عند الاعتماد بتاريخ",
   "treasury.report_snapshot_legacy": "تقرير مثبت بشكله الحالي عند أول فتح بتاريخ",
   "treasury.report_snapshot_repair": "تقرير مثبت بعد إصلاح بتاريخ",
+  "treasury.report_snapshot_review_edit": "تقرير مثبت بعد تعديل أثناء المراجعة بتاريخ",
   "treasury.shifts_hint": "شفت واحد مفتوح لكل فرع ويغطي كل الشاشات؛ يُغلق آلياً 5 صباحاً ويُعرض تقريره قبل الإغلاق",
   "treasury.to_treasury": "الخزينة المستلمة",
   "treasury.treasury": "الخزينة",

@@ -1765,6 +1765,7 @@
   "treasury.report_snapshot_review": "Report frozen at review approval on",
   "treasury.report_snapshot_legacy": "Report frozen as-is at first open on",
   "treasury.report_snapshot_repair": "Report frozen after repair on",
+  "treasury.report_snapshot_review_edit": "Report frozen after a review edit on",
   "treasury.shifts_hint": "One open shift per branch covering every screen; auto-closes at 05:00 and shows its report before closing",
   "treasury.to_treasury": "Destination treasury",
   "treasury.treasury": "Treasury",
