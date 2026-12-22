@@ -148,8 +148,12 @@ public sealed partial class TreasuryRepository
                 new CommandDefinition(ShiftSelect + " WHERE s.id = @shiftId",
                     new { shiftId }, tx, cancellationToken: ct));
             if (shift is not null)
+            {
                 await RefreshDoctorRepairSnapshotsAsync(connection, tx, shift,
                     userId, ct);
+                await CaptureRepairReportSnapshotAsync(connection, tx, shift,
+                    "settlement_difference_repair", userId, ct);
+            }
         }
         await tx.CommitAsync(ct);
         return result;

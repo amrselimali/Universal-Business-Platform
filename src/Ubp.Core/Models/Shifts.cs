@@ -314,11 +314,19 @@ public sealed partial class ShiftReport
         Math.Round(Expenses.Sum(e => e.Amount), 2, MidpointRounding.AwayFromZero);
 
     public string? Notes { get; set; }
+    /// <summary>لقطة التقرير المثبتة المعروضة (0345): وقت تثبيتها ومصدرها
+    /// (close/review/legacy_first_open/repair) وجيلها — فارغة للمفتوح الحي.</summary>
+    public DateTimeOffset? SnapshotCapturedAt { get; set; }
+    public string? SnapshotSource { get; set; }
+    public int? SnapshotGeneration { get; set; }
 
     public decimal CollectionsTotal =>
         Math.Round(Lines.Sum(l => l.Collected), 2, MidpointRounding.AwayFromZero);
     public decimal RevenuesTotal =>
         Math.Round(Lines.Sum(l => l.Revenue), 2, MidpointRounding.AwayFromZero);
+    /// <summary>إجمالي البلصات: مجموع عمود البلصات في سطور التقرير.</summary>
+    public decimal MeterUnitsTotal =>
+        Math.Round(Lines.Sum(l => l.MeterUnits), 2, MidpointRounding.AwayFromZero);
 }
 
 public sealed class ShiftReportLine

@@ -1,4 +1,5 @@
 using Dapper;
+using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 
@@ -15,6 +16,35 @@ public sealed partial class TreasuryRepository
     {
         var shift = await GetShiftAsync(shiftId, ct) ?? throw new NotFoundAppException();
         await using var connection = await _factory.OpenAsync(ct);
+        // 0345: المغلق يعرض لقطته المثبتة (إغلاق/اعتماد/إصلاح) لا توليداً حياً،
+        // والمفتوح — ومنه المعاد فتحه — حي كما كان. القديم بلا لقطة يثبت
+        // بشكله الحالي عند أول فتح (EnsureLegacyShiftReportSnapshotAsync).
+        if (shift.Status == ShiftStatuses.Closed &&
+            await LoadShiftReportSnapshotAsync(connection, null, shiftId, ct) is { } snapshot)
+        {
+            // حالة الشفت والمراجعة الحالية فوق اللقطة (قفل Audit مثلاً)،
+            // ومحتوى التقرير نفسه مثبت كما كان.
+            snapshot.Shift.Status = shift.Status;
+            snapshot.Shift.ReviewStatus = shift.ReviewStatus;
+            snapshot.Shift.ReviewedAt = shift.ReviewedAt;
+            await MaskSeniorNamesInSnapshotAsync(connection, null, snapshot, ct);
+            await ApplyShiftAuditMarksAsync(snapshot, ct);
+            return snapshot;
+        }
+        return await GenerateShiftReportAsync(shift, connection, null, CanViewSenior, true, ct);
+    }
+
+    /// <summary>
+    /// توليد تقرير الشفت حياً من المستندات (0345): نفس حساب العرض الحالي
+    /// حرفياً، بمعاملة اختيارية حتى تلتقط لقطة الإغلاق/الاعتماد داخل
+    /// معاملتهما نفسها، وبعلم رؤية الإدارة العليا صريحاً حتى تحفظ اللقطة
+    /// الأسماء الحقيقية ويُقنَّع عند العرض حسب صلاحية الناظر.
+    /// </summary>
+    private async Task<ShiftReport> GenerateShiftReportAsync(Shift shift,
+        NpgsqlConnection connection, NpgsqlTransaction? tx, bool canViewSenior,
+        bool applyAuditMarks, CancellationToken ct)
+    {
+        var shiftId = shift.Id;
         var args = new
         {
             shiftId, branchId = shift.BranchId, openedAt = shift.OpenedAt, until = shift.ClosedAt,
@@ -25,7 +55,7 @@ public sealed partial class TreasuryRepository
             shiftDate = shift.OpenedAt.Date,
             reviewStatus = shift.ReviewStatus,
             // تقنيع أسماء موظفي الإدارة العليا عند العرض فقط (0326) — المبالغ كما هي.
-            canViewSenior = CanViewSenior
+            canViewSenior = canViewSenior
         };
 
         var report = new ShiftReport { Shift = shift, Notes = shift.Notes };
@@ -390,17 +420,17 @@ public sealed partial class TreasuryRepository
             UNION ALL SELECT * FROM employee_sessions_rows
             UNION ALL SELECT * FROM booking_charges_rows
             ORDER BY CustomerName
-            """, args, cancellationToken: ct))).ToList();
+            """, args, tx, cancellationToken: ct))).ToList();
 
         // ---- 0281: حالة سداد الخدمات المحجوزة + سطر لكل خدمة محجوزة ----
         // الشفت المفتوح: حساب حي (آخر موقف عند كل تحميل). المغلق: لقطة الإغلاق المبدئي.
         var serviceLines = shift.IsOpen
-            ? await LoadShiftServiceLinesAsync(connection, null, shiftId, shift.BranchId,
+            ? await LoadShiftServiceLinesAsync(connection, tx, shiftId, shift.BranchId,
                 shift.OpenedAt, null, ct)
-            : await LoadFrozenServiceLinesAsync(connection, shiftId, ct);
+            : await LoadFrozenServiceLinesAsync(connection, tx, shiftId, ct);
         // شفت مغلق قبل الترحيل 0281 (لا لقطة) ⇒ حساب حي حتى لحظة الإغلاق.
         if (!shift.IsOpen && serviceLines.Count == 0)
-            serviceLines = await LoadShiftServiceLinesAsync(connection, null, shiftId,
+            serviceLines = await LoadShiftServiceLinesAsync(connection, tx, shiftId,
                 shift.BranchId, shift.OpenedAt, shift.ClosedAt, ct);
 
         var serviceByLine = serviceLines.ToDictionary(l => l.BookingLineId);
@@ -425,7 +455,7 @@ public sealed partial class TreasuryRepository
             {
                 BookingLineId = l.BookingLineId, BookingId = l.BookingId,
                 CustomerName = l.CustomerName, ItemName = l.ItemName,
-                EmployeeName = l.EmployeeIsSenior && !CanViewSenior
+                EmployeeName = l.EmployeeIsSenior && !canViewSenior
                     ? "موظف إدارة عليا" : l.EmployeeName,
                 PurchaseDate = l.PurchaseDate,
                 RemainingQty = l.RemainingQty, UnitPrice = l.UnitPrice,
@@ -525,7 +555,7 @@ public sealed partial class TreasuryRepository
             """, new { shiftId, branchId = shift.BranchId, openedAt = shift.OpenedAt, countLocked },
             cancellationToken: ct));
 
-        report.CashCounts = (await QueryCashCountsAsync(connection, shiftId, null, ct)).ToList();
+        report.CashCounts = (await QueryCashCountsAsync(connection, shiftId, tx, ct)).ToList();
         decimal expectedTotal = 0;
         foreach (var count in report.CashCounts)
         {
@@ -545,7 +575,7 @@ public sealed partial class TreasuryRepository
             }
             else
             {
-                var movement = await TreasuryMovementAsync(connection, null, count.TreasuryId,
+                var movement = await TreasuryMovementAsync(connection, tx, count.TreasuryId,
                     shift.BranchId, shiftId, shift.OpenedAt, shift.ClosedAt, ct,
                     countExpenseDocuments: true);
                 count.Movement = Math.Round(movement, 2, MidpointRounding.AwayFromZero);
@@ -564,7 +594,7 @@ public sealed partial class TreasuryRepository
                 UPDATE shift_cash_counts SET expected_cash = @expected, variance = @variance
                 WHERE id = @id
                 """, new { expected = count.ExpectedCash, variance = count.Variance,
-                    id = count.Id }, cancellationToken: ct));
+                    id = count.Id }, tx, cancellationToken: ct));
         }
         shift.ExpectedCash = Math.Round(expectedTotal, 2, MidpointRounding.AwayFromZero);
 
@@ -648,7 +678,7 @@ public sealed partial class TreasuryRepository
               AND (fa.is_metered OR EXISTS (SELECT 1 FROM asset_meter_readings r
                                             WHERE r.asset_id = fa.id))
             ORDER BY fa.code
-            """, args, cancellationToken: ct))).ToList();
+            """, args, tx, cancellationToken: ct))).ToList();
 
         report.Expenses = (await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
             SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
@@ -687,7 +717,7 @@ public sealed partial class TreasuryRepository
             WHERE o.branch_id = @branchId AND o.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR o.created_at <= @until::timestamptz)
             ORDER BY o.doc_date, o.doc_no, el.line_no
-            """, args, cancellationToken: ct))).ToList();
+            """, args, tx, cancellationToken: ct))).ToList();
 
         // سدادات المصروفات الآجلة (0340): تظهر في مصروفات الشفت بسند صرفها،
         // وحركتها النقدية محسوبة أصلاً من سندات الصرف في TreasuryMovementAsync.
@@ -719,7 +749,7 @@ public sealed partial class TreasuryRepository
                        AND (@until::timestamptz IS NULL
                             OR o.created_at <= @until::timestamptz))
             ORDER BY p.created_at
-            """, args, cancellationToken: ct)));
+            """, args, tx, cancellationToken: ct)));
 
         // مرتجعات المشتريات: تُطرح من مصروفات الشفت (قيمة سالبة) وتظهر مسودة/مرحّلة.
         report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
@@ -750,7 +780,7 @@ public sealed partial class TreasuryRepository
             WHERE pr.branch_id = @branchId AND pr.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR pr.created_at <= @until::timestamptz)
             ORDER BY pr.doc_date, pr.doc_no, prl.line_no
-            """, args, cancellationToken: ct)));
+            """, args, tx, cancellationToken: ct)));
 
         // تسليمات النقدية للحساب الوسيط تظهر كمصروف في الشفت (0080).
         report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
@@ -775,7 +805,7 @@ public sealed partial class TreasuryRepository
             WHERE h.branch_id = @branchId AND h.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR h.created_at <= @until::timestamptz)
             ORDER BY h.created_at
-            """, args, cancellationToken: ct)));
+            """, args, tx, cancellationToken: ct)));
 
         // عمولتا التحصيل لخزينة واحدة في سطر واحد: المحمَّلة على العميل (تُضاف) مع المحمَّلة
         // من مزود الخدمة (تُخصم) — صافي الأثر يُحسب ديناميكيًا من السندات، ولا يظهر سطر عند صفر.
@@ -796,7 +826,7 @@ public sealed partial class TreasuryRepository
             GROUP BY t.id, t.treasury_type, t.name_ar
             HAVING ROUND(SUM(v.provider_fee_total) - SUM(v.fee_total), 2) <> 0
             ORDER BY t.name_ar
-            """, args, cancellationToken: ct)));
+            """, args, tx, cancellationToken: ct)));
 
         // عمولة تسليم النقدية (0082): مصروف إضافي في الشفت.
         report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
@@ -817,7 +847,7 @@ public sealed partial class TreasuryRepository
             WHERE h.branch_id = @branchId AND h.commission_amount > 0
               AND h.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR h.created_at <= @until::timestamptz)
-            """, args, cancellationToken: ct)));
+            """, args, tx, cancellationToken: ct)));
 
         // سلف الموظفين المصروفة خلال الشفت تظهر كمصروف (0084).
         report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
@@ -844,7 +874,7 @@ public sealed partial class TreasuryRepository
             WHERE a.branch_id = @branchId AND a.created_at >= @openedAt
               AND a.status = 'posted'
               AND (@until::timestamptz IS NULL OR a.created_at <= @until::timestamptz)
-            """, args, cancellationToken: ct)));
+            """, args, tx, cancellationToken: ct)));
 
         // دفعات المرتبات المصروفة من الخزائن داخل الشفت (0309): سطر «مرتبات مدفوعة» لكل
         // خزينة وطريقة سداد، بالمبلغ (مع عمولة التحويل المحمَّلة على الدفعة) — يظهر في
@@ -873,7 +903,7 @@ public sealed partial class TreasuryRepository
             GROUP BY t.id, t.treasury_type, t.code, t.name_ar,
                      COALESCE(m.name_ar, p.payment_method_code)
             ORDER BY t.code, 4
-            """, args, cancellationToken: ct)));
+            """, args, tx, cancellationToken: ct)));
 
         // عملاء بلا متابعة أو حجز مستقبلي: يُعرض العدد فقط (بلا بيان تفصيلي) — 0094.
         // عملاء بلا متابعة أو حجز مستقبلي — مربوطة بيوم الشفت نفسه لا بتاريخ فتح التقرير.
@@ -889,7 +919,7 @@ public sealed partial class TreasuryRepository
                   SELECT 1 FROM follow_ups f
                   WHERE f.customer_id = c.id AND f.status = 'pending'
                     AND f.due_at::date > @shiftDate::date)
-            """, args, cancellationToken: ct));
+            """, args, tx, cancellationToken: ct));
 
         // حجوزات اليوم التالي للشفت = **حجوزات المواعيد** فقط (التي لها موعد starts_at)،
         // وليس حجوزات الخدمة التي بلا موعد — والتاريخ بتاريخ الموعد لا تاريخ المستند — 0094.
@@ -900,7 +930,7 @@ public sealed partial class TreasuryRepository
               AND b.starts_at IS NOT NULL
               AND b.starts_at::date = @shiftDate::date + 1
               AND b.status = 'confirmed'
-            """, args, cancellationToken: ct));
+            """, args, tx, cancellationToken: ct));
 
         // حجوزات المواعيد غير المؤكدة في اليوم التالي (باستثناء الملغى والمنتهي) — 0095.
         report.TomorrowBookingsUnconfirmedCount = await connection.ExecuteScalarAsync<int>(
@@ -911,7 +941,7 @@ public sealed partial class TreasuryRepository
               AND b.starts_at IS NOT NULL
               AND b.starts_at::date = @shiftDate::date + 1
               AND b.status NOT IN ('confirmed', 'cancelled', 'expired')
-            """, args, cancellationToken: ct));
+            """, args, tx, cancellationToken: ct));
 
         report.TomorrowAppointments = (await connection.QueryAsync<ShiftAppointmentRow>(new CommandDefinition("""
             SELECT a.id AS Id,
@@ -925,7 +955,7 @@ public sealed partial class TreasuryRepository
             WHERE a.branch_id = @branchId AND a.starts_at::date = @shiftDate::date + 1
               AND a.status <> 'cancelled'
             ORDER BY a.starts_at
-            """, args, cancellationToken: ct))).ToList();
+            """, args, tx, cancellationToken: ct))).ToList();
 
         // تسوية حساب وسيط (بطاقة/محفظة/شيك): تظهر في جدول المصروفات بإشارة نقد الخزينة —
         // موجب = دخول نقد للخزينة (يُخصم من المصروفات)، سالب = خروج نقد (يضاف للمصروفات) — 0219.
@@ -947,11 +977,11 @@ public sealed partial class TreasuryRepository
                        AND (@until::timestamptz IS NULL
                             OR cs.created_at <= @until::timestamptz)))
             ORDER BY cs.created_at
-            """, args, cancellationToken: ct)));
+            """, args, tx, cancellationToken: ct)));
 
         // علامات Audit المحفوظة (0317) على صفوف الأجزاء الثلاثة بهوياتها الثابتة؛
         // الخدمة تُخفيها عمّن لا يملك صلاحية Audit قبل وصول التقرير للواجهة.
-        await ApplyShiftAuditMarksAsync(report, ct);
+        if (applyAuditMarks) await ApplyShiftAuditMarksAsync(report, ct);
         return report;
     }
 

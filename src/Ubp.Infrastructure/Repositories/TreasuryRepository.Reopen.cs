@@ -63,6 +63,13 @@ public sealed partial class TreasuryRepository
             WHERE shift_id = @shiftId AND is_current
             """, new { shiftId }, tx, cancellationToken: ct));
 
+        // 0345: إعادة الفتح تجعل لقطة التقرير جيلاً سابقاً بلا حذف —
+        // العرض حي أثناء الفتح، وإعادة الإغلاق جيل جديد.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE shift_report_snapshots SET is_current = false
+            WHERE shift_id = @shiftId AND is_current
+            """, new { shiftId }, tx, cancellationToken: ct));
+
         // 0281: إعادة الفتح تُلغي لقطة حالة سداد الخدمات — تُعاد عند الإغلاق التالي.
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM shift_service_status WHERE shift_id = @shiftId", new { shiftId }, tx,

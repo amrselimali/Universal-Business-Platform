@@ -15,8 +15,14 @@ public sealed partial class TreasuryService
         CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.View, ct: ct);
+        var shift = await _treasury.GetShiftAsync(shiftId, ct)
+                    ?? throw new NotFoundAppException();
+        BranchScope.Ensure(actor, shift.BranchId);
+        // 0345: شفت قديم مغلق قبل التثبيت يثبت تقريره بشكله الحالي عند
+        // أول فتح ثم يعرض اللقطة — إضافة فقط، بلا تغيير حساب.
+        if (shift.Status == ShiftStatuses.Closed)
+            await _treasury.EnsureLegacyShiftReportSnapshotAsync(shiftId, actor.UserId, ct);
         var report = await _treasury.GetShiftReportAsync(shiftId, ct);
-        BranchScope.Ensure(actor, report.Shift.BranchId);
         // 0318: شفت قديم مغلق بلا لقطة رصيد عملاء تُحفظ له لقطة الرصيد
         // الحالي عند أول فتح لتقريره ثم تثبت — إضافة فقط، بلا تغيير حساب
         // أو اعتماد، وذرياً بلا تكرار عند فتح متزامن.

@@ -247,6 +247,14 @@ public sealed partial class TreasuryRepository
             WHERE id = @shiftId
             """, new { shiftId, userId }, tx, cancellationToken: ct));
 
+        // 0345: لقطة نهائية بعد الترحيل تصبح المعروضة، ولقطة الإغلاق
+        // تبقى محفوظة جيلاً سابقاً للرجوع إليها.
+        var reviewedRow = await connection.QuerySingleAsync<ShiftRow>(new CommandDefinition(
+            ShiftSelect + " WHERE s.id = @shiftId", new { shiftId }, tx,
+            cancellationToken: ct));
+        await CaptureShiftReportSnapshotAsync(connection, tx, reviewedRow,
+            "review", null, userId, ct);
+
         await tx.CommitAsync(ct);
         return (await GetShiftAsync(shiftId, ct))!;
     }

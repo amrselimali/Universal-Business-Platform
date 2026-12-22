@@ -182,10 +182,10 @@ public sealed partial class TreasuryRepository
     }
 
     private static async Task<Shift> MaterializeAsync(NpgsqlConnection connection, ShiftRow row,
-        CancellationToken ct)
+        CancellationToken ct, NpgsqlTransaction? tx = null)
     {
         var shift = Map(row);
-        shift.Denominations = (await ListDenominationsAsync(connection, shift.Id, ct)).ToList();
+        shift.Denominations = (await ListDenominationsAsync(connection, shift.Id, ct, tx)).ToList();
 
         // أرصدة الخزائن المتابَعة في الشفت (كل خزينة عمود مستقل) — 0097.
         shift.TreasuryBalances = (await connection.QueryAsync<ShiftTreasuryBalance>(
@@ -196,7 +196,7 @@ public sealed partial class TreasuryRepository
             JOIN treasuries t ON t.id = c.treasury_id
             WHERE c.shift_id = @shiftId
             ORDER BY t.code
-            """, new { shiftId = shift.Id }, cancellationToken: ct))).ToList();
+            """, new { shiftId = shift.Id }, tx, cancellationToken: ct))).ToList();
 
         // عدادات أجهزة الشفت (كل جهاز عمود مستقل) — 0097.
         shift.MeterBalances = (await connection.QueryAsync<ShiftMeterBalance>(
@@ -212,7 +212,7 @@ public sealed partial class TreasuryRepository
             WHERE a.branch_id = @branchId AND a.is_metered AND a.status <> 'DISPOSED'
             ORDER BY a.code
             """, new { shiftId = shift.Id, openedAt = shift.OpenedAt, closedAt = shift.ClosedAt,
-                branchId = shift.BranchId }, cancellationToken: ct))).ToList();
+                branchId = shift.BranchId }, tx, cancellationToken: ct))).ToList();
 
         return shift;
     }

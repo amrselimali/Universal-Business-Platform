@@ -10,7 +10,7 @@ public sealed partial class TreasuryRepository
 {
     /// <summary>قراءة اللقطة المجمَّدة للشفت المغلق (بدل الحساب الحي).</summary>
     private static async Task<List<ShiftServiceLineRow>> LoadFrozenServiceLinesAsync(
-        NpgsqlConnection connection, Guid shiftId, CancellationToken ct)
+        NpgsqlConnection connection, NpgsqlTransaction? tx, Guid shiftId, CancellationToken ct)
     {
         var rows = await connection.QueryAsync<ShiftServiceLineRow>(new CommandDefinition("""
             SELECT s.booking_line_id AS BookingLineId, s.booking_id AS BookingId,
@@ -31,7 +31,7 @@ public sealed partial class TreasuryRepository
                    ON emp.id = COALESCE(bl.employee_id, bk.assigned_employee_id)
             WHERE s.shift_id = @shiftId
             ORDER BY s.customer_name, s.purchase_date, s.item_name
-            """, new { shiftId }, cancellationToken: ct));
+            """, new { shiftId }, tx, cancellationToken: ct));
         return rows.ToList();
     }
 

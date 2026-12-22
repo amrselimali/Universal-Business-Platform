@@ -57,10 +57,11 @@ public sealed partial class TreasuryRepository
     }
 
     private static async Task<IReadOnlyList<ShiftDenomination>> ListDenominationsAsync(
-        NpgsqlConnection connection, Guid shiftId, CancellationToken ct) =>
+        NpgsqlConnection connection, Guid shiftId, CancellationToken ct,
+        NpgsqlTransaction? tx = null) =>
         (await connection.QueryAsync<ShiftDenomination>(new CommandDefinition("""
             SELECT id AS Id, denomination AS Denomination, count AS Count
             FROM shift_denominations WHERE shift_id = @shiftId
             ORDER BY denomination DESC
-            """, new { shiftId }, cancellationToken: ct))).ToList();
+            """, new { shiftId }, tx, cancellationToken: ct))).ToList();
 }

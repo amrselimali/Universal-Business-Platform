@@ -17,6 +17,16 @@
             {
                 <span>@T.T("treasury.closed_by_user"): @Report.Shift.ClosedByName</span>
             }
+            @if (Report.SnapshotCapturedAt is { } snapshotAt)
+            {
+                <span>@T.T(Report.SnapshotSource switch
+                {
+                    "review" => "treasury.report_snapshot_review",
+                    "legacy_first_open" => "treasury.report_snapshot_legacy",
+                    "repair" => "treasury.report_snapshot_repair",
+                    _ => "treasury.report_snapshot_close"
+                }) @Fmt.DateTime(snapshotAt)</span>
+            }
         </div>
     </div>
 
@@ -114,7 +124,8 @@
     </MudTable>
     <MudText Typo="Typo.body2" Class="mt-1">
         @T.T("pos.collected_amount"): <b>@Report.CollectionsTotal.ToString("N2")</b> —
-        @T.T("treasury.revenue_value"): <b>@Report.RevenuesTotal.ToString("N2")</b>
+        @T.T("treasury.revenue_value"): <b>@Report.RevenuesTotal.ToString("N2")</b> —
+        @T.T("treasury.meter_units_total"): <b>@Report.MeterUnitsTotal.ToString("N2")</b>
     </MudText>
 
     <MudDivider Class="my-2" />

@@ -61,6 +61,8 @@ public sealed partial class TreasuryRepository
             var applied = await ApplyDoctorAllocationPlanAsync(connection, tx, shift,
                 plan, userId, ct);
             await RefreshDoctorRepairSnapshotsAsync(connection, tx, shift, userId, ct);
+            await CaptureRepairReportSnapshotAsync(connection, tx, shift,
+                "external_doctor_settlement_repair", userId, ct);
             result.ShiftsApplied++;
             result.AllocationsCreated += applied.Count;
             result.AllocatedAmount += applied.Amount;

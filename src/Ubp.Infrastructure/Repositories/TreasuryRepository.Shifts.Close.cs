@@ -114,6 +114,14 @@ public sealed partial class TreasuryRepository
             shift.BranchId, shift.OpenedAt, closedAt, closedAt, userId,
             "close", ct);
 
+        // 0345: لقطة كاملة للتقرير داخل معاملة الإغلاق نفسها — إما يغلق
+        // الشفت ولقطته معاً أو يتراجعان معاً.
+        var closedRow = await connection.QuerySingleAsync<ShiftRow>(new CommandDefinition(
+            ShiftSelect + " WHERE s.id = @shiftId", new { shiftId }, tx,
+            cancellationToken: ct));
+        await CaptureShiftReportSnapshotAsync(connection, tx, closedRow,
+            "close", null, userId, ct);
+
         await tx.CommitAsync(ct);
         return (await GetShiftAsync(shiftId, ct))!;
     }
