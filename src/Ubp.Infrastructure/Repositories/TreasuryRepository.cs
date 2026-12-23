@@ -73,6 +73,15 @@ public partial interface ITreasuryRepository : IShiftGate
             IReadOnlyCollection<Guid> branchIds, bool allBranches, Guid? branchId,
             IReadOnlyCollection<Guid> shiftIds, Guid userId,
             CancellationToken ct = default);
+    /// <summary>معاينة إصلاح تخصيص إيصالات تحصيل تجاوزت صافي السند.</summary>
+    Task<IReadOnlyList<ReceiptAllocationRepairRow>>
+        PreviewReceiptAllocationRepairAsync(
+            IReadOnlyCollection<Guid> branchIds, bool allBranches, Guid? branchId,
+            CancellationToken ct = default);
+    Task<ReceiptAllocationRepairResult> ApplyReceiptAllocationRepairAsync(
+        IReadOnlyCollection<Guid> branchIds, bool allBranches, Guid? branchId,
+        IReadOnlyCollection<Guid> voucherIds, Guid userId,
+        CancellationToken ct = default);
     /// <summary>معاينة إصلاح تخصيص فرق تسويات شراء خدمة أخرى القديمة — 0323.</summary>
     Task<IReadOnlyList<SettlementDifferenceRepairRow>>
         PreviewSettlementDifferenceRepairAsync(

@@ -37,6 +37,17 @@ public sealed partial class ReviewAdjustmentRepository : IReviewAdjustmentReposi
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        // تعديل المراجعة لشفت مغلق مراجعته معلقة فقط؛ المعتمد نهائياً
+        // لا يُسجَّل عليه تعديل ولا تُمسّ لقطته.
+        var shiftState = await connection.QuerySingleOrDefaultAsync<(
+            string Status, string ReviewStatus)>(new CommandDefinition("""
+            SELECT status AS Status, review_status AS ReviewStatus
+            FROM cashier_shifts WHERE id = @shiftId FOR UPDATE
+            """, new { shiftId = input.ShiftId }, tx, cancellationToken: ct));
+        if (shiftState.Status != ShiftStatuses.Closed ||
+            shiftState.ReviewStatus != ShiftReviewStatuses.Pending)
+            throw new ValidationAppException("validation.shift_edit_locked");
+
         input.LineId ??= await ResolveLineAsync(connection, tx, input.EntityType, input.EntityId, ct);
         var oldText = await ReadOldTextAsync(connection, tx, input, ct);
         decimal diffAmount = 0, diffQuantity = 0;
@@ -155,6 +166,11 @@ public sealed partial class ReviewAdjustmentRepository : IReviewAdjustmentReposi
     public static async Task ApplyPendingCoreAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid shiftId, Guid userId, CancellationToken ct = default)
     {
+        // تعديل سند مرحّل أثناء اعتماد المراجعة داخل معاملتها فقط —
+        // نفس استثناء حارس السند المرحّل في تعديل بيانات الشفت (0349).
+        await connection.ExecuteAsync(new CommandDefinition(
+            "SELECT set_config('app.shift_edit', 'on', true)", transaction: tx,
+            cancellationToken: ct));
         var pending = (await connection.QueryAsync<(Guid Id, string EntityType, Guid EntityId,
             Guid? LineId, string Field, string? NewValue)>(new CommandDefinition("""
             SELECT id AS Id, entity_type AS EntityType, entity_id AS EntityId, line_id AS LineId,
@@ -213,8 +229,8 @@ public sealed partial class ReviewAdjustmentRepository : IReviewAdjustmentReposi
                  supplier_id, branch_id, entry_date)
             VALUES (@id1, @entryId, 1, @debit, @description, @amount, 0, @customerId,
                     @supplierId, @branchId, @date),
-                   (@id2, @entryId, 2, @credit, @description, 0, @amount, NULL, NULL,
-                    @branchId, @date)
+                   (@id2, @entryId, 2, @credit, @description, 0, @amount, @customerId,
+                    @supplierId, @branchId, @date)
             """, new { id1 = Guid.CreateVersion7(), id2 = Guid.CreateVersion7(), entryId,
                 debit = debitAccount, credit = creditAccount, description, amount, customerId,
                 supplierId, branchId, date = date.Date }, tx, cancellationToken: ct));

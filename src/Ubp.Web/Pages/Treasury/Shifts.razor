@@ -37,6 +37,14 @@ else
                     @T.T("treasury.doctor_repair")
                 </MudButton>
             }
+            @if (Can(ActionCodes.RepairReceiptAllocations))
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                           StartIcon="@Icons.Material.Filled.FactCheck"
+                           OnClick="RepairReceiptAllocationsAsync">
+                    @T.T("treasury.receipt_allocation_repair")
+                </MudButton>
+            }
             @if (Can(ActionCodes.Open))
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
@@ -261,6 +269,15 @@ else
     {
         await Dialogs.ShowAsync<ExternalDoctorSettlementRepairDialog>(
             T.T("treasury.doctor_repair"),
+            new DialogParameters { ["DefaultBranchId"] = _branchId },
+            new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true });
+        await RunAsync(ReloadAsync);
+    }
+
+    private async Task RepairReceiptAllocationsAsync()
+    {
+        await Dialogs.ShowAsync<ReceiptAllocationRepairDialog>(
+            T.T("treasury.receipt_allocation_repair"),
             new DialogParameters { ["DefaultBranchId"] = _branchId },
             new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true });
         await RunAsync(ReloadAsync);

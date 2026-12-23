@@ -74,8 +74,11 @@ public sealed partial class TreasuryRepository
                          FROM vouchers v
                          WHERE v.branch_id = s.branch_id AND v.voucher_type = 'receipt'
                            AND v.status <> 'cancelled'
-                           AND v.created_at >= s.opened_at
-                           AND (s.closed_at IS NULL OR v.created_at <= s.closed_at)), 0)
+                           AND ((v.created_at >= s.opened_at
+                                 AND (s.closed_at IS NULL
+                                      OR v.created_at <= s.closed_at))
+                                OR (v.shift_id = s.id
+                                    AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))), 0)
                    -- تحصيلات جلسات الموظفين (على حساب الموظف، ليست نقدية) تُضاف لإجمالي
                    -- التحصيلات بجانب تحصيلات الخزائن — 0280.
                    + COALESCE((SELECT SUM(es.total_amount) FROM employee_sessions es

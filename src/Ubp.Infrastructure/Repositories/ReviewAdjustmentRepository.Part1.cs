@@ -141,10 +141,13 @@ public sealed partial class ReviewAdjustmentRepository
         if (lineId is null || field != ReviewAdjustmentRules.Amount) return null;
         var line = await connection.QuerySingleOrDefaultAsync<(Guid VoucherId, Guid BranchId,
             string? DocNo, string VoucherType, string? PartyType, Guid? PartyId, Guid TreasuryId,
-            decimal Amount)>(new CommandDefinition("""
+            decimal Amount, decimal TotalAmount, decimal FeeTotal,
+            decimal ProviderFeeTotal)>(new CommandDefinition("""
             SELECT v.id AS VoucherId, v.branch_id AS BranchId, v.doc_no AS DocNo,
                    v.voucher_type AS VoucherType, v.party_type::text AS PartyType,
-                   v.party_id AS PartyId, v.treasury_id AS TreasuryId, l.amount AS Amount
+                   v.party_id AS PartyId, v.treasury_id AS TreasuryId, l.amount AS Amount,
+                   v.total_amount AS TotalAmount, v.fee_total AS FeeTotal,
+                   v.provider_fee_total AS ProviderFeeTotal
             FROM voucher_lines l JOIN vouchers v ON v.id = l.voucher_id
             WHERE l.id = @id FOR UPDATE OF l
             """, new { id = lineId }, tx, cancellationToken: ct));
@@ -152,16 +155,33 @@ public sealed partial class ReviewAdjustmentRepository
 
         var amount = ParseDec(newValue);
         if (amount <= 0) return null;
+        await VoucherAllocationCap.EnsureNotInApprovedShiftAsync(connection, tx,
+            line.VoucherId, ct);
         await connection.ExecuteAsync(new CommandDefinition(
             "UPDATE voucher_lines SET amount = @amount WHERE id = @id",
             new { amount, id = lineId }, tx, cancellationToken: ct));
-        await connection.ExecuteAsync(new CommandDefinition("""
-            UPDATE vouchers SET total_amount = COALESCE(
-                (SELECT SUM(amount) FROM voucher_lines WHERE voucher_id = @voucherId), 0)
-            WHERE id = @voucherId
-            """, new { voucherId = line.VoucherId }, tx, cancellationToken: ct));
 
-        var delta = amount - line.Amount;
+        // العمولتان تُعاد حسابهما بنفس معادلتي الإنشاء ونسب الخزينة
+        // الحالية، والتخصيص يتحرك مع الصافي وبسقفه — كما في تعديل
+        // بيانات الشفت تماماً. الاعتماد نفسه سيرحّل العمولتين
+        // المجمّعتين بعد هذا بالقيم الجديدة فلا قيد فرق منفصل لهما.
+        var recalculated = await ShiftEditRepository.RecalculateVoucherFeesAsync(
+            connection, tx, line.VoucherId, line.TreasuryId,
+            new ShiftEditRepository.VoucherFeeState(line.TotalAmount, line.FeeTotal,
+                line.ProviderFeeTotal),
+            moveToTreasuryMethod: false, ct);
+        if (recalculated is null)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE vouchers SET total_amount = COALESCE(
+                    (SELECT SUM(amount) FROM voucher_lines WHERE voucher_id = @voucherId), 0)
+                WHERE id = @voucherId
+                """, new { voucherId = line.VoucherId }, tx, cancellationToken: ct));
+
+        // قيد الفرق بصافي التحصيل (المبلغ − عمولة العميلة)، لأن قيد
+        // التحصيل الأصلي على الخزينة/الدفعات كان بالصافي.
+        var delta = recalculated is { } current
+            ? (current.Total - current.Fee) - (line.TotalAmount - line.FeeTotal)
+            : amount - line.Amount;
         if (delta == 0) return null;
         var treasury = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
             "SELECT account_id FROM treasuries WHERE id = @id", new { id = line.TreasuryId }, tx,

@@ -270,6 +270,8 @@ public static class ActionCodes
     /// <summary>إصلاح تخصيص فرق تسويات شراء خدمة أخرى القديمة — 0323.</summary>
     public const string RepairSettlementDifference =
         "REPAIR_SETTLEMENT_DIFFERENCE";
+    /// <summary>إصلاح تخصيص إيصالات تحصيل قديمة تجاوزت صافي السند — صلاحية مستقلة لا تُمنح افتراضياً.</summary>
+    public const string RepairReceiptAllocations = "REPAIR_RECEIPT_ALLOCATIONS";
     /// <summary>عرض موظفي الإدارة العليا المحجوبين — صلاحية مستقلة لا تُمنح افتراضياً — 0326.</summary>
     public const string ViewSeniorManagement = "VIEW_SENIOR_MANAGEMENT";
     /// <summary>إظهار الخلايا الافتراضية غير المعلّمة في أزرار المصروفات المخصصة — 0335.</summary>

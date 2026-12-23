@@ -85,9 +85,12 @@ public sealed partial class OperatingExpenseRepository
                     AND (e.status = 'draft' OR (NOT @journalDraftOnly AND e.status = 'posted'))
                     AND e.created_at > @from
                     AND (@until::timestamptz IS NULL OR e.created_at < @until::timestamptz)
+                    -- قيد فرق تعديل مستند ممثَّل أصلاً بحركة مستنده
+                    -- المعدَّلة (سند/مصروف/سلفة/تسليم/تسوية)، فإدخاله
+                    -- هنا خصم/إضافة مزدوجة لفرق التعديل نفسه.
                     AND e.source_type NOT IN ('voucher', 'operating_expense',
                         'employee_advance', 'cash_handover', 'clearing_settlement',
-                        'cash_shift')), 0)
+                        'cash_shift', 'review_adjustment')), 0)
               - CASE WHEN @includeVouchers THEN COALESCE((SELECT SUM(h.amount + h.commission_amount)
                   FROM cash_handovers h
                   WHERE h.treasury_id = @treasuryId AND h.branch_id = @branchId
@@ -250,6 +253,34 @@ public sealed partial class OperatingExpenseRepository
                 ["treasury"] = name,
                 ["available"] = available.ToString("N2"),
                 ["required"] = total.ToString("N2")
+            });
+    }
+
+    /// <summary>
+    /// حارس الخزينة عند تعديل سند داخل شفت مفتوح: بعد تطبيق التعديل
+    /// داخل معاملته يُعاد حساب متاح الخزينة بنفس معادلة الحارس، فإن
+    /// صار سالباً بسبب التعديل (نقص وارد أو زيادة صادر بأكثر من
+    /// المتاح قبل التعديل) يُرفض التعديل كله ويتراجع. تعديل يحسّن
+    /// متاحاً سالباً أصلاً لا يُرفض لمجرد بقائه سالباً.
+    /// </summary>
+    internal static async Task EnsureAvailableAfterEditAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid treasuryId,
+        Guid branchId, decimal outflowDelta, CancellationToken ct)
+    {
+        if (outflowDelta <= 0) return;
+        await LockTreasuryRowAsync(connection, tx, treasuryId, ct);
+        var availableAfter = (await CashAvailableBreakdownAsync(connection, tx,
+            treasuryId, branchId, null, ct)).Available;
+        if (availableAfter >= 0) return;
+        var name = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+            "SELECT name_ar FROM treasuries WHERE id = @id", new { id = treasuryId }, tx,
+            cancellationToken: ct)) ?? "";
+        throw new ValidationAppException("validation.expense_treasury_balance",
+            new Dictionary<string, string>
+            {
+                ["treasury"] = name,
+                ["available"] = (availableAfter + outflowDelta).ToString("N2"),
+                ["required"] = outflowDelta.ToString("N2")
             });
     }
 

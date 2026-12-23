@@ -148,43 +148,9 @@ public sealed partial class TreasuryRepository
         };
     }
 
-    private static async Task RefreshDoctorRepairSnapshotsAsync(
+    private static Task RefreshDoctorRepairSnapshotsAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, ShiftRow shift,
-        Guid userId, CancellationToken ct)
-    {
-        var rows = await LoadShiftServiceLinesAsync(connection, tx, shift.Id,
-            shift.BranchId, shift.OpenedAt, shift.ClosedAt, ct);
-        foreach (var row in rows)
-            await connection.ExecuteAsync(new CommandDefinition("""
-                INSERT INTO shift_service_status
-                    (shift_id, booking_line_id, booking_id, customer_name, item_name,
-                     employee_name, purchase_date, remaining_qty, unit_price,
-                     remaining_value, due_amount, is_paid, frozen_by)
-                VALUES (@shiftId, @bookingLineId, @bookingId, @customerName, @itemName,
-                        @employeeName, @purchaseDate, @remainingQty, @unitPrice,
-                        @remainingValue, @dueAmount, @isPaid, @userId)
-                ON CONFLICT (shift_id, booking_line_id) DO UPDATE
-                SET due_amount = EXCLUDED.due_amount, is_paid = EXCLUDED.is_paid,
-                    remaining_qty = EXCLUDED.remaining_qty,
-                    remaining_value = EXCLUDED.remaining_value,
-                    frozen_by = EXCLUDED.frozen_by
-                """, new
-            {
-                shiftId = shift.Id, bookingLineId = row.BookingLineId,
-                bookingId = row.BookingId, customerName = row.CustomerName,
-                itemName = row.ItemName, employeeName = row.EmployeeName,
-                purchaseDate = row.PurchaseDate, remainingQty = row.RemainingQty,
-                unitPrice = row.UnitPrice, remainingValue = row.RemainingValue,
-                dueAmount = row.DueAmount, isPaid = row.IsPaid, userId
-            }, tx, cancellationToken: ct));
-
-        await connection.ExecuteAsync(new CommandDefinition("""
-            UPDATE shift_customer_balance_snapshots SET is_current = false
-            WHERE shift_id = @shiftId AND is_current
-            """, new { shiftId = shift.Id }, tx, cancellationToken: ct));
-        await CaptureShiftBalanceSnapshotAsync(connection, tx, shift.Id,
-            shift.BranchId, shift.OpenedAt,
-            shift.ClosedAt ?? DateTimeOffset.UtcNow, shift.ClosedAt, userId,
-            "repair", ct);
-    }
+        Guid userId, CancellationToken ct) =>
+        RefreshShiftServiceAndBalanceSnapshotsAsync(connection, tx, shift,
+            userId, "repair", ct);
 }

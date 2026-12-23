@@ -318,13 +318,19 @@ public sealed partial class TreasuryRepository
               -- سند صرف المصروف التشغيلي يُستبعد عند احتساب المستند نفسه (0227).
               AND (NOT @countExpenseDocuments
                    OR NOT EXISTS (SELECT 1 FROM operating_expenses o WHERE o.voucher_id = v.id))
-              AND v.created_at >= @openedAt
-              AND (@until::timestamptz IS NULL OR v.created_at <= @until::timestamptz)
-              -- سند مربوط بشفت آخر لا يدخل حركة هذا الشفت ولو أُنشئ
-              -- أثناءه: ترحيل مصروفات شفت سابق عند اعتماد مراجعته ينشئ
-              -- سند صرفه بتوقيت الاعتماد، والنقد خرج واتعدّ في شفته
-              -- الأصلي فخصمه هنا خصم مزدوج من متاح الشفت المفتوح.
-              AND (v.shift_id IS NULL OR v.shift_id = @shiftId)
+              AND ((v.created_at >= @openedAt
+                    AND (@until::timestamptz IS NULL
+                         OR v.created_at <= @until::timestamptz)
+                    -- سند مربوط بشفت آخر لا يدخل حركة هذا الشفت ولو أُنشئ
+                    -- أثناءه: ترحيل مصروفات شفت سابق عند اعتماد مراجعته ينشئ
+                    -- سند صرفه بتوقيت الاعتماد، والنقد خرج واتعدّ في شفته
+                    -- الأصلي فخصمه هنا خصم مزدوج من متاح الشفت المفتوح.
+                    AND (v.shift_id IS NULL OR v.shift_id = @shiftId))
+                   -- عكس/معدّل تعديل إيصال POS أثناء مراجعة هذا الشفت:
+                   -- أُنشئ بعد إغلاقه ومربوط به، فيدخل حركته حتى يعكس
+                   -- المتوقع والفرق الرقم المعدَّل لا الأصلي.
+                   OR (v.shift_id = @shiftId
+                       AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
               AND (v.treasury_id = @treasuryId OR v.to_treasury_id = @treasuryId)
             """, new { treasuryId, branchId, shiftId, openedAt, until,
                 countExpenseDocuments }, tx, cancellationToken: ct));

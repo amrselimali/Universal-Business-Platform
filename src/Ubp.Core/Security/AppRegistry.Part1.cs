@@ -213,7 +213,8 @@ public static partial class AppRegistry
             new[] { A(ActionCodes.View), A(ActionCodes.Edit), A(ActionCodes.Open),
                     A(ActionCodes.Close), A(ActionCodes.Reopen), A(ActionCodes.Approve),
                     A(ActionCodes.CheckCashAvailability), A(ActionCodes.Audit),
-                    A(ActionCodes.RepairExternalDoctorSettlements) },
+                    A(ActionCodes.RepairExternalDoctorSettlements),
+                    A(ActionCodes.RepairReceiptAllocations) },
             "treasury.shifts"),
 
         new(ScreenCodes.TreasuryReconciliation, "/treasury/reconciliation", "SwapHoriz",

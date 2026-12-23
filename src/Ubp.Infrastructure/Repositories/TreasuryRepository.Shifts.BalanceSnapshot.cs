@@ -197,6 +197,8 @@ public sealed partial class TreasuryRepository
                        CASE WHEN h.source = 'legacy_first_open'
                             THEN 'legacy_snapshot'
                             WHEN h.source = 'repair' THEN 'repair_snapshot'
+                            WHEN h.source = 'review_edit'
+                                THEN 'review_edit_snapshot'
                             ELSE 'close_snapshot' END AS Source,
                        h.generation AS Generation,
                        h.shift_closed_at AS ShiftClosedAt,

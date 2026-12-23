@@ -32,7 +32,8 @@ public sealed partial class ShiftEditRepository
         var result = input.EntityType switch
         {
             "booking" => await DeleteBookingLineAsync(connection, tx, input, ct),
-            "voucher" => await DeleteVoucherLineAsync(connection, tx, input, ct),
+            "voucher" => await DeleteVoucherLineAsync(connection, tx, input, userId,
+                s.Status == ShiftStatuses.Open, ct),
             "operating_expense" => await DeleteExpenseLineAsync(connection, tx, input, ct),
             "commercial_document" => await DeleteCommercialLineAsync(connection, tx, input, ct),
             "service_transfer" => await DeleteTransferLineAsync(connection, tx, input, ct),
@@ -47,8 +48,12 @@ public sealed partial class ShiftEditRepository
             _ => throw new ValidationAppException("validation.review_field_not_editable")
         };
         if (result.Deleted)
+        {
+            await _treasury.RecalculateExternalDoctorAllocationAsync(connection, tx,
+                input.ShiftId, userId, ct);
             await RefreshReportSnapshotAsync(connection, tx, input.ShiftId,
                 input.EntityType, "حذف", userId, ct);
+        }
         await tx.CommitAsync(ct);
         return result;
     }
@@ -208,9 +213,9 @@ public sealed partial class ShiftEditRepository
     }
 
     /// <summary>حذف سطر إيصال/سند: المسودة فقط، وبلا ارتباط بتسوية حساب عميل.</summary>
-    private static async Task<ShiftLineDeleteResult> DeleteVoucherLineAsync(
+    private async Task<ShiftLineDeleteResult> DeleteVoucherLineAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, ShiftLineDeleteInput input,
-        CancellationToken ct)
+        Guid userId, bool shiftOpen, CancellationToken ct)
     {
         if (input.LineId is not { } lineId)
             throw new ValidationAppException("validation.required_fields");
@@ -219,11 +224,15 @@ public sealed partial class ShiftEditRepository
             SELECT v.id AS Id, v.status AS Status, v.journal_entry_id AS JournalEntryId,
                    v.treasury_id AS TreasuryId, v.total_amount AS TotalAmount,
                    v.fee_total AS FeeTotal, v.provider_fee_total AS ProviderFeeTotal,
+                   v.branch_id AS BranchId, v.voucher_type AS VoucherType,
+                   v.shift_id AS ShiftId, v.to_treasury_id AS ToTreasuryId,
                    EXISTS (SELECT 1 FROM customer_account_settlements bs
                            WHERE bs.voucher_id = v.id) AS IsSettlement
             FROM vouchers v WHERE v.id = @id FOR UPDATE
             """, new { id = input.DocId }, tx, cancellationToken: ct));
         if (doc is null) throw new NotFoundAppException();
+        await VoucherAllocationCap.EnsureNotInApprovedShiftAsync(connection, tx,
+            input.DocId, ct);
         if (doc.Status != "draft")
             throw new ValidationAppException("validation.shift_delete_not_draft");
         if (doc.IsSettlement)
@@ -264,6 +273,36 @@ public sealed partial class ShiftEditRepository
                     (SELECT SUM(amount) FROM voucher_lines WHERE voucher_id = @id), 0)
                 WHERE id = @id
                 """, new { id = input.DocId }, tx, cancellationToken: ct));
+        if (shiftOpen)
+        {
+            var current = await connection.QuerySingleAsync<(decimal Total, decimal Fee,
+                decimal ProviderFee)>(new CommandDefinition("""
+                SELECT total_amount AS Total, fee_total AS Fee,
+                       provider_fee_total AS ProviderFee
+                FROM vouchers WHERE id = @id
+                """, new { id = input.DocId }, tx, cancellationToken: ct));
+            decimal Effect(decimal total, decimal fee, decimal providerFee, bool to) =>
+                doc.VoucherType switch
+                {
+                    VoucherTypes.Receipt => total - providerFee,
+                    VoucherTypes.Transfer => to ? total : -(total + fee),
+                    _ => -total
+                };
+            await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                connection, tx, doc.TreasuryId, doc.BranchId,
+                Effect(doc.TotalAmount, doc.FeeTotal, doc.ProviderFeeTotal, false) -
+                Effect(current.Total, current.Fee, current.ProviderFee, false), ct);
+            if (doc.ToTreasuryId is { } toTreasuryId)
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, toTreasuryId, doc.BranchId,
+                    Effect(doc.TotalAmount, doc.FeeTotal, doc.ProviderFeeTotal, true) -
+                    Effect(current.Total, current.Fee, current.ProviderFee, true), ct);
+        }
+        await _treasury.RecalculateExternalDoctorAllocationAsync(connection, tx,
+            input.ShiftId, userId, ct);
+        if (doc.ShiftId is { } voucherShiftId && voucherShiftId != input.ShiftId)
+            await _treasury.RecalculateExternalDoctorAllocationAsync(connection, tx,
+                voucherShiftId, userId, ct);
         return new ShiftLineDeleteResult { Deleted = true };
     }
 
@@ -279,6 +318,9 @@ public sealed partial class ShiftEditRepository
             FROM booking_settlements WHERE refund_voucher_id = @id
             UNION ALL SELECT 'تسويات حساب', count(*)::int, 0::numeric
             FROM customer_account_settlements WHERE voucher_id = @id
+            UNION ALL SELECT 'تخصيصات فواتير', count(*)::int,
+                   COALESCE(SUM(amount), 0)::numeric
+            FROM document_allocations WHERE source_voucher_id = @id
             """, new { id = voucherId }, tx, cancellationToken: ct)))
             .Where(r => r.Count > 0)
             .Select(DeleteLinkRow.ToText)

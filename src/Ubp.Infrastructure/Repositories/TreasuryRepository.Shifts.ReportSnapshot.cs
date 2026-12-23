@@ -135,6 +135,85 @@ public sealed partial class TreasuryRepository
     }
 
     /// <summary>
+    /// تجديد حالة سداد الخدمات والمستحق ولقطة رصيد عملاء التقرير من
+    /// المستندات الحية — لشفت مغلق مراجعته معلقة فقط، داخل معاملة
+    /// التعديل/الاعتماد نفسها وقبل التقاط لقطة التقرير، حتى لا تعرض
+    /// اللقطة الجديدة حالة سداد أو رصيد عميلة من لحظة الإغلاق بعد
+    /// تعديل إيصالها. الشفت المفتوح حي أصلاً، والمعتمد نهائياً لا
+    /// يُمسّ لا هو ولا لقطاته.
+    /// </summary>
+    private async Task RefreshPendingReviewServiceAndBalanceAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, ShiftRow row,
+        Guid userId, CancellationToken ct)
+    {
+        if (row.Status != ShiftStatuses.Closed ||
+            row.ReviewStatus != ShiftReviewStatuses.Pending) return;
+        await RefreshShiftServiceAndBalanceSnapshotsAsync(connection, tx, row,
+            userId, "review_edit", ct);
+    }
+
+    /// <summary>
+    /// إعادة كتابة لقطتي حالة السداد ورصيد العملاء من الحساب الحي
+    /// نفسه: سطور الخدمة الحالية تُحدَّث/تُضاف والسطور التي خرجت من
+    /// خدمات الشفت تُحذف من اللقطة، ورصيد العملاء جيل جديد حالي
+    /// والجيل السابق محفوظ غير حالي.
+    /// </summary>
+    private static async Task RefreshShiftServiceAndBalanceSnapshotsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, ShiftRow shift,
+        Guid userId, string balanceSource, CancellationToken ct)
+    {
+        var rows = await LoadShiftServiceLinesAsync(connection, tx, shift.Id,
+            shift.BranchId, shift.OpenedAt, shift.ClosedAt, ct);
+        foreach (var row in rows)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO shift_service_status
+                    (shift_id, booking_line_id, booking_id, customer_name, item_name,
+                     employee_name, purchase_date, remaining_qty, unit_price,
+                     remaining_value, due_amount, is_paid, frozen_by)
+                VALUES (@shiftId, @bookingLineId, @bookingId, @customerName, @itemName,
+                        @employeeName, @purchaseDate, @remainingQty, @unitPrice,
+                        @remainingValue, @dueAmount, @isPaid, @userId)
+                ON CONFLICT (shift_id, booking_line_id) DO UPDATE
+                SET booking_id = EXCLUDED.booking_id,
+                    customer_name = EXCLUDED.customer_name,
+                    item_name = EXCLUDED.item_name,
+                    employee_name = EXCLUDED.employee_name,
+                    purchase_date = EXCLUDED.purchase_date,
+                    remaining_qty = EXCLUDED.remaining_qty,
+                    unit_price = EXCLUDED.unit_price,
+                    remaining_value = EXCLUDED.remaining_value,
+                    due_amount = EXCLUDED.due_amount, is_paid = EXCLUDED.is_paid,
+                    frozen_by = EXCLUDED.frozen_by
+                """, new
+            {
+                shiftId = shift.Id, bookingLineId = row.BookingLineId,
+                bookingId = row.BookingId, customerName = row.CustomerName,
+                itemName = row.ItemName, employeeName = row.EmployeeName,
+                purchaseDate = row.PurchaseDate, remainingQty = row.RemainingQty,
+                unitPrice = row.UnitPrice, remainingValue = row.RemainingValue,
+                dueAmount = row.DueAmount, isPaid = row.IsPaid, userId
+            }, tx, cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition("""
+            DELETE FROM shift_service_status
+            WHERE shift_id = @shiftId
+              AND NOT (booking_line_id = ANY(@lineIds::uuid[]))
+            """, new
+        {
+            shiftId = shift.Id,
+            lineIds = rows.Select(r => r.BookingLineId).ToArray()
+        }, tx, cancellationToken: ct));
+
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE shift_customer_balance_snapshots SET is_current = false
+            WHERE shift_id = @shiftId AND is_current
+            """, new { shiftId = shift.Id }, tx, cancellationToken: ct));
+        await CaptureShiftBalanceSnapshotAsync(connection, tx, shift.Id,
+            shift.BranchId, shift.OpenedAt,
+            shift.ClosedAt ?? DateTimeOffset.UtcNow, shift.ClosedAt, userId,
+            balanceSource, ct);
+    }
+
+    /// <summary>
     /// بعد تعديل أو حذف ناجح من «تعديل بيانات الشفت» لشفت مغلق مراجعته
     /// معلقة: جيل جديد موثق من اللقطة داخل معاملة التعديل نفسها، حتى
     /// يطابق التقرير المعروض المستندات الحية التي سيراجعها المحاسب،
@@ -152,6 +231,10 @@ public sealed partial class TreasuryRepository
             ?? throw new NotFoundAppException();
         if (row.Status != ShiftStatuses.Closed ||
             row.ReviewStatus != ShiftReviewStatuses.Pending) return;
+        // حالة السداد والمستحق ورصيد العميلة تتجدد قبل لقطة التقرير،
+        // وإلا حملت اللقطة الجديدة أرقام لحظة الإغلاق.
+        await RefreshPendingReviewServiceAndBalanceAsync(connection, tx, row,
+            userId, ct);
         var hasCurrent = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS (SELECT 1 FROM shift_report_snapshots
                            WHERE shift_id = @shiftId AND is_current)

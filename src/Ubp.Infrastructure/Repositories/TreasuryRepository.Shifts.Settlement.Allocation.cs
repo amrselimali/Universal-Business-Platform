@@ -276,6 +276,41 @@ public sealed partial class TreasuryRepository
         return (plan.Lines.Count, plan.Allocatable);
     }
 
+    /// <summary>
+    /// إعادة حساب تخصيص وإغلاق حصة الدكتور الخارجي بعد تعديل إيصال
+    /// (تعديل بيانات الشفت/تعديل مراجعة/إصلاح تخصيص): نفس خطة الإغلاق
+    /// على الأرقام المعدَّلة، فتُخصَّص المصادر غير المخصصة وتُضبط
+    /// حصة الإغلاق زيادة ونقصاً. شفت معتمد نهائياً لا يُمسّ، وشفت
+    /// مفتوح بلا تخصيص/إغلاق قائم بعد يبقى لإغلاقه كما كان.
+    /// </summary>
+    internal async Task RecalculateExternalDoctorAllocationAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid shiftId,
+        Guid userId, CancellationToken ct)
+    {
+        var shift = await connection.QuerySingleOrDefaultAsync<ShiftRow>(
+            new CommandDefinition(ShiftSelect + " WHERE s.id = @shiftId",
+                new { shiftId }, tx, cancellationToken: ct));
+        if (shift is null || shift.ShiftType != ShiftTypes.ExternalDoctor ||
+            shift.ExternalDoctorCustomerId is not { } customerId ||
+            shift.ReviewStatus == ShiftReviewStatuses.Reviewed) return;
+        if (shift.Status == ShiftStatuses.Open)
+        {
+            var hasExisting = await connection.ExecuteScalarAsync<bool>(
+                new CommandDefinition("""
+                    SELECT EXISTS (SELECT 1 FROM external_doctor_booking_closures
+                                   WHERE shift_id = @shiftId)
+                        OR EXISTS (SELECT 1 FROM booking_payments
+                                   WHERE source_shift_id = @shiftId)
+                    """, new { shiftId }, tx, cancellationToken: ct));
+            if (!hasExisting) return;
+        }
+        var plan = await BuildDoctorAllocationPlanAsync(connection, tx, shift,
+            customerId, ct);
+        if (!plan.SettlementVoucherInvalid)
+            await ApplyDoctorAllocationPlanAsync(connection, tx, shift, plan,
+                userId, ct);
+    }
+
     /// <summary>تخصيص عند إغلاق شفت الدكتور، قبل لقطتي حالة السداد والرصيد.</summary>
     private static async Task AllocateExternalDoctorSettlementAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, ShiftRow shift,

@@ -101,7 +101,52 @@ public sealed partial class PosRepository
             WHERE id = @id AND status IN ('draft', 'posted')
             """, new { id, userId }, tx, cancellationToken: ct));
 
-        await ReallocateBookingPaymentsAsync(connection, tx, id, adjustedId, input, userId, ct);
+        await ReallocateBookingPaymentsAsync(connection, tx, id, adjustedId, input, ct);
+        // حارس الخزينة إن كان التعديل داخل شفت مفتوح: نقص الوارد أو
+        // نقل الإيصال لخزينة أخرى بأكثر من متاح خزينة الأصل يرفض
+        // التعديل كله. أثناء المراجعة النقد معدود فلا حارس.
+        var targetIsOpen = targetShiftId is { } targetId && await connection
+            .ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM cashier_shifts
+                               WHERE id = @targetId AND status = 'open')
+                """, new { targetId }, tx, cancellationToken: ct));
+        if (targetIsOpen)
+        {
+            var oldEffect = original.TotalAmount - original.ProviderFeeTotal;
+            var newEffect = input.Amount - providerFee;
+            if (input.TreasuryId == original.TreasuryId)
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, original.TreasuryId, original.BranchId,
+                    oldEffect - newEffect, ct);
+            else
+            {
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, original.TreasuryId, original.BranchId,
+                    oldEffect, ct);
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, input.TreasuryId, original.BranchId,
+                    -newEffect, ct);
+            }
+        }
+
+        var treasuryRepo = new TreasuryRepository(_factory);
+        if (targetShiftId is { } doctorTargetId)
+            await treasuryRepo.RecalculateExternalDoctorAllocationAsync(connection, tx,
+                doctorTargetId, userId, ct);
+        if (original.ShiftId is { } originalShiftId &&
+            originalShiftId != targetShiftId)
+            await treasuryRepo.RecalculateExternalDoctorAllocationAsync(connection, tx,
+                originalShiftId, userId, ct);
+        // لقطة شفت المراجعة المعلقة تتجدد (حالة سداد ومستحق ورصيد
+        // عميلة وتقرير)؛ المعتمد نهائياً لا يُمسّ.
+        if (targetShiftId is { } snapshotTargetId)
+            await treasuryRepo.CaptureReviewEditReportSnapshotAsync(connection, tx,
+                snapshotTargetId, "تعديل إيصال POS أثناء المراجعة", userId, ct);
+        if (original.ShiftId is { } snapshotOriginalId &&
+            snapshotOriginalId != targetShiftId)
+            await treasuryRepo.CaptureReviewEditReportSnapshotAsync(connection, tx,
+                snapshotOriginalId, "تعديل إيصال POS أثناء المراجعة", userId, ct);
+
         await tx.CommitAsync(ct);
         return new ReceiptEditResult
         {

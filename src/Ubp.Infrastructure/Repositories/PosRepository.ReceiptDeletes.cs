@@ -20,15 +20,37 @@ public sealed partial class PosRepository
 
         if (original.Status == VoucherStatuses.Draft)
         {
-            await connection.ExecuteAsync(new CommandDefinition(
-                "DELETE FROM booking_payments WHERE voucher_id = @id", new { id }, tx,
-                cancellationToken: ct));
+            // حارس الخزينة إن كانت المسودة محسوبة في حركة الشفت
+            // المفتوح: حذفها ينقص الوارد، فلا يتجاوز متاح الخزينة.
+            var countsInOpen = await connection.ExecuteScalarAsync<bool>(
+                new CommandDefinition("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM cashier_shifts s
+                        JOIN vouchers v ON v.id = @id
+                        WHERE s.branch_id = v.branch_id AND s.status = 'open'
+                          AND (v.shift_id = s.id
+                               OR (v.shift_id IS NULL
+                                   AND v.created_at >= s.opened_at)))
+                    """, new { id }, tx, cancellationToken: ct));
+            await VoucherAllocationCap.DeleteAllAllocationsAsync(connection, tx, id, ct);
             await DeleteDraftReceiptEntryAsync(connection, tx, id, ct);
             var deleted = await connection.ExecuteAsync(new CommandDefinition(
                 "DELETE FROM vouchers WHERE id = @id AND status = 'draft'", new { id }, tx,
                 cancellationToken: ct));
             if (deleted == 0)
                 throw new ValidationAppException("validation.receipt_not_deletable");
+            if (countsInOpen)
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, original.TreasuryId, original.BranchId,
+                    original.TotalAmount - original.ProviderFeeTotal, ct);
+            var draftTreasury = new TreasuryRepository(_factory);
+            if (original.ShiftId is { } draftShiftId)
+            {
+                await draftTreasury.RecalculateExternalDoctorAllocationAsync(
+                    connection, tx, draftShiftId, userId, ct);
+                await draftTreasury.CaptureReviewEditReportSnapshotAsync(connection,
+                    tx, draftShiftId, "حذف إيصال POS أثناء المراجعة", userId, ct);
+            }
             await tx.CommitAsync(ct);
             return new ReceiptDeleteResult { Deleted = true };
         }
@@ -59,9 +81,32 @@ public sealed partial class PosRepository
                 updated_at = now(), updated_by = @userId
             WHERE id = @id
             """, new { id, userId }, tx, cancellationToken: ct));
-        await connection.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM booking_payments WHERE voucher_id = @id", new { id }, tx,
-            cancellationToken: ct));
+        await VoucherAllocationCap.DeleteAllAllocationsAsync(connection, tx, id, ct);
+
+        var targetIsOpen = targetShiftId is { } targetId && await connection
+            .ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM cashier_shifts
+                               WHERE id = @targetId AND status = 'open')
+                """, new { targetId }, tx, cancellationToken: ct));
+        if (targetIsOpen)
+            await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                connection, tx, original.TreasuryId, original.BranchId,
+                original.TotalAmount - original.ProviderFeeTotal, ct);
+        var treasuryRepo = new TreasuryRepository(_factory);
+        if (targetShiftId is { } doctorTargetId)
+            await treasuryRepo.RecalculateExternalDoctorAllocationAsync(connection, tx,
+                doctorTargetId, userId, ct);
+        if (original.ShiftId is { } originalShiftId &&
+            originalShiftId != targetShiftId)
+            await treasuryRepo.RecalculateExternalDoctorAllocationAsync(connection, tx,
+                originalShiftId, userId, ct);
+        if (targetShiftId is { } snapshotTargetId)
+            await treasuryRepo.CaptureReviewEditReportSnapshotAsync(connection, tx,
+                snapshotTargetId, "حذف إيصال POS أثناء المراجعة", userId, ct);
+        if (original.ShiftId is { } snapshotOriginalId &&
+            snapshotOriginalId != targetShiftId)
+            await treasuryRepo.CaptureReviewEditReportSnapshotAsync(connection, tx,
+                snapshotOriginalId, "حذف إيصال POS أثناء المراجعة", userId, ct);
 
         await tx.CommitAsync(ct);
         return new ReceiptDeleteResult

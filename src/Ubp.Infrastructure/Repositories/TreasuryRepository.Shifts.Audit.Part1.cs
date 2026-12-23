@@ -57,6 +57,16 @@ public sealed partial class TreasuryRepository
             .Where(r => r.AccountId.HasValue)
             .ToDictionary(r => r.Key, r => r.AccountId!.Value, StringComparer.OrdinalIgnoreCase);
 
+        // تعديلات المراجعة تُطبَّق أولاً على المستندات الأصلية (بعد ترحيل
+        // مسودات الشفت حتى يكون قيد فرقها على المرحّل فعلاً، وبصافي
+        // التحصيل وعمولتين معاد حسابهما وتخصيص بسقف الصافي)، ثم يُبنى
+        // عليها فرق العدّ والعمولتان المجمّعتان — لا العكس، وإلا رُحّلا
+        // على أرقام قبل التعديل.
+        await ReviewAdjustmentRepository.ApplyPendingCoreAsync(connection, tx, shiftId,
+            userId, ct);
+        await RecalculateExternalDoctorAllocationAsync(connection, tx, shiftId,
+            userId, ct);
+
         // قبل الاعتماد نبص على الفرق من الحركة الحالية: أي تعديل مسودة أثناء انتظار
         // المراجعة ينعكس على المتوقع والفرق، فلا يُرحَّل فرق قديم ولا يُترك فرق بلا قيد.
         await RefreshDraftCountsForReviewAsync(connection, tx, shift, ct);
@@ -153,8 +163,10 @@ public sealed partial class TreasuryRepository
                  AND v.voucher_type = 'receipt' AND v.status <> 'cancelled'
                  AND NOT v.is_shift_settlement
                  AND NOT EXISTS (SELECT 1 FROM customer_account_settlements bs WHERE bs.voucher_id = v.id)
-                 AND v.created_at >= s.opened_at
-                 AND (s.closed_at IS NULL OR v.created_at <= s.closed_at)
+                 AND ((v.created_at >= s.opened_at
+                       AND (s.closed_at IS NULL OR v.created_at <= s.closed_at))
+                      OR (v.shift_id = s.id
+                          AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
             WHERE c.shift_id = @shiftId AND t.collection_fee_account_id IS NOT NULL
             GROUP BY t.account_id, t.collection_fee_account_id, t.treasury_type
             HAVING ROUND(SUM(v.fee_total), 2) > 0
@@ -183,8 +195,10 @@ public sealed partial class TreasuryRepository
             JOIN vouchers v ON v.branch_id = s.branch_id AND v.treasury_id = t.id
                  AND v.voucher_type = 'receipt' AND v.status <> 'cancelled'
                  AND NOT v.is_shift_settlement
-                 AND v.created_at >= s.opened_at
-                 AND (s.closed_at IS NULL OR v.created_at <= s.closed_at)
+                 AND ((v.created_at >= s.opened_at
+                       AND (s.closed_at IS NULL OR v.created_at <= s.closed_at))
+                      OR (v.shift_id = s.id
+                          AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
             WHERE c.shift_id = @shiftId AND t.provider_fee_account_id IS NOT NULL
             GROUP BY t.account_id, t.provider_fee_account_id, t.treasury_type
             HAVING ROUND(SUM(v.provider_fee_total), 2) > 0
@@ -201,9 +215,6 @@ public sealed partial class TreasuryRepository
                 $"عمولة مزود الخدمة {shift.Code}", feeGl, userId, null, ct, "cash_shift",
                 deferToShift: shift.Id, postImmediately: true);
         }
-
-        // تطبيق تعديلات المراجعة على المستندات الأصلية وإنشاء قيود الفرق (موجب/سالب) — 0084.
-        await ReviewAdjustmentRepository.ApplyPendingCoreAsync(connection, tx, shiftId, userId, ct);
 
         // ترحيل تحويلات الخدمات المسودة داخل الشفت: نقل الكميات والقيد بين حسابَي العميلين (0083).
         var pendingTransfers = await connection.QueryAsync<Guid>(new CommandDefinition("""
@@ -233,6 +244,11 @@ public sealed partial class TreasuryRepository
         // شبكة أمان (0221): ترحيل أي قيود/سندات مسودة متبقية على هذا الشفت — فلا يبقى مسودة
         // في شفت تم اعتماد مراجعته (يشمل ما أُنشئ أثناء نفس الاعتماد أو بسبب فشل جزئي سابق).
         await PostLeftoverShiftDraftsAsync(connection, tx, shiftId, userId, ct);
+
+        // حالة السداد والمستحق ورصيد العميلة على الأرقام بعد تعديلات
+        // المراجعة، قبل تثبيت لقطة الاعتماد النهائية.
+        await RefreshPendingReviewServiceAndBalanceAsync(connection, tx, shift,
+            userId, ct);
 
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE shift_review_items

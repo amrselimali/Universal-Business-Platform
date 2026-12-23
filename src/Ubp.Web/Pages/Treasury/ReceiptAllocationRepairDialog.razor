@@ -1,0 +1,181 @@
+@inject TreasuryService Treasury
+@inject BranchService BranchOptions
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("treasury.receipt_allocation_repair")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+            @T.T("treasury.receipt_allocation_repair_hint")
+        </MudAlert>
+        <MudSelect T="Guid?" Value="_branchId" Label="@T.T("common.branch")"
+                   Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2"
+                   ValueChanged="OnBranchChangedAsync">
+            <MudSelectItem T="Guid?" Value="@((Guid?)null)">
+                @T.T("treasury.doctor_repair_all_branches")
+            </MudSelectItem>
+            @foreach (var branch in _branches)
+            {
+                <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+            }
+        </MudSelect>
+        @if (_loading)
+        {
+            <MudProgressCircular Indeterminate="true" />
+        }
+        else if (_preview.Count == 0)
+        {
+            <MudAlert Severity="Severity.Success" Dense="true">
+                @T.T("treasury.receipt_allocation_repair_none")
+            </MudAlert>
+        }
+        else
+        {
+            <MudTable Items="_preview" Dense="true" Hover="true" Elevation="0"
+                      Class="ubp-table">
+                <HeaderContent>
+                    <MudTh></MudTh>
+                    <MudTh>@T.T("treasury.receipt_allocation_repair_voucher")</MudTh>
+                    <MudTh>@T.T("common.branch")</MudTh>
+                    <MudTh>@T.T("common.customer")</MudTh>
+                    <MudTh>@T.T("treasury.shift_code")</MudTh>
+                    <MudTh Align="Right">@T.T("treasury.receipt_allocation_repair_total")</MudTh>
+                    <MudTh Align="Right">@T.T("treasury.receipt_allocation_repair_fee")</MudTh>
+                    <MudTh Align="Right">@T.T("treasury.receipt_allocation_repair_net")</MudTh>
+                    <MudTh Align="Right">@T.T("treasury.receipt_allocation_repair_before")</MudTh>
+                    <MudTh Align="Right">@T.T("treasury.receipt_allocation_repair_after")</MudTh>
+                    <MudTh Align="Right">@T.T("treasury.receipt_allocation_repair_excess")</MudTh>
+                    <MudTh>@T.T("treasury.doctor_repair_status")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>
+                        <MudCheckBox T="bool" Dense="true" Disabled="@(!context.IsEligible)"
+                                     Value="@_selected.Contains(context.VoucherId)"
+                                     ValueChanged="@(v => Toggle(context, v))" />
+                    </MudTd>
+                    <MudTd><span class="ubp-code">@context.VoucherNo</span></MudTd>
+                    <MudTd>@context.BranchName</MudTd>
+                    <MudTd>@context.CustomerName</MudTd>
+                    <MudTd><span class="ubp-code">@(context.ShiftCode ?? "—")</span></MudTd>
+                    <MudTd Align="Right">@context.TotalAmount.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.FeeTotal.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.NetAmount.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.AllocatedBefore.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.AllocatedAfter.ToString("N2")</MudTd>
+                    <MudTd Align="Right">@context.ExcessAmount.ToString("N2")</MudTd>
+                    <MudTd>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                 Color="@(context.IsEligible ? Color.Success : Color.Warning)">
+                            @T.T("treasury.receipt_allocation_repair_reason_" + context.ReasonCode)
+                        </MudChip>
+                    </MudTd>
+                </RowTemplate>
+                <ChildRowContent>
+                    @if (context.Details.Count > 0)
+                    {
+                        <MudTr>
+                            <td colspan="12">
+                                <MudTable Items="context.Details" Dense="true" Hover="true"
+                                          Elevation="0" Class="ubp-table">
+                                    <HeaderContent>
+                                        <MudTh>@T.T("treasury.receipt_allocation_repair_target")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.receipt_allocation_repair_before")</MudTh>
+                                        <MudTh Align="Right">@T.T("treasury.receipt_allocation_repair_after")</MudTh>
+                                    </HeaderContent>
+                                    <RowTemplate Context="detail">
+                                        <MudTd>
+                                            @T.T("treasury.receipt_allocation_repair_kind_" + detail.Kind)
+                                            <span class="ubp-code">@detail.TargetNo</span>
+                                        </MudTd>
+                                        <MudTd Align="Right">@detail.AmountBefore.ToString("N2")</MudTd>
+                                        <MudTd Align="Right">@detail.AmountAfter.ToString("N2")</MudTd>
+                                    </RowTemplate>
+                                </MudTable>
+                            </td>
+                        </MudTr>
+                    }
+                </ChildRowContent>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ApplyAsync"
+                   Disabled="@(_busy || _loading || _selected.Count == 0)">
+            @T.T("treasury.receipt_allocation_repair_apply")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid? DefaultBranchId { get; set; }
+
+    private Guid? _branchId;
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+    private IReadOnlyList<ReceiptAllocationRepairRow> _preview =
+        Array.Empty<ReceiptAllocationRepairRow>();
+    private readonly HashSet<Guid> _selected = new();
+    private bool _loading;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _branchId = DefaultBranchId;
+        var actor = await UserContext.RequireAsync();
+        _branches = await BranchOptions.EntitledOptionsAsync(actor);
+        await ReloadAsync();
+    }
+
+    private async Task OnBranchChangedAsync(Guid? branchId)
+    {
+        _branchId = branchId;
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _selected.Clear();
+        _loading = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _preview = await Treasury.PreviewReceiptAllocationRepairAsync(
+                actor, _branchId);
+            foreach (var row in _preview.Where(r => r.IsEligible))
+                _selected.Add(row.VoucherId);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void Toggle(ReceiptAllocationRepairRow row, bool selected)
+    {
+        if (selected) _selected.Add(row.VoucherId);
+        else _selected.Remove(row.VoucherId);
+    }
+
+    private async Task ApplyAsync()
+    {
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var result = await Treasury.ApplyReceiptAllocationRepairAsync(
+                actor, _branchId, _selected.ToList());
+            Snackbar.Add(
+                $"{T.T("treasury.receipt_allocation_repair_done")}: " +
+                $"{result.VouchersApplied} — {result.ExcessRemoved:N2}",
+                Severity.Success);
+            await ReloadAsync();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

@@ -175,6 +175,50 @@ public sealed class ExternalDoctorSettlementRepairResult
     public int Exceptions { get; set; }
 }
 
+/// <summary>
+/// صف معاينة إصلاح تخصيص إيصال تحصيل قديم تجاوز مجموع تخصيصاته
+/// (حجوزات وفواتير) صافي السند — يُعرض قبل التنفيذ ولا يُنفَّذ إلا
+/// باختياره، وسند شفت مقفول معتمد نهائياً يظهر غير قابل للإصلاح.
+/// </summary>
+public sealed class ReceiptAllocationRepairRow
+{
+    public Guid VoucherId { get; set; }
+    public string VoucherNo { get; set; } = "";
+    public Guid BranchId { get; set; }
+    public string BranchName { get; set; } = "";
+    public string CustomerName { get; set; } = "";
+    public Guid? ShiftId { get; set; }
+    public string? ShiftCode { get; set; }
+    public decimal TotalAmount { get; set; }
+    public decimal FeeTotal { get; set; }
+    /// <summary>صافي السند = الإجمالي − عمولة العميلة، وهو سقف التخصيص.</summary>
+    public decimal NetAmount { get; set; }
+    public decimal AllocatedBefore { get; set; }
+    public decimal AllocatedAfter { get; set; }
+    public decimal ExcessAmount => AllocatedBefore - AllocatedAfter;
+    public bool IsEligible { get; set; }
+    public string ReasonCode { get; set; } = "";
+    public List<ReceiptAllocationRepairDetail> Details { get; set; } = new();
+}
+
+public sealed class ReceiptAllocationRepairDetail
+{
+    /// <summary>booking أو invoice.</summary>
+    public string Kind { get; set; } = "";
+    public string TargetNo { get; set; } = "";
+    public decimal AmountBefore { get; set; }
+    public decimal AmountAfter { get; set; }
+}
+
+public sealed class ReceiptAllocationRepairResult
+{
+    public int VouchersApplied { get; set; }
+    public decimal AllocatedBefore { get; set; }
+    public decimal AllocatedAfter { get; set; }
+    public decimal ExcessRemoved => AllocatedBefore - AllocatedAfter;
+    public int Exceptions { get; set; }
+}
+
 public sealed class ShiftOpeningBalances
 {
     public Guid BranchId { get; set; }

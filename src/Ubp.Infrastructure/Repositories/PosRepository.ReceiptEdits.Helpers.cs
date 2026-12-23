@@ -71,39 +71,34 @@ public sealed partial class PosRepository
             """, new { voucherId, lineNo, methodId, amount, fee, reference }, tx,
             cancellationToken: ct));
 
+    /// <summary>
+    /// نقل تخصيصات الأصل (حجوزات وفواتير معاً) للإيصال المعدّل بنفس
+    /// دورة العمل الحالية: مجموع التخصيص = صافي المعدّل كاملاً موزعاً
+    /// بنسب التخصيصات الأصلية — فلا يبقى تخصيص فاتورة على الأصل
+    /// المعكوس ولا يتجاوز المجموع الصافي.
+    /// </summary>
     private static async Task ReallocateBookingPaymentsAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid originalId, Guid adjustedId, ReceiptEditInput input,
-        Guid userId, CancellationToken ct)
+        CancellationToken ct)
     {
-        var rows = (await connection.QueryAsync<(Guid BookingId, decimal Amount)>(
+        var allocatedBefore = await connection.ExecuteScalarAsync<decimal>(
             new CommandDefinition("""
-            SELECT booking_id AS BookingId, amount AS Amount
-            FROM booking_payments WHERE voucher_id = @voucherId ORDER BY paid_at, booking_id
-            """, new { voucherId = originalId }, tx, cancellationToken: ct))).ToList();
-        if (rows.Count == 0) return;
-
-        var paid = Math.Max(input.Amount - input.FeeAmount, 0);
-        var originalPaid = rows.Sum(x => x.Amount);
+                SELECT COALESCE((SELECT SUM(amount) FROM booking_payments
+                                 WHERE voucher_id = @originalId), 0)
+                     + COALESCE((SELECT SUM(amount) FROM document_allocations
+                                 WHERE source_voucher_id = @originalId), 0)
+                """, new { originalId }, tx, cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition(
-            "DELETE FROM booking_payments WHERE voucher_id = @voucherId",
-            new { voucherId = originalId }, tx, cancellationToken: ct));
-
-        var remaining = paid;
-        for (var i = 0; i < rows.Count; i++)
-        {
-            var amount = i == rows.Count - 1
-                ? remaining
-                : Math.Round(paid * rows[i].Amount / Math.Max(originalPaid, 1m), 2,
-                    MidpointRounding.AwayFromZero);
-            amount = Math.Min(amount, remaining);
-            remaining = Math.Max(remaining - amount, 0);
-            if (amount <= 0) continue;
-            await connection.ExecuteAsync(new CommandDefinition("""
-                INSERT INTO booking_payments (booking_id, voucher_id, amount, created_by, notes)
-                VALUES (@bookingId, @voucherId, @amount, @userId, 'تعديل إيصال POS')
-                """, new { rows[i].BookingId, voucherId = adjustedId, amount, userId }, tx,
-                cancellationToken: ct));
-        }
+            "UPDATE booking_payments SET voucher_id = @adjustedId WHERE voucher_id = @originalId",
+            new { adjustedId, originalId }, tx, cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE document_allocations SET source_voucher_id = @adjustedId
+            WHERE source_voucher_id = @originalId
+            """, new { adjustedId, originalId }, tx, cancellationToken: ct));
+        // الأساس هو مجموع التخصيص الأصلي حتى يصل المجموع لصافي
+        // المعدّل كاملاً كما كانت دورة تعديل POS، بسقف الصافي نفسه.
+        await VoucherAllocationCap.RescaleAndCapAsync(connection, tx, adjustedId,
+            allocatedBefore, input.Amount - input.FeeAmount, ct);
     }
 
     private sealed class ReceiptEditRow

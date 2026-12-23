@@ -36,7 +36,8 @@ public sealed partial class ShiftEditRepository
 
         var applied = input.EntityType switch
         {
-            "voucher" => await ApplyVoucherAsync(connection, tx, input, userId, ct),
+            "voucher" => await ApplyVoucherAsync(connection, tx, input, userId,
+                s.Status == ShiftStatuses.Open, ct),
             "operating_expense" => await ApplyExpenseAsync(connection, tx, input, userId, ct),
             "employee_advance" => await ApplyEmployeeAdvanceAsync(connection, tx, input, userId, ct),
             "cash_handover" => await ApplyCashHandoverAsync(connection, tx, input, userId, ct),
@@ -51,19 +52,26 @@ public sealed partial class ShiftEditRepository
             _ => throw new ValidationAppException("validation.review_field_not_editable")
         };
         if (applied)
+        {
+            // أي تعديل يمس تنفيذ/حجز شفت دكتور خارجي يعيد حساب تخصيصه
+            // وإغلاق حصته قبل تجديد لقطة المراجعة.
+            await _treasury.RecalculateExternalDoctorAllocationAsync(connection, tx,
+                input.ShiftId, userId, ct);
             await RefreshReportSnapshotAsync(connection, tx, input.ShiftId,
                 input.EntityType, $"تعديل ({input.Field})", userId, ct);
+        }
         await tx.CommitAsync(ct);
         return new ShiftEditOutcome { Applied = applied };
     }
 
-    private static async Task<bool> ApplyVoucherAsync(NpgsqlConnection connection,
-        NpgsqlTransaction tx, ShiftLineEditInput input, Guid userId, CancellationToken ct)
+    private async Task<bool> ApplyVoucherAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, ShiftLineEditInput input, Guid userId, bool shiftOpen,
+        CancellationToken ct)
     {
         var doc = await connection.QuerySingleOrDefaultAsync<(Guid Id, Guid BranchId, string Status,
             Guid TreasuryId, string VoucherType, string? PartyType, Guid? PartyId, string? DocNo,
             decimal TotalAmount, decimal FeeTotal, decimal ProviderFeeTotal,
-            string? ShiftReviewStatus)>(
+            string? ShiftReviewStatus, Guid? ShiftId, Guid? ToTreasuryId)>(
             new CommandDefinition("""
             SELECT v.id AS Id, v.branch_id AS BranchId, v.status AS Status,
                    v.treasury_id AS TreasuryId, v.voucher_type AS VoucherType,
@@ -71,19 +79,25 @@ public sealed partial class ShiftEditRepository
                    v.total_amount AS TotalAmount, v.fee_total AS FeeTotal,
                    v.provider_fee_total AS ProviderFeeTotal,
                    (SELECT s.review_status FROM cashier_shifts s
-                    WHERE s.id = v.shift_id) AS ShiftReviewStatus
+                    WHERE s.id = v.shift_id) AS ShiftReviewStatus,
+                   v.shift_id AS ShiftId, v.to_treasury_id AS ToTreasuryId
             FROM vouchers v WHERE v.id = @id FOR UPDATE
             """, new { id = input.DocId }, tx, cancellationToken: ct));
         if (doc.Id == Guid.Empty) throw new NotFoundAppException();
+        // شفت مقفول معتمد نهائياً: لا تعديل على سنده ولا مساس بلقطته.
+        await VoucherAllocationCap.EnsureNotInApprovedShiftAsync(connection, tx,
+            input.DocId, ct);
         var isPosted = doc.Status == "posted";
         if (doc.Status is not ("draft" or "posted"))
             throw new ValidationAppException("validation.shift_edit_locked");
 
+        var newTreasuryId = doc.TreasuryId;
         if (input.Field == "treasury")
         {
             if (isPosted) throw new ValidationAppException("validation.shift_edit_locked");
             var treasury = GuidOrNull(input.NewValue)
                 ?? throw new ValidationAppException("validation.required_fields");
+            newTreasuryId = treasury;
             await connection.ExecuteAsync(new CommandDefinition(
                 "UPDATE vouchers SET treasury_id = @treasury WHERE id = @id",
                 new { treasury, id = input.DocId }, tx, cancellationToken: ct));
@@ -172,6 +186,55 @@ public sealed partial class ShiftEditRepository
                 (SELECT SUM(amount) FROM voucher_lines WHERE voucher_id = @id), 0)
             WHERE id = @id
             """, new { id = input.DocId }, tx, cancellationToken: ct));
+
+        // حارس الخزينة عند التعديل داخل شفت مفتوح: نقص الوارد أو زيادة
+        // الصادر بأكثر من متاح الخزينة قبل التعديل يرفض التعديل كله.
+        // أثناء المراجعة النقد معدود والفرق يُعاد حسابه عند الاعتماد،
+        // فلا حارس على خزينة الشفت التالي.
+        if (shiftOpen)
+        {
+            var current = await connection.QuerySingleAsync<(decimal Total, decimal Fee,
+                decimal ProviderFee)>(new CommandDefinition("""
+                SELECT total_amount AS Total, fee_total AS Fee,
+                       provider_fee_total AS ProviderFee
+                FROM vouchers WHERE id = @id
+                """, new { id = input.DocId }, tx, cancellationToken: ct));
+            decimal Effect(decimal total, decimal fee, decimal providerFee, bool to) =>
+                doc.VoucherType switch
+                {
+                    VoucherTypes.Receipt => total - providerFee,
+                    VoucherTypes.Transfer => to ? total : -(total + fee),
+                    _ => -total
+                };
+            var oldEffect = Effect(doc.TotalAmount, doc.FeeTotal, doc.ProviderFeeTotal,
+                false);
+            var newEffect = Effect(current.Total, current.Fee, current.ProviderFee,
+                false);
+            if (newTreasuryId == doc.TreasuryId)
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, doc.TreasuryId, doc.BranchId,
+                    oldEffect - newEffect, ct);
+            else
+            {
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, doc.TreasuryId, doc.BranchId, oldEffect, ct);
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, newTreasuryId, doc.BranchId, -newEffect, ct);
+            }
+            if (doc.ToTreasuryId is { } toTreasuryId)
+                await OperatingExpenseRepository.EnsureAvailableAfterEditAsync(
+                    connection, tx, toTreasuryId, doc.BranchId,
+                    Effect(doc.TotalAmount, doc.FeeTotal, doc.ProviderFeeTotal, true) -
+                    Effect(current.Total, current.Fee, current.ProviderFee, true), ct);
+        }
+
+        // إيصال شفت دكتور خارجي: تخصيصه وإغلاق حصته يُعاد حسابهما على
+        // الرقم المعدَّل قبل تجديد لقطة المراجعة.
+        await _treasury.RecalculateExternalDoctorAllocationAsync(connection, tx,
+            input.ShiftId, userId, ct);
+        if (doc.ShiftId is { } voucherShiftId && voucherShiftId != input.ShiftId)
+            await _treasury.RecalculateExternalDoctorAllocationAsync(connection, tx,
+                voucherShiftId, userId, ct);
         return true;
     }
 
@@ -189,6 +252,7 @@ public sealed partial class ShiftEditRepository
         if (doc.Status is not ("DRAFT" or "POSTED"))
             throw new ValidationAppException("validation.shift_edit_locked");
 
+        var newTreasuryId = doc.TreasuryId;
         if (input.Field == "treasury")
         {
             if (isPosted) throw new ValidationAppException("validation.shift_edit_locked");

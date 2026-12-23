@@ -13,9 +13,9 @@ namespace Ubp.Infrastructure.Repositories;
 /// </summary>
 public sealed partial class ShiftEditRepository
 {
-    private sealed record VoucherFeeState(decimal Total, decimal Fee, decimal ProviderFee);
+    internal sealed record VoucherFeeState(decimal Total, decimal Fee, decimal ProviderFee);
 
-    private static async Task<VoucherFeeState?> RecalculateVoucherFeesAsync(
+    internal static async Task<VoucherFeeState?> RecalculateVoucherFeesAsync(
         NpgsqlConnection connection, NpgsqlTransaction tx, Guid voucherId, Guid treasuryId,
         VoucherFeeState old, bool moveToTreasuryMethod, CancellationToken ct)
     {
@@ -101,42 +101,17 @@ public sealed partial class ShiftEditRepository
     }
 
     /// <summary>
-    /// حساب العميلة: المسدد من الحجز هو صافي التحصيل (المبلغ − عمولة العميلة)،
-    /// فتتحرك تخصيصات السند بنفس نسبة تغيّر الصافي حتى لا يبقى المستحق على
-    /// عمولة قديمة. التخصيص الجزئي يبقى جزئيًا بنفس النسبة.
+    /// حساب العميلة: المسدد من الحجز/الفاتورة هو صافي التحصيل (المبلغ −
+    /// عمولة العميلة)، فتتحرك تخصيصات السند بنفس نسبة تغيّر الصافي حتى
+    /// لا يبقى المستحق على عمولة قديمة، وبسقف الصافي الجديد دائماً —
+    /// التخصيص الجزئي يبقى جزئياً بنفس النسبة، والتخصيص القديم الأكبر
+    /// من الصافي ينزل للصافي ولا يبقى فوقه.
     /// </summary>
     private static async Task RescaleBookingPaymentsAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid voucherId, VoucherFeeState old, VoucherFeeState current,
-        CancellationToken ct)
-    {
-        var oldNet = old.Total - old.Fee;
-        var newNet = current.Total - current.Fee;
-        if (oldNet <= 0 || oldNet == newNet) return;
-
-        var rows = (await connection.QueryAsync<(Guid Id, decimal Amount)>(
-            new CommandDefinition("""
-            SELECT id AS Id, amount AS Amount FROM booking_payments
-            WHERE voucher_id = @id ORDER BY paid_at, id FOR UPDATE
-            """, new { id = voucherId }, tx, cancellationToken: ct))).ToList();
-        if (rows.Count == 0) return;
-
-        var oldAllocated = rows.Sum(r => r.Amount);
-        var target = Math.Round(oldAllocated * newNet / oldNet, 2,
-            MidpointRounding.AwayFromZero);
-        var remaining = target;
-        for (var i = 0; i < rows.Count; i++)
-        {
-            var amount = i == rows.Count - 1
-                ? remaining
-                : Math.Round(target * rows[i].Amount / Math.Max(oldAllocated, 1m), 2,
-                    MidpointRounding.AwayFromZero);
-            amount = Math.Clamp(amount, 0, remaining);
-            remaining = Math.Max(remaining - amount, 0);
-            await connection.ExecuteAsync(new CommandDefinition(
-                "UPDATE booking_payments SET amount = @amount WHERE id = @id",
-                new { amount, id = rows[i].Id }, tx, cancellationToken: ct));
-        }
-    }
+        CancellationToken ct) =>
+        await VoucherAllocationCap.RescaleAndCapAsync(connection, tx, voucherId,
+            old.Total - old.Fee, current.Total - current.Fee, ct);
 
     /// <summary>
     /// فرق العمولتين إذا كان شفت السند معتمدًا أصلًا وقيودهما المجمّعة رُحّلت:

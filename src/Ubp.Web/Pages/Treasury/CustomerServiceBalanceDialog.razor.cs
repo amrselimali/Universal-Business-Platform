@@ -51,6 +51,9 @@ public partial class CustomerServiceBalanceDialog
         CustomerBalanceSources.RepairSnapshot => T.T(
             "customer_balance.saved_repair",
             _balance.CapturedAt is { } at ? Fmt.DateTime(at) : "—"),
+        CustomerBalanceSources.ReviewEditSnapshot => T.T(
+            "customer_balance.saved_review_edit",
+            _balance.CapturedAt is { } at2 ? Fmt.DateTime(at2) : "—"),
         CustomerBalanceSources.LiveNotInSnapshot =>
             T.T("customer_balance.not_in_snapshot"),
         _ => T.T("customer_balance.live_now")

@@ -93,8 +93,14 @@ public sealed partial class TreasuryRepository
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'receipt'
-                  AND v.status <> 'cancelled' AND v.created_at >= @openedAt
-                  AND (@until::timestamptz IS NULL OR v.created_at <= @until::timestamptz)
+                  AND v.status <> 'cancelled'
+                  AND ((v.created_at >= @openedAt
+                        AND (@until::timestamptz IS NULL
+                             OR v.created_at <= @until::timestamptz))
+                       -- عكس/معدّل تعديل إيصال أثناء مراجعة الشفت مربوط
+                       -- به ولو أُنشئ بعد إغلاقه.
+                       OR (v.shift_id = @shiftId
+                           AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
                   AND NOT EXISTS (SELECT 1 FROM customer_account_settlements bs
                                   WHERE bs.voucher_id = v.id)
             ), revenues AS (

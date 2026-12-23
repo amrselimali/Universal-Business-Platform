@@ -67,6 +67,7 @@ public static class CustomerBalanceSources
     public const string CloseSnapshot = "close_snapshot";
     public const string LegacySnapshot = "legacy_snapshot";
     public const string RepairSnapshot = "repair_snapshot";
+    public const string ReviewEditSnapshot = "review_edit_snapshot";
     public const string LiveNotInSnapshot = "live_not_in_snapshot";
 }
 

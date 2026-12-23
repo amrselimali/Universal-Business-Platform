@@ -35,6 +35,10 @@ public sealed partial class ShiftEditRepository
         public decimal TotalAmount { get; set; }
         public decimal FeeTotal { get; set; }
         public decimal ProviderFeeTotal { get; set; }
+        public Guid BranchId { get; set; }
+        public string VoucherType { get; set; } = "";
+        public Guid? ShiftId { get; set; }
+        public Guid? ToTreasuryId { get; set; }
     }
 
     /// <summary>حذف سطر مصروف تشغيلي: المسودة فقط (المُرحَّل يُعدّل بقيد فرق).</summary>

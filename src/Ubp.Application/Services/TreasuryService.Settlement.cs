@@ -24,7 +24,7 @@ public sealed partial class TreasuryService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
             ActionCodes.RepairExternalDoctorSettlements, ct: ct);
-        var (branchIds, allBranches) = DoctorRepairBranchScope(actor, branchId);
+        var (branchIds, allBranches) = RepairBranchScope(actor, branchId);
         return await _treasury.PreviewExternalDoctorSettlementRepairAsync(
             branchIds, allBranches, branchId, ct);
     }
@@ -35,7 +35,7 @@ public sealed partial class TreasuryService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
             ActionCodes.RepairExternalDoctorSettlements, ct: ct);
-        var (branchIds, allBranches) = DoctorRepairBranchScope(actor, branchId);
+        var (branchIds, allBranches) = RepairBranchScope(actor, branchId);
         var result = await _treasury.ApplyExternalDoctorSettlementRepairAsync(
             branchIds, allBranches, branchId, shiftIds, actor.UserId, ct);
         await _audit.WriteAsync(actor, "cashier_shifts",
@@ -45,8 +45,39 @@ public sealed partial class TreasuryService
         return result;
     }
 
+    /// <summary>
+    /// معاينة إصلاح تخصيص إيصالات تحصيل قديمة تجاوزت صافي السند —
+    /// بصلاحية مستقلة، والسيرفر يرفض المعاينة والتنفيذ بدونها.
+    /// </summary>
+    public async Task<IReadOnlyList<ReceiptAllocationRepairRow>>
+        PreviewReceiptAllocationRepairAsync(ActorContext actor, Guid? branchId,
+            CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+            ActionCodes.RepairReceiptAllocations, ct: ct);
+        var (branchIds, allBranches) = RepairBranchScope(actor, branchId);
+        return await _treasury.PreviewReceiptAllocationRepairAsync(
+            branchIds, allBranches, branchId, ct);
+    }
+
+    public async Task<ReceiptAllocationRepairResult>
+        ApplyReceiptAllocationRepairAsync(ActorContext actor, Guid? branchId,
+            IReadOnlyCollection<Guid> voucherIds, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+            ActionCodes.RepairReceiptAllocations, ct: ct);
+        var (branchIds, allBranches) = RepairBranchScope(actor, branchId);
+        var result = await _treasury.ApplyReceiptAllocationRepairAsync(
+            branchIds, allBranches, branchId, voucherIds, actor.UserId, ct);
+        await _audit.WriteAsync(actor, "vouchers",
+            branchId?.ToString() ?? "all_authorized_branches", "UPDATE", null,
+            new { result.VouchersApplied, result.AllocatedBefore,
+                  result.AllocatedAfter, result.Exceptions, voucherIds }, ct);
+        return result;
+    }
+
     private static (IReadOnlyCollection<Guid> BranchIds, bool AllBranches)
-        DoctorRepairBranchScope(ActorContext actor, Guid? branchId)
+        RepairBranchScope(ActorContext actor, Guid? branchId)
     {
         if (branchId is { } id && id != Guid.Empty)
         {
