@@ -132,6 +132,10 @@ public partial class ShiftEditDialog
         if (row.Can("account") && row.Acc != row.L.AccountId)
             changes.Add(("account", row.Acc?.ToString()));
 
+        // حفظ سطر سند بلا تغيير الرقم يعيد احتساب عمولتي التحصيل على
+        // الخادم، فيصلح سطرًا قديمًا في شفت مفتوح بمجرد فتحه وحفظه.
+        if (changes.Count == 0 && row.L.EntityType == "voucher" && row.Can("amount"))
+            changes.Add(("amount", Num(row.Amount)));
         if (changes.Count == 0) { row.Editing = false; return; }
 
         _busy = true;

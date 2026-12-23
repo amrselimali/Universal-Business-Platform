@@ -21,6 +21,10 @@ public sealed partial class ShiftEditRepository
 
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
+        // استثناء حارس السند المرحّل داخل معاملة تعديل بيانات الشفت فقط — 0349.
+        await connection.ExecuteAsync(new CommandDefinition(
+            "SELECT set_config('app.shift_edit', 'on', true)", transaction: tx,
+            cancellationToken: ct));
         var s = await LoadShiftAsync(connection, input.ShiftId, tx, ct, forUpdate: true);
         if (s.Status != ShiftStatuses.Open && s.ReviewStatus != ShiftReviewStatuses.Pending)
             throw new ValidationAppException("validation.shift_edit_locked");
@@ -213,6 +217,8 @@ public sealed partial class ShiftEditRepository
         var doc = await connection.QuerySingleOrDefaultAsync<VoucherDeleteRow>(
             new CommandDefinition("""
             SELECT v.id AS Id, v.status AS Status, v.journal_entry_id AS JournalEntryId,
+                   v.treasury_id AS TreasuryId, v.total_amount AS TotalAmount,
+                   v.fee_total AS FeeTotal, v.provider_fee_total AS ProviderFeeTotal,
                    EXISTS (SELECT 1 FROM customer_account_settlements bs
                            WHERE bs.voucher_id = v.id) AS IsSettlement
             FROM vouchers v WHERE v.id = @id FOR UPDATE
@@ -247,11 +253,17 @@ public sealed partial class ShiftEditRepository
             return new ShiftLineDeleteResult { Deleted = true, DocumentDeleted = true };
         }
 
-        await connection.ExecuteAsync(new CommandDefinition("""
-            UPDATE vouchers SET total_amount = COALESCE(
-                (SELECT SUM(amount) FROM voucher_lines WHERE voucher_id = @id), 0)
-            WHERE id = @id
-            """, new { id = input.DocId }, tx, cancellationToken: ct));
+        // حذف سطر يعيد احتساب العمولتين على السطور الباقية بنسب الخزينة الحالية.
+        var recalculated = await RecalculateVoucherFeesAsync(connection, tx, input.DocId,
+            doc.TreasuryId,
+            new VoucherFeeState(doc.TotalAmount, doc.FeeTotal, doc.ProviderFeeTotal),
+            moveToTreasuryMethod: false, ct);
+        if (recalculated is null)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE vouchers SET total_amount = COALESCE(
+                    (SELECT SUM(amount) FROM voucher_lines WHERE voucher_id = @id), 0)
+                WHERE id = @id
+                """, new { id = input.DocId }, tx, cancellationToken: ct));
         return new ShiftLineDeleteResult { Deleted = true };
     }
 

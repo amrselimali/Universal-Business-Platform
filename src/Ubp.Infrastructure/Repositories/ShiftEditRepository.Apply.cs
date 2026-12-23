@@ -23,6 +23,10 @@ public sealed partial class ShiftEditRepository
 
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
+        // استثناء حارس السند المرحّل داخل معاملة تعديل بيانات الشفت فقط — 0349.
+        await connection.ExecuteAsync(new CommandDefinition(
+            "SELECT set_config('app.shift_edit', 'on', true)", transaction: tx,
+            cancellationToken: ct));
         var s = await LoadShiftAsync(connection, input.ShiftId, tx, ct, forUpdate: true);
         // تعديل خدمة منفذة يعمل بصلاحية مستقلة ولا يشترط أن يكون الشفت مفتوحًا أو الخدمة مسودة.
         if (input.EntityType != "booking_execution" &&
@@ -57,12 +61,18 @@ public sealed partial class ShiftEditRepository
         NpgsqlTransaction tx, ShiftLineEditInput input, Guid userId, CancellationToken ct)
     {
         var doc = await connection.QuerySingleOrDefaultAsync<(Guid Id, Guid BranchId, string Status,
-            Guid TreasuryId, string VoucherType, string? PartyType, Guid? PartyId, string? DocNo)>(
+            Guid TreasuryId, string VoucherType, string? PartyType, Guid? PartyId, string? DocNo,
+            decimal TotalAmount, decimal FeeTotal, decimal ProviderFeeTotal,
+            string? ShiftReviewStatus)>(
             new CommandDefinition("""
-            SELECT id AS Id, branch_id AS BranchId, status AS Status, treasury_id AS TreasuryId,
-                   voucher_type AS VoucherType, party_type::text AS PartyType, party_id AS PartyId,
-                   doc_no AS DocNo
-            FROM vouchers WHERE id = @id FOR UPDATE
+            SELECT v.id AS Id, v.branch_id AS BranchId, v.status AS Status,
+                   v.treasury_id AS TreasuryId, v.voucher_type AS VoucherType,
+                   v.party_type::text AS PartyType, v.party_id AS PartyId, v.doc_no AS DocNo,
+                   v.total_amount AS TotalAmount, v.fee_total AS FeeTotal,
+                   v.provider_fee_total AS ProviderFeeTotal,
+                   (SELECT s.review_status FROM cashier_shifts s
+                    WHERE s.id = v.shift_id) AS ShiftReviewStatus
+            FROM vouchers v WHERE v.id = @id FOR UPDATE
             """, new { id = input.DocId }, tx, cancellationToken: ct));
         if (doc.Id == Guid.Empty) throw new NotFoundAppException();
         var isPosted = doc.Status == "posted";
@@ -77,6 +87,11 @@ public sealed partial class ShiftEditRepository
             await connection.ExecuteAsync(new CommandDefinition(
                 "UPDATE vouchers SET treasury_id = @treasury WHERE id = @id",
                 new { treasury, id = input.DocId }, tx, cancellationToken: ct));
+            // تغيير الخزينة يعيد احتساب العمولتين بنسب الخزينة الجديدة،
+            // وتنتقل سطور السند لطريقتها الافتراضية.
+            await RecalculateVoucherFeesAsync(connection, tx, input.DocId, treasury,
+                new VoucherFeeState(doc.TotalAmount, doc.FeeTotal, doc.ProviderFeeTotal),
+                moveToTreasuryMethod: true, ct);
         }
         else if (input.Field == "amount" && input.LineId is { } lineId)
         {
@@ -90,9 +105,23 @@ public sealed partial class ShiftEditRepository
                 "UPDATE voucher_lines SET amount = @amount WHERE id = @id AND voucher_id = @doc",
                 new { amount, id = lineId, doc = input.DocId }, tx, cancellationToken: ct));
 
+            // إعادة احتساب العمولتين على المبلغ الجديد بنسب الخزينة الحالية.
+            var recalculated = await RecalculateVoucherFeesAsync(connection, tx, input.DocId,
+                doc.TreasuryId,
+                new VoucherFeeState(doc.TotalAmount, doc.FeeTotal, doc.ProviderFeeTotal),
+                moveToTreasuryMethod: false, ct);
+
             if (isPosted)
             {
-                var delta = amount - oldAmount;
+                // قيد الفرق بصافي التحصيل: فرق المبلغ ناقص فرق عمولة العميلة،
+                // لأن قيد التحصيل الأصلي على الخزينة/الدفعات كان بالصافي.
+                // العمولتان المجمّعتان عند اعتماد المراجعة تُرحَّلان بالقيم
+                // الجديدة، فلا قيد فرق منفصل لهما قبل الاعتماد حتى لا يتكررا؛
+                // وإن كان شفت السند معتمدًا أصلًا فقيودهما رُحّلت، فيُقيَّد
+                // فرقهما هنا.
+                var delta = recalculated is { } current
+                    ? (current.Total - current.Fee) - (doc.TotalAmount - doc.FeeTotal)
+                    : amount - oldAmount;
                 var treasuryAcct = await connection.ExecuteScalarAsync<Guid>(new CommandDefinition(
                     "SELECT account_id FROM treasuries WHERE id = @id", new { id = doc.TreasuryId },
                     tx, cancellationToken: ct));
@@ -128,6 +157,12 @@ public sealed partial class ShiftEditRepository
                                 input.DocId, userId, ct);
                     }
                 }
+                if (recalculated is { } fees &&
+                    doc.ShiftReviewStatus == ShiftReviewStatuses.Reviewed)
+                    await PostVoucherFeeDifferencesAsync(connection, tx, doc.BranchId,
+                        doc.DocNo ?? input.DocId.ToString("N")[..8], doc.TreasuryId,
+                        new VoucherFeeState(doc.TotalAmount, doc.FeeTotal,
+                            doc.ProviderFeeTotal), fees, input.DocId, userId, ct);
             }
         }
         else throw new ValidationAppException("validation.review_field_not_editable");
