@@ -11,7 +11,8 @@ namespace Ubp.Infrastructure.Repositories;
 /// + الوارد والصادر المسجل بين الإغلاق والفتح + حركة الشفت نفسه
 /// + القيود اليدوية والمسودة غير الممثلة بسند أو مستند آخر
 /// − مسودات مصروفات نفس الفرع غير المخصومة ضمناً في العدّ.
-/// وبلا شفت مفتوح = رصيد الأستاذ المرحّل لنفس الفرع + مسودات نفس الفرع
+/// وبلا شفت مفتوح = رصيد الأستاذ المرحّل لنفس الفرع (صفر إن شاركت
+/// خزينة أخرى نفس الحساب وبلا عدّ سابق لها في الفرع) + مسودات نفس الفرع
 /// فقط، فلا تحجز حركة فرع على فرع آخر. المسودة — مصروفاً أو قيداً أو
 /// سنداً بلا قيد — تحجز نقدها مهما كان عمرها حتى تترحّل أو تُلغى،
 /// بلا حد زمني، كما في الشفت المفتوح.
@@ -119,17 +120,10 @@ public sealed partial class OperatingExpenseRepository
         CancellationToken ct)
     {
         var shift = await connection.QuerySingleOrDefaultAsync<(Guid ShiftId,
-            DateTimeOffset OpenedAt, decimal? CountedCash, DateTimeOffset? ClosedAt,
-            decimal GlOpening)>(new CommandDefinition("""
+            DateTimeOffset OpenedAt, decimal? CountedCash, DateTimeOffset? ClosedAt)>(
+            new CommandDefinition("""
             SELECT s.id AS ShiftId, s.opened_at AS OpenedAt,
-                   prev.counted_cash AS CountedCash, prev.closed_at AS ClosedAt,
-                   COALESCE((SELECT SUM(l.debit - l.credit)
-                             FROM journal_entry_lines l
-                             JOIN journal_entries e ON e.id = l.entry_id
-                             WHERE e.status = 'posted' AND l.account_id = t.account_id
-                               AND e.branch_id = @branchId
-                               AND e.entry_date <= @today::date
-                               AND e.created_at < s.opened_at), 0) AS GlOpening
+                   prev.counted_cash AS CountedCash, prev.closed_at AS ClosedAt
             FROM cashier_shifts s
             JOIN treasuries t ON t.id = @treasuryId
             LEFT JOIN LATERAL (
@@ -141,13 +135,12 @@ public sealed partial class OperatingExpenseRepository
                   AND p.closed_at < s.opened_at
                 ORDER BY p.closed_at DESC LIMIT 1) prev ON true
             WHERE s.status = 'open' AND s.branch_id = @branchId
-            """, new { treasuryId, branchId, today = DateTime.Today }, tx,
-            cancellationToken: ct));
+            """, new { treasuryId, branchId }, tx, cancellationToken: ct));
         if (shift.ShiftId == Guid.Empty) return null;
 
         // أول المدة: آخر نقد معدود لنفس الخزينة والفرع + المسجل بين
-        // الإغلاق والفتح؛ وبلا عدّ سابق: رصيد الأستاذ المرحّل لنفس الفرع
-        // قبل الفتح + القيود المسودة/اليدوية غير الممثلة فيه.
+        // الإغلاق والفتح؛ وبلا عدّ سابق في الفرع: صفر، لا وراثة من
+        // رصيد حساب الأستاذ ولو شاركت خزينة أخرى نفس الحساب.
         var lines = new List<CashAvailabilityLine>();
         if (shift.CountedCash is { } counted && shift.ClosedAt is { } closedAt)
         {
@@ -168,15 +161,8 @@ public sealed partial class OperatingExpenseRepository
         {
             lines.Add(new CashAvailabilityLine
             {
-                LabelKey = "treasury.cash_check.opening_ledger",
-                Amount = shift.GlOpening, IsOpening = true
-            });
-            lines.Add(new CashAvailabilityLine
-            {
-                LabelKey = "treasury.cash_check.opening_journal_drafts",
-                Amount = await RecordedMovementAsync(connection, tx, treasuryId,
-                    branchId, DateTimeOffset.MinValue, shift.OpenedAt, false, ct, true),
-                IsOpening = true
+                LabelKey = "treasury.cash_check.opening_no_count",
+                Amount = 0, IsOpening = true
             });
         }
         var opening = lines.Sum(l => l.Amount);

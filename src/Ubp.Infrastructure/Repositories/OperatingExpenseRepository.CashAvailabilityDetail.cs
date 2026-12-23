@@ -146,8 +146,13 @@ public sealed partial class OperatingExpenseRepository
                 return await JournalRowsAsync(connection, treasuryId, branchId,
                     "posted", null, null, false, ct);
             case "treasury.cash_check.no_shift_draft_journal":
-                return await JournalRowsAsync(connection, treasuryId, branchId,
-                    "draft", null, null, false, ct);
+                // حساب مشترك بلا عدّ سابق: القيود المسودة على الحساب
+                // لا تُنسب لهذه الخزينة، فالمكوّن صفر بلا مستندات.
+                return breakdown.Lines.Any(l =>
+                        l.LabelKey == "treasury.cash_check.opening_no_count")
+                    ? Array.Empty<CashAvailabilityDetailLine>()
+                    : await JournalRowsAsync(connection, treasuryId, branchId,
+                        "draft", null, null, false, ct);
             case "treasury.cash_check.no_shift_vouchers":
                 return await NoShiftVoucherRowsAsync(connection, treasuryId,
                     branchId, ct);
@@ -156,8 +161,7 @@ public sealed partial class OperatingExpenseRepository
                     branchId, breakdown, ct);
             case "treasury.cash_check.opening_counted":
             case "treasury.cash_check.opening_between":
-            case "treasury.cash_check.opening_ledger":
-            case "treasury.cash_check.opening_journal_drafts":
+            case "treasury.cash_check.opening_no_count":
             case "treasury.cash_check.shift_movement":
             case "treasury.cash_check.journal_movement":
                 return await OpenShiftDocumentsAsync(connection, treasuryId,

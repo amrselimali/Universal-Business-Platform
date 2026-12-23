@@ -473,8 +473,8 @@ public sealed partial class TreasuryRepository
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO shift_cash_counts (id, shift_id, treasury_id, opening_cash, expected_cash, status)
             SELECT gen_random_uuid(), @shiftId, t.id,
-                   COALESCE(prev.closing, gl.balance, 0),
-                   COALESCE(prev.closing, gl.balance, 0),
+                   COALESCE(prev.closing, 0),
+                   COALESCE(prev.closing, 0),
                    CASE WHEN @isOpen THEN 'open' ELSE 'draft' END
             FROM treasuries t
             LEFT JOIN LATERAL (
@@ -488,21 +488,7 @@ public sealed partial class TreasuryRepository
                 ORDER BY s2.closed_at DESC NULLS LAST
                 LIMIT 1
             ) prev ON true
-            LEFT JOIN LATERAL (
-                SELECT COALESCE((SELECT SUM(l.debit - l.credit)
-                                 FROM journal_entry_lines l
-                                 JOIN journal_entries e ON e.id = l.entry_id
-                                                        AND e.branch_id = CASE
-                                                            WHEN t.is_company_wide
-                                                                 OR EXISTS (SELECT 1
-                                                                            FROM treasury_branches tb
-                                                                            WHERE tb.treasury_id = t.id
-                                                                              AND tb.branch_id = @branchId)
-                                                            THEN @branchId
-                                                            ELSE t.branch_id END
-                                 WHERE e.status = 'posted' AND e.created_at < @openedAt AND l.account_id = t.account_id), 0)
-                       AS balance
-            ) gl ON true
+            -- بلا عدّ سابق: أول المدة صفر، لا وراثة من حساب الأستاذ.
             WHERE (t.is_company_wide OR t.branch_id = @branchId
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
                               WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId)) AND t.is_active
@@ -519,7 +505,7 @@ public sealed partial class TreasuryRepository
             SET opening_cash = x.opening
             FROM (
                 SELECT t.id AS treasury_id,
-                       COALESCE(prev.closing, gl.balance, 0) AS opening
+                       COALESCE(prev.closing, 0) AS opening
                 FROM treasuries t
                 LEFT JOIN LATERAL (
                     SELECT c2.counted_cash AS closing
@@ -532,21 +518,7 @@ public sealed partial class TreasuryRepository
                     ORDER BY s2.closed_at DESC NULLS LAST
                     LIMIT 1
                 ) prev ON true
-                LEFT JOIN LATERAL (
-                    SELECT COALESCE((SELECT SUM(l.debit - l.credit)
-                                     FROM journal_entry_lines l
-                                     JOIN journal_entries e ON e.id = l.entry_id
-                                                            AND e.branch_id = CASE
-                                                                WHEN t.is_company_wide
-                                                                 OR EXISTS (SELECT 1
-                                                                            FROM treasury_branches tb
-                                                                            WHERE tb.treasury_id = t.id
-                                                                              AND tb.branch_id = @branchId)
-                                                            THEN @branchId
-                                                                ELSE t.branch_id END
-                                     WHERE e.status = 'posted' AND e.created_at < @openedAt AND l.account_id = t.account_id), 0)
-                           AS balance
-                ) gl ON true
+                -- بلا عدّ سابق: أول المدة صفر، لا وراثة من حساب الأستاذ.
                 WHERE (t.is_company_wide OR t.branch_id = @branchId
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
                               WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId)) AND t.is_active

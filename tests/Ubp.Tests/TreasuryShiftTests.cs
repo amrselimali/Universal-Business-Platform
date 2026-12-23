@@ -262,11 +262,12 @@ public sealed class TreasuryShiftTests : IClassFixture<TestDb>
         Assert.Equal(400m, balances.CarriedFromAccounts);
         Assert.Equal(0m, balances.PendingReview);
         Assert.Equal(0m, balances.MeterBalance);
-        Assert.Equal(400m, balances.OpeningCash);
+        // بلا عدّ سابق أول المدة صفر، لا وراثة من رصيد الحساب.
+        Assert.Equal(0m, balances.OpeningCash);
 
         var shift = await service.OpenShiftAsync(actor, new ShiftInput { NormalShift = true, BranchId = f.Branch });
         Assert.Equal(400m, shift.CarriedBalance);
-        Assert.Equal(400m, shift.OpeningCash);
+        Assert.Equal(0m, shift.OpeningCash);
         Assert.Null(shift.TreasuryId);
     }
 

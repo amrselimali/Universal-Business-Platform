@@ -6,7 +6,7 @@ namespace Ubp.Infrastructure.Repositories;
 
 /// <summary>
 /// مستندات مكوّنات الشفت المفتوح في تفصيل فحص النقدية: أول المدة
-/// (العدّ السابق وما بين الشفتات أو الرصيد المرحّل ومسوداته) وحركة
+/// (العدّ السابق وما بين الشفتات، أو صفر بلا عدّ سابق) وحركة
 /// الشفت والقيود اليدوية/المسودة أثناءه — بنفس نوافذ حارس الخزينة
 /// واستبعاداته ومعادلات إشاراته بالحرف، صفوفاً بدل مجاميع.
 /// </summary>
@@ -64,13 +64,9 @@ public sealed partial class OperatingExpenseRepository
                     ? await RecordedMovementRowsAsync(connection, treasuryId,
                         branchId, closedAt, shift.OpenedAt, true, false, ct, canViewSenior)
                     : Array.Empty<CashAvailabilityDetailLine>();
-            case "treasury.cash_check.opening_ledger":
-                return await JournalRowsAsync(connection, treasuryId, branchId,
-                    "posted", null, shift.OpenedAt, false, ct);
-            case "treasury.cash_check.opening_journal_drafts":
-                return await RecordedMovementRowsAsync(connection, treasuryId,
-                    branchId, DateTimeOffset.MinValue, shift.OpenedAt,
-                    false, true, ct);
+            case "treasury.cash_check.opening_no_count":
+                // بلا عدّ سابق أول المدة صفر بلا مستندات.
+                return Array.Empty<CashAvailabilityDetailLine>();
             case "treasury.cash_check.journal_movement":
                 return await RecordedMovementRowsAsync(connection, treasuryId,
                     branchId, shift.OpenedAt.AddTicks(-1), null,

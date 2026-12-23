@@ -32,7 +32,8 @@ public sealed partial class OperatingExpenseRepository
     {
         await LockTreasuryRowAsync(connection, tx, treasuryId, ct);
         var parts = await connection.QuerySingleAsync<(decimal Ledger, decimal DraftJournal,
-            decimal Vouchers, decimal DraftExpenses)>(new CommandDefinition("""
+            decimal Vouchers, decimal DraftExpenses, bool SharedAccount,
+            bool HasPrevCount)>(new CommandDefinition("""
             SELECT
                 -- رصيد الأستاذ المرحّل بنفس الرقم: الشهور الكاملة قبل الشهر
                 -- الحالي من المجمّعات الشهرية، وأيام الشهر الحالي من السطور
@@ -79,23 +80,44 @@ public sealed partial class OperatingExpenseRepository
                             WHERE o.treasury_id = t.id AND o.branch_id = @branchId
                               AND o.status = 'DRAFT'
                               AND (@excludeId::uuid IS NULL
-                                   OR o.id <> @excludeId::uuid)), 0) AS DraftExpenses
+                                   OR o.id <> @excludeId::uuid)), 0) AS DraftExpenses,
+                -- حساب مشترك مع خزينة نشطة أخرى: رصيد الأستاذ وقيوده
+                -- المسودة لا تُنسب لهذه الخزينة وحدها.
+                EXISTS (SELECT 1 FROM treasuries o
+                        WHERE o.id <> t.id AND o.is_active
+                          AND o.account_id = t.account_id
+                          AND (o.is_company_wide OR o.branch_id = @branchId
+                               OR EXISTS (SELECT 1 FROM treasury_branches tb
+                                          WHERE tb.treasury_id = o.id
+                                            AND tb.branch_id = @branchId)))
+                    AS SharedAccount,
+                EXISTS (SELECT 1 FROM shift_cash_counts c
+                        JOIN cashier_shifts p ON p.id = c.shift_id
+                        WHERE c.treasury_id = t.id AND p.branch_id = @branchId
+                          AND p.status = 'closed'
+                          AND c.counted_cash IS NOT NULL) AS HasPrevCount
             FROM treasuries t WHERE t.id = @treasuryId
             """, new { treasuryId, branchId, excludeId = excludeExpenseId,
                 today = DateTime.Today }, tx,
             cancellationToken: ct));
 
+        // بلا عدّ سابق في الفرع على حساب مشترك (فورى 2 على حساب فورى):
+        // أول المدة صفر، لا وراثة من رصيد الحساب ولا قيوده المسودة؛
+        // سندات الخزينة نفسها ومسودات مصروفاتها تبقى محسوبة باسمها.
+        var inheritLedger = !(parts.SharedAccount && !parts.HasPrevCount);
         var lines = new List<CashAvailabilityLine>
         {
             new()
             {
-                LabelKey = "treasury.cash_check.no_shift_ledger",
-                Amount = parts.Ledger, IsOpening = true
+                LabelKey = inheritLedger
+                    ? "treasury.cash_check.no_shift_ledger"
+                    : "treasury.cash_check.opening_no_count",
+                Amount = inheritLedger ? parts.Ledger : 0, IsOpening = true
             },
             new()
             {
                 LabelKey = "treasury.cash_check.no_shift_draft_journal",
-                Amount = parts.DraftJournal
+                Amount = inheritLedger ? parts.DraftJournal : 0
             },
             new()
             {

@@ -165,8 +165,8 @@ public sealed partial class CashAvailabilityDetailTests : IClassFixture<TestDb>
     }
 
     /// <summary>
-    /// داخل شفت مفتوح بلا عدّ سابق: أول المدة مكوّناه (المرحّل
-    /// ومسوداته) وحركة الشفت والقيود أثناءه — كلها تقفل على أرقامها.
+    /// داخل شفت مفتوح بلا عدّ سابق: أول المدة صفر بلا وراثة من
+    /// رصيد حساب الأستاذ، وحركة الشفت والقيود أثناءه تقفل على أرقامها.
     /// </summary>
     [Fact]
     public async Task Open_shift_every_amount_details_its_documents_and_closes()
@@ -188,16 +188,14 @@ public sealed partial class CashAvailabilityDetailTests : IClassFixture<TestDb>
         var check = branches.Single(b => b.BranchId == f.Branch)
             .Treasuries.Single(t => t.TreasuryId == f.TreasuryId);
         Assert.True(check.HasOpenShift);
-        Assert.Equal(1000m, check.Opening);
-        Assert.Equal(1450m, check.Available);
+        Assert.Equal(0m, check.Opening);
+        Assert.Equal(450m, check.Available);
 
         var opening = await DetailAsync(actor, f, CashAvailabilityKeys.OpeningTotal);
-        AssertCloses(opening, 1000m);
-        Assert.Equal(2, opening.Lines.Count);
+        AssertCloses(opening, 0m);
+        Assert.Empty(opening.Lines);
         AssertCloses(await DetailAsync(actor, f,
-            "treasury.cash_check.opening_ledger"), 1000m);
-        AssertCloses(await DetailAsync(actor, f,
-            "treasury.cash_check.opening_journal_drafts"), 0m);
+            "treasury.cash_check.opening_no_count"), 0m);
 
         var shiftMovement = await DetailAsync(actor, f,
             "treasury.cash_check.shift_movement");
@@ -212,6 +210,6 @@ public sealed partial class CashAvailabilityDetailTests : IClassFixture<TestDb>
         AssertCloses(await DetailAsync(actor, f,
             "treasury.cash_check.draft_expenses"), 0m);
         AssertCloses(await DetailAsync(actor, f, CashAvailabilityKeys.Closing),
-            1450m);
+            450m);
     }
 }

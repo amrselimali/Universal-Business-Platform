@@ -15,7 +15,8 @@ public sealed partial class TreasuryRepository
 
     /// <summary>
     /// أرصدة فتح الشفت (محسوبة وغير قابلة للتعديل): كل خزينة معلَّمة «يتم متابعتها في
-    /// الشفت» مع رصيدها من الحسابات المرحّلة + الحركات غير المرحّلة (تحت المراجعة)، مع كل
+    /// الشفت» مع آخر نقد معدود لها في الفرع، وصفر إن لم يكن لها عدّ سابق
+    /// (لا وراثة من رصيد حساب الأستاذ)، مع كل
     /// عدادات أجهزة الفرع (كل جهاز في صف حتى لو صفر) — 0075/0093.
     /// </summary>
     private static async Task<ShiftOpeningBalances> GetShiftOpeningBalancesAsync(
@@ -24,7 +25,7 @@ public sealed partial class TreasuryRepository
         var treasuries = (await connection.QueryAsync<ShiftTreasuryRow>(new CommandDefinition("""
             SELECT t.id AS TreasuryId, t.code AS Code, t.name_ar AS NameAr,
                    t.treasury_type AS TreasuryType,
-                   COALESCE(prev.closing, gl.balance, 0) AS PostedBalance,
+                   COALESCE(prev.closing, 0) AS PostedBalance,
                    0::numeric AS UnpostedBalance
             FROM treasuries t
             -- أول المدة = آخر مدة مكتوبة (النقد المعدود) في الشفت السابقة لنفس الخزينة
@@ -39,22 +40,8 @@ public sealed partial class TreasuryRepository
                 ORDER BY s2.closed_at DESC NULLS LAST
                 LIMIT 1
             ) prev ON true
-            -- احتياطي فقط عند عدم وجود شفت سابقة: رصيد حساب الأستاذ
-            LEFT JOIN LATERAL (
-                SELECT COALESCE((SELECT SUM(l.debit - l.credit)
-                                 FROM journal_entry_lines l
-                                 JOIN journal_entries e ON e.id = l.entry_id
-                                                        AND e.branch_id = CASE
-                                                            WHEN t.is_company_wide
-                                                                 OR EXISTS (SELECT 1
-                                                                            FROM treasury_branches tb
-                                                                            WHERE tb.treasury_id = t.id
-                                                                              AND tb.branch_id = @branchId)
-                                                            THEN @branchId
-                                                            ELSE t.branch_id END
-                                 WHERE e.status = 'posted' AND l.account_id = t.account_id), 0)
-                       AS balance
-            ) gl ON true
+            -- بلا عدّ سابق لنفس الخزينة في الفرع: أول المدة صفر، لا وراثة
+            -- من رصيد حساب الأستاذ ولو شاركت خزينة أخرى نفس الحساب.
             WHERE (t.is_company_wide OR t.branch_id = @branchId
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
                               WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId))

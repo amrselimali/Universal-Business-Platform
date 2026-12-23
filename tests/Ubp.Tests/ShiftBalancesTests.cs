@@ -72,8 +72,9 @@ public sealed class ShiftBalancesTests : IClassFixture<TestDb>
 
         var balances = await service.GetOpeningBalancesAsync(actor, f.Branch);
         var row = Assert.Single(balances.Treasuries);
-        Assert.Equal(400m, row.PostedBalance);
-        Assert.Equal(400m, balances.OpeningCash);
+        // بلا عدّ سابق أول المدة صفر ولو على الحساب حركة مرحّلة.
+        Assert.Equal(0m, row.PostedBalance);
+        Assert.Equal(0m, balances.OpeningCash);
 
         await service.SetTreasuryFollowInShiftAsync(actor, row.TreasuryId, false);
         var after = await service.GetOpeningBalancesAsync(actor, f.Branch);
