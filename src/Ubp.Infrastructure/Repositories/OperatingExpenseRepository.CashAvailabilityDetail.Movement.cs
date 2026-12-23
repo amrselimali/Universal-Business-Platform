@@ -206,10 +206,15 @@ public sealed partial class OperatingExpenseRepository
                 FROM vouchers v
                 WHERE v.branch_id = @branchId AND v.status <> 'cancelled'
                   AND v.created_at >= @openedAt
+                  -- نفس استبعاد الحارس: سند شفت آخر لا يدخل حركة
+                  -- الشفت المفتوح ولو أُنشئ أثناءه (ترحيل مصروفات
+                  -- شفت سابق عند اعتماد مراجعته).
+                  AND (v.shift_id IS NULL OR v.shift_id = @shiftId)
                   AND (v.treasury_id = @treasuryId
                        OR v.to_treasury_id = @treasuryId)
                 ORDER BY v.doc_date, v.created_at, v.doc_no
-                """, new { treasuryId, branchId, openedAt = shift.OpenedAt },
+                """, new { treasuryId, branchId, openedAt = shift.OpenedAt,
+                        shiftId = shift.ShiftId },
                     cancellationToken: ct)));
         rows.AddRange(await OtherMovementRowsAsync(connection, treasuryId,
             branchId, shift.OpenedAt, null, shift.ShiftId, ct, canViewSenior));
