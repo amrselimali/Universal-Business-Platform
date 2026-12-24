@@ -82,6 +82,8 @@ public static class ShiftReportGrouping
             Collected = all.Sum(r => r.Collected), Fee = all.Sum(r => r.Fee),
             Revenue = all.Sum(r => r.Revenue), Quantity = rows.Sum(r => r.Quantity),
             MeterUnits = rows.Sum(r => r.MeterUnits),
+            DeviceName = string.Join(" • ", rows.Select(r => r.DeviceName)
+                .Where(n => !string.IsNullOrWhiteSpace(n)).Distinct()),
             EmployeeName = first.EmployeeName, EmployeeId = first.EmployeeId,
             ItemName = first.ItemName, ItemId = first.ItemId,
             UnitPrice = first.UnitPrice,

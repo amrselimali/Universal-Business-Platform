@@ -47,6 +47,15 @@ public sealed class AppSettings
     /// <summary>خلايا شاشة إضافة عميل المخفية من الإعدادات (0344)، مفصولة بفاصلة.
     /// فارغ = كل الخلايا الحالية ظاهرة كما كانت قبل التحديث.</summary>
     public string CustomerDialogHiddenFields { get; set; } = "";
+    /// <summary>الدكتور الافتراضي لجلسات السيلفي — 0351.</summary>
+    public Guid? SelfieDefaultEmployeeId { get; set; }
+    /// <summary>صنف السيلفي المحدد — 0351.</summary>
+    public Guid? SelfieItemId { get; set; }
+    /// <summary>تبويب أصناف السيلفي — 0351.</summary>
+    public Guid? SelfieCategoryId { get; set; }
+    public bool IsSelfieItem(Guid itemId, Guid? categoryId) =>
+        (SelfieItemId is { } i && i == itemId) ||
+        (SelfieCategoryId is { } c && categoryId == c);
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public int Version { get; set; } = 1;

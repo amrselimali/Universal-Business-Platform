@@ -43,6 +43,12 @@ public sealed class BookingExecutionService
         BranchScope.Ensure(actor, preview.BranchId);
         var settings = await _settings.GetAsync(ct);
         preview.UnitsColumnLabel = settings.MeterUnitLabel;
+        preview.IsSelfie = settings.IsSelfieItem(preview.ItemId, preview.ItemCategoryId);
+        if (!preview.IsSelfie)
+        {
+            preview.SelfieDefaultEmployeeId = null;
+            preview.SelfieDefaultEmployeeName = null;
+        }
         return preview;
     }
 
@@ -55,6 +61,11 @@ public sealed class BookingExecutionService
             await EnsureEmployeeVisibleAsync(actor, executorId, ct);
         var preview = await _executions.GetPreviewAsync(input.BookingLineId, ct);
         BranchScope.Ensure(actor, preview.BranchId);
+        var selfieSettings = await _settings.GetAsync(ct);
+        preview.IsSelfie = selfieSettings.IsSelfieItem(preview.ItemId, preview.ItemCategoryId);
+        // تنفيذ رصيد سيلفي: المنفذ هو الدكتور الافتراضي غير قابل للتعديل.
+        if (preview.IsSelfie)
+            input.EmployeeId = selfieSettings.SelfieDefaultEmployeeId;
         var direct = ItemExecutionModes.IsDirect(preview.ExecutionMode);
         // الموظف المطلوب للتنفيذ: مَن سجّله الحجز/الموعد (preview) **أو المنفّذ المختار في الحوار**
         // (input.EmployeeId). اختيار منفّذ صالح في شاشة التنفيذ يكفي ولا يُرفض الطلب.

@@ -60,6 +60,10 @@ else
                 <MudTextField @bind-Value="_addNotes" Label="@T.T("common.notes")"
                               Variant="Variant.Outlined" MaxLength="500" />
                 <div style="display:flex;align-items:center">
+                    <MudSwitch T="bool" @bind-Value="_addSelfie" Color="Color.Primary"
+                               Label="@T.T("sales.selfie_session")" />
+                </div>
+                <div style="display:flex;align-items:center">
                     <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="AddAsync"
                                Disabled="_addBusy">@T.T("common.add")</MudButton>
                 </div>

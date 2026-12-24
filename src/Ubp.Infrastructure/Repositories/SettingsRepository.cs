@@ -45,6 +45,8 @@ public sealed class SettingsRepository : ISettingsRepository
                show_followup_channel AS ShowFollowUpChannel,
                show_expense_button AS ShowExpenseButton, show_cash_handover_button AS ShowCashHandoverButton, show_employee_advance_button AS ShowEmployeeAdvanceButton, show_item_transfer_button AS ShowItemTransferButton, show_purchase_return_button AS ShowPurchaseReturnButton,
                customer_dialog_hidden_fields AS CustomerDialogHiddenFields,
+               selfie_default_employee_id AS SelfieDefaultEmployeeId,
+               selfie_item_id AS SelfieItemId, selfie_category_id AS SelfieCategoryId,
                created_at AS CreatedAt, updated_at AS UpdatedAt, version AS Version
         FROM app_settings LIMIT 1
         """;
@@ -95,7 +97,9 @@ public sealed class SettingsRepository : ISettingsRepository
                 auto_follow_up_overdue = @AutoFollowUpOverdue,
                 show_followup_channel = @ShowFollowUpChannel,
                 show_expense_button = @ShowExpenseButton, show_cash_handover_button = @ShowCashHandoverButton, show_employee_advance_button = @ShowEmployeeAdvanceButton, show_item_transfer_button = @ShowItemTransferButton, show_purchase_return_button = @ShowPurchaseReturnButton,
-                customer_dialog_hidden_fields = @CustomerDialogHiddenFields
+                customer_dialog_hidden_fields = @CustomerDialogHiddenFields,
+                selfie_default_employee_id = @SelfieDefaultEmployeeId,
+                selfie_item_id = @SelfieItemId, selfie_category_id = @SelfieCategoryId
             WHERE id = @Id AND version = @Version
             RETURNING id AS Id, company_name AS CompanyName, logo_url AS LogoUrl,
                       default_language AS DefaultLanguage, date_format AS DateFormat,
@@ -123,6 +127,8 @@ public sealed class SettingsRepository : ISettingsRepository
                show_followup_channel AS ShowFollowUpChannel,
                       show_expense_button AS ShowExpenseButton, show_cash_handover_button AS ShowCashHandoverButton, show_employee_advance_button AS ShowEmployeeAdvanceButton, show_item_transfer_button AS ShowItemTransferButton, show_purchase_return_button AS ShowPurchaseReturnButton,
                customer_dialog_hidden_fields AS CustomerDialogHiddenFields,
+               selfie_default_employee_id AS SelfieDefaultEmployeeId,
+               selfie_item_id AS SelfieItemId, selfie_category_id AS SelfieCategoryId,
                       created_at AS CreatedAt, updated_at AS UpdatedAt, version AS Version
             """;
 

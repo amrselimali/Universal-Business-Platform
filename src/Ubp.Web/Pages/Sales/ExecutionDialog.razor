@@ -20,7 +20,8 @@
                 <MudTextField Value="@(_preview.ItemCode + " — " + _preview.ItemName)"
                               Label="@T.T("execution.service")" Variant="Variant.Outlined"
                               ReadOnly="true" />
-                <MudSelect T="Guid?" @bind-Value="_executorId" Clearable="true"
+                <MudSelect T="Guid?" @bind-Value="_executorId" Clearable="@(!_preview.IsSelfie)"
+                           Disabled="@_preview.IsSelfie"
                            Label="الموظف المنفذ (من زر التنفيذ)" Variant="Variant.Outlined">
                     @foreach (var employee in _employees)
                     {
@@ -100,7 +101,7 @@
                         @T.T("execution.no_remaining")
                     </MudAlert>
                 }
-                @if (_preview.ItemType == "SERVICE" &&
+                @if (_preview.ItemType == "SERVICE" && !_preview.IsSelfie &&
                      !ItemExecutionModes.IsDirect(_preview.ExecutionMode) &&
                      _executorId is null)
                 {
@@ -116,7 +117,8 @@
         <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
                    Disabled="@(_busy || _preview is null || _preview.RemainingQty <= 0 ||
                                _quantity <= 0 ||
-                               (!ItemExecutionModes.IsDirect(_preview.ExecutionMode) &&
+                               (!_preview.IsSelfie &&
+                                !ItemExecutionModes.IsDirect(_preview.ExecutionMode) &&
                                 _preview.ItemType == "SERVICE" &&
                                 _executorId is null) ||
                                (!ItemExecutionModes.IsDirect(_preview.ExecutionMode) &&
@@ -150,6 +152,16 @@
             // 0214: منفذ الخدمة يُختار من موظفي فرع التنفيذ فقط (+ موظفي الشركة بلا فرع).
             _employees = await MasterData.EmployeeOptionsForBranchesAsync(actor,
                 new[] { _preview.BranchId });
+            if (_preview.IsSelfie && _preview.SelfieDefaultEmployeeId is { } selfieDoctor)
+            {
+                _executorId = selfieDoctor;
+                if (_employees.All(e => e.Id != selfieDoctor))
+                    _employees = _employees.Append(new Employee
+                    {
+                        Id = selfieDoctor,
+                        NameAr = _preview.SelfieDefaultEmployeeName ?? ""
+                    }).ToList();
+            }
         }
         catch (AppException ex)
         {

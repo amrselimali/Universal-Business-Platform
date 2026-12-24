@@ -70,6 +70,7 @@ public sealed partial class BookingRepository : IBookingRepository
         public DateTimeOffset? EndsAt { get; set; }
         public DateTimeOffset? ExpiresAt { get; set; }
         public Guid? AssignedEmployeeId { get; set; }
+        public bool IsSelfie { get; set; }
         public string? EmployeeName { get; set; }
         public Guid? RelatedBookingId { get; set; }
         public Guid? CreatedBy { get; set; }
@@ -116,7 +117,7 @@ public sealed partial class BookingRepository : IBookingRepository
                 WHERE l.booking_id = b.id) AS ItemsSummary,
                b.source AS Source, b.due_date AS DueDate, b.starts_at AS StartsAt,
                b.ends_at AS EndsAt, b.expires_at AS ExpiresAt,
-               b.assigned_employee_id AS AssignedEmployeeId,
+               b.assigned_employee_id AS AssignedEmployeeId, b.is_selfie AS IsSelfie,
                CASE WHEN e.is_senior_management AND NOT @canViewSenior
                     THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
                b.related_booking_id AS RelatedBookingId, b.created_by AS CreatedBy,
@@ -211,7 +212,7 @@ public sealed partial class BookingRepository : IBookingRepository
         ItemsSummary = row.ItemsSummary,
         Source = row.Source, DueDate = row.DueDate, StartsAt = row.StartsAt,
         EndsAt = row.EndsAt, ExpiresAt = row.ExpiresAt,
-        AssignedEmployeeId = row.AssignedEmployeeId, EmployeeName = row.EmployeeName,
+        AssignedEmployeeId = row.AssignedEmployeeId, IsSelfie = row.IsSelfie, EmployeeName = row.EmployeeName,
         RelatedBookingId = row.RelatedBookingId, CreatedBy = row.CreatedBy,
         CreatedByName = row.CreatedByName, TotalAmount = row.TotalAmount,
         DepositAmount = row.DepositAmount, Notes = row.Notes, Version = row.Version,

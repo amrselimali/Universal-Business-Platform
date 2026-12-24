@@ -16,6 +16,8 @@ public sealed class ShiftCollectionRow
     public decimal Revenue { get; set; }
     public decimal Quantity { get; set; }
     public decimal MeterUnits { get; set; }
+    /// <summary>اسم الجهاز المنفذ عليه — يظهر بخط صغير تحت عدد البلصات.</summary>
+    public string? DeviceName { get; set; }
     public string? EmployeeName { get; set; }
     /// <summary>الصنف/الخدمة المنفَّذة — ظهور كل حركة تنفيذ بسطر مستقل — 0083.</summary>
     public string? ItemName { get; set; }

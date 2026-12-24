@@ -44,6 +44,10 @@
                 </MudSelect>
                 <MudTextField @bind-Value="_input.Notes" Label="@T.T("common.notes")"
                               Variant="Variant.Outlined" MaxLength="500" />
+                <div style="display:flex;align-items:center">
+                    <MudSwitch T="bool" @bind-Value="_input.IsSelfie" Color="Color.Primary"
+                               Label="@T.T("sales.selfie_session")" />
+                </div>
             </div>
         </MudForm>
 
@@ -94,6 +98,7 @@
             _input.BranchId = Model.BranchId;
             _input.CustomerId = Model.CustomerId;
             _input.AssignedEmployeeId = Model.AssignedEmployeeId;
+            _input.IsSelfie = Model.IsSelfie;
             _input.Notes = Model.Notes;
             _date = Model.BookingDate;
             // القراءة بتوقيت الإعدادات (لا توقيت السيرفر) حتى لا يظهر الوقت متأخرًا ساعتين.

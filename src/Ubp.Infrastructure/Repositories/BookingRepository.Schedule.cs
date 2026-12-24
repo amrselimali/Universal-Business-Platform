@@ -30,10 +30,10 @@ public sealed partial class BookingRepository
         NpgsqlTransaction tx, Guid bookingId, CancellationToken ct)
     {
         var head = await connection.QuerySingleOrDefaultAsync<(Guid? EmployeeId,
-            DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, DateTime? BookingDate)>(
+            DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, DateTime? BookingDate, bool IsSelfie)>(
             new CommandDefinition("""
             SELECT assigned_employee_id AS EmployeeId, starts_at AS StartsAt,
-                   ends_at AS EndsAt, booking_date AS BookingDate
+                   ends_at AS EndsAt, booking_date AS BookingDate, is_selfie AS IsSelfie
             FROM bookings WHERE id = @id
             """, new { id = bookingId }, tx, cancellationToken: ct));
 
@@ -44,6 +44,9 @@ public sealed partial class BookingRepository
             throw new ValidationAppException("validation.booking_employee_required");
 
         await EnsureExecutorEmployeeAsync(connection, tx, head.EmployeeId.Value, ct);
+
+        // جلسة سيلفي: لا يُشترط دوام الدكتور الافتراضي عند تأكيد الموعد.
+        if (head.IsSelfie) return;
 
         var covered = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
             SELECT EXISTS (

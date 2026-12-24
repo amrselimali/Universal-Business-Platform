@@ -66,7 +66,7 @@ public sealed partial class TreasuryRepository
                 SELECT v.party_name AS CustomerName, t.treasury_type AS TreasuryType,
                        t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                        v.total_amount AS Collected,
-                       0::numeric AS Revenue, 0::numeric AS Quantity, 0::numeric AS MeterUnits,
+                       0::numeric AS Revenue, 0::numeric AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        NULL::text AS EmployeeName,
                        (SELECT string_agg(i.name_ar || ' × ' ||
                                    trim(to_char(bl.quantity, 'FM999999990.##')), ' • ')
@@ -107,7 +107,7 @@ public sealed partial class TreasuryRepository
                 SELECT COALESCE(c.name_ar, d.party_name) AS CustomerName, NULL::varchar AS TreasuryType,
                        NULL::varchar AS TreasuryCode, NULL::varchar AS TreasuryName,
                        0::numeric AS Collected,
-                       d.total AS Revenue, 0::numeric AS Quantity, 0::numeric AS MeterUnits,
+                       d.total AS Revenue, 0::numeric AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        NULL::text AS EmployeeName, NULL::text AS ItemName, 0::numeric AS UnitPrice,
                        'فاتورة بيع'::varchar AS Source, NULL::text AS ComplaintEmployeeName,
                        NULL::uuid AS BookingLineId, d.customer_id AS CustomerId,
@@ -125,7 +125,7 @@ public sealed partial class TreasuryRepository
                        -- إيراد التنفيذ المحفوظ على السطر (سالب للعكس)، والهدية بلا إيراد.
                        CASE WHEN bl.operation_type = 'gift' THEN 0::numeric
                             ELSE el.net_amount END AS Revenue,
-                       el.quantity AS Quantity, el.meter_units AS MeterUnits,
+                       el.quantity AS Quantity, el.meter_units AS MeterUnits, fa.name_ar AS DeviceName,
                        CASE WHEN exe.is_senior_management AND NOT @canViewSenior
                             THEN 'موظف إدارة عليا' ELSE exe.name_ar END AS EmployeeName,
                        i.name_ar AS ItemName,
@@ -153,6 +153,7 @@ public sealed partial class TreasuryRepository
                 JOIN customers c ON c.id = b.customer_id
                 -- منفّذ الجلسة: الموظف المختار من نافذة تنفيذ الخدمة (el.employee_id) فقط.
                 LEFT JOIN employees exe ON exe.id = el.employee_id
+                LEFT JOIN fixed_assets fa ON fa.id = el.metered_asset_id
                 -- متسبب الشكوى: الموظف المسجّل على بند الحجز عند تسجيل الخدمة العلاجية.
                 LEFT JOIN employees cause ON cause.id = bl.employee_id
                 WHERE be.branch_id = @branchId AND be.status IN ('draft', 'posted')
@@ -170,7 +171,7 @@ public sealed partial class TreasuryRepository
                        NULL::varchar AS TreasuryCode, NULL::varchar AS TreasuryName,
                        (-COALESCE(alloc.paid_amount, 0)) AS Collected,
                        0::numeric AS Revenue,
-                       (-stl.quantity) AS Quantity, 0::numeric AS MeterUnits,
+                       (-stl.quantity) AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        NULL::text AS EmployeeName, i.name_ar AS ItemName,
                        stl.unit_price AS UnitPrice, 'خدمات محولة'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
@@ -202,7 +203,7 @@ public sealed partial class TreasuryRepository
                 -- صافي الكمية والتحصيل المنقول صفر، ولا إيراد مزدوج.
                 SELECT tc.name_ar, NULL::varchar, NULL::varchar, NULL::varchar,
                        COALESCE(alloc.paid_amount, 0), 0::numeric,
-                       stl.quantity, 0::numeric, NULL::text, i.name_ar, stl.unit_price,
+                       stl.quantity, 0::numeric, NULL::text, NULL::text, i.name_ar, stl.unit_price,
                        'خدمات محولة'::varchar, NULL::text, NULL::uuid, st.to_customer_id,
                        'transfer_line:' || stl.id || ':to',
                        NULL::uuid, stl.item_id, NULL::uuid
@@ -234,7 +235,7 @@ public sealed partial class TreasuryRepository
                        NULL::varchar AS TreasuryType, NULL::varchar AS TreasuryCode,
                        NULL::varchar AS TreasuryName, 0::numeric AS Collected,
                        0::numeric AS Revenue, 0::numeric AS Quantity,
-                       0::numeric AS MeterUnits, NULL::text AS EmployeeName,
+                       0::numeric AS MeterUnits, NULL::text AS DeviceName, NULL::text AS EmployeeName,
                        'قيد تصحيح نقل رصيد مدفوع ' || COALESCE(st.doc_no, '') || ' — ' ||
                        trim(to_char(COALESCE((
                            SELECT SUM(a.paid_amount)
@@ -304,7 +305,7 @@ public sealed partial class TreasuryRepository
                 SELECT c.name_ar AS CustomerName, cash.treasury_type AS TreasuryType,
                        cash.treasury_code AS TreasuryCode, cash.treasury_name AS TreasuryName,
                        cash.collected AS Collected, COALESCE(tot.revenue, 0) AS Revenue,
-                       COALESCE(tot.quantity, 0) AS Quantity, 0::numeric AS MeterUnits,
+                       COALESCE(tot.quantity, 0) AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        NULL::text AS EmployeeName, items.item_name AS ItemName,
                        0::numeric AS UnitPrice, 'تسوية حساب عميل'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
@@ -320,7 +321,7 @@ public sealed partial class TreasuryRepository
                 SELECT v.party_name AS CustomerName, t.treasury_type AS TreasuryType,
                        t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                        (-v.total_amount) AS Collected, 0::numeric AS Revenue,
-                       0::numeric AS Quantity, 0::numeric AS MeterUnits,
+                       0::numeric AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        NULL::text AS EmployeeName, NULL::text AS ItemName,
                        0::numeric AS UnitPrice, 'تسوية دكتور خارجى'::varchar AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
@@ -340,7 +341,7 @@ public sealed partial class TreasuryRepository
                        NULL::varchar AS TreasuryType, NULL::varchar AS TreasuryCode,
                        NULL::varchar AS TreasuryName,
                        0::numeric AS Collected, es.net_amount AS Revenue,
-                       es.quantity AS Quantity, 0::numeric AS MeterUnits,
+                       es.quantity AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        CASE WHEN emp.is_senior_management AND NOT @canViewSenior
                             THEN 'موظف إدارة عليا' ELSE es.employee_name END AS EmployeeName,
                        es.item_name AS ItemName,
@@ -359,7 +360,7 @@ public sealed partial class TreasuryRepository
                                 OR es.created_at <= @until::timestamptz)))
                 UNION ALL
                 SELECT COALESCE(c.name_ar, '—'), NULL::varchar, NULL::varchar, NULL::varchar,
-                       es.total_amount, 0::numeric, es.quantity, 0::numeric,
+                       es.total_amount, 0::numeric, es.quantity, 0::numeric, NULL::text,
                        CASE WHEN emp.is_senior_management AND NOT @canViewSenior
                             THEN 'موظف إدارة عليا' ELSE es.employee_name END,
                        es.item_name, es.unit_price,
@@ -384,7 +385,7 @@ public sealed partial class TreasuryRepository
                        NULL::varchar AS TreasuryName,
                        bc.amount AS Collected, 0::numeric AS Revenue,
                        COALESCE(bl.quantity, 0)::numeric AS Quantity,
-                       0::numeric AS MeterUnits,
+                       0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        CASE WHEN emp.is_senior_management AND NOT @canViewSenior
                             THEN 'موظف إدارة عليا' ELSE bc.employee_name END AS EmployeeName,
                        COALESCE(i.name_ar,

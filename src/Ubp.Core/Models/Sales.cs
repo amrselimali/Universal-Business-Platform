@@ -64,6 +64,7 @@ public sealed class Booking
     /// <summary>وقت انتهاء صلاحية العرض/الحجز (اختياري؛ NULL = بلا انتهاء).</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
     public Guid? AssignedEmployeeId { get; set; }
+    public bool IsSelfie { get; set; }
     public string? EmployeeName { get; set; }
     public Guid? RelatedBookingId { get; set; }
     public Guid? CreatedBy { get; set; }
@@ -168,6 +169,7 @@ public sealed class BookingInput
     public DateTimeOffset? EndsAt { get; set; }
     public DateTimeOffset? ExpiresAt { get; set; }
     public Guid? AssignedEmployeeId { get; set; }
+    public bool IsSelfie { get; set; }
     public Guid? RelatedBookingId { get; set; }
     public string? Notes { get; set; }
     public List<BookingLineInput> Lines { get; set; } = new();

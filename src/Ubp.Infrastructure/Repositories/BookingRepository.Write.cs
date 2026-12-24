@@ -29,18 +29,18 @@ public sealed partial class BookingRepository
 
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO bookings (id, branch_id, booking_date, status, customer_id, source, due_date,
-                starts_at, ends_at, assigned_employee_id, related_booking_id, expires_at,
+                starts_at, ends_at, assigned_employee_id, is_selfie, related_booking_id, expires_at,
                 total_amount, notes, created_by)
             VALUES (@id, @BranchId, @BookingDate, 'draft', @CustomerId,
                     CASE WHEN @StartsAt IS NULL THEN 'manual' ELSE 'appointment' END, @DueDate,
-                    @StartsAt, @EndsAt, @AssignedEmployeeId, @RelatedBookingId, @ExpiresAt,
+                    @StartsAt, @EndsAt, @AssignedEmployeeId, @IsSelfie, @RelatedBookingId, @ExpiresAt,
                     @total, @Notes, @userId)
             """, new
         {
             id, input.BranchId, bookingDate = input.BookingDate.Date, input.CustomerId,
             input.DueDate, StartsAt = DbTime.Utc(input.StartsAt),
             EndsAt = DbTime.Utc(input.EndsAt), ExpiresAt = DbTime.Utc(input.ExpiresAt),
-            input.AssignedEmployeeId, input.RelatedBookingId, total = lines.Sum(l => l.TotalAmount),
+            input.AssignedEmployeeId, input.IsSelfie, input.RelatedBookingId, total = lines.Sum(l => l.TotalAmount),
             input.Notes, userId
         }, tx, cancellationToken: ct));
 
@@ -75,15 +75,15 @@ public sealed partial class BookingRepository
 
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO bookings (id, branch_id, booking_date, status, customer_id, source, due_date,
-                starts_at, ends_at, assigned_employee_id, related_booking_id, expires_at,
+                starts_at, ends_at, assigned_employee_id, is_selfie, related_booking_id, expires_at,
                 total_amount, notes, created_by)
             VALUES (@id, @BranchId, @BookingDate, 'draft', @CustomerId, 'appointment', @BookingDate,
-                    @StartsAt, @EndsAt, @AssignedEmployeeId, NULL, @ExpiresAt, 0, @Notes, @userId)
+                    @StartsAt, @EndsAt, @AssignedEmployeeId, @IsSelfie, NULL, @ExpiresAt, 0, @Notes, @userId)
             """, new
         {
             id, input.BranchId, bookingDate = input.BookingDate.Date, input.CustomerId,
             StartsAt = DbTime.Utc(input.StartsAt), EndsAt = DbTime.Utc(input.EndsAt),
-            ExpiresAt = DbTime.Utc(input.ExpiresAt), input.AssignedEmployeeId, input.Notes, userId
+            ExpiresAt = DbTime.Utc(input.ExpiresAt), input.AssignedEmployeeId, input.IsSelfie, input.Notes, userId
         }, tx, cancellationToken: ct));
 
         if (input.AssignedEmployeeId is not null)
@@ -128,7 +128,7 @@ public sealed partial class BookingRepository
             UPDATE bookings SET booking_date = @BookingDate, customer_id = @CustomerId,
                 source = CASE WHEN @StartsAt IS NULL THEN source ELSE 'appointment' END,
                 due_date = @DueDate, starts_at = @StartsAt, ends_at = @EndsAt,
-                expires_at = @ExpiresAt, assigned_employee_id = @AssignedEmployeeId,
+                expires_at = @ExpiresAt, assigned_employee_id = @AssignedEmployeeId, is_selfie = @IsSelfie,
                 notes = @Notes,
                 related_booking_id = @RelatedBookingId, total_amount = @total, updated_by = @userId
             WHERE id = @id AND version = @version AND status = 'draft'
@@ -136,7 +136,7 @@ public sealed partial class BookingRepository
         {
             id, version, bookingDate = input.BookingDate.Date, input.CustomerId, input.DueDate,
             StartsAt = DbTime.Utc(input.StartsAt), EndsAt = DbTime.Utc(input.EndsAt),
-            ExpiresAt = DbTime.Utc(input.ExpiresAt), input.AssignedEmployeeId, input.Notes,
+            ExpiresAt = DbTime.Utc(input.ExpiresAt), input.AssignedEmployeeId, input.IsSelfie, input.Notes,
             input.RelatedBookingId,
             total = keepHistoricalLines ? current.TotalAmount : lines.Sum(l => l.TotalAmount),
             userId

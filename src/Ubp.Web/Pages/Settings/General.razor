@@ -3,6 +3,8 @@
 @inherits SecurePageBase
 @inject SettingsService Settings
 @inject CustomFieldService CustomFields
+@inject MasterDataService MasterData
+@inject LookupService Lookup
 <PageTitle>@T.T("screen.settings_general")</PageTitle>
 
 @if (Denied)
@@ -103,6 +105,30 @@ else
                 <MudTextField @bind-Value="_model.PosReceiptFooter" Label="@T.T("settings.pos_footer")"
                               Variant="Variant.Outlined" MaxLength="300"
                               Disabled="@(!Can(ActionCodes.Edit))" />
+                <MudSelect T="Guid?" @bind-Value="_model.SelfieDefaultEmployeeId" Clearable="true"
+                           Label="@T.T("settings.selfie_default_employee")"
+                           Variant="Variant.Outlined" Disabled="@(!Can(ActionCodes.Edit))">
+                    @foreach (var employee in _employees)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">@employee.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="Guid?" @bind-Value="_model.SelfieItemId" Clearable="true"
+                           Label="@T.T("settings.selfie_item")"
+                           Variant="Variant.Outlined" Disabled="@(!Can(ActionCodes.Edit))">
+                    @foreach (var item in _selfieItems)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)item.Id)">@item.Code — @item.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect T="Guid?" @bind-Value="_model.SelfieCategoryId" Clearable="true"
+                           Label="@T.T("settings.selfie_category")"
+                           Variant="Variant.Outlined" Disabled="@(!Can(ActionCodes.Edit))">
+                    @foreach (var category in _selfieCategories)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)category.Id)">@category.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
                 <div style="grid-column: 1 / -1;">
                     <MudSwitch T="bool" @bind-Value="_model.BlockExpiredIssue" Color="Color.Primary"
                                Label="@T.T("settings.block_expired")" Disabled="@(!Can(ActionCodes.Edit))" />
@@ -177,6 +203,9 @@ else
     private bool _busy;
     private IReadOnlyList<CustomFieldDefinition> _customerCustomFields =
         Array.Empty<CustomFieldDefinition>();
+    private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private IReadOnlyList<ItemOption> _selfieItems = Array.Empty<ItemOption>();
+    private IReadOnlyList<ItemCategory> _selfieCategories = Array.Empty<ItemCategory>();
 
     private sealed record CustomerDialogField(string Key, string LabelKey, bool Mandatory = false);
     private static readonly CustomerDialogField[] CustomerDialogFields =
@@ -227,6 +256,9 @@ else
         _dueDays = _model.BookingDefaultDueDays;
         _slotMinutes = _model.AppointmentSlotMinutes;
         _customerCustomFields = await CustomFields.ListActiveAsync("customers");
+        _employees = await MasterData.EmployeeOptionsAsync(Actor!);
+        _selfieItems = await Lookup.ServiceItemsAsync(Actor!, null, 500);
+        _selfieCategories = await Lookup.ItemCategoriesAsync(Actor!);
     }
 
     private async Task SaveAsync()

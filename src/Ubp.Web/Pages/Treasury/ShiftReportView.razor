@@ -124,7 +124,13 @@
                 }
             </MudTd>
             <MudTd Align="Right">@context.Quantity.ToString("N2")</MudTd>
-            <MudTd Align="Right">@context.MeterUnits.ToString("N2")</MudTd>
+            <MudTd Align="Right">
+                <span class="ubp-cell-main">@context.MeterUnits.ToString("N2")</span>
+                @if (!string.IsNullOrWhiteSpace(context.DeviceName))
+                {
+                    <span class="ubp-cell-sub ubp-ellipsis" style="max-width:100%" title="@context.DeviceName">@context.DeviceName</span>
+                }
+            </MudTd>
             <MudTd>
                 <span class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:100%" title="@context.EmployeeName">@context.EmployeeName</span></span>
                 @if (!string.IsNullOrWhiteSpace(context.ComplaintEmployeeName))

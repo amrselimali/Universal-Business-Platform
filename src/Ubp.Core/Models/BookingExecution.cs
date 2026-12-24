@@ -55,6 +55,10 @@ public sealed class BookingExecutionPreview
     public IReadOnlyList<ExecutionMeterAsset> MeterAssets { get; set; } =
         Array.Empty<ExecutionMeterAsset>();
     public string UnitsColumnLabel { get; set; } = "عدد الوحدات";
+    public Guid? ItemCategoryId { get; set; }
+    public bool IsSelfie { get; set; }
+    public Guid? SelfieDefaultEmployeeId { get; set; }
+    public string? SelfieDefaultEmployeeName { get; set; }
 }
 
 public sealed class ExecutionMeterAsset

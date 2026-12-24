@@ -17,6 +17,7 @@ public partial class Bookings
     private TimeSpan? _addTo = new(10, 30, 0);
     private Guid? _addEmployeeId;
     private string? _addNotes;
+    private bool _addSelfie;
     private bool _addBusy;
     private IReadOnlyList<Employee> _addEmployees = Array.Empty<Employee>();
 
@@ -63,12 +64,14 @@ public partial class Bookings
                 StartsAt = Fmt.At(_addDate.Value, _addFrom.Value),
                 EndsAt = Fmt.At(_addDate.Value, _addTo.Value),
                 AssignedEmployeeId = _addEmployeeId,
+                IsSelfie = _addSelfie,
                 Notes = _addNotes
             });
 
             // بعد التسجيل: تفريغ العميل والملاحظات، وبقاء الفرع والتاريخ والوقت.
             _addCustomer = null;
             _addNotes = null;
+            _addSelfie = false;
             await _table.ReloadServerData();
             ShowSuccess("common.saved");
         }

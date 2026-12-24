@@ -64,7 +64,7 @@ public sealed partial class BookingExecutionRepository : IBookingExecutionReposi
                        b.branch_id AS BranchId, b.customer_id AS CustomerId,
                        c.name_ar AS CustomerName, l.item_id AS ItemId, i.code AS ItemCode,
                        i.name_ar AS ItemName, i.item_type AS ItemType, l.unit_id AS UnitId,
-                       i.execution_mode AS ExecutionMode,
+                       i.execution_mode AS ExecutionMode, i.category_id AS ItemCategoryId,
                        u.name_ar AS UnitName, l.warehouse_id AS WarehouseId,
                        w.name_ar AS WarehouseName, l.quantity AS Quantity,
                        l.delivered_qty AS DeliveredQty, l.cancelled_qty AS CancelledQty,
@@ -79,14 +79,17 @@ public sealed partial class BookingExecutionRepository : IBookingExecutionReposi
                        END AS EmployeeName,
                        COALESCE(resp.id, bk.employee_id, ap.employee_id) AS EmployeeId,
                        COALESCE(resp.branch_id, bk.branch_id, ap.branch_id) AS EmployeeBranchId,
-                       i.is_metered AS ItemIsMetered
+                       i.is_metered AS ItemIsMetered,
+                       st.selfie_default_employee_id AS SelfieDefaultEmployeeId,
+                       sd.name_ar AS SelfieDefaultEmployeeName
                 FROM booking_lines l
                 JOIN bookings b ON b.id = l.booking_id
                 JOIN customers c ON c.id = b.customer_id
                 JOIN items i ON i.id = l.item_id
                 JOIN units u ON u.id = l.unit_id
                 JOIN warehouses w ON w.id = l.warehouse_id
-                LEFT JOIN (SELECT time_zone FROM app_settings LIMIT 1) st ON true
+                LEFT JOIN (SELECT time_zone, selfie_default_employee_id FROM app_settings LIMIT 1) st ON true
+                LEFT JOIN employees sd ON sd.id = st.selfie_default_employee_id
                 -- (1) المصدر الأساسي: الموظف المسؤول المسجل على الحجز (bookings.assigned_employee_id)
                 --     هو الربط المعتمد بين حجز الموعد وتنفيذ الجلسة. أهلية «منفذ الخدمة» والنشاط
                 --     يُفحصان عند اختيار الموظف وتأكيد الحجز؛ لا يُعاد اشتراطهما هنا حتى لا يتعطل

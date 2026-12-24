@@ -87,6 +87,7 @@ public sealed partial class BookingService
         await _permissions.RequireAsync(actor, ScreenCodes.SalesBookings, ActionCodes.Create, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
+        await ApplySelfieDefaultAsync(input, ct);
         await EnsureBookingEmployeesVisibleAsync(actor, input, null, ct);
         var id = Guid.CreateVersion7();
         try { await _bookings.CreateDraftAsync(id, input, actor.UserId, ct); }
@@ -97,6 +98,14 @@ public sealed partial class BookingService
         return booking;
     }
 
+    /// <summary>جلسة سيلفي: المسؤول هو الدكتور الافتراضي من الإعدادات العامة.</summary>
+    private async Task ApplySelfieDefaultAsync(BookingInput input, CancellationToken ct)
+    {
+        if (!input.IsSelfie) return;
+        var settings = await _settings.GetAsync(ct);
+        input.AssignedEmployeeId ??= settings.SelfieDefaultEmployeeId;
+    }
+
     /// <summary>موعد جلسة لعميل (مسودة بلا بنود) من شاشة المتابعات أو حوار العملاء الخاملين.</summary>
     public async Task<Booking> CreateSessionAsync(ActorContext actor, BookingInput input,
         CancellationToken ct = default)
@@ -105,6 +114,7 @@ public sealed partial class BookingService
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
+        await ApplySelfieDefaultAsync(input, ct);
         await EnsureBookingEmployeesVisibleAsync(actor, input, null, ct);
 
         var id = Guid.CreateVersion7();
@@ -123,6 +133,7 @@ public sealed partial class BookingService
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
         var existing = await _bookings.GetAsync(id, ct);
+        await ApplySelfieDefaultAsync(input, ct);
         await EnsureBookingEmployeesVisibleAsync(actor, input, existing, ct);
         Booking booking;
         try { booking = await _bookings.UpdateDraftAsync(id, version, input, actor.UserId, ct); }
