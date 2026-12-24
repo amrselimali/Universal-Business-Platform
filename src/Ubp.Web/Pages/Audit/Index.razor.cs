@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 using Ubp.Application.Services;
 using Ubp.Core.Models;
@@ -90,10 +89,13 @@ public partial class Index
             ? user.Username
             : $"{user.Name} ({user.Username})";
 
-    private async Task SearchKeyAsync(KeyboardEventArgs args)
-    {
-        if (args.Key == "Enter") await RefreshAsync();
-    }
+    // تحديث آلي مع كل إدخال: أي تغيير في فلتر يعيد التحميل فوراً.
+    private async Task OnFromChanged(DateTime? value) { _from = value; await RefreshAsync(); }
+    private async Task OnToChanged(DateTime? value) { _to = value; await RefreshAsync(); }
+    private async Task OnUserChanged(Guid? value) { _userId = value; await RefreshAsync(); }
+    private async Task OnBranchChanged(Guid? value) { _branchId = value; await RefreshAsync(); }
+    private async Task OnTableChanged(string? value) { _tableName = value; await RefreshAsync(); }
+    private async Task OnActionChanged(string? value) { _action = value; await RefreshAsync(); }
 
     private static Color ActionColor(string action) => action switch
     {

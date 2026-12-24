@@ -55,7 +55,7 @@ public sealed class AuditRepository : IAuditRepository
         limit = limit is < 1 or > 25 ? 25 : limit;
         var where = new List<string> { "(@beforeId IS NULL OR a.id < @beforeId)" };
         if (filter.From.HasValue) where.Add("a.created_at >= @from");
-        if (filter.To.HasValue) where.Add("a.created_at <= @to");
+        if (filter.To.HasValue) where.Add("a.created_at < @to");
         if (filter.UserId.HasValue) where.Add("a.user_id = @filterUser");
         if (filter.BranchId.HasValue) where.Add("a.branch_id = @filterBranch");
         if (!string.IsNullOrWhiteSpace(filter.TableName)) where.Add("a.table_name = @tableName");
@@ -86,8 +86,10 @@ public sealed class AuditRepository : IAuditRepository
         var rows = (await connection.QueryAsync<AuditEntry>(new CommandDefinition(sql, new
         {
             beforeId = filter.BeforeId,
-            from = filter.From,
-            to = filter.To,
+            // Npgsql لا يقبل DateTimeOffset بإزاحة غير صفر لـtimestamptz،
+            // وحدود اليوم تأتي بتوقيت الإعدادات (+02 في مصر) — نحوّلها UTC.
+            from = filter.From?.ToUniversalTime(),
+            to = filter.To?.ToUniversalTime(),
             filterUser = filter.UserId,
             filterBranch = filter.BranchId,
             tableName = filter.TableName,

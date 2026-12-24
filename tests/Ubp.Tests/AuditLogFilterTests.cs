@@ -82,6 +82,22 @@ public sealed class AuditLogFilterTests : IClassFixture<TestDb>
         Assert.Contains("payroll_runs", tables);
         Assert.Contains("brand_new_table", tables);
 
+        // فلتر اليوم بحدود بتوقيت مصر (+02) لا UTC: كان يرمي خطأ غير
+        // متوقع لأن Npgsql لا يقبل إزاحة غير صفر لـtimestamptz.
+        var cairoToday = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(2)).Date;
+        var byDay = await service.ListAsync(actor, new AuditFilter
+        {
+            From = new DateTimeOffset(cairoToday, TimeSpan.FromHours(2)),
+            To = new DateTimeOffset(cairoToday.AddDays(1), TimeSpan.FromHours(2))
+        });
+        Assert.Contains(byDay.Items, e => e.TableName == "vouchers");
+        var yesterday = await service.ListAsync(actor, new AuditFilter
+        {
+            From = new DateTimeOffset(cairoToday.AddDays(-1), TimeSpan.FromHours(2)),
+            To = new DateTimeOffset(cairoToday, TimeSpan.FromHours(2))
+        });
+        Assert.DoesNotContain(yesterday.Items, e => e.TableName == "vouchers");
+
         var users = await service.GetFilterUsersAsync(actor);
         Assert.Contains(users, u => u.Id == actor.UserId);
     }
