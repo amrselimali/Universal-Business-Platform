@@ -207,6 +207,9 @@ public sealed partial class PayrollRunCalculationService
                     if (outcome == PayrollAdjustmentOutcome.Skipped) skipped++;
                     else if (outcome == PayrollAdjustmentOutcome.Calculated) calculated++;
                     else failed++;
+                    // المتخطى/الفاشل لا تبقى نتيجته القديمة في الكشف والإجماليات.
+                    if (outcome != PayrollAdjustmentOutcome.Calculated)
+                        await _runs.DeleteResultAsync(runId, employee.Id, ct);
                     continue;
                 }
 
@@ -214,6 +217,7 @@ public sealed partial class PayrollRunCalculationService
                 if (skipReason is not null)
                 {
                     skipped++; notCalculated.Add(employee);
+                    await _runs.DeleteResultAsync(runId, employee.Id, ct);
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Skipped, employee.BranchId, null,
                         calculationVersion, skipReason, ct);
@@ -241,6 +245,7 @@ public sealed partial class PayrollRunCalculationService
                 {
                     failed++;
                     notCalculated.Add(employee);
+                    await _runs.DeleteResultAsync(runId, employee.Id, ct);
                     await _runs.UpsertRunEmployeeAsync(runId, employee.Id, 1,
                         PayrollRunEmployeeStatuses.Failed, employee.BranchId, null,
                         calculationVersion, ErrorCodeOf(ex), ct);

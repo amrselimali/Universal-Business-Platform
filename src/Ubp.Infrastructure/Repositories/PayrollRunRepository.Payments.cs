@@ -131,6 +131,15 @@ public sealed partial class PayrollRunRepository
             """, result, cancellationToken: ct));
     }
 
+    public async Task DeleteResultAsync(Guid payrollRunId, Guid employeeId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM payroll_results WHERE payroll_run_id = @payrollRunId AND employee_id = @employeeId",
+            new { payrollRunId, employeeId }, cancellationToken: ct));
+    }
+
     public Task<Guid> AddPaymentAsync(PayrollPayment payment, CancellationToken ct = default) =>
         AddPaymentAsync(null, null, payment, ct);
 

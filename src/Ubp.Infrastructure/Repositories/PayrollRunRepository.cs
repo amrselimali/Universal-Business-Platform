@@ -76,6 +76,9 @@ public interface IPayrollRunRepository
     Task<bool> UpdateStatusAsync(NpgsqlConnection connection, NpgsqlTransaction? tx, Guid id,
         int expectedVersion, string status, CancellationToken ct = default);
     Task UpsertResultAsync(PayrollResult result, CancellationToken ct = default);
+    /// <summary>حذف نتيجة موظف من الدورة بتفاصيلها (CASCADE) — عند تخطيه أو
+    /// فشل حسابه في إعادة الحساب فلا تبقى نتيجته القديمة في الكشف والإجماليات.</summary>
+    Task DeleteResultAsync(Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
     Task<Guid> AddPaymentAsync(PayrollPayment payment, CancellationToken ct = default);
     /// <summary>تسجيل دفعة داخل اتصال/معاملة خارجية — ليتحد قيد الصرف مع صف الدفعة في معاملة واحدة (البند 1).</summary>
     Task<Guid> AddPaymentAsync(NpgsqlConnection? connection, NpgsqlTransaction? tx,
