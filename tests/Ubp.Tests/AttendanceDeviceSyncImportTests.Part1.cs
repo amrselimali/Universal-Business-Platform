@@ -161,4 +161,53 @@ public sealed partial class AttendanceDeviceSyncImportTests
             new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 5), employeeId));
         Assert.Equal(8.5m, row.WorkedHours);
     }
+
+    [Fact]
+    public async Task Raw_fingerprint_report_is_converted_skipping_top_rows()
+    {
+        var (device, _, employeeId) = await SetupAsync("Y11");
+        using var workbook = new XLWorkbook();
+        var sheet = workbook.Worksheets.Add("StandardReport");
+        // صفوف علوية تُتجاوَز بلا حذف: العنوان والفترة.
+        sheet.Cell(1, 1).Value = "Attendance Record Report";
+        sheet.Cell(2, 1).Value = "2026-11-24 ~ 2026-12-23";
+        // صف أرقام الأيام: 24..30 ثم 1..23 (30 عموداً).
+        var days = Enumerable.Range(24, 7).Concat(Enumerable.Range(1, 23)).ToArray();
+        for (var i = 0; i < days.Length; i++) sheet.Cell(3, i + 1).Value = days[i];
+        // كتلة الموظف: صف ID ثم صف البصمات تحت أعمدة الأيام.
+        sheet.Cell(4, 1).Value = "ID:";
+        sheet.Cell(4, 3).Value = "M-Y11";
+        sheet.Cell(4, 9).Value = "Name:";
+        sheet.Cell(4, 11).Value = "Test";
+        sheet.Cell(5, 1).Value = "08:00 16:30";      // 24 نوفمبر
+        sheet.Cell(5, 8).Value = "09:00\n17:00";    // 1 ديسمبر (بعد الالتفاف)
+        sheet.Cell(6, 1).Value = "ID:";
+        sheet.Cell(6, 3).Value = 2;
+        sheet.Cell(7, 2).Value = "07:55";            // بصمة واحدة بلا خروج
+        using var output = new MemoryStream();
+        workbook.SaveAs(output);
+
+        await using var input = new MemoryStream(output.ToArray());
+        var preview = await ImportService().PreviewAsync(input, "StandardReport.xlsx",
+            new Dictionary<string, string>());
+        Assert.True(preview.IsRawReport);
+        Assert.False(preview.HasErrors);
+        Assert.Equal(5, preview.ValidEvents.Count);
+        var mine = preview.ValidEvents.Where(e => e.DeviceEmployeeCode == "M-Y11").ToList();
+        Assert.Equal(4, mine.Count);
+        Assert.Equal(new DateTime(2026, 11, 24, 8, 0, 0), mine[0].EventTime!.Value.DateTime);
+        Assert.Equal("in", mine[0].Direction);
+        Assert.Equal("out", mine[1].Direction);
+        Assert.Equal(new DateTime(2026, 12, 1, 9, 0, 0), mine[2].EventTime!.Value.DateTime);
+        Assert.Equal("in", mine[2].Direction);
+        Assert.Equal("out", mine[3].Direction);
+        Assert.Single(preview.ValidEvents, e => e.DeviceEmployeeCode == "2");
+
+        // التنفيذ يمر على نفس الاستقبال: يوم 24 نوفمبر 8.5 ساعة.
+        var response = await ImportService().ExecuteAsync(device, preview);
+        Assert.Equal(4, response.Results.Count(r => r.Accepted));
+        var row = Assert.Single(await OperationsRepo().ListAttendanceAsync(
+            new DateOnly(2026, 11, 24), new DateOnly(2026, 11, 24), employeeId));
+        Assert.Equal(8.5m, row.WorkedHours);
+    }
 }

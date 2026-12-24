@@ -53,6 +53,8 @@ public sealed class AttendanceFileImportPreview
     public IReadOnlyList<CanonicalAttendanceEvent> PreviewRows =>
         ValidEvents.Take(10).ToList();
     public bool HasErrors => Errors.Count > 0;
+    /// <summary>الملف تقرير بصمة خام حُوِّل تلقائياً (بلا ربط أعمدة).</summary>
+    public bool IsRawReport { get; set; }
 }
 
 public sealed partial class AttendanceFileImportService
@@ -146,6 +148,9 @@ public sealed partial class AttendanceFileImportService
                 { Row = 0, Message = "الملف فارغ — لا توجد ترويسة." } };
             return preview;
         }
+
+        // تقرير بصمة خام: يُحوَّل تلقائياً متجاوزاً الصفوف العلوية، بلا ربط أعمدة.
+        if (TryPreviewRawReport(rows, preview)) return preview;
 
         var headers = rows[0].Select(h => h.Trim()).ToList();
         preview.Headers = headers;
