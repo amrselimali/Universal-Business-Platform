@@ -21,7 +21,7 @@ else
         </Actions>
     </PageHeader>
 
-    <MudPaper Elevation="0" Class="ubp-card">
+    <MudPaper Elevation="0" Class="ubp-card ubp-compact-screen">
         <div class="ubp-toolbar">
             <MudDatePicker Date="_date" Label="@T.T("common.date")"
                            Variant="Variant.Outlined" Margin="Margin.Dense"
@@ -55,11 +55,11 @@ else
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                  Color="Color.Warning">@T.T("sales.leave")</MudChip>
                     }
-                    else { @Fmt.Time(context.StartsAt) }
+                    else { @Fmt.TimeAmPm(context.StartsAt) }
                 </MudTd>
                 <MudTd>
                     @if (context.IsLeave) { <span>—</span> }
-                    else { @Fmt.Time(context.EndsAt) }
+                    else { @Fmt.TimeAmPm(context.EndsAt) }
                 </MudTd>
                 <MudTd>@context.EmployeeName</MudTd>
                 <MudTd>@(string.IsNullOrWhiteSpace(context.Notes) ? "—" : context.Notes)</MudTd>

@@ -6,6 +6,14 @@
 .ubp-form-card { max-width: 760px; }
 .ubp-muted { color: var(--ubp-muted); }
 .ubp-small { font-size: .75rem; }
+/* خط أصغر شوية لشاشتي مواعيد الموظفين وحجز الموعد وحواراتهما. */
+.ubp-compact-screen { font-size: .875rem; }
+.ubp-compact-screen .mud-input-slot,
+.ubp-compact-screen .mud-select-input,
+.ubp-compact-screen .mud-button-label { font-size: .875rem; }
+.ubp-compact-screen .mud-input-label { font-size: .8rem; }
+.ubp-compact-screen .mud-table-head th,
+.ubp-compact-screen .mud-table-body td { font-size: .82rem; }
 
 .ubp-form-grid {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

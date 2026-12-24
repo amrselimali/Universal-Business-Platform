@@ -25,7 +25,7 @@ else
     @if (Can(ActionCodes.Create))
     {
         @* إضافة حجز الموعد ظاهرة في الشاشة بنفس منطق إضافة متابعة، وبلا صنف أصلاً. *@
-        <MudPaper Elevation="0" Class="ubp-card mb-4">
+        <MudPaper Elevation="0" Class="ubp-card ubp-compact-screen mb-4">
             <div class="ubp-form-grid ubp-booking-add-grid">
                 <MudSelect T="Guid" @bind-Value="_addBranchId" Label="@T.T("common.branch")"
                            Variant="Variant.Outlined">
@@ -44,9 +44,9 @@ else
                 <MudDatePicker @bind-Date="_addDate" Label="@T.T("sales.booking_date")"
                                Variant="Variant.Outlined" />
                 <MudTimePicker @bind-Time="_addFrom" Label="@T.T("sales.from")"
-                               Variant="Variant.Outlined" />
+                               Variant="Variant.Outlined" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudTimePicker @bind-Time="_addTo" Label="@T.T("sales.to")"
-                               Variant="Variant.Outlined" />
+                               Variant="Variant.Outlined" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudSelect T="Guid?" @bind-Value="_addEmployeeId"
                            Label="@T.T("sales.booking_doctor")" Variant="Variant.Outlined"
                            Clearable="@(!_addSelfie)"
@@ -78,7 +78,7 @@ else
         </MudPaper>
     }
 
-    <MudPaper Elevation="0" Class="ubp-card">
+    <MudPaper Elevation="0" Class="ubp-card ubp-compact-screen">
         <div class="ubp-toolbar ubp-filters-row">
             <MudSelect T="Guid" SelectedValues="_branchIds" MultiSelection="true"
                        Label="@T.T("common.branch")" Variant="Variant.Outlined"
@@ -137,7 +137,7 @@ else
                     @if (context.StartsAt is not null && context.EndsAt is not null)
                     {
                         <span dir="ltr">
-                            @Fmt.Time(context.StartsAt) – @Fmt.Time(context.EndsAt)
+                            @Fmt.TimeAmPm(context.StartsAt) – @Fmt.TimeAmPm(context.EndsAt)
                         </span>
                     }
                     else { <text>—</text> }

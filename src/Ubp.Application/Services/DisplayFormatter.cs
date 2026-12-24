@@ -1,3 +1,4 @@
+using System.Globalization;
 using Ubp.Core.Models;
 
 namespace Ubp.Application.Services;
@@ -22,6 +23,8 @@ public interface IDisplayFormatter
     string DateOnly(DateOnly? value);
     string DateTime(DateTimeOffset? value);
     string Time(DateTimeOffset? value);
+    /// <summary>وقت بصيغة 12 ساعة am/pm لشاشتي مواعيد الموظفين وحجز الموعد.</summary>
+    string TimeAmPm(DateTimeOffset? value);
     string Number(decimal? value);
     string Decimal(decimal? value, int digits = 2);
 }
@@ -88,6 +91,11 @@ public sealed class DisplayFormatter : IDisplayFormatter
 
     public string Time(DateTimeOffset? value) =>
         value.HasValue ? ToUserTime(value.Value).ToString(Current.TimeFormat) : "—";
+
+    public string TimeAmPm(DateTimeOffset? value) =>
+        value.HasValue
+            ? ToUserTime(value.Value).ToString("hh:mm tt", CultureInfo.InvariantCulture).ToLowerInvariant()
+            : "—";
 
     public string Number(decimal? value) =>
         value.HasValue ? value.Value.ToString(Current.NumberFormat) : "—";

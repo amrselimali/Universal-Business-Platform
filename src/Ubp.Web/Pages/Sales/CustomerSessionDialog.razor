@@ -27,9 +27,9 @@
                 <MudDatePicker @bind-Date="_date" Label="@T.T("common.date")"
                                Variant="Variant.Outlined" Required="true" />
                 <MudTimePicker @bind-Time="_start" Label="@T.T("sales.start")"
-                               Variant="Variant.Outlined" />
+                               Variant="Variant.Outlined" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudTimePicker @bind-Time="_end" Label="@T.T("sales.end")"
-                               Variant="Variant.Outlined" />
+                               Variant="Variant.Outlined" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudSelect T="Guid?" @bind-Value="_employeeId"
                            Label="@T.T("sales.employee_optional")" Variant="Variant.Outlined"
                            Clearable="true">

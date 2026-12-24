@@ -3,7 +3,7 @@
 <MudDialog>
     <TitleContent><MudText Typo="Typo.h6">@T.T(IsEdit ? "sales.edit_appointment" : "sales.new_appointment")</MudText></TitleContent>
     <DialogContent>
-        <MudForm @ref="_form">
+        <MudForm @ref="_form" Class="ubp-compact-screen">
             <div class="ubp-form-grid">
                 <MudSelect T="Guid" Value="_branchId" Label="@T.T("common.branch")"
                            Variant="Variant.Outlined" ValueChanged="OnBranchChanged"
@@ -35,9 +35,9 @@
                 <MudCheckBox T="bool" @bind-Value="_isLeave" Label="@T.T("sales.leave")"
                              Color="Color.Warning" />
                 <MudTimePicker @bind-Time="_start" Label="@T.T("sales.start")"
-                               Variant="Variant.Outlined" Disabled="_isLeave" />
+                               Variant="Variant.Outlined" Disabled="_isLeave" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudTimePicker @bind-Time="_end" Label="@T.T("sales.end")"
-                               Variant="Variant.Outlined" Disabled="_isLeave" />
+                               Variant="Variant.Outlined" Disabled="_isLeave" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudTextField @bind-Value="_notes" Label="@T.T("sales.shift_notes")"
                               Variant="Variant.Outlined" MaxLength="500" />
             </div>
@@ -52,7 +52,7 @@
                     {
                         <li>
                             @booking.BookingNo — @booking.CustomerName —
-                            @Fmt.Time(booking.StartsAt) → @Fmt.Time(booking.EndsAt)
+                            @Fmt.TimeAmPm(booking.StartsAt) → @Fmt.TimeAmPm(booking.EndsAt)
                         </li>
                     }
                 </ul>

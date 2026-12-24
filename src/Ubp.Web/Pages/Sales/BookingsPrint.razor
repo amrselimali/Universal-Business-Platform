@@ -40,7 +40,7 @@ else
                 <MudTd>
                     @if (context.StartsAt is not null && context.EndsAt is not null)
                     {
-                        <span dir="ltr">@Fmt.Time(context.StartsAt) – @Fmt.Time(context.EndsAt)</span>
+                        <span dir="ltr">@Fmt.TimeAmPm(context.StartsAt) – @Fmt.TimeAmPm(context.EndsAt)</span>
                     }
                     else { <text>—</text> }
                 </MudTd>

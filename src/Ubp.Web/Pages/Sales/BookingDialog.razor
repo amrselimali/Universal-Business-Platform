@@ -3,7 +3,7 @@
 <MudDialog>
     <TitleContent><MudText Typo="Typo.h6">@(Model is null ? T.T("sales.new_booking") : "تعديل الحجز")</MudText></TitleContent>
     <DialogContent>
-        <MudForm @ref="_form">
+        <MudForm @ref="_form" Class="ubp-compact-screen">
             <div class="ubp-form-grid">
                 <MudSelect T="Guid" Value="_input.BranchId" Label="@T.T("common.branch")"
                            Variant="Variant.Outlined" ValueChanged="OnBranchChanged">
@@ -21,9 +21,9 @@
                 <MudDatePicker @bind-Date="_date" Label="@T.T("sales.booking_date")"
                                Variant="Variant.Outlined" Required="true" />
                 <MudTimePicker @bind-Time="_startTime" Label="@T.T("sales.from")"
-                               Variant="Variant.Outlined" />
+                               Variant="Variant.Outlined" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudTimePicker @bind-Time="_endTime" Label="@T.T("sales.to")"
-                               Variant="Variant.Outlined" />
+                               Variant="Variant.Outlined" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudSelect T="Guid?" @bind-Value="_input.AssignedEmployeeId"
                            Label="@T.T("sales.booking_doctor")" Variant="Variant.Outlined"
                            Clearable="@(!_input.IsSelfie)"
