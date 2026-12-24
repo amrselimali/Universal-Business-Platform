@@ -126,7 +126,7 @@
 	<MudDialog @bind-Visible="_cancelVisible">
 		<TitleContent>إلغاء دفعة الاستيراد @(_cancelBatch?.FileName)</TitleContent>
 		<DialogContent>
-			<MudText Typo="Typo.body2" Class="mb-2">ستُلغى بصمات الدفعة وتُعاد حساب الأيام المتأثرة. الأيام المعتمدة أو داخل دورة معتمدة تمنع الإلغاء.</MudText>
+			<MudText Typo="Typo.body2" Class="mb-2">ستُلغى بصمات الدفعة وتُفرَّغ يومياتها: اليوم الذي لا تبقى له بصمة مقبولة تُحذف يوميته، والذي تبقى له بصمات من مصدر آخر يُعاد حسابه منها فقط. الأيام المعتمدة أو داخل دورة معتمدة تمنع الإلغاء.</MudText>
 			<MudTextField @bind-Value="_cancelReason" Label="السبب (إلزامي)" Variant="Variant.Outlined" Lines="2" Immediate="true" />
 		</DialogContent>
 		<DialogActions>

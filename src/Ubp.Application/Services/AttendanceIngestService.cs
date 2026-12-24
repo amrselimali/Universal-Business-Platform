@@ -215,12 +215,14 @@ public sealed class AttendanceIngestService
             worked = Math.Round((decimal)(lastOut - firstIn).TotalHours, 2);
         // وقتا اليومية من البصمات المحلية (0286) حتى تظهر البصمة الناقصة بطرف
         // واحد في قائمة الحالات قبل الحساب — والوقتان اليدويان (يومية معالجة
-        // بوقتين) لا يُمَسّان.
+        // بوقتين) لا يُمَسّان. أما الطرف الذي لا بصمة مقبولة له فيُفرَّغ وقته
+        // ولا يُحتفظ بوقت قديم من دفعة ملغاة، وإلا ظهر اليوم بوقتين كاملين
+        // وساعات صفر واختفى من حالات البصمة الناقصة.
         var manualTimes = existing is { Status: "processed", CheckIn: not null, CheckOut: not null };
         var checkIn = manualTimes ? existing!.CheckIn
-            : events.Count == 0 ? null : firstInEvent.EventLocalTime ?? existing?.CheckIn;
+            : firstIn == default ? null : firstInEvent.EventLocalTime ?? existing?.CheckIn;
         var checkOut = manualTimes ? existing!.CheckOut
-            : events.Count == 0 ? null : lastOutEvent.EventLocalTime ?? existing?.CheckOut;
+            : lastOut == default ? null : lastOutEvent.EventLocalTime ?? existing?.CheckOut;
         // يوم معالَج تغيّرت ساعاته بالبصمة يعود خاماً حتى يُراجَع ويُعاد
         // تطبيق الوردية/الاعتماد — لا تتغير الساعات وتبقى الحالة كما هي.
         var reopened = existing?.Status == "processed"

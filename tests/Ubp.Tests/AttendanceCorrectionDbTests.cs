@@ -145,6 +145,91 @@ public sealed class AttendanceCorrectionDbTests : IClassFixture<TestDb>
     }
 
     [Fact]
+    public async Task Recompute_clears_side_without_accepted_punch()
+    {
+        var (device, employeeId, actor) = await SetupAsync("B4");
+
+        // يوم خام بوقتين قديمين (بقية دفعة ملغاة) وبصمة دخول واحدة مقبولة:
+        // وقت الخروج يُفرَّغ فيظهر اليوم ناقصاً، لا وقتين كاملين بساعات صفر.
+        await Operations().UpsertAttendanceAsync(new PayrollAttendanceDaily
+        {
+            Id = Guid.NewGuid(), EmployeeId = employeeId,
+            WorkDate = new DateOnly(2026, 12, 15), WorkedHours = 0m,
+            CheckIn = new TimeOnly(14, 43), CheckOut = new TimeOnly(19, 56),
+            Status = "raw"
+        });
+        await Ingest().IngestAsync(device, new[] { Ev("M-B4", 15, 14, "in") });
+        var inOnly = await DayAsync(employeeId, 15);
+        Assert.Equal(new TimeOnly(14, 0), inOnly!.CheckIn);
+        Assert.Null(inOnly.CheckOut);
+        Assert.Equal(0m, inOnly.WorkedHours);
+
+        // والعكس: بصمة خروج واحدة تفرّغ وقت الدخول القديم.
+        await Operations().UpsertAttendanceAsync(new PayrollAttendanceDaily
+        {
+            Id = Guid.NewGuid(), EmployeeId = employeeId,
+            WorkDate = new DateOnly(2026, 12, 16), WorkedHours = 0m,
+            CheckIn = new TimeOnly(10, 21), CheckOut = new TimeOnly(23, 32),
+            Status = "raw"
+        });
+        await Ingest().IngestAsync(device, new[] { Ev("M-B4", 16, 23, "out") });
+        var outOnly = await DayAsync(employeeId, 16);
+        Assert.Null(outOnly!.CheckIn);
+        Assert.Equal(new TimeOnly(23, 0), outOnly.CheckOut);
+        Assert.Equal(0m, outOnly.WorkedHours);
+
+        // حذف بصمة الخروج يفرّغ وقتها أيضاً ولا يبقيه معروضاً.
+        await Ingest().IngestAsync(device,
+            new[] { Ev("M-B4", 17, 8, "in"), Ev("M-B4", 17, 16, "out") });
+        var punches = await Corrections().ListDayPunchesAsync(
+            employeeId, new DateOnly(2026, 12, 17), actor);
+        await Corrections().DeletePunchAsync(
+            punches.Single(p => p.Direction == "out").Id, employeeId,
+            new DateOnly(2026, 12, 17), "بصمة خاطئة", actor);
+        var afterDelete = await DayAsync(employeeId, 17);
+        Assert.Equal(new TimeOnly(8, 0), afterDelete!.CheckIn);
+        Assert.Null(afterDelete.CheckOut);
+        Assert.Equal(0m, afterDelete.WorkedHours);
+    }
+
+    [Fact]
+    public async Task Cancel_batch_clears_its_journals()
+    {
+        var (device, employeeId, actor) = await SetupAsync("B5");
+        var batch = new AttendanceImportBatch
+        { Id = Guid.NewGuid(), DeviceId = device.Id, Source = "file", FileName = "b5.xlsx" };
+        await Devices().CreateImportBatchAsync(batch, actor.UserId);
+        var response = await Ingest().IngestAsync(device, new[]
+        {
+            Ev("M-B5", 5, 8, "in"), Ev("M-B5", 5, 16, "out"),
+            Ev("M-B5", 6, 8, "in"), Ev("M-B5", 6, 16, "out")
+        }, default, batch.Id);
+        Assert.All(response.Results, r => Assert.True(r.Accepted));
+
+        // يوم الدفعة صار معالَجاً بإضافي وغياب: إلغاء الدفعة يفرّغ يوميته
+        // كلها ولا يبقي بقاياها معروضة.
+        await Operations().UpsertAttendanceAsync(new PayrollAttendanceDaily
+        {
+            Id = (await DayAsync(employeeId, 5))!.Id, EmployeeId = employeeId,
+            WorkDate = new DateOnly(2026, 12, 5), WorkedHours = 8m,
+            OvertimeHours = 2m, AbsenceHours = 1m,
+            CheckIn = new TimeOnly(8, 0), CheckOut = new TimeOnly(16, 0),
+            Status = "processed"
+        });
+        // ويوم آخر له بصمة دخول من خارج الدفعة: يبقى ويُعاد حسابه منها فقط.
+        await Ingest().IngestAsync(device, new[] { Ev("M-B5", 6, 7, "in") });
+
+        var cancelled = await Corrections().CancelBatchAsync(batch.Id, "ملف خاطئ", actor);
+        Assert.Equal(4, cancelled);
+        Assert.Null(await DayAsync(employeeId, 5));
+        var remaining = await DayAsync(employeeId, 6);
+        Assert.NotNull(remaining);
+        Assert.Equal(new TimeOnly(7, 0), remaining!.CheckIn);
+        Assert.Null(remaining.CheckOut);
+        Assert.Equal(0m, remaining.WorkedHours);
+    }
+
+    [Fact]
     public async Task Employee_filter_single_multi_and_all_scope_rows_approve_unapprove()
     {
         var actor = await _db.AdminActorAsync();

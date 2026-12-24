@@ -194,7 +194,7 @@ public partial class AttendanceImportPanel
 		try
 		{
 			var cancelled = await Corrections.CancelBatchAsync(_cancelBatch.Id, _cancelReason, Actor);
-			Snackbar.Add($"أُلغيت الدفعة: {cancelled} بصمة، وأُعيد حساب الأيام المتأثرة.", Severity.Success);
+			Snackbar.Add($"أُلغيت الدفعة: {cancelled} بصمة، وفُرِّغت يومياتها.", Severity.Success);
 			await LoadBatchesAsync();
 			await OnImported.InvokeAsync();
 		}

@@ -59,7 +59,11 @@ public sealed class AttendanceCorrectionService
         return await _devices.ListRecentImportBatchesAsync(deviceId, 20, ct);
     }
 
-    /// <summary>إلغاء دفعة استيراد كاملة وإعادة حساب الأيام المتأثرة.</summary>
+    /// <summary>
+    /// إلغاء دفعة استيراد كاملة وتفريغ يومياتها: اليوم الذي لم يبقَ له بصمة
+    /// مقبولة بعد الإلغاء تُحذف يوميته كلها، والذي بقيت له بصمات من مصدر
+    /// آخر يُعاد حسابه منها فقط.
+    /// </summary>
     public async Task<int> CancelBatchAsync(Guid batchId, string? reason, ActorContext actor,
         CancellationToken ct = default)
     {
@@ -74,7 +78,7 @@ public sealed class AttendanceCorrectionService
             await EnsureCorrectableAsync(employeeId, date, blockApproved: true, ct);
         var cancelled = await _devices.CancelImportBatchAsync(batchId, actor.UserId, text, ct);
         foreach (var (employeeId, date) in days)
-            await RecomputeOrDeleteAsync(employeeId, date, ct);
+            await RecomputeOrDeleteAsync(employeeId, date, clearJournal: true, ct);
         await _audit.WriteAsync(actor, "attendance_import_batches", batchId.ToString(),
             "DELETE", batch, new { reason = text, cancelledEvents = cancelled, days = days.Count }, ct);
         return cancelled;
@@ -97,7 +101,7 @@ public sealed class AttendanceCorrectionService
         await EnsureCorrectableAsync(employeeId, date, blockApproved: true, ct);
         var punch = await _devices.CancelPunchAsync(punchId, actor.UserId, text, ct)
             ?? throw new ValidationAppException("validation.not_found");
-        await RecomputeOrDeleteAsync(employeeId, date, ct);
+        await RecomputeOrDeleteAsync(employeeId, date, ct: ct);
         await _audit.WriteAsync(actor, "attendance_ingest_log", punchId.ToString(),
             "DELETE", punch, new { reason = text }, ct);
     }
@@ -184,14 +188,21 @@ public sealed class AttendanceCorrectionService
         return count;
     }
 
-    /// <summary>بعد إلغاء بصمات: إعادة حساب، وحذف الصف إن لم يبقَ له مصدر.</summary>
-    private async Task RecomputeOrDeleteAsync(Guid employeeId, DateOnly date, CancellationToken ct)
+    /// <summary>
+    /// بعد إلغاء بصمات: إعادة حساب، وحذف الصف إن لم يبقَ له مصدر. وإلغاء
+    /// الدفعة يفرّغ يومياتها كلها (clearJournal): اليوم بلا بصمة مقبولة
+    /// متبقية تُحذف يوميته مهما كانت حالته أو إضافيه/غيابه، فلا تبقى
+    /// بقايا الدفعة الملغاة معروضة. المعتمد ممنوع قبل الإلغاء أصلاً.
+    /// </summary>
+    private async Task RecomputeOrDeleteAsync(Guid employeeId, DateOnly date,
+        bool clearJournal = false, CancellationToken ct = default)
     {
         var remaining = await _devices.ListDayPunchesAsync(employeeId, date, ct);
         var day = await DayAsync(employeeId, date, ct);
-        if (remaining.Count == 0 && day is { Status: "raw" }
-            && day.OvertimeHours == 0 && day.AbsenceHours == 0
-            && day.WeekendOvertimeHours == 0)
+        if (remaining.Count == 0 && day is not null
+            && (clearJournal
+                || (day.Status == "raw" && day.OvertimeHours == 0
+                    && day.AbsenceHours == 0 && day.WeekendOvertimeHours == 0)))
         {
             await _operations.DeleteAttendanceDayAsync(employeeId, date, ct);
             return;
