@@ -56,7 +56,7 @@ public sealed class SelfieSessionTests : IClassFixture<TestDb>
         var appointment = await _db.BookingService().CreateSessionAsync(actor, new BookingInput
         {
             BranchId = branch, BookingDate = start.UtcDateTime.Date, CustomerId = customer.Id,
-            StartsAt = start, EndsAt = start.AddMinutes(30), IsSelfie = true,
+            StartsAt = start, EndsAt = start.AddMinutes(30), IsSelfie = true, Notes = "المنطقة",
             AssignedEmployeeId = other
         });
         Assert.True(appointment.IsSelfie);

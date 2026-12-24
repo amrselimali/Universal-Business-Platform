@@ -87,6 +87,7 @@ public sealed partial class BookingService
         await _permissions.RequireAsync(actor, ScreenCodes.SalesBookings, ActionCodes.Create, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
+        if (input.StartsAt is not null && input.Lines.Count == 0) EnsureBookingArea(input);
         await ApplySelfieDefaultAsync(input, ct);
         await EnsureBookingEmployeesVisibleAsync(actor, input, null, ct);
         var id = Guid.CreateVersion7();
@@ -107,6 +108,14 @@ public sealed partial class BookingService
             input.AssignedEmployeeId = doctor;
     }
 
+    /// <summary>المنطقة (حقل ملاحظات حجز الموعد سابقاً) إجبارية لتسجيل حجز الموعد.</summary>
+    private static void EnsureBookingArea(BookingInput input)
+    {
+        if (string.IsNullOrWhiteSpace(input.Notes))
+            throw new ValidationAppException("validation.booking_area_required");
+        input.Notes = input.Notes.Trim();
+    }
+
     /// <summary>الدكتور الافتراضي لجلسات السيلفي لعرضه مقفلاً في خلية المسؤول عند تعليم «جلسة سيلفي».</summary>
     public async Task<Employee?> SelfieDefaultEmployeeAsync(ActorContext actor,
         CancellationToken ct = default)
@@ -123,6 +132,7 @@ public sealed partial class BookingService
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
+        EnsureBookingArea(input);
         await ApplySelfieDefaultAsync(input, ct);
         await EnsureBookingEmployeesVisibleAsync(actor, input, null, ct);
 
@@ -142,6 +152,7 @@ public sealed partial class BookingService
         BranchScope.Ensure(actor, input.BranchId);
         ValidateExpiry(input);
         var existing = await _bookings.GetAsync(id, ct);
+        if (existing?.Source == BookingSources.Appointment) EnsureBookingArea(input);
         await ApplySelfieDefaultAsync(input, ct);
         await EnsureBookingEmployeesVisibleAsync(actor, input, existing, ct);
         Booking booking;

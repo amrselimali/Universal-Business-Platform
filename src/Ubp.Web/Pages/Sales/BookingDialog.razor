@@ -25,7 +25,7 @@
                 <MudTimePicker @bind-Time="_endTime" Label="@T.T("sales.to")"
                                Variant="Variant.Outlined" />
                 <MudSelect T="Guid?" @bind-Value="_input.AssignedEmployeeId"
-                           Label="@T.T("sales.assigned_employee")" Variant="Variant.Outlined"
+                           Label="@T.T("sales.booking_doctor")" Variant="Variant.Outlined"
                            Clearable="@(!_input.IsSelfie)"
                            Disabled="@(_input.IsSelfie && _selfieDoctor is not null)">
                     @foreach (var employee in _employees)
@@ -50,8 +50,8 @@
                         </MudSelectItem>
                     }
                 </MudSelect>
-                <MudTextField @bind-Value="_input.Notes" Label="@T.T("common.notes")"
-                              Variant="Variant.Outlined" MaxLength="500" />
+                <MudTextField @bind-Value="_input.Notes" Label="@T.T("sales.booking_area")"
+                              Variant="Variant.Outlined" MaxLength="500" Required="true" />
                 <div style="display:flex;align-items:center">
                     <MudSwitch T="bool" Value="_input.IsSelfie" ValueChanged="OnSelfieChanged"
                                Color="Color.Primary" Label="@T.T("sales.selfie_session")" />
@@ -170,6 +170,11 @@
     private async Task SaveAsync()
     {
         await _form.Validate();
+        if (string.IsNullOrWhiteSpace(_input.Notes))
+        {
+            Snackbar.Add(T.T("validation.booking_area_required"), Severity.Warning);
+            return;
+        }
         if (!_form.IsValid || _input.CustomerId == Guid.Empty ||
             _date is null || _startTime is null || _endTime is null)
         {

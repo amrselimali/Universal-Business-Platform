@@ -22,7 +22,7 @@
                               ReadOnly="true" />
                 <MudSelect T="Guid?" @bind-Value="_executorId" Clearable="@(!_preview.IsSelfie)"
                            Disabled="@_preview.IsSelfie"
-                           Label="الموظف المنفذ (من زر التنفيذ)" Variant="Variant.Outlined">
+                           Label="@T.T("sales.booking_doctor")" Variant="Variant.Outlined">
                     @foreach (var employee in _employees)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">

@@ -66,6 +66,11 @@ public partial class CustomerSessionDialog : ComponentBase
 
     private async Task SaveAsync()
     {
+        if (string.IsNullOrWhiteSpace(_notes))
+        {
+            Snackbar.Add(T.T("validation.booking_area_required"), Severity.Warning);
+            return;
+        }
         if (_branchId == Guid.Empty || _customerId == Guid.Empty || _date is null ||
             _start is null || _end is null)
         {

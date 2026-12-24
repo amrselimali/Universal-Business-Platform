@@ -200,6 +200,16 @@ public sealed class FollowUpTests : IClassFixture<TestDb>
         var actor = await _db.AdminActorAsync();
         var (branch, _, _, customer) = await SetupAsync("7");
 
+        // المنطقة إجبارية لتسجيل حجز الموعد.
+        var areaError = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.BookingService().CreateSessionAsync(actor, new BookingInput
+            {
+                BranchId = branch, CustomerId = customer.Id, BookingDate = DateTime.Today,
+                StartsAt = new DateTimeOffset(DateTime.Today.AddHours(11)),
+                EndsAt = new DateTimeOffset(DateTime.Today.AddHours(12))
+            }));
+        Assert.Equal("validation.booking_area_required", areaError.Code);
+
         var session = await _db.BookingService().CreateSessionAsync(actor, new BookingInput
         {
             BranchId = branch, CustomerId = customer.Id, BookingDate = DateTime.Today,
@@ -226,7 +236,8 @@ public sealed class FollowUpTests : IClassFixture<TestDb>
             BranchId = branch, CustomerId = customer.Id,
             BookingDate = DateTime.Today.AddDays(1),
             StartsAt = new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(9)),
-            EndsAt = new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(10))
+            EndsAt = new DateTimeOffset(DateTime.Today.AddDays(1).AddHours(10)),
+            Notes = "المنطقة"
         });
         var hidden = await _db.FollowUps().FindIdleCustomersAsync(actor, customer.Code,
             customer.Code, null);

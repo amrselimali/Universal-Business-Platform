@@ -48,7 +48,7 @@ else
                 <MudTimePicker @bind-Time="_addTo" Label="@T.T("sales.to")"
                                Variant="Variant.Outlined" />
                 <MudSelect T="Guid?" @bind-Value="_addEmployeeId"
-                           Label="@T.T("sales.assigned_employee")" Variant="Variant.Outlined"
+                           Label="@T.T("sales.booking_doctor")" Variant="Variant.Outlined"
                            Clearable="@(!_addSelfie)"
                            Disabled="@(_addSelfie && _selfieDoctor is not null)">
                     @foreach (var employee in _addEmployees)
@@ -64,8 +64,8 @@ else
                         </MudSelectItem>
                     }
                 </MudSelect>
-                <MudTextField @bind-Value="_addNotes" Label="@T.T("common.notes")"
-                              Variant="Variant.Outlined" MaxLength="500" />
+                <MudTextField @bind-Value="_addNotes" Label="@T.T("sales.booking_area")"
+                              Variant="Variant.Outlined" MaxLength="500" Required="true" />
                 <div style="display:flex;align-items:center">
                     <MudSwitch T="bool" Value="_addSelfie" ValueChanged="OnAddSelfieChanged"
                                Color="Color.Primary" Label="@T.T("sales.selfie_session")" />
@@ -117,9 +117,9 @@ else
                 <MudTh>@T.T("sales.booking_no")</MudTh>
                 <MudTh>@T.T("sales.booking_date")</MudTh>
                 <MudTh>@T.T("sales.appointment_time")</MudTh>
-                <MudTh>@T.T("common.notes")</MudTh>
+                <MudTh>@T.T("sales.booking_area")</MudTh>
                 <MudTh>@T.T("sales.booking_created_by")</MudTh>
-                <MudTh>@T.T("sales.assigned_employee")</MudTh>
+                <MudTh>@T.T("sales.booking_doctor")</MudTh>
                 <MudTh>@T.T("common.status")</MudTh>
                 <MudTh Align="Right">@T.T("common.actions")</MudTh>
             </HeaderContent>

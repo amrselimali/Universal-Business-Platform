@@ -54,6 +54,11 @@ public partial class Bookings
 
     private async Task AddAsync() => await RunAsync(async () =>
     {
+        if (string.IsNullOrWhiteSpace(_addNotes))
+        {
+            Snackbar.Add(T.T("validation.booking_area_required"), Severity.Warning);
+            return;
+        }
         if (_addBranchId == Guid.Empty || _addCustomer is null || _addDate is null ||
             _addFrom is null || _addTo is null || _addTo <= _addFrom)
         {
@@ -75,7 +80,7 @@ public partial class Bookings
                 EndsAt = Fmt.At(_addDate.Value, _addTo.Value),
                 AssignedEmployeeId = _addEmployeeId,
                 IsSelfie = _addSelfie,
-                Notes = _addNotes
+                Notes = _addNotes.Trim()
             });
 
             // بعد التسجيل: تفريغ العميل والملاحظات، وبقاء الفرع والتاريخ والوقت.
