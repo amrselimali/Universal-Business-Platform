@@ -110,8 +110,9 @@ public sealed partial class PayrollOperationsRepository
             """, new { leaveId }, cancellationToken: ct)) == 1;
     }
 
-    public async Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId,
-        Guid userId, Guid? branchId = null, CancellationToken ct = default)
+    public async Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to,
+        IReadOnlyCollection<Guid>? employeeIds, Guid userId,
+        Guid? branchId = null, CancellationToken ct = default)
     {
         ValidateRange(from, to);
         await using var connection = await _factory.OpenAsync(ct);
@@ -123,10 +124,11 @@ public sealed partial class PayrollOperationsRepository
             WHERE e.id = d.employee_id
               AND d.work_date BETWEEN @from AND @to
               AND d.status <> 'approved'
-              AND (@employeeId::uuid IS NULL OR d.employee_id = @employeeId)
+              AND (cardinality(@employeeIds) = 0 OR d.employee_id = ANY(@employeeIds))
               AND (@branchId::uuid IS NULL OR e.branch_id = @branchId)
               AND (@canViewSenior OR NOT e.is_senior_management)
-            """, new { from, to, employeeId, branchId, canViewSenior = CanViewSenior },
+            """, new { from, to, employeeIds = employeeIds?.ToArray() ?? Array.Empty<Guid>(),
+                branchId, canViewSenior = CanViewSenior },
             cancellationToken: ct));
     }
 

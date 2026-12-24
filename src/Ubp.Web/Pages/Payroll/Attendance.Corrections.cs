@@ -61,7 +61,7 @@ public partial class Attendance
             reason => RunCorrectionAsync(async () =>
             {
                 var count = await Corrections.UnapproveAsync(row.WorkDate, row.WorkDate,
-                    row.EmployeeId, reason, Actor!);
+                    new[] { row.EmployeeId }, reason, Actor!);
                 return $"تم التراجع عن اعتماد {count} يومية.";
             }));
 
@@ -71,8 +71,8 @@ public partial class Attendance
         AskReason($"تراجع عن اعتماد يوميات الفترة {from:yyyy-MM-dd} إلى {to:yyyy-MM-dd}",
             reason => RunCorrectionAsync(async () =>
             {
-                var count = await Corrections.UnapproveAsync(from, to, _filterEmployee?.Id,
-                    reason, Actor!, _filterBranchId);
+                var count = await Corrections.UnapproveAsync(from, to,
+                    _filterEmployeeIds.ToArray(), reason, Actor!, _filterBranchId);
                 return $"تم التراجع عن اعتماد {count} يومية في الفترة المعروضة.";
             }));
     }

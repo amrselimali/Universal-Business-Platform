@@ -23,7 +23,8 @@ public interface IPayrollOperationsRepository
     /// <summary>اعتماد طلب إجازة (يحوّل الحالة إلى approved) — صاحب صلاحية اعتماد الإجازات.</summary>
     Task<bool> ApproveLeaveAsync(Guid leaveId, Guid userId, CancellationToken ct = default);
     /// <summary>اعتماد يوميات الحضور في نطاق تاريخي (لا تُعدَّل بعد الاعتماد بصمت).</summary>
-    Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId, Guid userId,
+    Task<int> ApproveAttendanceAsync(DateOnly from, DateOnly to,
+        IReadOnlyCollection<Guid>? employeeIds, Guid userId,
         Guid? branchId = null, CancellationToken ct = default);
     /// <summary>هل اليوم داخل دورة مرتبات معتمدة/مرحّلة للموظف؟ (0292)</summary>
     Task<bool> IsAttendanceLockedByPayrollAsync(Guid employeeId, DateOnly workDate,
@@ -31,7 +32,8 @@ public interface IPayrollOperationsRepository
     Task<bool> DeleteAttendanceDayAsync(Guid employeeId, DateOnly workDate,
         CancellationToken ct = default);
     /// <summary>تراجع اعتماد يوميات في نطاق إلى processed/raw (0292).</summary>
-    Task<int> UnapproveAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId,
+    Task<int> UnapproveAttendanceAsync(DateOnly from, DateOnly to,
+        IReadOnlyCollection<Guid>? employeeIds,
         Guid? branchId = null, CancellationToken ct = default);
     /// <summary>تسويات فترة الحساب: المعتمدة، ومعها المحسوبة في الدورة الممرَّرة (0303).</summary>
     Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to, Guid? employeeId = null, Guid? includeCalculatedRunId = null, CancellationToken ct = default);

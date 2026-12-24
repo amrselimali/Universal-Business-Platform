@@ -155,20 +155,31 @@ public sealed class AttendanceCorrectionService
         return count;
     }
 
-    /// <summary>تراجع عن اعتماد يوميات فترة (اختيارياً موظف واحد).</summary>
-    public async Task<int> UnapproveAsync(DateOnly from, DateOnly to, Guid? employeeId,
+    /// <summary>
+    /// تراجع عن اعتماد يوميات فترة: مجموعة موظفين فارغة = الكل في الفرع/الفترة،
+    /// وموظف واحد = هو فقط — بنفس فلترة العرض المعروضة.
+    /// </summary>
+    public async Task<int> UnapproveAsync(DateOnly from, DateOnly to,
+        IReadOnlyCollection<Guid>? employeeIds,
         string? reason, ActorContext actor, Guid? branchId = null, CancellationToken ct = default)
     {
         await RequireAsync(actor, ActionCodes.Approve, ct);
         var text = RequireReason(reason);
-        var approved = (await _operations.ListAttendanceAsync(from, to, employeeId, ct))
-            .Where(d => d.Status == "approved").ToList();
+        var ids = employeeIds?.ToArray() ?? Array.Empty<Guid>();
+        var approved = new List<PayrollAttendanceDaily>();
+        if (ids.Length == 0)
+            approved.AddRange((await _operations.ListAttendanceAsync(from, to, null, ct))
+                .Where(d => d.Status == "approved"));
+        else
+            foreach (var employeeId in ids)
+                approved.AddRange((await _operations.ListAttendanceAsync(from, to, employeeId, ct))
+                    .Where(d => d.Status == "approved"));
         foreach (var day in approved)
             await EnsureCorrectableAsync(day.EmployeeId, day.WorkDate,
                 blockApproved: false, ct);
-        var count = await _operations.UnapproveAttendanceAsync(from, to, employeeId, branchId, ct);
+        var count = await _operations.UnapproveAttendanceAsync(from, to, ids, branchId, ct);
         await _audit.WriteAsync(actor, "attendance_daily",
-            employeeId?.ToString() ?? "period", "UPDATE", null,
+            ids.Length == 1 ? ids[0].ToString() : "period", "UPDATE", null,
             new { from, to, reason = text, unapproved = count }, ct);
         return count;
     }

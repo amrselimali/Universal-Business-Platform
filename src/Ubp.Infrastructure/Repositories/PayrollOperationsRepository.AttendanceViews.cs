@@ -17,8 +17,8 @@ public sealed partial class PayrollOperationsRepository
     /// مع فلترة الفرع والموظف والأيام.
     /// </summary>
     public async Task<IReadOnlyList<PayrollAttendanceDayRow>> ListAttendanceDaysAsync(
-        DateOnly from, DateOnly to, Guid? branchId = null, Guid? employeeId = null,
-        CancellationToken ct = default)
+        DateOnly from, DateOnly to, Guid? branchId = null,
+        IReadOnlyCollection<Guid>? employeeIds = null, CancellationToken ct = default)
     {
         ValidateRange(from, to);
         await using var connection = await _factory.OpenAsync(ct);
@@ -53,11 +53,11 @@ public sealed partial class PayrollOperationsRepository
             ) shift_hours ON true
             WHERE d.work_date BETWEEN @from AND @to
               AND (@branchId IS NULL OR e.branch_id = @branchId)
-              AND (@employeeId IS NULL OR d.employee_id = @employeeId)
+              AND (cardinality(@employeeIds) = 0 OR d.employee_id = ANY(@employeeIds))
               AND (@canViewSenior OR NOT e.is_senior_management)
             ORDER BY d.work_date DESC, e.code
-            """, new { from, to, branchId, employeeId, canViewSenior = CanViewSenior },
-            cancellationToken: ct));
+            """, new { from, to, branchId, employeeIds = employeeIds?.ToArray() ?? Array.Empty<Guid>(),
+                canViewSenior = CanViewSenior }, cancellationToken: ct));
         return rows.ToList();
     }
 

@@ -74,17 +74,21 @@ else
 				<MudText Typo="Typo.caption" Class="ubp-muted">@RunWindowText</MudText>
 			</MudItem>
 			<MudItem xs="12" md="3">
-				<MudSelect T="Guid?" Label="فلترة بالفرع" @bind-Value="_filterBranchId" Variant="Variant.Outlined"
+				<MudSelect T="Guid?" Label="فلترة بالفرع" Value="_filterBranchId"
+						   ValueChanged="OnFilterBranchChanged" Variant="Variant.Outlined"
 						   Clearable="true">
 					@foreach (var branch in _branches)
 					{ <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem> }
 				</MudSelect>
 			</MudItem>
 			<MudItem xs="12" md="3">
-				<MudAutocomplete T="Employee" Label="فلترة بالموظف" @bind-Value="_filterEmployee"
-								 SearchFunc="SearchFilterEmployees" ToStringFunc="@EmployeeLabel"
-								 Variant="Variant.Outlined" ResetValueOnEmptyText="true"
-								 CoerceText="true" CoerceValue="true" Dense="true" />
+				<MudSelect T="Guid" Label="فلترة بالموظف" SelectedValues="_filterEmployeeIds"
+						   SelectedValuesChanged="OnFilterEmployeesChanged" MultiSelection="true"
+						   SelectAll="true" SelectAllText="الكل"
+						   ToStringFunc="@FilterEmployeeLabel" Variant="Variant.Outlined" Dense="true">
+					@foreach (var employee in FilterEmployeeOptions)
+					{ <MudSelectItem T="Guid" Value="@employee.Id">@EmployeeLabel(employee)</MudSelectItem> }
+				</MudSelect>
 			</MudItem>
 			<MudItem xs="12" md="2">
 				<MudDatePicker T="DateTime?" Label="من تاريخ" @bind-Date="_filterFrom" DateFormat="yyyy-MM-dd"

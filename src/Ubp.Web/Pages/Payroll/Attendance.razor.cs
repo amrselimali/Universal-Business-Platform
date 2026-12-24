@@ -29,7 +29,8 @@ public partial class Attendance
 	// -- فترة المتغيرات + الفلترة --
 	private Guid? _selectedRunId;
 	private Guid? _filterBranchId;
-	private Employee? _filterEmployee;
+	/// <summary>فلترة الموظفين: فارغة = الكل، وواحد مختار = هو فقط.</summary>
+	private HashSet<Guid> _filterEmployeeIds = new();
 	private DateTime? _filterFrom = DateTime.Today.AddDays(-31);
 	private DateTime? _filterTo = DateTime.Today;
 	private bool _busy;
@@ -65,8 +66,28 @@ public partial class Attendance
 	private Task<IEnumerable<Employee>> SearchEntryEmployees(string value, CancellationToken ct) =>
 		Task.FromResult(FilterEmployees(_entryBranchId, value));
 
-	private Task<IEnumerable<Employee>> SearchFilterEmployees(string value, CancellationToken ct) =>
-		Task.FromResult(FilterEmployees(_filterBranchId, value));
+	/// <summary>موظفو قائمة الفلترة: موظفو الفرع المختار، أو الكل بلا فرع.</summary>
+	private IEnumerable<Employee> FilterEmployeeOptions =>
+		_employees.Where(e => _filterBranchId is null || e.BranchId == _filterBranchId)
+			.OrderBy(e => e.Code);
+
+	private string FilterEmployeeLabel(Guid employeeId) =>
+		EmployeeLabel(_employees.FirstOrDefault(e => e.Id == employeeId)) ?? "";
+
+	private async Task OnFilterEmployeesChanged(IEnumerable<Guid> employeeIds)
+	{
+		_filterEmployeeIds = employeeIds.ToHashSet();
+		await LoadRowsAsync();
+	}
+
+	private async Task OnFilterBranchChanged(Guid? branchId)
+	{
+		_filterBranchId = branchId;
+		// المختار من فرع آخر يخرج من الفلترة حتى لا يعرض الجدول غير المعروض.
+		var visible = FilterEmployeeOptions.Select(e => e.Id).ToHashSet();
+		_filterEmployeeIds.IntersectWith(visible);
+		await LoadRowsAsync();
+	}
 
 	/// <summary>نص عرض الموظف في البحث (كود — اسم).</summary>
 	private static string? EmployeeLabel(Employee? employee) =>
@@ -108,6 +129,7 @@ public partial class Attendance
 		_filterFrom = run.VariablesFrom.ToDateTime(TimeOnly.MinValue);
 		_filterTo = run.VariablesTo.ToDateTime(TimeOnly.MinValue);
 		_filterBranchId = run.BranchId;
+		_filterEmployeeIds.IntersectWith(FilterEmployeeOptions.Select(e => e.Id));
 	}
 
 	private async Task LoadRowsAsync()
@@ -116,7 +138,8 @@ public partial class Attendance
 		try
 		{
 			var (from, to) = FilterRange();
-			_rows = await Operations.ListAttendanceDaysAsync(from, to, _filterBranchId, _filterEmployee?.Id);
+			_rows = await Operations.ListAttendanceDaysAsync(from, to, _filterBranchId,
+				_filterEmployeeIds.ToArray());
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _busy = false; }
@@ -170,7 +193,8 @@ public partial class Attendance
 		try
 		{
 			var (from, to) = FilterRange();
-			var count = await Operations.ApproveAttendanceAsync(from, to, _filterEmployee?.Id, Actor.UserId, _filterBranchId);
+			var count = await Operations.ApproveAttendanceAsync(from, to,
+				_filterEmployeeIds.ToArray(), Actor.UserId, _filterBranchId);
 			await LoadRowsAsync();
 			Snackbar.Add($"تم اعتماد {count} يومية في الفترة المعروضة.", Severity.Success);
 		}

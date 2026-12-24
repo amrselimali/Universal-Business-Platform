@@ -131,6 +131,10 @@ public sealed class AttendanceScreensLayoutTests
         Assert.Contains("فترة المتغيرات من دورة المرتبات", page);
         Assert.Contains("فلترة بالفرع", page);
         Assert.Contains("فلترة بالموظف", page);
+        // فلترة الموظفين اختيار متعدد مع «الكل» — لا بحث مفرد.
+        Assert.Contains("MultiSelection=\"true\"", page);
+        Assert.Contains("SelectAllText=\"الكل\"", page);
+        Assert.Contains("_filterEmployeeIds", page);
         Assert.Contains("من تاريخ", page);
         Assert.Contains("إلى تاريخ", page);
         Assert.Contains("ساعات الإضافي", page);

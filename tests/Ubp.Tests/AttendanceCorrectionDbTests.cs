@@ -98,10 +98,10 @@ public sealed class AttendanceCorrectionDbTests : IClassFixture<TestDb>
 
         // اعتماد ثم تراجع عنه ثم حذف يوم.
         await Operations().ApproveAttendanceAsync(new DateOnly(2026, 12, 5),
-            new DateOnly(2026, 12, 6), employeeId, actor.UserId);
+            new DateOnly(2026, 12, 6), new[] { employeeId }, actor.UserId);
         Assert.Equal("approved", (await DayAsync(employeeId, 5))!.Status);
         var unapproved = await Corrections().UnapproveAsync(new DateOnly(2026, 12, 5),
-            new DateOnly(2026, 12, 6), employeeId, "تصحيح", actor);
+            new DateOnly(2026, 12, 6), new[] { employeeId }, "تصحيح", actor);
         Assert.Equal(2, unapproved);
         Assert.Equal("processed", (await DayAsync(employeeId, 5))!.Status);
 
@@ -118,7 +118,7 @@ public sealed class AttendanceCorrectionDbTests : IClassFixture<TestDb>
         await Ingest().IngestAsync(device,
             new[] { Ev("M-B3", 5, 8, "in"), Ev("M-B3", 5, 16, "out") });
         await Operations().ApproveAttendanceAsync(new DateOnly(2026, 12, 5),
-            new DateOnly(2026, 12, 5), employeeId, actor.UserId);
+            new DateOnly(2026, 12, 5), new[] { employeeId }, actor.UserId);
 
         // إعادة رفع بحدث جديد على يوم معتمد: رفض صريح واليومية لا تتغير.
         var locked = await Ingest().IngestAsync(device, new[] { Ev("M-B3", 5, 18, "out") });
@@ -142,5 +142,52 @@ public sealed class AttendanceCorrectionDbTests : IClassFixture<TestDb>
         var day = await DayAsync(employeeId, 7);
         Assert.Equal("raw", day!.Status);
         Assert.Equal(12m, day.WorkedHours);
+    }
+
+    [Fact]
+    public async Task Employee_filter_single_multi_and_all_scope_rows_approve_unapprove()
+    {
+        var actor = await _db.AdminActorAsync();
+        var branch = await _db.CreateBranchAsync("COR-F1", "فرع فلترة الحضور");
+        var ids = new List<Guid>();
+        for (var i = 1; i <= 3; i++)
+        {
+            var employeeId = Guid.CreateVersion7();
+            await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+            {
+                Code = "COR-F-E" + i, NameAr = "موظف فلترة " + i, BranchId = branch
+            }, actor.UserId);
+            ids.Add(employeeId);
+            await Operations().UpsertAttendanceAsync(new PayrollAttendanceDaily
+            {
+                Id = Guid.NewGuid(), EmployeeId = employeeId,
+                WorkDate = new DateOnly(2026, 12, 8), WorkedHours = 8m,
+                CheckIn = new TimeOnly(9, 0), CheckOut = new TimeOnly(17, 0),
+                Status = "processed"
+            });
+        }
+        var day = new DateOnly(2026, 12, 8);
+
+        // واحد مختار = هو فقط، واثنان = الاثنان، وفارغ (الكل) = الثلاثة.
+        var single = await Operations().ListAttendanceDaysAsync(day, day, branch, new[] { ids[0] });
+        Assert.Equal(ids[0], Assert.Single(single).EmployeeId);
+        var multi = await Operations().ListAttendanceDaysAsync(day, day, branch,
+            new[] { ids[0], ids[2] });
+        Assert.Equal(2, multi.Count);
+        Assert.DoesNotContain(multi, r => r.EmployeeId == ids[1]);
+        var all = await Operations().ListAttendanceDaysAsync(day, day, branch, Array.Empty<Guid>());
+        Assert.Equal(3, all.Count);
+
+        // الاعتماد والتراجع بنفس نطاق الفلترة المعروض.
+        Assert.Equal(1, await Operations().ApproveAttendanceAsync(
+            day, day, new[] { ids[1] }, actor.UserId, branch));
+        Assert.Equal("approved", (await DayAsync(ids[1], 8))!.Status);
+        Assert.Equal("processed", (await DayAsync(ids[0], 8))!.Status);
+        Assert.Equal(2, await Operations().ApproveAttendanceAsync(
+            day, day, Array.Empty<Guid>(), actor.UserId, branch));
+        Assert.Equal(2, await Corrections().UnapproveAsync(day, day,
+            new[] { ids[0], ids[2] }, "تصحيح", actor, branch));
+        Assert.Equal("processed", (await DayAsync(ids[0], 8))!.Status);
+        Assert.Equal("approved", (await DayAsync(ids[1], 8))!.Status);
     }
 }

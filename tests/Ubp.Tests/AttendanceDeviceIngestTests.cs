@@ -157,7 +157,7 @@ public sealed class AttendanceDeviceIngestTests : IClassFixture<TestDb>
             new[] { Ev("M-S6", DayIn, "in"), Ev("M-S6", DayOut, "out") });
 
         var approved = await OperationsRepo().ApproveAttendanceAsync(
-            new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 5), employeeId, actor.UserId);
+            new DateOnly(2026, 12, 5), new DateOnly(2026, 12, 5), new[] { employeeId }, actor.UserId);
         Assert.Equal(1, approved);
 
         var row = Assert.Single(await OperationsRepo().ListAttendanceAsync(
@@ -202,7 +202,7 @@ public sealed class AttendanceDeviceIngestTests : IClassFixture<TestDb>
             Id = Guid.NewGuid(), EmployeeId = employeeId, WorkDate = date,
             WorkedHours = 7.5m, OvertimeHours = 1m, AbsenceHours = 0, Status = "raw"
         });
-        Assert.Equal(1, await OperationsRepo().ApproveAttendanceAsync(date, date, employeeId, actor.UserId));
+        Assert.Equal(1, await OperationsRepo().ApproveAttendanceAsync(date, date, new[] { employeeId }, actor.UserId));
 
         // حدث مستورَد بعد الاعتماد يُرفَض صراحة (0292) واليومية المعتمَدة لا تُمس.
         var response = await IngestService().IngestAsync(device,
