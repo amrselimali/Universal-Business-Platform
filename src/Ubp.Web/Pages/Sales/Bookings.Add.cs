@@ -18,6 +18,7 @@ public partial class Bookings
     private Guid? _addEmployeeId;
     private string? _addNotes;
     private bool _addSelfie;
+    private Employee? _selfieDoctor;
     private bool _addBusy;
     private IReadOnlyList<Employee> _addEmployees = Array.Empty<Employee>();
 
@@ -28,6 +29,15 @@ public partial class Bookings
         _addDate ??= Fmt.Today;
         if (!Can(Ubp.Core.Security.ActionCodes.Create)) return;
         _addEmployees = await MasterData.EmployeeOptionsAsync(Actor!);
+        _selfieDoctor = await BookingApi.SelfieDefaultEmployeeAsync(Actor!);
+    }
+
+    // تعليم «جلسة سيلفي»: المسؤول يصبح الدكتور الافتراضي فوراً وتتقفل الخلية على التعديل.
+    private void OnAddSelfieChanged(bool value)
+    {
+        _addSelfie = value;
+        if (value && _selfieDoctor is not null) _addEmployeeId = _selfieDoctor.Id;
+        else if (!value && _addEmployeeId == _selfieDoctor?.Id) _addEmployeeId = null;
     }
 
     private async Task<IEnumerable<Partner>> SearchAddCustomers(string? search,
@@ -71,6 +81,7 @@ public partial class Bookings
             // بعد التسجيل: تفريغ العميل والملاحظات، وبقاء الفرع والتاريخ والوقت.
             _addCustomer = null;
             _addNotes = null;
+            if (_addSelfie) _addEmployeeId = null;
             _addSelfie = false;
             await _table.ReloadServerData();
             ShowSuccess("common.saved");

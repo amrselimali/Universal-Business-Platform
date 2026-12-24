@@ -21,6 +21,9 @@ public interface IBookingRepository
         CancellationToken ct = default);
     Task<Booking> ConfirmAsync(Guid id, Guid userId, bool reserveStock, CancellationToken ct = default);
     Task<Booking> CancelAsync(Guid id, string reason, Guid userId, CancellationToken ct = default);
+
+    /// <summary>الدكتور الافتراضي لجلسات السيلفي من الإعدادات العامة (بالاسم، مقنّعاً إن محجوباً).</summary>
+    Task<Employee?> SelfieDefaultEmployeeAsync(CancellationToken ct = default);
     Task<Booking> AssignEmployeeAsync(Guid id, Guid employeeId, string role, Guid userId,
         CancellationToken ct = default);
     /// <summary>إسناد الموظف المسؤول افتراضياً بلا دور (إجراء تعديل الحجز).</summary>

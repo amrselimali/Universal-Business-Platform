@@ -26,14 +26,22 @@
                                Variant="Variant.Outlined" />
                 <MudSelect T="Guid?" @bind-Value="_input.AssignedEmployeeId"
                            Label="@T.T("sales.assigned_employee")" Variant="Variant.Outlined"
-                           Clearable="true">
+                           Clearable="@(!_input.IsSelfie)"
+                           Disabled="@(_input.IsSelfie && _selfieDoctor is not null)">
                     @foreach (var employee in _employees)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
                             @employee.NameAr
                         </MudSelectItem>
                     }
+                    @if (_selfieDoctor is not null && _employees.All(e => e.Id != _selfieDoctor.Id))
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)_selfieDoctor.Id)">
+                            @_selfieDoctor.NameAr
+                        </MudSelectItem>
+                    }
                     @if (Model?.AssignedEmployeeId is { } assignedId
+                         && assignedId != _selfieDoctor?.Id
                          && _employees.All(e => e.Id != assignedId))
                     {
                         @* المسؤول القائم محجوب عن القائمة: يظهر مقنّعاً ولا يُستبدل (0326). *@
@@ -45,8 +53,8 @@
                 <MudTextField @bind-Value="_input.Notes" Label="@T.T("common.notes")"
                               Variant="Variant.Outlined" MaxLength="500" />
                 <div style="display:flex;align-items:center">
-                    <MudSwitch T="bool" @bind-Value="_input.IsSelfie" Color="Color.Primary"
-                               Label="@T.T("sales.selfie_session")" />
+                    <MudSwitch T="bool" Value="_input.IsSelfie" ValueChanged="OnSelfieChanged"
+                               Color="Color.Primary" Label="@T.T("sales.selfie_session")" />
                 </div>
             </div>
         </MudForm>
@@ -82,6 +90,7 @@
     private IReadOnlyList<Partner> _customers = Array.Empty<Partner>();
     private Partner? _selectedCustomer;
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+    private Employee? _selfieDoctor;
     private bool _busy;
 
     protected override async Task OnInitializedAsync()
@@ -91,6 +100,7 @@
         if (actor is null) return;
 
         _employees = await MasterData.EmployeeOptionsAsync(actor);
+        _selfieDoctor = await Bookings.SelfieDefaultEmployeeAsync(actor);
         _customers = await Lookup.PartnersAsync(actor, PartnerKind.Customer);
 
         if (Model is not null)
@@ -99,6 +109,8 @@
             _input.CustomerId = Model.CustomerId;
             _input.AssignedEmployeeId = Model.AssignedEmployeeId;
             _input.IsSelfie = Model.IsSelfie;
+            if (_input.IsSelfie && _selfieDoctor is not null)
+                _input.AssignedEmployeeId = _selfieDoctor.Id;
             _input.Notes = Model.Notes;
             _date = Model.BookingDate;
             // القراءة بتوقيت الإعدادات (لا توقيت السيرفر) حتى لا يظهر الوقت متأخرًا ساعتين.
@@ -143,6 +155,15 @@
     }
 
     private void OnBranchChanged(Guid value) => _input.BranchId = value;
+
+    // تعليم «جلسة سيلفي»: المسؤول يصبح الدكتور الافتراضي فوراً وتتقفل الخلية على التعديل.
+    private void OnSelfieChanged(bool value)
+    {
+        _input.IsSelfie = value;
+        if (value && _selfieDoctor is not null) _input.AssignedEmployeeId = _selfieDoctor.Id;
+        else if (!value && _input.AssignedEmployeeId == _selfieDoctor?.Id)
+            _input.AssignedEmployeeId = null;
+    }
 
     private void Cancel() => MudDialog.Cancel();
 

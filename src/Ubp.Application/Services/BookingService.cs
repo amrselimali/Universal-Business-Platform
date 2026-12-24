@@ -98,12 +98,21 @@ public sealed partial class BookingService
         return booking;
     }
 
-    /// <summary>جلسة سيلفي: المسؤول هو الدكتور الافتراضي من الإعدادات العامة.</summary>
+    /// <summary>جلسة سيلفي: المسؤول هو الدكتور الافتراضي من الإعدادات العامة، غير قابل للتعديل.</summary>
     private async Task ApplySelfieDefaultAsync(BookingInput input, CancellationToken ct)
     {
         if (!input.IsSelfie) return;
         var settings = await _settings.GetAsync(ct);
-        input.AssignedEmployeeId ??= settings.SelfieDefaultEmployeeId;
+        if (settings.SelfieDefaultEmployeeId is { } doctor)
+            input.AssignedEmployeeId = doctor;
+    }
+
+    /// <summary>الدكتور الافتراضي لجلسات السيلفي لعرضه مقفلاً في خلية المسؤول عند تعليم «جلسة سيلفي».</summary>
+    public async Task<Employee?> SelfieDefaultEmployeeAsync(ActorContext actor,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.SalesBookings, ActionCodes.View, ct: ct);
+        return await _bookings.SelfieDefaultEmployeeAsync(ct);
     }
 
     /// <summary>موعد جلسة لعميل (مسودة بلا بنود) من شاشة المتابعات أو حوار العملاء الخاملين.</summary>

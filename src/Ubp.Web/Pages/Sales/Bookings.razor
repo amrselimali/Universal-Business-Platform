@@ -49,19 +49,26 @@ else
                                Variant="Variant.Outlined" />
                 <MudSelect T="Guid?" @bind-Value="_addEmployeeId"
                            Label="@T.T("sales.assigned_employee")" Variant="Variant.Outlined"
-                           Clearable="true">
+                           Clearable="@(!_addSelfie)"
+                           Disabled="@(_addSelfie && _selfieDoctor is not null)">
                     @foreach (var employee in _addEmployees)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
                             @employee.NameAr
                         </MudSelectItem>
                     }
+                    @if (_selfieDoctor is not null && _addEmployees.All(e => e.Id != _selfieDoctor.Id))
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)_selfieDoctor.Id)">
+                            @_selfieDoctor.NameAr
+                        </MudSelectItem>
+                    }
                 </MudSelect>
                 <MudTextField @bind-Value="_addNotes" Label="@T.T("common.notes")"
                               Variant="Variant.Outlined" MaxLength="500" />
                 <div style="display:flex;align-items:center">
-                    <MudSwitch T="bool" @bind-Value="_addSelfie" Color="Color.Primary"
-                               Label="@T.T("sales.selfie_session")" />
+                    <MudSwitch T="bool" Value="_addSelfie" ValueChanged="OnAddSelfieChanged"
+                               Color="Color.Primary" Label="@T.T("sales.selfie_session")" />
                 </div>
                 <div style="display:flex;align-items:center">
                     <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="AddAsync"

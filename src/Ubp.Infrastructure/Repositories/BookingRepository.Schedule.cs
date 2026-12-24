@@ -8,6 +8,19 @@ namespace Ubp.Infrastructure.Repositories;
 
 public sealed partial class BookingRepository
 {
+    public async Task<Employee?> SelfieDefaultEmployeeAsync(CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return await connection.QuerySingleOrDefaultAsync<Employee>(new CommandDefinition("""
+            SELECT e.id AS Id,
+                   CASE WHEN e.is_senior_management AND NOT @canViewSenior
+                        THEN 'موظف إدارة عليا' ELSE e.name_ar END AS NameAr
+            FROM app_settings st
+            JOIN employees e ON e.id = st.selfie_default_employee_id
+            LIMIT 1
+            """, new { canViewSenior = CanViewSenior }, cancellationToken: ct));
+    }
+
     /// <summary>
     /// حفظ المسودة: الموظف اختياري، وإن وُجد فيجب أن يكون نشطاً ومفعّلاً كمنفذ.
     /// لا يُشترط وجود موعد له في شاشة المواعيد أثناء المسودة.

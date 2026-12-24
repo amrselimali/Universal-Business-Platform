@@ -46,12 +46,18 @@ public sealed class SelfieSessionTests : IClassFixture<TestDb>
         settings.SelfieItemId = item.Id;
         await _db.Settings().UpdateAsync(actor, settings.Clone());
 
-        // موعد سيلفي بلا مسؤول مختار وبلا دوام للدكتور: يعبأ الدكتور ويتأكد.
+        // الدكتور الافتراضي متاح للشاشة باسمه لعرضه مقفلاً في خلية المسؤول.
+        var selfieDoctor = await _db.BookingService().SelfieDefaultEmployeeAsync(actor);
+        Assert.Equal(doctor, selfieDoctor?.Id);
+        Assert.Equal("دكتور سيلفي", selfieDoctor?.NameAr);
+
+        // موعد سيلفي بمسؤول آخر مرسل وبلا دوام للدكتور: يثبت الدكتور الافتراضي ويتأكد.
         var start = new DateTimeOffset(DateTime.UtcNow.Date.AddHours(13), TimeSpan.Zero);
         var appointment = await _db.BookingService().CreateSessionAsync(actor, new BookingInput
         {
             BranchId = branch, BookingDate = start.UtcDateTime.Date, CustomerId = customer.Id,
-            StartsAt = start, EndsAt = start.AddMinutes(30), IsSelfie = true
+            StartsAt = start, EndsAt = start.AddMinutes(30), IsSelfie = true,
+            AssignedEmployeeId = other
         });
         Assert.True(appointment.IsSelfie);
         Assert.Equal(doctor, appointment.AssignedEmployeeId);
