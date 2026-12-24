@@ -257,4 +257,43 @@ public sealed class PayrollAttendancePhase1DbTests : IClassFixture<TestDb>
         Assert.Equal("raw", other.Status);
         Assert.NotEqual(branch, otherBranch);
     }
+
+    [Fact]
+    public async Task Weekend_attendance_is_overtime_once_not_twice()
+    {
+        var actor = await _db.AdminActorAsync();
+        var (_, employeeId) = await EmployeeAsync("P1G");
+        var shifts = ShiftRepo();
+        var shift = Shift("P1G");
+        shift.WeekendAsOvertime = true;
+        shift.WeekendDays = "Friday";
+        shift.Id = await shifts.UpsertAsync(shift);
+        await shifts.AssignAsync(new AttendanceShiftAssignment
+        {
+            Id = Guid.NewGuid(), EmployeeId = employeeId, ShiftId = shift.Id,
+            EffectiveFrom = new DateOnly(2026, 6, 1)
+        });
+
+        // جمعة 2026-06-05: حضور 12:05–21:00 = 8.92 ساعة فوق وردية 8 ساعات.
+        // حضور العطلة كله إضافي عطلة مرة واحدة (8.92)، والزيادة فوق الوردية
+        // لا تُحسب إضافياً عادياً فوقها ثانية.
+        var ops = OpsRepo();
+        var workDate = new DateOnly(2026, 6, 5);
+        await ops.UpsertAttendanceAsync(new PayrollAttendanceDaily
+        {
+            Id = Guid.NewGuid(), EmployeeId = employeeId, WorkDate = workDate,
+            WorkedHours = 8.92m, CheckIn = new TimeOnly(12, 5),
+            CheckOut = new TimeOnly(21, 0), Status = "raw"
+        });
+
+        var applied = await ShiftService().ApplyAsync(employeeId,
+            new DateOnly(2026, 6, 1), new DateOnly(2026, 6, 30), actor);
+        Assert.Equal(1, applied);
+        var day = Assert.Single(await ops.ListAttendanceAsync(workDate, workDate, employeeId));
+        Assert.Equal(8.92m, day.WeekendOvertimeHours);
+        Assert.Equal(0m, day.OvertimeHours);
+        Assert.Equal(0m, day.AbsenceHours);
+        Assert.Equal(0m, day.LateHours);
+        Assert.Equal("processed", day.Status);
+    }
 }

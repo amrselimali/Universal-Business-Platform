@@ -174,7 +174,10 @@ public sealed partial class PayrollShiftService
             var weekendOvertimeHours = 0m;
             if (shift.WeekendAsOvertime && weekend.Contains(day.WorkDate.DayOfWeek))
             {
+                // حضور العطلة كله إضافي عطلة مرة واحدة: الإضافي العادي
+                // المحسوب فوق الوردية داخل فيه أصلاً فلا يُضاف ثانية.
                 weekendOvertimeHours = Math.Max(0, day.WorkedHours);
+                overtimeHours = 0m;
                 mergedHours = 0m;
                 lateHours = 0m;
             }
