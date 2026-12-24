@@ -8,10 +8,10 @@
     <DialogContent>
         <div class="ubp-detail-meta">
             <div><span>@T.T("audit.time")</span><strong>@Fmt.DateTime(Entry.CreatedAt)</strong></div>
-            <div><span>@T.T("audit.user")</span><strong>@(Entry.Username ?? "—")</strong></div>
+            <div><span>@T.T("audit.user")</span><strong>@(Entry.UserDisplayName ?? Entry.Username ?? "—")</strong></div>
             <div><span>@T.T("audit.branch")</span><strong>@(Entry.BranchName ?? "—")</strong></div>
-            <div><span>@T.T("audit.action")</span><strong>@Entry.Action</strong></div>
-            <div><span>@T.T("audit.record")</span><strong>@Entry.TableName / @Entry.RecordId</strong></div>
+            <div><span>@T.T("audit.action")</span><strong>@AuditLabels.Action(Entry.Action, T.Language)</strong></div>
+            <div><span>@T.T("audit.record")</span><strong>@AuditLabels.Table(Entry.TableName, T.Language) / @Entry.RecordId</strong></div>
             <div><span>@T.T("audit.trace")</span><strong class="ubp-trace-code">@Entry.TraceId</strong></div>
             <div><span>@T.T("audit.ip")</span><strong>@(Entry.IpAddress ?? "—")</strong></div>
         </div>
@@ -36,7 +36,7 @@
                     @foreach (var row in _rows)
                     {
                         <tr class="@(row.Changed ? "ubp-diff-changed" : "")">
-                            <td><span class="ubp-code">@row.Field</span></td>
+                            <td>@AuditLabels.Field(row.Field, T.Language)</td>
                             <td>@row.OldValue</td>
                             <td>@row.NewValue</td>
                         </tr>

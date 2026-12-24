@@ -12,6 +12,9 @@ public interface IAuditRepository
     Task WriteAsync(AuditWrite entry, CancellationToken ct = default);
     Task<KeysetPage<AuditEntry>> ListAsync(AuditFilter filter, short scope, Guid actorId,
         IReadOnlyCollection<Guid> branchIds, bool isAdmin, int limit = 25, CancellationToken ct = default);
+    /// <summary>الجداول الموجودة فعلاً في السجل داخل نطاق العرض.</summary>
+    Task<IReadOnlyList<string>> ListTablesAsync(short scope, Guid actorId,
+        IReadOnlyCollection<Guid> branchIds, bool isAdmin, CancellationToken ct = default);
 }
 
 public sealed class AuditRepository : IAuditRepository
@@ -57,15 +60,16 @@ public sealed class AuditRepository : IAuditRepository
         if (filter.BranchId.HasValue) where.Add("a.branch_id = @filterBranch");
         if (!string.IsNullOrWhiteSpace(filter.TableName)) where.Add("a.table_name = @tableName");
         if (!string.IsNullOrWhiteSpace(filter.Action)) where.Add("a.action = @action");
-
-        if (!isAdmin)
-        {
-            if (scope <= 0) where.Add("a.user_id = @actorId");
-            else if (scope == 1) where.Add("(a.user_id = @actorId OR a.branch_id = ANY(@branchIds))");
-        }
+        // بحث برقم المستند: رقم السجل أو التتبع أو رقم المستند داخل
+        // البيانات قبل/بعد — أرقام المستندات تُحفظ هناك لا في عمود مستقل.
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+            where.Add("(a.record_id ILIKE @search ESCAPE '\\' OR a.trace_id ILIKE @search ESCAPE '\\'"
+                      + " OR a.old_data::text ILIKE @search ESCAPE '\\'"
+                      + " OR a.new_data::text ILIKE @search ESCAPE '\\')");
+        AddScope(where, scope, isAdmin);
 
         var sql = $"""
-            SELECT a.id, a.user_id AS UserId, u.username AS Username,
+            SELECT a.id, a.user_id AS UserId, u.username AS Username, u.name AS UserDisplayName,
                    a.branch_id AS BranchId, b.name_ar AS BranchName,
                    a.table_name AS TableName, a.record_id AS RecordId, a.action AS Action,
                    a.old_data::text AS OldData, a.new_data::text AS NewData,
@@ -88,6 +92,9 @@ public sealed class AuditRepository : IAuditRepository
             filterBranch = filter.BranchId,
             tableName = filter.TableName,
             action = filter.Action,
+            search = string.IsNullOrWhiteSpace(filter.Search) ? null
+                : "%" + filter.Search.Trim()
+                    .Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%",
             actorId,
             branchIds = branchIds.ToArray(),
             take = limit + 1
@@ -102,5 +109,28 @@ public sealed class AuditRepository : IAuditRepository
             NextBeforeId = hasMore ? rows[^1].Id : null,
             PageSize = limit
         };
+    }
+
+    public async Task<IReadOnlyList<string>> ListTablesAsync(short scope, Guid actorId,
+        IReadOnlyCollection<Guid> branchIds, bool isAdmin, CancellationToken ct = default)
+    {
+        var where = new List<string>();
+        AddScope(where, scope, isAdmin);
+        var sql = $"""
+            SELECT DISTINCT a.table_name FROM audit_log a
+            {(where.Count == 0 ? "" : "WHERE " + string.Join(" AND ", where))}
+            ORDER BY a.table_name
+            """;
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<string>(new CommandDefinition(sql,
+            new { actorId, branchIds = branchIds.ToArray() }, cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    private static void AddScope(List<string> where, short scope, bool isAdmin)
+    {
+        if (isAdmin) return;
+        if (scope <= 0) where.Add("a.user_id = @actorId");
+        else if (scope == 1) where.Add("(a.user_id = @actorId OR a.branch_id = ANY(@branchIds))");
     }
 }

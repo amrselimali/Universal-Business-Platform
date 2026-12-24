@@ -68,13 +68,37 @@ public sealed class AuditQueryService
         };
     }
 
+    /// <summary>كل المستخدمين (حتى غير النشطين) لفلتر السجل — لا أول 25 فقط.</summary>
     public async Task<IReadOnlyList<UserListItem>> GetFilterUsersAsync(ActorContext actor,
         CancellationToken ct = default)
     {
         var scope = await _permissions.GetScopeAsync(actor, ScreenCodes.AuditLog, ActionCodes.View, ct);
         if (scope < 0) throw new ForbiddenException();
-        var result = await _users.ListAsync(new PageRequest { PageSize = 25 }, scope, actor.UserId,
-            actor.AllowedBranchIds, actor.IsAdmin, actor.IsSuperAdmin, ct);
-        return result.Items;
+        var all = new List<UserListItem>();
+        for (var page = 1; ; page++)
+        {
+            var result = await _users.ListAsync(
+                new PageRequest { Page = page, PageSize = 25, IncludeInactive = true },
+                scope, actor.UserId, actor.AllowedBranchIds, actor.IsAdmin,
+                actor.IsSuperAdmin, ct);
+            all.AddRange(result.Items);
+            if (all.Count >= result.Total || result.Items.Count == 0) break;
+        }
+        return all;
+    }
+
+    /// <summary>
+    /// جداول فلتر السجل: كل جداول التشغيل المعروفة، مضافاً إليها أي جدول
+    /// موجود فعلاً في السجل — شامل لكل حركة بالتطبيق.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> GetFilterTablesAsync(ActorContext actor,
+        CancellationToken ct = default)
+    {
+        var scope = await _permissions.GetScopeAsync(actor, ScreenCodes.AuditLog, ActionCodes.View, ct);
+        if (scope < 0) throw new ForbiddenException();
+        var present = await _repository.ListTablesAsync(scope, actor.UserId,
+            actor.AllowedBranchIds, actor.IsAdmin, ct);
+        return AuditLabels.KnownTables.Union(present, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(t => AuditLabels.Table(t, "ar"), StringComparer.Ordinal).ToList();
     }
 }

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using MudBlazor;
 using Ubp.Application.Services;
 using Ubp.Core.Models;
@@ -13,17 +14,6 @@ public partial class Index
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private IDisplayFormatter Fmt { get; set; } = default!;
 
-    private static readonly string[] Actions =
-    {
-        "INSERT", "UPDATE", "DELETE", "LOGIN", "LOGOUT", "LOGIN_FAILED",
-        "PERMISSION_CHANGE", "PASSWORD_RESET", "MIGRATION"
-    };
-
-    private static readonly string[] Tables =
-    {
-        "users", "user_permissions", "roles", "role_permissions", "branches", "warehouses",
-        "currencies", "app_settings", "custom_field_definitions", "schemaversions", "qa_test_runs"
-    };
 
     private readonly List<AuditEntry> _items = new();
     private List<UserListItem> _users = new();
@@ -34,12 +24,13 @@ public partial class Index
     private Guid? _branchId;
     private string? _tableName;
     private string? _action;
+    private string? _search;
     private long? _beforeId;
     private bool _hasMore;
     private bool _loadingMore;
 
-    private string[] _actions = Actions;
-    private string[] _tables = Tables;
+    private IReadOnlyList<string> _actions = AuditLabels.KnownActions;
+    private IReadOnlyList<string> _tables = AuditLabels.KnownTables;
 
     protected override string ScreenCode => ScreenCodes.AuditLog;
 
@@ -47,10 +38,9 @@ public partial class Index
     {
         _users = (await AuditService.GetFilterUsersAsync(Actor!)).ToList();
         _branches = await BranchService.OptionsAsync(Actor!);
-        // الافتراضي فرع محدد (فرع المستخدم الحالي أو أول فرع مربوط) — لا فراغ.
-        _branchId = Actor!.CurrentBranchId
-                    ?? (Actor.AllowedBranchIds.Count > 0 ? Actor.AllowedBranchIds.First() : (Guid?)null)
-                    ?? _branches.FirstOrDefault()?.Id;
+        _tables = await AuditService.GetFilterTablesAsync(Actor!);
+        // الافتراضي كل الفروع داخل نطاق صلاحية العرض.
+        _branchId = null;
         await RefreshAsync();
     }
 
@@ -73,6 +63,7 @@ public partial class Index
             BranchId = _branchId,
             TableName = _tableName,
             Action = _action,
+            Search = _search,
             BeforeId = _beforeId
         };
         var page = await AuditService.ListAsync(Actor!, filter);
@@ -87,14 +78,22 @@ public partial class Index
     private async Task ClearAsync()
     {
         _from = null; _to = null; _userId = null;
-        _branchId = Actor!.CurrentBranchId
-                    ?? (Actor.AllowedBranchIds.Count > 0 ? Actor.AllowedBranchIds.First() : (Guid?)null)
-                    ?? _branches.FirstOrDefault()?.Id;
-        _tableName = null; _action = null;
+        _branchId = null;
+        _tableName = null; _action = null; _search = null;
         await RefreshAsync();
     }
 
     private string AuditTime(DateTimeOffset value) => Fmt.DateTime(value);
+
+    private static string UserLabel(UserListItem user) =>
+        string.IsNullOrWhiteSpace(user.Name) || user.Name == user.Username
+            ? user.Username
+            : $"{user.Name} ({user.Username})";
+
+    private async Task SearchKeyAsync(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter") await RefreshAsync();
+    }
 
     private static Color ActionColor(string action) => action switch
     {

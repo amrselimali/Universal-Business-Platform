@@ -87,7 +87,12 @@ else
                 <MudTd><strong>@Fmt.Decimal(context.RemainingQty)</strong></MudTd>
                 <MudTd Class="d-none d-lg-table-cell" Align="Right">
                     <div>@Fmt.Decimal(context.EffectiveUnitPrice)</div>
-                    @if (context.HasEffectivePriceVariance && context.RemainingQty > 0)
+                    @* تجاوز الفروق بعد علامتين عشريتين: لا تظهر الملحوظة إلا
+                       لو الفرق يظهر فعلاً في السعرين المعروضين. *@
+                    @if (context.HasEffectivePriceVariance && context.RemainingQty > 0
+                         && context.ExecutedUnitPrice.HasValue
+                         && Math.Round(context.ExecutedUnitPrice.Value, 2)
+                            != Math.Round(context.UnitPrice, 2))
                     {
                         <div class="ubp-cell-sub">
                             @T.T("reservations.executed_unit_price") @Fmt.Decimal(context.ExecutedUnitPrice)

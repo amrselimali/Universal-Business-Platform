@@ -5,6 +5,7 @@ public sealed class AuditEntry
     public long Id { get; set; }
     public Guid? UserId { get; set; }
     public string? Username { get; set; }
+    public string? UserDisplayName { get; set; }
     public Guid? BranchId { get; set; }
     public string? BranchName { get; set; }
     public string TableName { get; set; } = "";
@@ -25,6 +26,8 @@ public sealed class AuditFilter
     public Guid? BranchId { get; set; }
     public string? TableName { get; set; }
     public string? Action { get; set; }
+    /// <summary>بحث برقم المستند أو السجل أو رقم التتبع.</summary>
+    public string? Search { get; set; }
     public long? BeforeId { get; set; }
 }
 
