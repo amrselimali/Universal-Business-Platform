@@ -180,6 +180,9 @@ public sealed partial class AttendanceDeviceSyncImportTests
         sheet.Cell(4, 9).Value = "Name:";
         sheet.Cell(4, 11).Value = "Test";
         sheet.Cell(5, 1).Value = "08:00 16:30";      // 24 نوفمبر
+        sheet.Cell(5, 2).Value = "08:2217:21";       // 25 نوفمبر: أوقات ملزوقة بلا فاصل
+        // 26 نوفمبر: ملزوقة وبينها بصمات وسطى مكررة — أولها دخول وآخرها خروج فقط.
+        sheet.Cell(5, 3).Value = "14:0522:1022:1022:1022:20";
         sheet.Cell(5, 8).Value = "09:00\n17:00";    // 1 ديسمبر (بعد الالتفاف)
         sheet.Cell(6, 1).Value = "ID:";
         sheet.Cell(6, 3).Value = 2;
@@ -192,20 +195,30 @@ public sealed partial class AttendanceDeviceSyncImportTests
             new Dictionary<string, string>());
         Assert.True(preview.IsRawReport);
         Assert.False(preview.HasErrors);
-        Assert.Equal(5, preview.ValidEvents.Count);
+        Assert.Equal(9, preview.ValidEvents.Count);
         var mine = preview.ValidEvents.Where(e => e.DeviceEmployeeCode == "M-Y11").ToList();
-        Assert.Equal(4, mine.Count);
+        Assert.Equal(8, mine.Count);
         Assert.Equal(new DateTime(2026, 11, 24, 8, 0, 0), mine[0].EventTime!.Value.DateTime);
         Assert.Equal("in", mine[0].Direction);
         Assert.Equal("out", mine[1].Direction);
-        Assert.Equal(new DateTime(2026, 12, 1, 9, 0, 0), mine[2].EventTime!.Value.DateTime);
+        // الملزوقة 08:2217:21 انفصلت دخولاً وخروجاً.
+        Assert.Equal(new DateTime(2026, 11, 25, 8, 22, 0), mine[2].EventTime!.Value.DateTime);
         Assert.Equal("in", mine[2].Direction);
+        Assert.Equal(new DateTime(2026, 11, 25, 17, 21, 0), mine[3].EventTime!.Value.DateTime);
         Assert.Equal("out", mine[3].Direction);
+        // أول بصمة دخول وآخر بصمة خروج، والوسطى 22:10 لا تُحتسَب.
+        Assert.Equal(new DateTime(2026, 11, 26, 14, 5, 0), mine[4].EventTime!.Value.DateTime);
+        Assert.Equal("in", mine[4].Direction);
+        Assert.Equal(new DateTime(2026, 11, 26, 22, 20, 0), mine[5].EventTime!.Value.DateTime);
+        Assert.Equal("out", mine[5].Direction);
+        Assert.Equal(new DateTime(2026, 12, 1, 9, 0, 0), mine[6].EventTime!.Value.DateTime);
+        Assert.Equal("in", mine[6].Direction);
+        Assert.Equal("out", mine[7].Direction);
         Assert.Single(preview.ValidEvents, e => e.DeviceEmployeeCode == "2");
 
         // التنفيذ يمر على نفس الاستقبال: يوم 24 نوفمبر 8.5 ساعة.
         var response = await ImportService().ExecuteAsync(device, preview);
-        Assert.Equal(4, response.Results.Count(r => r.Accepted));
+        Assert.Equal(8, response.Results.Count(r => r.Accepted));
         var row = Assert.Single(await OperationsRepo().ListAttendanceAsync(
             new DateOnly(2026, 11, 24), new DateOnly(2026, 11, 24), employeeId));
         Assert.Equal(8.5m, row.WorkedHours);

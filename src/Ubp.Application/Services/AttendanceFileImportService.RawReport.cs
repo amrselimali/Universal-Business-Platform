@@ -10,9 +10,10 @@ namespace Ubp.Application.Services;
 // شكل التقرير: صفوف علوية (عنوان «Attendance Record Report» وفترة التقرير
 // من/إلى) يتجاوزها النظام بلا حذف، ثم صف أرقام أيام الشهر (24..30،1..23)،
 // ثم كتلة لكل موظف: صف «ID: <الكود> Name: ... Dept.: ...» وصف/صفوف بعده
-// فيها أوقات البصمات تحت عمود كل يوم. التحويل: كل وقت بصمة حدث مستقل
-// بتاريخ عموده، والاتجاه بالتناوب داخل اليوم (الأولى دخول، الثانية خروج،
-// وهكذا) لأن التقرير الخام لا يحمل اتجاهاً. يمر بعدها على نفس المعاينة
+// فيها أوقات البصمات تحت عمود كل يوم، وقد تأتي الأوقات ملزوقة بلا فاصل
+// (08:2217:21) فتُفصَل كل HH:mm على حدة. الدخول والخروج لنفس اليوم في نفس
+// الخلية: أول بصمة دخول وآخر بصمة خروج، وما بينهما لا يُحتسَب، لأن التقرير
+// الخام لا يحمل اتجاهاً. يمر بعدها على نفس المعاينة
 // والتنفيذ ومنع التكرار كأي ملف مربوط الأعمدة، وبلا أي ربط أعمدة.
 // ===========================================================================
 
@@ -21,8 +22,10 @@ public sealed partial class AttendanceFileImportService
     private static readonly Regex DateTokenRegex = new(
         @"\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4}",
         RegexOptions.Compiled);
+    // بلا حدود رقمية حول الوقت: الأوقات قد تأتي ملزوقة بلا فاصل (08:2217:21)
+    // فيلتقط كل HH:mm تالياً لسابقه مباشرة؛ والتحقق من البقايا في ExtractTimes.
     private static readonly Regex TimeTokenRegex = new(
-        @"(?<!\d)(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)",
+        @"(\d{1,2}):(\d{2})(?::(\d{2}))?",
         RegexOptions.Compiled);
 
     /// <summary>
@@ -82,7 +85,7 @@ public sealed partial class AttendanceFileImportService
 
         var events = new List<CanonicalAttendanceEvent>();
         string? currentCode = null;
-        // بصمات اليوم الواحد تُجمَع أولاً حتى يُرتَّب ويُتناوَب الاتجاه عليها.
+        // بصمات اليوم الواحد تُجمَع أولاً حتى تُرتَّب ويؤخذ أولها وآخرها.
         var dayPunches = new Dictionary<(string Code, DateOnly Date), List<TimeOnly>>();
 
         for (var r = headerRow + 1; r < rows.Count; r++)
@@ -121,15 +124,20 @@ public sealed partial class AttendanceFileImportService
         foreach (var ((code, date), times) in dayPunches
                      .OrderBy(p => p.Key.Date).ThenBy(p => p.Key.Code, StringComparer.Ordinal))
         {
+            // الدخول والخروج لنفس اليوم في نفس الخلية: أول بصمة دخول وآخر
+            // بصمة خروج، وما بينهما لا يُحتسَب. بصمة واحدة دخول بلا خروج.
             var ordered = times.Distinct().OrderBy(t => t).ToList();
-            for (var i = 0; i < ordered.Count; i++)
+            var kept = ordered.Count == 1
+                ? new[] { (ordered[0], "in") }
+                : new[] { (ordered[0], "in"), (ordered[^1], "out") };
+            foreach (var (time, direction) in kept)
             {
-                var naive = date.ToDateTime(ordered[i]);
+                var naive = date.ToDateTime(time);
                 events.Add(new CanonicalAttendanceEvent
                 {
                     DeviceEmployeeCode = code,
                     EventTime = new DateTimeOffset(naive, CairoOffset(naive)),
-                    Direction = i % 2 == 0 ? "in" : "out"
+                    Direction = direction
                 });
             }
         }
@@ -232,26 +240,50 @@ public sealed partial class AttendanceFileImportService
         return code;
     }
 
-    /// <summary>كل أوقات البصمة في خلية يوم (قد تحمل أكثر من وقت، أو كسر يوم Excel).</summary>
+    /// <summary>
+    /// كل أوقات البصمة في خلية يوم: قد تحمل أكثر من وقت مفصولاً بمسافة أو
+    /// سطر، أو ملزوقة بلا فاصل (08:2217:21 و14:0522:1022:20) فتُفصَل كل
+    /// HH:mm على حدة، أو كسر يوم Excel. أي رقم زائد لا يكوّن وقتاً صالحاً
+    /// يجعل الخلية كلها غير صالحة (قائمة فارغة فيُبلَّغ عنها خطأً).
+    /// </summary>
     private static List<TimeOnly> ExtractTimes(string cell)
     {
         var times = new List<TimeOnly>();
-        foreach (Match match in TimeTokenRegex.Matches(cell))
+        var matches = TimeTokenRegex.Matches(cell);
+        if (matches.Count == 0)
         {
+            if (double.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction)
+                && fraction is > 0 and < 1)
+            {
+                var span = TimeSpan.FromDays(fraction);
+                times.Add(new TimeOnly(span.Hours, span.Minutes, span.Seconds));
+            }
+            return times;
+        }
+
+        var lastEnd = -1;
+        var residue = new System.Text.StringBuilder();
+        foreach (Match match in matches)
+        {
+            // رقم ملزوق قبل الوقت لا يسبقه وقت ملزوق به: بقية غير صالحة.
+            if (match.Index > 0 && char.IsDigit(cell[match.Index - 1]) && match.Index != lastEnd)
+                return new List<TimeOnly>();
+            residue.Append(cell, lastEnd < 0 ? 0 : lastEnd,
+                match.Index - (lastEnd < 0 ? 0 : lastEnd));
+            lastEnd = match.Index + match.Length;
+
             var hour = int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture);
             var minute = int.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
             var second = match.Groups[3].Success
                 ? int.Parse(match.Groups[3].Value, CultureInfo.InvariantCulture) : 0;
-            if (hour <= 23 && minute <= 59 && second <= 59)
-                times.Add(new TimeOnly(hour, minute, second));
+            if (hour > 23 || minute > 59 || second > 59)
+                return new List<TimeOnly>();
+            times.Add(new TimeOnly(hour, minute, second));
         }
-        if (times.Count == 0
-            && double.TryParse(cell, NumberStyles.Float, CultureInfo.InvariantCulture, out var fraction)
-            && fraction is > 0 and < 1)
-        {
-            var span = TimeSpan.FromDays(fraction);
-            times.Add(new TimeOnly(span.Hours, span.Minutes, span.Seconds));
-        }
+        residue.Append(cell, lastEnd, cell.Length - lastEnd);
+        // أي رقم خارج الأوقات الملتقطة (ذيل ناقص أو صيغة تالفة) خطأ لا يُتجاوَز.
+        if (residue.ToString().Any(char.IsDigit))
+            return new List<TimeOnly>();
         return times;
     }
 }
