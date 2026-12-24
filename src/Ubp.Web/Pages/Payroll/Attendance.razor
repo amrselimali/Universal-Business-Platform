@@ -5,6 +5,7 @@
 @inject IBranchRepository Branches
 @inject IEmployeeOptionsQuery EmployeeOptions
 @inject AttendanceCorrectionService Corrections
+@inject PayrollShiftService Shifts
 
 <PageTitle>الحضور والانصراف</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -136,7 +137,12 @@ else
 			<NoRecordsContent><MudText Class="pa-4">لا توجد يوميات في الفترة المحددة — سجّل يدوياً أو استورد البصمة.</MudText></NoRecordsContent>
 		</MudTable>
 
-		<MudStack Row="true" Spacing="2" Class="mt-3">
+		<MudStack Row="true" Spacing="2" Class="mt-3" Wrap="Wrap.Wrap">
+			@if (CanEdit)
+			{
+				<MudButton OnClick="ApplyShiftRulesAsync" Color="Color.Primary" Variant="Variant.Outlined"
+						   StartIcon="@Icons.Material.Filled.PlayArrow" Disabled="_busy">تطبيق قواعد الوردية على الفترة المعروضة</MudButton>
+			}
 			@if (CanApprove)
 			{
 				<MudButton OnClick="ApproveAsync" Color="Color.Success" Variant="Variant.Outlined"

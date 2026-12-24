@@ -143,7 +143,13 @@ public sealed class AttendanceScreensLayoutTests
         Assert.Contains("EditRow", page);
         Assert.Contains("<AttendanceImportPanel", page);       // الاستيراد داخل جزء اليوميات
 
+        // زر تطبيق قواعد الوردية على الفترة المعروضة جنب اعتماد اليوميات.
+        Assert.Contains("تطبيق قواعد الوردية على الفترة المعروضة", page);
+        Assert.Contains("ApplyShiftRulesAsync", page);
+        Assert.Contains("@inject PayrollShiftService Shifts", page);
+
         var code = Read("Attendance.razor.cs");
+        Assert.Contains("Shifts.ApplyForPeriodAsync", code);
         Assert.Contains("ListAttendanceDaysAsync", code);
         Assert.Contains("ListRunWindowsAsync", code);
         Assert.Contains("PayrollAttendanceHours.FromTimes", code);

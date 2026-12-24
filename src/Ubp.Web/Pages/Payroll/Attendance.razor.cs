@@ -198,6 +198,32 @@ public partial class Attendance
 			"في نموذج التسجيل أعلى الشاشة: عدّل الوقتين ثم اضغط حفظ.", Severity.Info);
 	}
 
+	/// <summary>تطبيق قواعد الوردية على كل المعروض بنفس فلترة الفرع/الموظفين/الأيام.</summary>
+	private async Task ApplyShiftRulesAsync()
+	{
+		if (Actor is null) return;
+		_busy = true;
+		try
+		{
+			var (from, to) = FilterRange();
+			var result = await Shifts.ApplyForPeriodAsync(from, to, _filterBranchId,
+				_filterEmployeeIds.ToArray(), Actor);
+			await LoadRowsAsync();
+			var message = $"تم تطبيق قواعد الوردية على {result.AppliedDays} يومية " +
+				$"لعدد {result.Employees} موظف في الفترة المعروضة.";
+			if (result.ApprovedSkippedDays > 0)
+				message += $" وتُركت {result.ApprovedSkippedDays} يومية معتمدة كما هي — " +
+					"للإعادة عليها: تراجع عن اعتماد الفترة ثم طبّق ثم اعتمد من جديد.";
+			if (result.WithoutShiftDays > 0)
+				message += $" و{result.WithoutShiftDays} يومية بلا وردية مسندة سارية فلم تُحسب.";
+			Snackbar.Add(message, result.ApprovedSkippedDays > 0 || result.WithoutShiftDays > 0
+				? Severity.Warning : Severity.Success);
+		}
+		catch (AppException ex) { ShowError(ex); }
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+		finally { _busy = false; }
+	}
+
 	private async Task ApproveAsync()
 	{
 		if (Actor is null) return;

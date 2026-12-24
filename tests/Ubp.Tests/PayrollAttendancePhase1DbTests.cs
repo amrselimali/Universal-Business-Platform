@@ -185,4 +185,76 @@ public sealed class PayrollAttendancePhase1DbTests : IClassFixture<TestDb>
         Assert.Equal(0m, day.AbsenceHours);
         Assert.Equal("processed", day.Status);
     }
+
+    [Fact]
+    public async Task Apply_for_displayed_period_covers_branch_and_reports_skips()
+    {
+        var actor = await _db.AdminActorAsync();
+        var (branch, firstId) = await EmployeeAsync("P1D");
+        var secondId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(secondId, new EmployeeInput
+        {
+            Code = "P1E-1", NameAr = "موظف P1E", BranchId = branch,
+            HireDate = new DateTime(2025, 1, 1), IsActive = true
+        }, actor.UserId);
+        var (otherBranch, otherId) = await EmployeeAsync("P1F");
+        var shifts = ShiftRepo();
+        var shift = Shift("P1D");
+        shift.Id = await shifts.UpsertAsync(shift);
+        foreach (var employeeId in new[] { firstId, otherId })
+            await shifts.AssignAsync(new AttendanceShiftAssignment
+            {
+                Id = Guid.NewGuid(), EmployeeId = employeeId, ShiftId = shift.Id,
+                EffectiveFrom = new DateOnly(2026, 5, 1)
+            });
+
+        var ops = OpsRepo();
+        var from = new DateOnly(2026, 5, 1);
+        var to = new DateOnly(2026, 5, 31);
+        // الأول: يوم إضافي (10 ساعات) ويوم معتمد لا يُمسّ؛ الثاني بلا وردية؛
+        // وموظف فرع آخر خارج نطاق العرض.
+        await ops.UpsertAttendanceAsync(new PayrollAttendanceDaily
+        {
+            Id = Guid.NewGuid(), EmployeeId = firstId, WorkDate = new DateOnly(2026, 5, 4),
+            WorkedHours = 10m, CheckIn = new TimeOnly(9, 0),
+            CheckOut = new TimeOnly(19, 0), Status = "raw"
+        });
+        await ops.UpsertAttendanceAsync(new PayrollAttendanceDaily
+        {
+            Id = Guid.NewGuid(), EmployeeId = firstId, WorkDate = new DateOnly(2026, 5, 5),
+            WorkedHours = 10m, CheckIn = new TimeOnly(9, 0),
+            CheckOut = new TimeOnly(19, 0), Status = "approved"
+        });
+        await ops.UpsertAttendanceAsync(new PayrollAttendanceDaily
+        {
+            Id = Guid.NewGuid(), EmployeeId = secondId, WorkDate = new DateOnly(2026, 5, 4),
+            WorkedHours = 6m, CheckIn = new TimeOnly(9, 0),
+            CheckOut = new TimeOnly(15, 0), Status = "raw"
+        });
+        await ops.UpsertAttendanceAsync(new PayrollAttendanceDaily
+        {
+            Id = Guid.NewGuid(), EmployeeId = otherId, WorkDate = new DateOnly(2026, 5, 4),
+            WorkedHours = 10m, CheckIn = new TimeOnly(9, 0),
+            CheckOut = new TimeOnly(19, 0), Status = "raw"
+        });
+
+        var result = await ShiftService().ApplyForPeriodAsync(from, to, branch,
+            Array.Empty<Guid>(), actor);
+        Assert.Equal(1, result.AppliedDays);
+        Assert.Equal(1, result.ApprovedSkippedDays);
+        Assert.Equal(1, result.WithoutShiftDays);
+        Assert.Equal(2, result.Employees);
+
+        var first = await ops.ListAttendanceAsync(from, to, firstId);
+        var appliedDay = first.Single(day => day.WorkDate == new DateOnly(2026, 5, 4));
+        Assert.Equal(1.75m, appliedDay.OvertimeHours);
+        Assert.Equal("processed", appliedDay.Status);
+        var approvedDay = first.Single(day => day.WorkDate == new DateOnly(2026, 5, 5));
+        Assert.Equal(0m, approvedDay.OvertimeHours);
+        Assert.Equal("approved", approvedDay.Status);
+        var other = Assert.Single(await ops.ListAttendanceAsync(from, to, otherId));
+        Assert.Equal(0m, other.OvertimeHours);
+        Assert.Equal("raw", other.Status);
+        Assert.NotEqual(branch, otherBranch);
+    }
 }
