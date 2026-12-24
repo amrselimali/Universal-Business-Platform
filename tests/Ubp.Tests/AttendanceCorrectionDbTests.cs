@@ -1,5 +1,7 @@
+using Dapper;
 using Ubp.Application.Services;
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
 using Xunit;
@@ -227,6 +229,126 @@ public sealed class AttendanceCorrectionDbTests : IClassFixture<TestDb>
         Assert.Equal(new TimeOnly(7, 0), remaining!.CheckIn);
         Assert.Null(remaining.CheckOut);
         Assert.Equal(0m, remaining.WorkedHours);
+    }
+
+    [Fact]
+    public async Task Cancel_batch_clears_approved_journals_and_reimport_works()
+    {
+        var (device, employeeId, actor) = await SetupAsync("B6");
+        var batch = new AttendanceImportBatch
+        { Id = Guid.NewGuid(), DeviceId = device.Id, Source = "file", FileName = "b6.xlsx" };
+        await Devices().CreateImportBatchAsync(batch, actor.UserId);
+        var day5 = new[] { Ev("M-B6", 5, 8, "in"), Ev("M-B6", 5, 16, "out") };
+        var response = await Ingest().IngestAsync(device, day5.Concat(new[]
+        {
+            Ev("M-B6", 6, 8, "in"), Ev("M-B6", 6, 16, "out")
+        }).ToArray(), default, batch.Id);
+        Assert.All(response.Results, r => Assert.True(r.Accepted));
+        // يوم آخر له بصمة دخول من خارج الدفعة، ثم اعتماد اليومين.
+        await Ingest().IngestAsync(device, new[] { Ev("M-B6", 6, 7, "in") });
+        await Operations().ApproveAttendanceAsync(new DateOnly(2026, 12, 5),
+            new DateOnly(2026, 12, 6), new[] { employeeId }, actor.UserId);
+        Assert.Equal("approved", (await DayAsync(employeeId, 5))!.Status);
+        Assert.Equal("approved", (await DayAsync(employeeId, 6))!.Status);
+
+        // إلغاء الدفعة يفرّغ المعتمد كمان: بلا بصمة متبقية تُحذف اليومية،
+        // وببصمة خارجية يُعاد حسابها منها فقط وتعود خاماً لمراجعتها.
+        var cancelled = await Corrections().CancelBatchAsync(batch.Id, "ملف خاطئ", actor);
+        Assert.Equal(4, cancelled);
+        Assert.Null(await DayAsync(employeeId, 5));
+        var remaining = await DayAsync(employeeId, 6);
+        Assert.NotNull(remaining);
+        Assert.Equal(new TimeOnly(7, 0), remaining!.CheckIn);
+        Assert.Null(remaining.CheckOut);
+        Assert.Equal(0m, remaining.WorkedHours);
+        Assert.Equal("raw", remaining.Status);
+
+        // إعادة رفع نفس اليوم بعد التفريغ تعمل بساعاته الصحيحة.
+        var again = await Ingest().IngestAsync(device, day5);
+        Assert.All(again.Results, r => Assert.True(r.Accepted));
+        Assert.Equal(8m, (await DayAsync(employeeId, 5))!.WorkedHours);
+    }
+
+    [Fact]
+    public async Task Cancel_batch_blocked_inside_approved_payroll_run()
+    {
+        var (device, employeeId, actor) = await SetupAsync("B7");
+        var batch = new AttendanceImportBatch
+        { Id = Guid.NewGuid(), DeviceId = device.Id, Source = "file", FileName = "b7.xlsx" };
+        await Devices().CreateImportBatchAsync(batch, actor.UserId);
+        await Ingest().IngestAsync(device,
+            new[] { Ev("M-B7", 5, 8, "in"), Ev("M-B7", 5, 16, "out") }, default, batch.Id);
+        await Operations().ApproveAttendanceAsync(new DateOnly(2026, 12, 5),
+            new DateOnly(2026, 12, 5), new[] { employeeId }, actor.UserId);
+
+        // دورة مرتبات معتمدة نتيجتها للموظف وفترة متغيراتها تغطي اليوم.
+        var runId = Guid.CreateVersion7();
+        var from = new DateOnly(2026, 12, 1);
+        var to = new DateOnly(2026, 12, 31);
+        await using (var connection = await _db.Factory.OpenAsync())
+        {
+            await connection.ExecuteAsync("""
+                INSERT INTO payroll_runs (id, status, salary_from, salary_to,
+                    variables_from, variables_to)
+                VALUES (@runId, 'approved', @from, @to, @from, @to)
+                """, new { runId, from, to });
+            await connection.ExecuteAsync("""
+                INSERT INTO payroll_results (id, payroll_run_id, employee_id, currency_code,
+                    gross_amount, deductions_amount, net_amount, calculation_version)
+                VALUES (@id, @runId, @employeeId, 'EGP', 0, 0, 0, 'v1')
+                """, new { id = Guid.CreateVersion7(), runId, employeeId });
+        }
+
+        var error = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            Corrections().CancelBatchAsync(batch.Id, "ملف خاطئ", actor));
+        Assert.Equal("validation.attendance_day_in_approved_run", error.Code);
+        Assert.Equal("active", (await Devices().GetImportBatchAsync(batch.Id))!.Status);
+        var day = await DayAsync(employeeId, 5);
+        Assert.Equal("approved", day!.Status);
+        Assert.Equal(8m, day.WorkedHours);
+        Assert.Equal(2, (await Devices().ListDayPunchesAsync(
+            employeeId, new DateOnly(2026, 12, 5))).Count);
+    }
+
+    [Fact]
+    public async Task Unapprove_period_ignores_locked_day_outside_displayed_branch()
+    {
+        var (deviceA, employeeA, actor) = await SetupAsync("B8");
+        var (deviceB, employeeB, _) = await SetupAsync("B9");
+        await Ingest().IngestAsync(deviceA,
+            new[] { Ev("M-B8", 5, 8, "in"), Ev("M-B8", 5, 16, "out") });
+        await Ingest().IngestAsync(deviceB,
+            new[] { Ev("M-B9", 5, 8, "in"), Ev("M-B9", 5, 16, "out") });
+        var day = new DateOnly(2026, 12, 5);
+        await Operations().ApproveAttendanceAsync(day, day,
+            new[] { employeeA, employeeB }, actor.UserId);
+        var branchA = (await Operations().ListAttendanceDaysAsync(day, day, null,
+            new[] { employeeA })).Single().BranchId;
+
+        // موظف الفرع الآخر داخل دورة مرتبات معتمدة تغطي اليوم.
+        var runId = Guid.CreateVersion7();
+        var from = new DateOnly(2026, 12, 1);
+        var to = new DateOnly(2026, 12, 31);
+        await using (var connection = await _db.Factory.OpenAsync())
+        {
+            await connection.ExecuteAsync("""
+                INSERT INTO payroll_runs (id, status, salary_from, salary_to,
+                    variables_from, variables_to)
+                VALUES (@runId, 'approved', @from, @to, @from, @to)
+                """, new { runId, from, to });
+            await connection.ExecuteAsync("""
+                INSERT INTO payroll_results (id, payroll_run_id, employee_id, currency_code,
+                    gross_amount, deductions_amount, net_amount, calculation_version)
+                VALUES (@id, @runId, @employeeId, 'EGP', 0, 0, 0, 'v1')
+                """, new { id = Guid.CreateVersion7(), runId, employeeId = employeeB });
+        }
+
+        // تراجع اعتماد فترة الفرع المعروض يعمل ولا يمنعه يوم الفرع الآخر.
+        var count = await Corrections().UnapproveAsync(day, day,
+            Array.Empty<Guid>(), "تصحيح", actor, branchA);
+        Assert.Equal(1, count);
+        Assert.Equal("processed", (await DayAsync(employeeA, 5))!.Status);
+        Assert.Equal("approved", (await DayAsync(employeeB, 5))!.Status);
     }
 
     [Fact]

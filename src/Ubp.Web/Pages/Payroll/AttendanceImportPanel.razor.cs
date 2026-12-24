@@ -4,6 +4,7 @@ using MudBlazor;
 using Ubp.Application.Services;
 using Ubp.Core.Contracts;
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Core.Security;
 
 namespace Ubp.Web.Pages.Payroll;
@@ -198,6 +199,7 @@ public partial class AttendanceImportPanel
 			await LoadBatchesAsync();
 			await OnImported.InvokeAsync();
 		}
+		catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
 }

@@ -8,7 +8,9 @@ namespace Ubp.Application.Services;
 /// <summary>
 /// تصحيحات الحضور والبصمة (0292): إلغاء دفعة استيراد، حذف بصمة/يوم، تعديل
 /// يوم أو فترة، تراجع عن الاعتماد — كلها بصلاحية وسبب وتدقيق، وممنوعة على
-/// يوم معتمد (حذف/تعديل) أو داخل دورة مرتبات معتمدة/مرحّلة (الكل).
+/// يوم معتمد (حذف/تعديل) أو داخل دورة مرتبات معتمدة/مرحّلة (الكل)، ما عدا
+/// إلغاء دفعة الاستيراد: يفرّغ يومياتها حتى لو معتمدة، ويمنعه فقط كون اليوم
+/// داخل دورة مرتبات معتمدة/مرحّلة.
 /// </summary>
 public sealed class AttendanceCorrectionService
 {
@@ -60,9 +62,10 @@ public sealed class AttendanceCorrectionService
     }
 
     /// <summary>
-    /// إلغاء دفعة استيراد كاملة وتفريغ يومياتها: اليوم الذي لم يبقَ له بصمة
-    /// مقبولة بعد الإلغاء تُحذف يوميته كلها، والذي بقيت له بصمات من مصدر
-    /// آخر يُعاد حسابه منها فقط.
+    /// إلغاء دفعة استيراد كاملة وتفريغ يومياتها حتى لو معتمدة: اليوم الذي لم
+    /// يبقَ له بصمة مقبولة بعد الإلغاء تُحذف يوميته كلها، والذي بقيت له بصمات
+    /// من مصدر آخر يُعاد حسابه منها فقط. يمنع الإلغاءَ فقط كون أي يوم من أيام
+    /// الدفعة داخل دورة مرتبات معتمدة/مرحّلة.
     /// </summary>
     public async Task<int> CancelBatchAsync(Guid batchId, string? reason, ActorContext actor,
         CancellationToken ct = default)
@@ -75,7 +78,7 @@ public sealed class AttendanceCorrectionService
             throw new ValidationAppException("validation.attendance_batch_already_cancelled");
         var days = await _devices.ListBatchAffectedDaysAsync(batchId, ct);
         foreach (var (employeeId, date) in days)
-            await EnsureCorrectableAsync(employeeId, date, blockApproved: true, ct);
+            await EnsureCorrectableAsync(employeeId, date, blockApproved: false, ct);
         var cancelled = await _devices.CancelImportBatchAsync(batchId, actor.UserId, text, ct);
         foreach (var (employeeId, date) in days)
             await RecomputeOrDeleteAsync(employeeId, date, clearJournal: true, ct);
@@ -170,16 +173,13 @@ public sealed class AttendanceCorrectionService
         await RequireAsync(actor, ActionCodes.Approve, ct);
         var text = RequireReason(reason);
         var ids = employeeIds?.ToArray() ?? Array.Empty<Guid>();
-        var approved = new List<PayrollAttendanceDaily>();
-        if (ids.Length == 0)
-            approved.AddRange((await _operations.ListAttendanceAsync(from, to, null, ct))
-                .Where(d => d.Status == "approved"));
-        else
-            foreach (var employeeId in ids)
-                approved.AddRange((await _operations.ListAttendanceAsync(from, to, employeeId, ct))
-                    .Where(d => d.Status == "approved"));
-        foreach (var day in approved)
-            await EnsureCorrectableAsync(day.EmployeeId, day.WorkDate,
+        // فحص قفل الدورة على النطاق المعروض فقط (فرع/موظفون): يوم معتمد خارج
+        // الفرع المعروض داخل دورة معتمدة لا يمنع تراجع اعتماد الفترة المعروضة.
+        var approved = (await _operations.ListAttendanceDaysAsync(from, to, branchId, ids, ct))
+            .Where(d => d.Status == "approved")
+            .Select(d => (d.EmployeeId, d.WorkDate)).ToList();
+        foreach (var (employeeId, workDate) in approved)
+            await EnsureCorrectableAsync(employeeId, workDate,
                 blockApproved: false, ct);
         var count = await _operations.UnapproveAttendanceAsync(from, to, ids, branchId, ct);
         await _audit.WriteAsync(actor, "attendance_daily",
@@ -192,7 +192,9 @@ public sealed class AttendanceCorrectionService
     /// بعد إلغاء بصمات: إعادة حساب، وحذف الصف إن لم يبقَ له مصدر. وإلغاء
     /// الدفعة يفرّغ يومياتها كلها (clearJournal): اليوم بلا بصمة مقبولة
     /// متبقية تُحذف يوميته مهما كانت حالته أو إضافيه/غيابه، فلا تبقى
-    /// بقايا الدفعة الملغاة معروضة. المعتمد ممنوع قبل الإلغاء أصلاً.
+    /// بقايا الدفعة الملغاة معروضة — حتى لو كانت اليومية معتمدة. والذي بقيت
+    /// له بصمات يُعاد حسابه منها فقط متجاوزاً الاعتماد/الوقتين اليدويين،
+    /// فيعود خاماً إن تغيّر عن المعتمد حتى يُراجَع ويُعاد اعتماده.
     /// </summary>
     private async Task RecomputeOrDeleteAsync(Guid employeeId, DateOnly date,
         bool clearJournal = false, CancellationToken ct = default)
@@ -208,6 +210,7 @@ public sealed class AttendanceCorrectionService
             return;
         }
         if (day is not null)
-            await _ingest.RecomputeDailyAsync(employeeId, date, ct);
+            await _ingest.RecomputeDailyAsync(employeeId, date, ct,
+                clearingBatchJournal: clearJournal);
     }
 }

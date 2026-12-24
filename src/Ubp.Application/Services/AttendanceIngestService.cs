@@ -17,7 +17,9 @@ namespace Ubp.Application.Services;
 ///   الوردية وحالة الصف القائم، والوقتان اليدويان لا يُمَسّان.
 /// - صف جديد حالته raw (مثل اليدوي) ويُعتمَد من شاشة الحضور القائمة.
 /// - صف يومية معتمَد (approved) لا يعيد الاستقبال كتابته أبداً — الحدث يُقبَل
-///   ويُسجَّل، لكن اليومية المعتمَدة تبقى كما اعتُمدت.
+///   ويُسجَّل، لكن اليومية المعتمَدة تبقى كما اعتُمدت. الاستثناء الوحيد:
+///   تفريغ يوميات دفعة ملغاة (clearingBatchJournal) يعيد حساب المعتمد من
+///   البصمات المتبقية فقط ويعيده خاماً إن تغيّر.
 /// - الطوابع الزمنية بعد أكثر من 24 ساعة من الآن تُرفَض (future_timestamp).
 /// </summary>
 public sealed class AttendanceIngestService
@@ -191,14 +193,20 @@ public sealed class AttendanceIngestService
     public static DateOnly WorkDateOf(DateTimeOffset timestamp) =>
         DateOnly.FromDateTime(timestamp.DateTime);
 
-    /// <summary>يعيد حساب يومية الموظف لذلك التاريخ من الأحداث المقبولة كلها.</summary>
-    /// <returns>true إن أُعيد يوم معالَج إلى خام لتغيّر ساعاته.</returns>
-    public async Task<bool> RecomputeDailyAsync(Guid employeeId, DateOnly workDate, CancellationToken ct = default)
+    /// <summary>
+    /// يعيد حساب يومية الموظف لذلك التاريخ من الأحداث المقبولة كلها.
+    /// clearingBatchJournal (إلغاء دفعة استيراد فقط): يفرّغ اليومية حتى لو
+    /// معتمدة، فتُحسب من البصمات المتبقية فقط بلا وقتيها اليدويين/المعتمدين.
+    /// </summary>
+    /// <returns>true إن أُعيد يوم معالَج/معتمَد إلى خام لتغيّر ساعاته.</returns>
+    public async Task<bool> RecomputeDailyAsync(Guid employeeId, DateOnly workDate,
+        CancellationToken ct = default, bool clearingBatchJournal = false)
     {
         var existing = (await _operations.ListAttendanceAsync(workDate, workDate, employeeId, ct))
             .SingleOrDefault();
-        // يومية معتمَدة لا تُكتَب فوقها أبداً.
-        if (existing is not null && existing.Status == "approved") return false;
+        // يومية معتمَدة لا تُكتَب فوقها أبداً إلا عند تفريغ دفعة ملغاة.
+        if (existing is not null && existing.Status == "approved"
+            && !clearingBatchJournal) return false;
 
         var events = await _devices.ListAcceptedEventsAsync(employeeId, workDate, ct);
         var instants = events.Select(e => (
@@ -218,15 +226,18 @@ public sealed class AttendanceIngestService
         // بوقتين) لا يُمَسّان. أما الطرف الذي لا بصمة مقبولة له فيُفرَّغ وقته
         // ولا يُحتفظ بوقت قديم من دفعة ملغاة، وإلا ظهر اليوم بوقتين كاملين
         // وساعات صفر واختفى من حالات البصمة الناقصة.
-        var manualTimes = existing is { Status: "processed", CheckIn: not null, CheckOut: not null };
+        var manualTimes = !clearingBatchJournal
+            && existing is { Status: "processed", CheckIn: not null, CheckOut: not null };
         var checkIn = manualTimes ? existing!.CheckIn
             : firstIn == default ? null : firstInEvent.EventLocalTime ?? existing?.CheckIn;
         var checkOut = manualTimes ? existing!.CheckOut
             : lastOut == default ? null : lastOutEvent.EventLocalTime ?? existing?.CheckOut;
-        // يوم معالَج تغيّرت ساعاته بالبصمة يعود خاماً حتى يُراجَع ويُعاد
-        // تطبيق الوردية/الاعتماد — لا تتغير الساعات وتبقى الحالة كما هي.
-        var reopened = existing?.Status == "processed"
-            && (existing.WorkedHours != worked || existing.CheckIn != checkIn
+        // يوم معالَج (أو معتمَد عند تفريغ دفعة) تغيّرت ساعاته بالبصمة يعود
+        // خاماً حتى يُراجَع ويُعاد تطبيق الوردية/الاعتماد — لا تتغير الساعات
+        // وتبقى الحالة كما هي.
+        var reopened = (existing?.Status == "processed"
+                || (clearingBatchJournal && existing?.Status == "approved"))
+            && (existing!.WorkedHours != worked || existing.CheckIn != checkIn
                 || existing.CheckOut != checkOut);
 
         // المرحلة 1 — دمج لا كتابة كاملة: البصمة تملك ساعات العمل فقط؛
@@ -245,7 +256,7 @@ public sealed class AttendanceIngestService
             CheckIn = checkIn,
             CheckOut = checkOut,
             Status = reopened ? "raw" : existing?.Status ?? "raw"
-        }, ct);
+        }, ct, overrideApproved: clearingBatchJournal);
         return reopened;
     }
 

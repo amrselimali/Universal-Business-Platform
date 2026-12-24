@@ -122,8 +122,9 @@ else
 				<MudTd>@context.AbsenceDays.ToString("N2")</MudTd>
 				<MudTd><MudChip T="string" Size="Size.Small" Color="@(context.Status == "approved" ? Color.Primary : context.Status == "processed" ? Color.Success : Color.Default)">@StatusLabel(context.Status)</MudChip></MudTd>
 				<MudTd>
-					<MudStack Row="true" Spacing="1">
-						<MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => EditRow(context)">تعديل</MudButton>
+					<MudStack Row="true" Spacing="1" Wrap="Wrap.Wrap">
+						@if (CanEdit)
+						{ <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => EditRow(context)">تعديل</MudButton> }
 						<MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="() => ShowPunchesAsync(context)">بصمات</MudButton>
 						@if (CanDelete)
 						{ <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error" OnClick="() => DeleteDay(context)">حذف اليوم</MudButton> }

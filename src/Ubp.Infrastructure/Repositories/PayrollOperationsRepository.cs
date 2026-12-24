@@ -66,7 +66,11 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
         return rows.ToList();
     }
 
-    public async Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default)
+    public Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default) =>
+        UpsertAttendanceAsync(attendance, ct, overrideApproved: false);
+
+    public async Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct,
+        bool overrideApproved)
     {
         if (attendance.WorkedHours < 0 || attendance.OvertimeHours < 0 || attendance.AbsenceHours < 0
             || attendance.LateHours < 0 || attendance.WeekendOvertimeHours < 0)
@@ -74,6 +78,7 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
         await using var connection = await _factory.OpenAsync(ct);
         // حارس مركزي (0292): لا كتابة فوق يومية معتمدة من أي باب (استيراد،
         // حفظ يدوي، تطبيق وردية، استكمال) — التراجع عن الاعتماد أولاً.
+        // الاستثناء الوحيد overrideApproved: تفريغ يوميات دفعة استيراد ملغاة.
         var written = await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO attendance_daily
                 (id, employee_id, work_date, worked_hours, overtime_hours, absence_hours, late_hours,
@@ -89,8 +94,15 @@ public sealed partial class PayrollOperationsRepository : IPayrollOperationsRepo
                 check_in = EXCLUDED.check_in, check_out = EXCLUDED.check_out,
                 status = EXCLUDED.status,
                 version = attendance_daily.version + 1
-            WHERE attendance_daily.status <> 'approved'
-            """, attendance, cancellationToken: ct));
+            WHERE @overrideApproved OR attendance_daily.status <> 'approved'
+            """, new
+            {
+                attendance.Id, attendance.EmployeeId, attendance.WorkDate,
+                attendance.WorkedHours, attendance.OvertimeHours, attendance.AbsenceHours,
+                attendance.LateHours, attendance.WeekendOvertimeHours,
+                attendance.WeekendOvertimeMultiplier, attendance.CheckIn,
+                attendance.CheckOut, attendance.Status, overrideApproved
+            }, cancellationToken: ct));
         if (written == 0)
             throw new ValidationAppException("validation.attendance_day_approved");
     }

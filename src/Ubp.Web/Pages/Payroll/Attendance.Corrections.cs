@@ -1,5 +1,6 @@
 using MudBlazor;
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Core.Security;
 
 namespace Ubp.Web.Pages.Payroll;
@@ -44,6 +45,7 @@ public partial class Attendance
             Snackbar.Add(await action(), Severity.Success);
             await LoadRowsAsync();
         }
+        catch (AppException ex) { ShowError(ex); }
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
         finally { _busy = false; }
     }
@@ -86,6 +88,7 @@ public partial class Attendance
             _punches = await Corrections.ListDayPunchesAsync(row.EmployeeId, row.WorkDate, Actor);
             _punchesVisible = true;
         }
+        catch (AppException ex) { ShowError(ex); }
         catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
     }
 

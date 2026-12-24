@@ -6,7 +6,13 @@ namespace Ubp.Infrastructure.Repositories;
 public interface IPayrollOperationsRepository
 {
     Task<IReadOnlyList<PayrollAttendanceDaily>> ListAttendanceAsync(DateOnly from, DateOnly to, Guid? employeeId = null, CancellationToken ct = default);
-    Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default);
+    /// <summary>يوميات العرض بفلترة الفرع/الموظفين — نطاق التراجع عن الاعتماد المعروض.</summary>
+    Task<IReadOnlyList<PayrollAttendanceDayRow>> ListAttendanceDaysAsync(DateOnly from, DateOnly to,
+        Guid? branchId = null, IReadOnlyCollection<Guid>? employeeIds = null,
+        CancellationToken ct = default);
+    /// <summary>overrideApproved لتفريغ يوميات دفعة استيراد ملغاة فقط.</summary>
+    Task UpsertAttendanceAsync(PayrollAttendanceDaily attendance, CancellationToken ct = default,
+        bool overrideApproved = false);
     /// <summary>(0298) إجمالي وحدات العدّاد المنفذة للموظف في نافذة المتغيرات —
     /// بنفس شروط سطور عمولات التنفيذ (مرحَّل، غير معكوس، منسوب للموظف، داخل النافذة).</summary>
     Task<decimal> MeterUnitsTotalAsync(Guid employeeId, DateOnly from, DateOnly to,

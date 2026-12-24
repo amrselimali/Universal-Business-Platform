@@ -1,6 +1,7 @@
 using MudBlazor;
 using Ubp.Core.Contracts;
 using Ubp.Core.Models;
+using Ubp.Core.Results;
 using Ubp.Core.Security;
 
 namespace Ubp.Web.Pages.Payroll;
@@ -141,6 +142,7 @@ public partial class Attendance
 			_rows = await Operations.ListAttendanceDaysAsync(from, to, _filterBranchId,
 				_filterEmployeeIds.ToArray());
 		}
+		catch (AppException ex) { ShowError(ex); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _busy = false; }
 	}
@@ -172,6 +174,7 @@ public partial class Attendance
 			Snackbar.Add("تم حفظ يومية الحضور.", Severity.Success);
 			await LoadRowsAsync();
 		}
+		catch (AppException ex) { ShowError(ex); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _busy = false; }
 	}
@@ -180,10 +183,19 @@ public partial class Attendance
 	private void EditRow(PayrollAttendanceDayRow row)
 	{
 		_entryBranchId = row.BranchId;
-		_entryEmployee = _employees.FirstOrDefault(e => e.Id == row.EmployeeId);
+		// الموظف قد لا يكون في قائمة النشطين (غير نشط مثلاً) — يُبنى من السطر
+		// نفسه حتى لا يفشل الحفظ بعد التعديل بطلب اختيار الموظف من جديد.
+		_entryEmployee = _employees.FirstOrDefault(e => e.Id == row.EmployeeId)
+			?? new Employee
+			{
+				Id = row.EmployeeId, Code = row.EmployeeCode ?? "",
+				NameAr = row.EmployeeName ?? "", BranchId = row.BranchId
+			};
 		_entryDate = row.WorkDate.ToDateTime(TimeOnly.MinValue);
 		_checkIn = ToTimeSpan(row.CheckIn);
 		_checkOut = ToTimeSpan(row.CheckOut);
+		Snackbar.Add($"تم تحميل يومية {row.EmployeeName} — {row.WorkDate:yyyy-MM-dd} " +
+			"في نموذج التسجيل أعلى الشاشة: عدّل الوقتين ثم اضغط حفظ.", Severity.Info);
 	}
 
 	private async Task ApproveAsync()
@@ -198,6 +210,7 @@ public partial class Attendance
 			await LoadRowsAsync();
 			Snackbar.Add($"تم اعتماد {count} يومية في الفترة المعروضة.", Severity.Success);
 		}
+		catch (AppException ex) { ShowError(ex); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _busy = false; }
 	}
