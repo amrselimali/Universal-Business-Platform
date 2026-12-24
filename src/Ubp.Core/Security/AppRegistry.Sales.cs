@@ -23,7 +23,9 @@ public static partial class AppRegistry
             new[] { SA(View), SA(Checkout), SA(Collect), SA(SendWhatsApp), SA(SaveDraft),
                     SA(CompleteCollection), SA(TransferService),
                     // تحميل على موظف/حساب من حوار تحصيل الخدمات المحجوزة وحده.
-                    SA(ChargeToEmployee), SA(ChargeToAccount) }, "pos.terminal"),
+                    SA(ChargeToEmployee), SA(ChargeToAccount),
+                    // تسجيل جلسات الموظفين وحده، بلا إتمام بيع للعملاء — 0352.
+                    SA(EmployeeSessions) }, "pos.terminal"),
 
         new(PosReceipts, "/pos/receipts", "ReceiptLong", "screen.pos_receipts", GroupSales,
             new[] { SA(View), SA(Print), SA(EditReceipt), SA(Delete) }, "pos.receipts")

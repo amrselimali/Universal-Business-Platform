@@ -123,11 +123,20 @@ public sealed partial class PayrollValidationRepository
 
     /// <summary>
     /// تنفيذ مرحَّل على صنف أو تصنيف له قاعدة عمولة سارية غير مستبعدة،
-    /// ومع ذلك لا سطر له في دفتر العمولات إطلاقاً.
+    /// ومع ذلك لا سطر له في دفتر العمولات إطلاقاً. جلسة البلصات لموظف
+    /// يتحاسب بالبلص مستثناة كما في ملحوظة عمولة الإيراد.
     /// </summary>
     public Task<IReadOnlyList<PayrollCheckEvidenceRow>> ExecutionRuleWithoutEntryAsync(
         PayrollRun run, bool executorsOnly, CancellationToken ct = default) =>
         QueryRowsAsync($"""
+            WITH RECURSIVE pulse_formulas AS (
+                SELECT code FROM payroll_formulas
+                WHERE is_active AND expression ILIKE '%METER_UNITS_TOTAL%'
+                UNION
+                SELECT f.code FROM payroll_formulas f
+                JOIN pulse_formulas pf
+                  ON f.expression ~* ('\y' || pf.code || '\y')
+                WHERE f.is_active)
             SELECT {EmpCols}, COUNT(*)::int AS Count,
                    COALESCE(SUM(COALESCE(el.net_amount, el.total_amount, 0)), 0)
                        AS Amount,
@@ -158,6 +167,16 @@ public sealed partial class PayrollValidationRepository
                               WHERE cr.category_id = i.category_id
                                 AND cr.is_active AND NOT cr.is_excluded
                                 AND cr.effective_from <= be.execution_date))
+              AND NOT (COALESCE(el.meter_units, 0) > 0 AND EXISTS (
+                      SELECT 1 FROM payroll_employee_items ei
+                      JOIN payroll_item_policies p
+                        ON p.payroll_item_id = ei.payroll_item_id
+                       AND p.is_active AND p.method = 'formula'
+                       AND p.effective_from <= be.execution_date
+                       AND (p.effective_to IS NULL
+                            OR p.effective_to >= be.execution_date)
+                      JOIN pulse_formulas pf ON pf.code = p.formula_code
+                      WHERE ei.employee_id = el.employee_id AND ei.is_active))
             GROUP BY e.id, e.code, e.name_ar, e.name_en
             ORDER BY e.name_ar LIMIT 200
             """, new

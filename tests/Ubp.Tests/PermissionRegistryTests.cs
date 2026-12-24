@@ -35,6 +35,16 @@ public sealed class PermissionRegistryTests
     }
 
     [Fact]
+    public void Employee_sessions_is_an_independent_grantable_pos_permission()
+    {
+        var pos = AppRegistry.ByCode[ScreenCodes.PosTerminal].Actions
+            .Select(a => a.Code).ToList();
+        Assert.Contains(ActionCodes.EmployeeSessions, pos);
+        Assert.Contains(ActionCodes.Checkout, pos);
+        Assert.NotEqual(ActionCodes.Checkout, ActionCodes.EmployeeSessions);
+    }
+
+    [Fact]
     public void Database_browse_and_export_are_independent_grantable_permissions()
     {
         var screen = AppRegistry.ByCode[ScreenCodes.DatabaseAdmin];

@@ -142,4 +142,78 @@ public sealed partial class PayrollValidationChecks2DbTests
                 """, new { });
         }
     }
+
+    [Fact]
+    public async Task Pulse_paid_metered_sessions_are_not_revenue_commission_notes()
+    {
+        try
+        {
+            var seed = await SeedAsync("V2P");
+            var run = Run(seed.BranchId, 4);
+            await InsertRunAsync(run);
+            // بند بلصات مفعّل للموظف بمعادلة وحدات العدّاد، وبند عمولة
+            // الإيراد غير مفعّل: جلسة البلصات ليست ملحوظة.
+            await SqlAsync("""
+                INSERT INTO payroll_formulas (id, code, name_ar, expression)
+                VALUES (@id, 'V2P_PULSE_F', 'عمولة بلصات',
+                        'METER_UNITS_TOTAL * 0.03')
+                ON CONFLICT (code) DO UPDATE
+                    SET expression = EXCLUDED.expression, is_active = true
+                """, new { id = Guid.CreateVersion7() });
+            var pulseItem = await PayrollItemAsync("V2P_PULSE", "عمولة بلصات ليزر");
+            await SqlAsync("""
+                INSERT INTO payroll_item_policies
+                    (id, payroll_item_id, method, formula_code, effective_from)
+                VALUES (@id, @pulseItem, 'formula', 'V2P_PULSE_F', '2026-01-01')
+                ON CONFLICT (payroll_item_id, effective_from) DO UPDATE
+                    SET method = 'formula', formula_code = 'V2P_PULSE_F',
+                        is_active = true
+                """, new { id = Guid.CreateVersion7(), pulseItem });
+            await SqlAsync("""
+                INSERT INTO payroll_employee_items
+                    (id, employee_id, payroll_item_id, is_active, amount)
+                VALUES (@id, @employee, @pulseItem, true, 0)
+                """, new
+            {
+                id = Guid.CreateVersion7(), employee = seed.EmployeeId, pulseItem
+            });
+            var revenueItem = await PayrollItemAsync("V2P_COMM", "عمولة إيراد");
+            await SqlAsync("""
+                UPDATE payroll_commission_settings
+                SET is_enabled = true, payroll_item_id = @revenueItem,
+                    collection_tolerance = 0 WHERE id = 1
+                """, new { revenueItem });
+
+            var metered = await ExecutionAsync(seed, "V2P-IT1",
+                new DateOnly(2026, 4, 10), 1000m);
+            await SqlAsync(
+                "UPDATE booking_execution_lines SET meter_units = 500 WHERE id = @id",
+                new { id = metered.LineId });
+
+            await EnableAsync(
+                PayrollCheckCodes.ExecutedSessionWithoutCommission,
+                appliesTo: PayrollCheckAppliesTo.Executors);
+            var findings = await Service().RunPreApprovalChecksAsync(run);
+            Assert.DoesNotContain(findings, f =>
+                f.CheckCode == PayrollCheckCodes.ExecutedSessionWithoutCommission
+                && f.EmployeeId == seed.EmployeeId);
+
+            // جلسة بلا وحدات عدّاد لنفس الموظف تبقى ملحوظة عمولة إيراد.
+            await ExecutionAsync(seed, "V2P-IT2", new DateOnly(2026, 4, 11), 700m);
+            findings = await Service().RunPreApprovalChecksAsync(run);
+            var note = Assert.Single(findings, f =>
+                f.CheckCode == PayrollCheckCodes.ExecutedSessionWithoutCommission
+                && f.EmployeeId == seed.EmployeeId);
+            Assert.Contains("نفّذ 1 جلسة", note.Message);
+            Assert.Contains("700.00", note.Message);
+        }
+        finally
+        {
+            await DisableAllAsync();
+            await SqlAsync("""
+                UPDATE payroll_commission_settings
+                SET is_enabled = false, payroll_item_id = NULL WHERE id = 1
+                """, new { });
+        }
+    }
 }

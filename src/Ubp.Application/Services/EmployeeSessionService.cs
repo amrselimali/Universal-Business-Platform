@@ -34,12 +34,27 @@ public sealed class EmployeeSessionService
             await _seniorGuard.EnsureVisibleAsync(actor, employeeId, ct: ct);
     }
 
-    /// <summary>تسجيل جلسة موظف: يتطلب صلاحية التحصيل/إتمام البيع في نقطة البيع.</summary>
+    /// <summary>
+    /// صلاحية جلسات الموظفين المستقلة (0352) تكفي وحدها للتسجيل والحذف،
+    /// ومن معه إتمام البيع يبقى يعمل كما كان فلا ينكسر عمل الكاشير الحالي.
+    /// </summary>
+    private async Task RequireSessionPermissionAsync(ActorContext actor,
+        CancellationToken ct)
+    {
+        if (await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.EmployeeSessions, ct))
+            await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.EmployeeSessions, ct: ct);
+        else
+            await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.Checkout, ct: ct);
+    }
+
+    /// <summary>تسجيل جلسة موظف بصلاحية جلسات الموظفين المستقلة في نقطة البيع.</summary>
     public async Task<EmployeeSession> CreateAsync(ActorContext actor, EmployeeSessionInput input,
         CancellationToken ct = default)
     {
-        await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal, ActionCodes.Checkout,
-            ct: ct);
+        await RequireSessionPermissionAsync(actor, ct);
         if (input.BranchId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         BranchScope.Ensure(actor, input.BranchId);
@@ -95,8 +110,7 @@ public sealed class EmployeeSessionService
     public async Task<bool> DeleteAsync(ActorContext actor, Guid id,
         CancellationToken ct = default)
     {
-        await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal, ActionCodes.Checkout,
-            ct: ct);
+        await RequireSessionPermissionAsync(actor, ct);
         var session = await _sessions.GetAsync(id, ct) ?? throw new NotFoundAppException();
         BranchScope.Ensure(actor, session.BranchId);
 
@@ -112,8 +126,7 @@ public sealed class EmployeeSessionService
     public async Task<int> AttachToBookingAsync(ActorContext actor, Guid branchId,
         Guid cartToken, Guid bookingId, Guid customerId, CancellationToken ct = default)
     {
-        await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal, ActionCodes.Checkout,
-            ct: ct);
+        await RequireSessionPermissionAsync(actor, ct);
         if (branchId == Guid.Empty || cartToken == Guid.Empty || bookingId == Guid.Empty)
             return 0;
         BranchScope.Ensure(actor, branchId);

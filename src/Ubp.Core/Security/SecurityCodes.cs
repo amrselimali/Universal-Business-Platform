@@ -230,6 +230,8 @@ public static class ActionCodes
     public const string ChargeToEmployee = "CHARGE_TO_EMPLOYEE";
     /// <summary>تحميل جلسة محجوزة على حساب مختار (سداد غير نقدي بلا أثر مرتبات) — 0283.</summary>
     public const string ChargeToAccount = "CHARGE_TO_ACCOUNT";
+    /// <summary>تسجيل جلسات الموظفين من نقطة البيع — صلاحية مستقلة عن إتمام البيع — 0352.</summary>
+    public const string EmployeeSessions = "EMPLOYEE_SESSIONS";
     /// <summary>إدارة تصنيفات العملاء/الموردين من شاشة الأطراف.</summary>
     public const string ManageCategories = "MANAGE_CATEGORIES";
     /// <summary>حساب دورة مرتبات / حساب تجريبي.</summary>

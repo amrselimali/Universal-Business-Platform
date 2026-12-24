@@ -129,7 +129,7 @@ else
                                                OnClick="OpenTransferAsync" Disabled="@(_busy || _customerId == Guid.Empty)" />
                             </MudTooltip>
                         }
-                        @if (Can(ActionCodes.View))
+                        @if (Can(ActionCodes.EmployeeSessions) || Can(ActionCodes.Checkout))
                         {
                             @* جلسات الموظفين: أيقونة صغيرة بنفس فورمات زر تحويل الخدمات،
                                في نفس السطر وعلى أقصى اليسار (نهاية السطر في RTL) — 0280. *@

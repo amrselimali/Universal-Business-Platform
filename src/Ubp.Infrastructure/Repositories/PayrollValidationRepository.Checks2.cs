@@ -129,17 +129,27 @@ public sealed partial class PayrollValidationRepository
     /// <summary>
     /// 4) جلسة منفذة بلا عمولة محسوبة، مصنّفة بالسبب: محرك معطّل/بند غير
     /// مفعّل للموظف/لم تُحسب بعد/بلا قاعدة/غير محصّلة/مستبعدة/عمولة صفر.
+    /// جلسة بوحدات عدّاد لموظف له بند بلصات مفعّل (معادلة METER_UNITS_TOTAL)
+    /// مستثناة: يتحاسب بالبلص لا بالإيراد فليست ملحوظة.
     /// </summary>
     public Task<IReadOnlyList<PayrollCheckEvidenceRow>> ExecutedWithoutCommissionAsync(
         PayrollRun run, bool executorsOnly, CancellationToken ct = default) =>
         QueryRowsAsync($"""
-            WITH commission_items AS (
+            WITH RECURSIVE commission_items AS (
                 SELECT payroll_item_id AS item_id FROM payroll_commission_settings
                 WHERE id = 1 AND payroll_item_id IS NOT NULL
                 UNION SELECT payroll_item_id FROM payroll_commission_item_rules
                 WHERE payroll_item_id IS NOT NULL
                 UNION SELECT payroll_item_id FROM payroll_commission_category_rules
                 WHERE payroll_item_id IS NOT NULL),
+            pulse_formulas AS (
+                SELECT code FROM payroll_formulas
+                WHERE is_active AND expression ILIKE '%METER_UNITS_TOTAL%'
+                UNION
+                SELECT f.code FROM payroll_formulas f
+                JOIN pulse_formulas pf
+                  ON f.expression ~* ('\y' || pf.code || '\y')
+                WHERE f.is_active),
             classified AS (
                 SELECT el.employee_id, el.item_id, be.execution_date,
                        COALESCE(el.net_amount, el.total_amount, 0) AS revenue,
@@ -173,7 +183,17 @@ public sealed partial class PayrollValidationRepository
                       SELECT 1 FROM payroll_employee_items ei
                       WHERE ei.employee_id = el.employee_id AND ei.is_active
                         AND ei.payroll_item_id = COALESCE(ce.payroll_item_id,
-                                                          s.payroll_item_id)))))
+                                                          s.payroll_item_id))))
+                  AND NOT (COALESCE(el.meter_units, 0) > 0 AND EXISTS (
+                      SELECT 1 FROM payroll_employee_items ei
+                      JOIN payroll_item_policies p
+                        ON p.payroll_item_id = ei.payroll_item_id
+                       AND p.is_active AND p.method = 'formula'
+                       AND p.effective_from <= be.execution_date
+                       AND (p.effective_to IS NULL
+                            OR p.effective_to >= be.execution_date)
+                      JOIN pulse_formulas pf ON pf.code = p.formula_code
+                      WHERE ei.employee_id = el.employee_id AND ei.is_active)))
             SELECT {EmpCols}, COUNT(*)::int AS Count,
                    COALESCE(SUM(c.revenue), 0) AS Amount, c.reason AS Reason,
                    string_agg(DISTINCT i.name_ar, '، ') AS Sample,
