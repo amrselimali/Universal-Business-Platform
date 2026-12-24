@@ -1,2 +1,299 @@
-branch: main  sha: 333d2dc  run: 284
-build: success  test: cancelled
+branch: main  sha: 0896bad  run: 285
+build: success  test: failure
+
+tests: total=1479 passed=1430 failed=49
+
+FAILED Ubp.Tests.OperatingExpenseTests.Draft_without_open_shift_still_reserves_its_amount
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.CreateAsync(Guid id, OperatingExpenseInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.Write.cs:line 22
+
+FAILED Ubp.Tests.OperatingExpenseTests.Expense_exceeding_the_current_treasury_balance_is_rejected
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.CreateAsync(Guid id, OperatingExpenseInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.Write.cs:line 22
+
+FAILED Ubp.Tests.PayrollMenuLinkTests.Payroll_settings_screens_unchanged
+  Assert.Equal() Failure: Collections differ
+             ↓ (pos 0)
+  Expected: ["PAYROLL_ITEMS", "PAYROLL_ITEM_POLICIES", "PAYROLL_GROUPS", "PAYROLL_ATTENDANCE_DEVICES", "PAYROLL_FORMULA_RULES", ···]
+  Actual:   ["PAYROLL_SETUP", "PAYROLL_ITEMS", "PAYROLL_ITEM_POLICIES", "PAYROLL_GROUPS", "PAYROLL_ATTENDANCE_DEVICES", ···]
+             ↑ (pos 0)
+  at at Ubp.Tests.PayrollMenuLinkTests.Payroll_settings_screens_unchanged() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollMenuLinkTests.cs:line 69
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.CashAvailabilityDetailTests.No_shift_counted_difference_details_close_on_it
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.CreateAsync(Guid id, OperatingExpenseInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.Write.cs:line 22
+
+FAILED Ubp.Tests.AppointmentServiceSeparationTests.Appointment_without_item_saves_and_confirms_outside_service_balance
+  Ubp.Core.Results.ValidationAppException : validation.booking_area_required
+  at at Ubp.Application.Services.BookingService.EnsureBookingArea(BookingInput input) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/BookingService.cs:line 115
+  at at Ubp.Application.Services.BookingService.CreateSessionAsync(ActorContext actor, BookingInput input, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/BookingService.cs:line 135
+
+FAILED Ubp.Tests.DirectExecutionTests.Direct_service_bypasses_employee_and_posts_revenue
+  Ubp.Core.Results.ValidationAppException : validation.booking_not_confirmed
+  at at Ubp.Infrastructure.Repositories.BookingExecutionRepository.ExecuteAsync(BookingExecutionInput input, Guid userId, Boolean allowNegative, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/BookingExecutionRepository.Execute.cs:line 109
+  at at Ubp.Infrastructure.Repositories.BookingExecutionRepository.ExecuteAsync(BookingExecutionInput input, Guid userId, Boolean allowNegative, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/BookingExecutionRepository.Execute.cs:line 228
+
+FAILED Ubp.Tests.PayrollPayslipPhase1Tests.Grouping_pickers_use_selection_text_in_register_and_payslip
+  Assert.Contains() Failure: Sub-string not found
+  String:    "@inject PayrollRunService PayrollRuns\n@in"···
+  Not found: "MultiSelectionTextFunc="GroupedSelectionT"···
+  at at Ubp.Tests.PayrollPayslipPhase1Tests.Grouping_pickers_use_selection_text_in_register_and_payslip() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollPayslipPhase1Tests.cs:line 99
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.TreasuryGlReconciliationTests.Shift_balance_vs_gl_is_explained_by_unposted_movement_then_clears_on_review
+  Assert.Equal() Failure: Values differ
+  Expected: 100050
+  Actual:   50.00
+  at at Ubp.Tests.TreasuryGlReconciliationTests.Shift_balance_vs_gl_is_explained_by_unposted_movement_then_clears_on_review() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/TreasuryGlReconciliationTests.cs:line 84
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(file: "CommissionExceptionsPanel.razor", expected: 2)
+  Assert.Equal() Failure: Values differ
+  Expected: 2
+  Actual:   3
+  at at Ubp.Tests.PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(String file, Int32 expected) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollAdminRateInputTests.cs:line 60
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.ShiftEditExpenseDocsTests.Report_custom_button_expense_notes_show_button_description_and_notes
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.CreateAsync(Guid id, OperatingExpenseInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.Write.cs:line 22
+
+FAILED Ubp.Tests.BookingExecutionEmployeeTests.Execution_resolves_the_responsible_employee_from_a_covering_shift
+  Ubp.Core.Results.ValidationAppException : validation.booking_not_confirmed
+  at at Ubp.Infrastructure.Repositories.BookingExecutionRepository.ExecuteAsync(BookingExecutionInput input, Guid userId, Boolean allowNegative, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/BookingExecutionRepository.Execute.cs:line 109
+  at at Ubp.Infrastructure.Repositories.BookingExecutionRepository.ExecuteAsync(BookingExecutionInput input, Guid userId, Boolean allowNegative, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/BookingExecutionRepository.Execute.cs:line 228
+
+FAILED Ubp.Tests.PayrollPhase1FixesDbTests.AttendanceRowMergesFingerprintAndShiftFields
+  Assert.Equal() Failure: Strings differ
+             ↓ (pos 0)
+  Expected: "processed"
+  Actual:   "raw"
+             ↑ (pos 0)
+  at at Ubp.Tests.PayrollPhase1FixesDbTests.AttendanceRowMergesFingerprintAndShiftFields() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollPhase1FixesDbTests.cs:line 173
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ExecutionEditTests.Executed_service_can_be_adjusted_without_being_draft_or_shift_open
+  Ubp.Core.Results.ValidationAppException : validation.booking_not_confirmed
+  at at Ubp.Infrastructure.Repositories.BookingExecutionRepository.ExecuteAsync(BookingExecutionInput input, Guid userId, Boolean allowNegative, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/BookingExecutionRepository.Execute.cs:line 109
+  at at Ubp.Infrastructure.Repositories.BookingExecutionRepository.ExecuteAsync(BookingExecutionInput input, Guid userId, Boolean allowNegative, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/BookingExecutionRepository.Execute.cs:line 228
+
+FAILED Ubp.Tests.PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(file: "CommissionRulesPanel.razor", expected: 4)
+  Assert.Equal() Failure: Values differ
+  Expected: 4
+  Actual:   5
+  at at Ubp.Tests.PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(String file, Int32 expected) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollAdminRateInputTests.cs:line 60
+  at at InvokeStub_PayrollAdminRateInputTests.Every_numeric_field_in_the_commissions_panels_commits_while_typing(Object, Span`1)
+
+FAILED Ubp.Tests.AssetMeterStatementTests.Device_maintenance_adjustment_posts_to_meter_revenue_default_account
+  Assert.Equal() Failure: Values differ
+  Expected: 01a2a951-6c4d-7930-bde2-37c816c2af00
+  Actual:   01a2a951-6c49-7fdf-a297-91dcd0677250
+  at at Ubp.Tests.AssetMeterStatementTests.Device_maintenance_adjustment_posts_to_meter_revenue_default_account() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part3.cs:line 25
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.OperatingExpenseTests.Draft_expense_inside_shift_is_posted_with_review_approval
+  Assert.Equal() Failure: Values differ
+  Expected: 100050
+  Actual:   50.00
+  at at Ubp.Tests.OperatingExpenseTests.Draft_expense_inside_shift_is_posted_with_review_approval() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/OperatingExpenseTests.Part2.cs:line 70
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.SimulationAppliesProrationAndAbsenceRuleLikeTheRun
+  Assert.Equal() Failure: Values differ
+  Expected: 16000
+  Actual:   0.00
+  at at Ubp.Tests.PayrollEngineFixesDbTests.SimulationAppliesProrationAndAbsenceRuleLikeTheRun() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.cs:line 201
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.GroupPolicyVariableReachesTheRunCalculationOnlyForItsMembers
+  Assert.Single() Failure: The collection did not contain any matching items
+  Expected:   (predicate expression)
+  Collection: [PayrollResultDetail { Amount = 0.0000, FormulaReference = "gross+employer_insurance+employer_health+borne", Id = cc615654-574e-4e9c-ab77-161f8175e4a0, ItemAffectsNetSalary = null, ItemCode = "EMPLOYER_COST", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "OVERTIME_F;item:OVERTIME;version:1;formula:OVERTIM"···, Id = 62fbe1e1-5df4-47f1-b536-9a73cd111ab5, ItemAffectsNetSalary = True, ItemCode = "OVERTIME", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:LATE_DEDUCTION;version:1;input:0.00", Id = 7184c52f-158a-42f7-b71a-5a13f277583f, ItemAffectsNetSalary = True, ItemCode = "LATE_DEDUCTION", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:PENALTY_DEDUCTION;version:1;input:0.00", Id = 8b6d5e18-2779-4534-ac0f-4e9362cf6360, ItemAffectsNetSalary = True, ItemCode = "PENALTY_DEDUCTION", ··· }, PayrollResultDetail { Amount = 0.0000, FormulaReference = "item:ABSENCE_DEDUCTION;version:1;input:0.00", Id = ea4b0b56-efa0-476d-b2a9-e36183ab5b9e, ItemAffectsNetSalary = True, ItemCode = "ABSENCE_DEDUCTION", ··· }, ···]
+  at at Ubp.Tests.PayrollEngineFixesDbTests.<>c__DisplayClass21_0.<<GroupPolicyBodyAsync>g__BonusOfAsync|0>d.MoveNext() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.Part1.cs:line 76
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ShiftServicePaymentStatusTests.Transferred_and_settled_consumption_counts_without_double_settlement
+  Assert.Single() Failure: The collection did not contain any matching items
+  Expected:   (predicate expression)
+  Collection: []
+  at at Ubp.Tests.ShiftServicePaymentStatusTests.UnpaidRow(ShiftReport report, Guid lineId) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ShiftServicePaymentStatusTests.cs:line 85
+  at at Ubp.Tests.ShiftServicePaymentStatusTests.Transferred_and_settled_consumption_counts_without_double_settlement() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ShiftServicePaymentStatusTests.Part2.cs:line 96
+
+FAILED Ubp.Tests.ShiftEditExpenseDocsTests.Deleting_a_handover_reverses_amount_and_commission_lines
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.TreasuryRepository.CreateCashHandoverAsync(Guid id, CashHandoverInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/TreasuryRepository.Handover.cs:line 84
+
+FAILED Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting
+  Assert.Null() Failure: Value is not null
+  Expected: null
+  Actual:   "RCV-2026-000001"
+  at at Ubp.Tests.PosDraftTests.Draft_only_checkout_creates_draft_vouchers_without_accounting() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PosDraftTests.cs:line 57
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.TrialBalanceAndCashCheckTests.Cash_check_inside_open_shift_details_opening_and_movements
+  Assert.Equal() Failure: Values differ
+  Expected: 1000
+  Actual:   0
+  at at Ubp.Tests.TrialBalanceAndCashCheckTests.Cash_check_inside_open_shift_details_opening_and_movements() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/TrialBalanceAndCashCheckTests.cs:line 176
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.BranchItemTransferTests.Branch_limited_user_can_transfer_to_any_company_branch
+  Ubp.Core.Results.ForbiddenException : error.forbidden
+  at at Ubp.Application.Services.PermissionService.RequireAsync(ActorContext actor, String screenCode, String actionCode, Nullable`1 minimumScope, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/PermissionService.cs:line 106
+  at at Ubp.Application.Services.BuiltinExpenseButtonService.ListAsync(ActorContext actor, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/BuiltinExpenseButtonService.cs:line 32
+
+FAILED Ubp.Tests.OperatingExpenseTests.Old_draft_reflected_in_opening_cash_is_not_deducted_twice
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.CreateAsync(Guid id, OperatingExpenseInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.Write.cs:line 22
+
+FAILED Ubp.Tests.JournalLineHeaderSyncTests.Entry_created_in_shift_but_dated_before_period_lands_in_opening_gap
+  Assert.Equal() Failure: Values differ
+  Expected: -500
+  Actual:   -100500.00
+  at at Ubp.Tests.JournalLineHeaderSyncTests.Entry_created_in_shift_but_dated_before_period_lands_in_opening_gap() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/JournalLineHeaderSyncTests.cs:line 166
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ClearingSettlementShiftTests.Settlement_of_a_closed_shift_can_be_edited_and_deleted_from_shift_edit
+  Assert.Equal() Failure: Values differ
+  Expected: 300
+  Actual:   0
+  at at Ubp.Tests.ClearingSettlementShiftTests.Settlement_of_a_closed_shift_can_be_edited_and_deleted_from_shift_edit() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ClearingSettlementShiftTests.cs:line 163
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources
+  Assert.Contains() Failure: Filter not matched in collection
+  Collection: [QaTestRunRow { Category = "Database", Code = "AR_NORMALIZATION", Criticality = "high", DurationMs = 16, Message = "42883: function normalize_search(unknown) does not"···, ··· }, QaTestRunRow { Category = "Database", Code = "BASE_CURRENCY_SINGLE", Criticality = "high", DurationMs = 1, Message = "42P01: relation \"currencies\" does not exist\n\nP"···, ··· }, QaTestRunRow { Category = "Database", Code = "SETTINGS_SINGLETON", Criticality = "medium", DurationMs = 1, Message = "42P01: relation \"app_settings\" does not exist\n\"···, ··· }, QaTestRunRow { Category = "Database", Code = "VERSION_CONCURRENCY", Criticality = "high", DurationMs = 2, Message = "42P01: relation \"branches\" does not exist\n\nPOS"···, ··· }, QaTestRunRow { Category = "Security", Code = "AUDIT_IMMUTABLE", Criticality = "critical", DurationMs = 2, Message = "42P01: relation \"audit_log\" does not exist\n\nPO"···, ··· }, ···]
+  at at Ubp.Tests.QaLiveAuditTests.Full_audit_merges_basic_and_smart_tests_and_reports_resources() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 76
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PermissionAliasTests.EveryPayrollScreenActionHasASpecAlias
+  Assert.Empty() Failure: Collection was not empty
+  Collection: ["PAYROLL_ATTENDANCE/DELETE", "PAYROLL_LOANS/ADVANCE_SOURCE_CONTROL", "PAYROLL_ADJUSTMENTS/DELETE", "PAYROLL_FINAL_SETTLEMENT/CANCEL"]
+  at at Ubp.Tests.PermissionAliasTests.EveryPayrollScreenActionHasASpecAlias() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PermissionAliasTests.cs:line 34
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.AssetMeterStatementTests.Shift_difference_can_be_settled_as_device_maintenance
+  Assert.Equal() Failure: Values differ
+  Expected: 01a2a951-6c4d-7930-bde2-37c816c2af00
+  Actual:   01a2a951-6c49-7fdf-a297-91dcd0677250
+  at at Ubp.Tests.AssetMeterStatementTests.Shift_difference_can_be_settled_as_device_maintenance() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AssetMeterStatementTests.Part3.cs:line 99
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollBulkPayslipPhase3Tests.Bulk_payslip_matches_individual_payslip_exactly
+  System.ArgumentException : The base type 'Ubp.Tests.PayrollBulkPayslipPhase3Tests+FakeProxy' cannot be sealed. (Parameter 'TProxy')
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GenerateProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GetProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+
+FAILED Ubp.Tests.PayrollBulkPayslipPhase3Tests.Bulk_payslips_keep_register_order_and_total_net
+  System.ArgumentException : The base type 'Ubp.Tests.PayrollBulkPayslipPhase3Tests+FakeProxy' cannot be sealed. (Parameter 'TProxy')
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GenerateProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GetProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+
+FAILED Ubp.Tests.CashAvailabilityDetailTests.Open_shift_counted_difference_details_close_on_it
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.CreateAsync(Guid id, OperatingExpenseInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.Write.cs:line 22
+
+FAILED Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap
+  Files over 300 lines: src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.CashAvailabilityDetail.Movement.cs (312), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.ReportSnapshot.cs (312), src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.CashAvailabilityDetail.cs (303), src/Ubp.Infrastructure/Repositories/ShiftEditRepository.Apply.cs (358), src/Ubp.Infrastructure/Repositories/PayrollStatutoryRepository.cs (553), src/Ubp.Infrastructure/Repositories/ShiftEditRepository.cs (340), src/Ubp.Infrastructure/Repositories/PayrollFoundationRepository.cs (318), src/Ubp.Infrastructure/Repositories/BookingSettlementRepository.Create.cs (312), src/Ubp.Infrastructure/Repositories/AssetRepository.MeterStatement.cs (305), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Audit.Part1.cs (327), src/Ubp.Infrastructure/Repositories/EmployeeAdvanceRepository.Settlements.cs (301), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Report.cs (1009), src/Ubp.Infrastructure/Repositories/PayrollRunRepository.cs (342), src/Ubp.Infrastructure/Repositories/EmployeeRepository.cs (355), src/Ubp.Infrastructure/Repositories/TreasuryRepository.cs (344), src/Ubp.Infrastructure/Repositories/AssetRepository.ShiftMeter.cs (302), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Close.cs (386), src/Ubp.Infrastructure/Repositories/BookingChargeRepository.cs (301), src/Ubp.Infrastructure/Repositories/ShiftEditRepository.Delete.cs (340), src/Ubp.Infrastructure/Repositories/TreasuryRepository.Shifts.Settlement.Allocation.cs (326), src/Ubp.Core/Models/Shifts.cs (436), src/Ubp.Core/Models/PayrollEngineModels.cs (350), src/Ubp.Core/Models/Phase4Master.cs (301), src/Ubp.Application/Services/PayrollRunCalculationService.cs (312), src/Ubp.Application/Services/PayrollNetCalculationService.cs (309), src/Ubp.Application/Services/EmployeeAdvanceService.Settlements.cs (320), src/Ubp.Application/Services/PayrollRunCalculationService.Employee.cs (306), src/Ubp.Application/Services/PayrollCalculationEngines.cs (468), src/Ubp.Application/Services/PayrollReportingService.cs (494), src/Ubp.Application/Services/PayrollAmountDetailService.cs (327), src/Ubp.Application/Services/PayrollRunService.cs (397), src/Ubp.Application/Services/PayrollManualItems.cs (303), src/Ubp.Application/Services/PayrollEmployeeCalculator.cs (309), src/Ubp.Web/Pages/Payroll/TaxConfiguration.razor (569), src/Ubp.Web/Pages/Payroll/Runs.razor.cs (347), src/Ubp.Web/Pages/Payroll/Items.razor (366), src/Ubp.Web/Pages/Payroll/Loans.razor (386), src/Ubp.Web/Pages/Pos/Terminal.razor (339), src/Ubp.Web/Pages/Pos/CollectBookingsDialog.razor.cs (301), src/Ubp.Web/Pages/Partners/PartnerDialog.razor.cs (316), src/Ubp.Web/Pages/Treasury/Shifts.razor (324), src/Ubp.Web/Pages/Treasury/ShiftReportView.razor (356), src/Ubp.Web/Pages/Treasury/ShiftReportView.razor.cs (318), src/Ubp.Web/Pages/Expenses/OperatingExpenses.Inline.cs (752), src/Ubp.Web/Pages/Expenses/OperatingExpenses.razor (881), src/Ubp.Web/Pages/Expenses/OperatingExpenses.razor.cs (344), tests/Ubp.Tests/ReceiptAllocationEditFixTests.cs (631), tests/Ubp.Tests/ShiftAuditMarkTests.cs (376), tests/Ubp.Tests/ExpenseButtonTests.cs (402), tests/Ubp.Tests/ExternalDoctorShiftTests.cs (316), tests/Ubp.Tests/TreasuryShiftTests.cs (354), tests/Ubp.Tests/PayrollValidationPhase3DbTests.cs (303), tests/Ubp.Tests/ShiftEditExpenseDocsTests.cs (328), tests/Ubp.Tests/DeferredExpensePaymentTests.cs (378), tests/Ubp.Tests/FollowUpTests.cs (350)
+  at at Ubp.Tests.ArchitectureTests.Source_files_stay_under_the_three_hundred_line_cap() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 82
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.DeferredExpensePaymentTests.Payment_in_open_shift_hits_report_guard_and_cash_check_once
+  Assert.Equal() Failure: Values differ
+  Expected: 1000
+  Actual:   0
+  at at Ubp.Tests.DeferredExpensePaymentTests.Payment_in_open_shift_hits_report_guard_and_cash_check_once() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/DeferredExpensePaymentTests.cs:line 359
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ShiftEditExpenseDocsTests.Report_expense_notes_start_with_the_button_name_and_details
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.TreasuryRepository.CreateCashHandoverAsync(Guid id, CashHandoverInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/TreasuryRepository.Handover.cs:line 84
+
+FAILED Ubp.Tests.ArchitectureTests.Pages_do_not_depend_on_the_infrastructure_layer
+  UI files must not import Ubp.Infrastructure: src/Ubp.Web/Pages/Payroll/Adjustments.razor.cs
+  at at Ubp.Tests.ArchitectureTests.Pages_do_not_depend_on_the_infrastructure_layer() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/ArchitectureTests.cs:line 32
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.PayrollAdjustmentScreenFixesDbTests.Cancelled_adjustment_can_be_deleted_and_audit_survives
+  Ubp.Core.Results.ValidationAppException : validation.payroll_adjustment_not_found
+  at at Ubp.Application.Services.PayrollAdjustmentService.LoadAsync(Guid id, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/PayrollAdjustmentService.cs:line 112
+  at at Ubp.Application.Services.PayrollAdjustmentService.AuditAsync(Guid id, ActorContext actor, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Application/Services/PayrollAdjustmentService.cs:line 46
+
+FAILED Ubp.Tests.DirectExecutionTests.Direct_goods_records_stock_cost_and_revenue
+  Ubp.Core.Results.ValidationAppException : validation.booking_not_confirmed
+  at at Ubp.Infrastructure.Repositories.BookingExecutionRepository.ExecuteAsync(BookingExecutionInput input, Guid userId, Boolean allowNegative, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/BookingExecutionRepository.Execute.cs:line 109
+  at at Ubp.Infrastructure.Repositories.BookingExecutionRepository.ExecuteAsync(BookingExecutionInput input, Guid userId, Boolean allowNegative, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/BookingExecutionRepository.Execute.cs:line 228
+
+FAILED Ubp.Tests.CashAvailabilityDetailTests.Counted_opening_between_shifts_and_drafts_close
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.CreateAsync(Guid id, OperatingExpenseInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.Write.cs:line 22
+
+FAILED Ubp.Tests.PayrollBulkPayslipPhase3Tests.Bulk_payslips_respect_selected_grouping
+  System.ArgumentException : The base type 'Ubp.Tests.PayrollBulkPayslipPhase3Tests+FakeProxy' cannot be sealed. (Parameter 'TProxy')
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GenerateProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GetProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.FinalSettlementUsesProratedNetAndPeriodDaysDenominator
+  Assert.Equal() Failure: Values differ
+  Expected: 15000
+  Actual:   0.00
+  at at Ubp.Tests.PayrollEngineFixesDbTests.FinalSettlementUsesProratedNetAndPeriodDaysDenominator() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.Part1.cs:line 94
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.OperatingExpenseTests.Draft_collection_inside_open_shift_increases_the_available_balance
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.CreateAsync(Guid id, OperatingExpenseInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.Write.cs:line 22
+
+FAILED Ubp.Tests.OperatingExpenseTests.Posting_a_draft_expense_after_the_shift_close_keeps_movement_and_variance
+  Assert.Equal() Failure: Values differ
+  Expected: 100050
+  Actual:   50.00
+  at at Ubp.Tests.OperatingExpenseTests.Posting_a_draft_expense_after_the_shift_close_keeps_movement_and_variance() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/OperatingExpenseTests.Part2.cs:line 203
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.PayrollBulkPayslipPhase3Tests.Receipts_show_recorded_payments_and_blank_for_unpaid
+  System.ArgumentException : The base type 'Ubp.Tests.PayrollBulkPayslipPhase3Tests+FakeProxy' cannot be sealed. (Parameter 'TProxy')
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GenerateProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+  at at System.Reflection.DispatchProxyGenerator.ProxyAssembly.GetProxyType(Type baseType, Type interfaceType, String interfaceParameter, String proxyParameter)
+
+FAILED Ubp.Tests.AttendanceScreensLayoutTests.Shifts_panel_edits_a_registered_shift_in_place
+  Assert.Contains() Failure: Sub-string not found
+  String:    "using Microsoft.AspNetCore.Components;\nus"···
+  Not found: "Id = _editingId ?? Guid.NewGuid()"
+  at at Ubp.Tests.AttendanceScreensLayoutTests.Shifts_panel_edits_a_registered_shift_in_place() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/AttendanceScreensLayoutTests.cs:line 118
+  at at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+FAILED Ubp.Tests.PayrollEngineFixesDbTests.TerminatedEmployeeIsRecordedAsSkippedWithTerminatedReason
+  Assert.DoesNotContain() Failure: Filter matched in collection
+                                                                                                                                                                                                             ↓ (pos 1)
+  Collection: [Employee { BookingsCount = 0, BranchId = 34a5f6c6-1cae-46d4-ab9c-48ba660780b1, BranchIds = [34a5f6c6-1cae-46d4-ab9c-48ba660780b1], BranchName = "فرع اختبار الدورة", Code = "ENG-R1A", ··· }, Employee { BookingsCount = 0, BranchId = 34a5f6c6-1cae-46d4-ab9c-48ba660780b1, BranchIds = [34a5f6c6-1cae-46d4-ab9c-48ba660780b1], BranchName = "فرع اختبار الدورة", Code = "ENG-R1I", ··· }, Employee { BookingsCount = 0, BranchId = 34a5f6c6-1cae-46d4-ab9c-48ba660780b1, BranchIds = [34a5f6c6-1cae-46d4-ab9c-48ba660780b1], BranchName = "فرع اختبار الدورة", Code = "ENG-R1T", ··· }]
+  at at Ubp.Tests.PayrollEngineFixesDbTests.TerminatedEmployeeIsRecordedAsSkippedWithTerminatedReason() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/PayrollEngineFixesDbTests.cs:line 141
+  at --- End of stack trace from previous location ---
+
+FAILED Ubp.Tests.ShiftEditExpenseDocsTests.Advance_and_handover_are_listed_in_shift_edit_as_deletable
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.TreasuryRepository.CreateCashHandoverAsync(Guid id, CashHandoverInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/TreasuryRepository.Handover.cs:line 84
+
+FAILED Ubp.Tests.CashHandoverGuardTests.Handover_create_and_edit_respect_available_cash
+  Ubp.Core.Results.ValidationAppException : validation.expense_treasury_balance
+  at at Ubp.Infrastructure.Repositories.OperatingExpenseRepository.EnsureTreasuryCoversAsync(NpgsqlConnection connection, NpgsqlTransaction tx, Nullable`1 treasuryId, Guid branchId, Decimal total, Nullable`1 excludeExpenseId, CancellationToken ct, Nullable`1 treasuryMethodId, Decimal extraAvailable) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/OperatingExpenseRepository.TreasuryGuard.cs:line 250
+  at at Ubp.Infrastructure.Repositories.TreasuryRepository.CreateCashHandoverAsync(Guid id, CashHandoverInput input, Guid userId, CancellationToken ct) in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/src/Ubp.Infrastructure/Repositories/TreasuryRepository.Handover.cs:line 84
+
+FAILED Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes
+  Assert.DoesNotContain() Failure: Item found in set
+  Set:   ["SEC_SSL", "SEC_SENSITIVE_COLUMNS", "FK_WITHOUT_INDEX", "WORKFLOW_OPEN", "ACC_CHECK_FAILED", ···]
+  Found: "FK_WITHOUT_INDEX"
+  at at Ubp.Tests.QaLiveAuditTests.Live_audit_finds_no_missing_guards_or_fk_indexes() in /home/runner/work/Universal-Business-Platform/Universal-Business-Platform/tests/Ubp.Tests/QaLiveAuditTests.cs:line 56
+  at --- End of stack trace from previous location ---
