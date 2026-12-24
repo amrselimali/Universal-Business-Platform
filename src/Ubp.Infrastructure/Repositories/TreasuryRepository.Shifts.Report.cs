@@ -27,6 +27,22 @@ public sealed partial class TreasuryRepository
             snapshot.Shift.Status = shift.Status;
             snapshot.Shift.ReviewStatus = shift.ReviewStatus;
             snapshot.Shift.ReviewedAt = shift.ReviewedAt;
+            snapshot.Shift.SettlementMode = shift.SettlementMode;
+            snapshot.Shift.SettlementAmount = shift.SettlementAmount;
+            snapshot.Shift.SettlementTreasuryAmount = shift.SettlementTreasuryAmount;
+            snapshot.Shift.SettlementVoucherId = shift.SettlementVoucherId;
+            // لقطة قديمة تحمل اسم الخزينة الافتراضية («نقدي») على سطر تسوية
+            // بجزء خزيني صفر: تصحيح عرض فقط عند القراءة، اللقطة المحفوظة
+            // والمبالغ لا تُمسّ.
+            if (shift.SettlementTreasuryAmount == 0 && shift.SettlementAmount != 0)
+                foreach (var line in snapshot.Lines.Where(l =>
+                             l.Source is not null &&
+                             l.Source.Contains("تسوية دكتور خارجى")))
+                {
+                    line.TreasuryName = "على حساب الدكتور";
+                    line.TreasuryCode = null;
+                    line.TreasuryType = null;
+                }
             await MaskSeniorNamesInSnapshotAsync(connection, null, snapshot, ct);
             await ApplyShiftAuditMarksAsync(snapshot, ct);
             return snapshot;
@@ -63,8 +79,18 @@ public sealed partial class TreasuryRepository
         report.Lines = (await connection.QueryAsync<ShiftCollectionRow>(new CommandDefinition("""
             WITH receipts AS (
                 -- إيصال تسوية حساب العميل لا يُعرض هنا؛ يُجمَّع في سطر التسوية الواحد لكل عميل أدناه.
-                SELECT v.party_name AS CustomerName, t.treasury_type AS TreasuryType,
-                       t.code AS TreasuryCode, t.name_ar AS TreasuryName,
+                -- تسوية شفت بجزء خزيني صفر مربوطة شكلياً بخزينة افتراضية في
+                -- رأس السند؛ العرض «على حساب الدكتور» لا اسم تلك الخزينة.
+                SELECT v.party_name AS CustomerName,
+                       CASE WHEN v.is_shift_settlement
+                                 AND COALESCE(v.settlement_treasury_amount, 0) = 0
+                            THEN NULL::varchar ELSE t.treasury_type END AS TreasuryType,
+                       CASE WHEN v.is_shift_settlement
+                                 AND COALESCE(v.settlement_treasury_amount, 0) = 0
+                            THEN NULL::varchar ELSE t.code END AS TreasuryCode,
+                       CASE WHEN v.is_shift_settlement
+                                 AND COALESCE(v.settlement_treasury_amount, 0) = 0
+                            THEN 'على حساب الدكتور'::varchar ELSE t.name_ar END AS TreasuryName,
                        v.total_amount AS Collected,
                        0::numeric AS Revenue, 0::numeric AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        NULL::text AS EmployeeName,
@@ -318,8 +344,13 @@ public sealed partial class TreasuryRepository
                 LEFT JOIN settlement_items items ON items.customer_id = cash.customer_id
             ), doctor_refunds AS (
                 -- تسوية دكتور خارجي سالبة: تُعرض كتحصيل سالب حتى يتساوى الإيراد والتحصيل.
-                SELECT v.party_name AS CustomerName, t.treasury_type AS TreasuryType,
-                       t.code AS TreasuryCode, t.name_ar AS TreasuryName,
+                SELECT v.party_name AS CustomerName,
+                       CASE WHEN COALESCE(v.settlement_treasury_amount, 0) = 0
+                            THEN NULL::varchar ELSE t.treasury_type END AS TreasuryType,
+                       CASE WHEN COALESCE(v.settlement_treasury_amount, 0) = 0
+                            THEN NULL::varchar ELSE t.code END AS TreasuryCode,
+                       CASE WHEN COALESCE(v.settlement_treasury_amount, 0) = 0
+                            THEN 'على حساب الدكتور'::varchar ELSE t.name_ar END AS TreasuryName,
                        (-v.total_amount) AS Collected, 0::numeric AS Revenue,
                        0::numeric AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        NULL::text AS EmployeeName, NULL::text AS ItemName,

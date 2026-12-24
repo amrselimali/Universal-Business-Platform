@@ -123,6 +123,17 @@ public sealed partial class ExternalDoctorShiftTests : IClassFixture<TestDb>
         Assert.Equal(150m, closed.Shift.SettlementAmount);
         Assert.NotNull(closed.Shift.SettlementVoucherId);
         Assert.Equal(200m, closed.CollectionsTotal); // 50 دفعة مقدمة + 150 تسوية = 200
+        // عرض الشفت المقفول: الطريقة والمبلغ المحفوظان، وسطر التسوية
+        // «على حساب الدكتور» لا اسم الخزينة الافتراضية في رأس السند.
+        var savedPreview = await _db.TreasuryService()
+            .GetExternalDoctorSettlementAsync(actor, shift.Id);
+        Assert.Equal(ShiftSettlementModes.Doctor, savedPreview.SavedMode);
+        Assert.Equal(0m, savedPreview.SavedTreasuryAmount);
+        Assert.NotNull(savedPreview.SavedTreasuryId);
+        var settlementLine = Assert.Single(closed.Lines,
+            l => l.Source == "تسوية دكتور خارجى");
+        Assert.Equal(150m, settlementLine.Collected);
+        Assert.Equal("على حساب الدكتور", settlementLine.TreasuryName);
 
         await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
         await connection.OpenAsync();
@@ -250,5 +261,56 @@ public sealed partial class ExternalDoctorShiftTests : IClassFixture<TestDb>
         Assert.Equal(companyTreasuryId, await connection.ExecuteScalarAsync<Guid>(
             "SELECT treasury_id FROM vouchers WHERE id = @id",
             new { id = closed.SettlementVoucherId }));
+    }
+
+    [Fact]
+    public async Task Negative_doctor_settlement_shows_on_doctor_account_not_default_treasury()
+    {
+        var actor = await _db.AdminActorAsync();
+        var s = await SetupAsync("5");
+        var shift = await _db.TreasuryService().OpenShiftAsync(actor, new ShiftInput
+        {
+            BranchId = s.Branch, NormalShift = false, ExternalDoctorShift = true,
+            ExternalDoctorCustomerId = s.Doctor.Id
+        });
+        var warehouse = await _db.CreateWarehouseAsync("ED-W-5", "مخزن دكتور", s.Branch);
+        var item = await _db.CreateItemAsync("ED-IT-5", "خدمة دكتور");
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            await c.ExecuteAsync(
+                "UPDATE items SET item_type='SERVICE', execution_mode='direct' WHERE id=@id",
+                new { id = item.Id });
+        }
+        var booking = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = s.Branch, BookingDate = DateTime.Today, CustomerId = s.Doctor.Id,
+            Lines = { new BookingLineInput { ItemId = item.Id, UnitId = item.BaseUnitId,
+                WarehouseId = warehouse, Quantity = 2, UnitPrice = 100 } }
+        });
+        await _db.BookingService().ConfirmAsync(actor, booking.Id);
+        var line = (await _db.BookingService().GetAsync(actor, booking.Id)).Lines.Single();
+        await _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
+        { BookingLineId = line.Id, Quantity = 2 });
+        // تحصيلات 350 وإيرادات 200 ⇒ تسوية سالبة 150 على حساب الدكتور.
+        await _db.BookingCollections().CollectAdvanceAsync(actor, new AdvancePaymentInput
+        {
+            BranchId = s.Branch, CustomerId = s.Doctor.Id, TreasuryId = s.TreasuryId,
+            TreasuryMethodId = s.MethodId, Amount = 350, Notes = "دفعة مقدمة اختبار"
+        });
+        await _db.TreasuryService().CloseShiftAsync(actor, shift.Id,
+            new List<ShiftCashCountInput>(),
+            new ShiftSettlementInput { Mode = ShiftSettlementModes.Doctor });
+
+        var savedPreview = await _db.TreasuryService()
+            .GetExternalDoctorSettlementAsync(actor, shift.Id);
+        Assert.Equal(ShiftSettlementModes.Doctor, savedPreview.SavedMode);
+        Assert.Equal(0m, savedPreview.SavedTreasuryAmount);
+        var report = await _db.TreasuryService().GetShiftReportAsync(actor, shift.Id);
+        Assert.Equal(-150m, report.Shift.SettlementAmount);
+        var settlementLine = Assert.Single(report.Lines,
+            l => l.Source == "تسوية دكتور خارجى");
+        Assert.Equal(-150m, settlementLine.Collected);
+        Assert.Equal("على حساب الدكتور", settlementLine.TreasuryName);
     }
 }

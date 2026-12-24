@@ -20,12 +20,22 @@ public sealed partial class TreasuryRepository
             return new ExternalDoctorSettlementPreview { ShiftId = shiftId };
         var (revenues, collections) = await SettlementTotalsAsync(connection, null, shift,
             customerId, ct);
+        // الطريقة والمبلغ المحفوظان عند الإقفال: الحوار يعرضهما معطّلين في
+        // الشفت المقفول بدل قائمة فارغة، وخزينة السند كما اختيرت فعلاً.
+        Guid? savedTreasuryId = shift.SettlementVoucherId is { } voucherId
+            ? await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
+                "SELECT treasury_id FROM vouchers WHERE id = @id",
+                new { id = voucherId }, cancellationToken: ct))
+            : null;
         return new ExternalDoctorSettlementPreview
         {
             ShiftId = shift.Id, CustomerId = customerId,
             CustomerName = shift.ExternalDoctorCustomerName ?? "",
             Revenues = revenues, Collections = collections,
-            Amount = Math.Round(revenues - collections, 2, MidpointRounding.AwayFromZero)
+            Amount = Math.Round(revenues - collections, 2, MidpointRounding.AwayFromZero),
+            SavedMode = shift.SettlementMode,
+            SavedTreasuryAmount = shift.SettlementTreasuryAmount,
+            SavedTreasuryId = savedTreasuryId
         };
     }
 

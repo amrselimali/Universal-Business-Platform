@@ -24,6 +24,7 @@
                 </MudText>
                 <MudSelect T="string" Value="_settlementMode" Label="طريقة التسوية"
                            Variant="Variant.Outlined" Class="mt-2"
+                           Disabled="@(!Shift.IsOpen)"
                            ValueChanged="OnSettlementModeChanged">
                     <MudSelectItem T="string" Value="@ShiftSettlementModes.Doctor">
                         تحميل الكل على حساب الدكتور الخارجى
@@ -39,6 +40,7 @@
                 {
                     <MudSelect T="Guid?" Value="_settlementTreasuryId" Label="الخزينة"
                                Variant="Variant.Outlined" Required="true" Class="mt-2"
+                               Disabled="@(!Shift.IsOpen)"
                                ValueChanged="OnSettlementTreasuryChanged">
                         @foreach (var treasury in _settlementTreasuries)
                         {
@@ -51,7 +53,7 @@
                                      Label="المسدد من الخزينة" Min="0m"
                                      Max="@Math.Abs(_settlement.Amount)" Format="N2"
                                      Variant="Variant.Outlined" Class="mt-2"
-                                     Disabled="@(_settlementMode == ShiftSettlementModes.Treasury)" />
+                                     Disabled="@(!Shift.IsOpen || _settlementMode == ShiftSettlementModes.Treasury)" />
                     <MudText Typo="Typo.caption" Class="ubp-muted d-block mt-1">
                         المتبقى على حساب الدكتور: @SettlementDoctorPart.ToString("N2")
                     </MudText>
@@ -122,6 +124,15 @@
                 _settlement = await Treasury.GetExternalDoctorSettlementAsync(actor, Shift.Id);
                 _settlementTreasuries = await Lookup.TreasuriesAsync(actor, Shift.BranchId);
                 _settlementTreasuryId = _settlementTreasuries.FirstOrDefault()?.Id;
+                if (!Shift.IsOpen)
+                {
+                    // الشفت المقفول: الطريقة والمبلغ والخزينة كما حُفظت عند
+                    // الإقفال، معروضة معطّلة لا قائمة فارغة قابلة للمس.
+                    _settlementMode = _settlement.SavedMode ?? Shift.SettlementMode;
+                    _settlementTreasuryAmount = _settlement.SavedTreasuryAmount;
+                    if (_settlement.SavedTreasuryId is { } savedTreasuryId)
+                        _settlementTreasuryId = savedTreasuryId;
+                }
             }
             // 0348: لا ملء تلقائي بالمتوقع — النقد المعدود يفضل فاضياً
             // بتلميح «مطلوب الإدخال» لحد ما يُكتب فعلاً.

@@ -118,6 +118,12 @@ public sealed class ExternalDoctorSettlementPreview
     /// <summary>إيرادات − تحصيلات (موجب = مطلوب تحصيله، سالب = مسترد).</summary>
     public decimal Amount { get; set; }
     public bool RequiresDecision => Amount != 0;
+    /// <summary>طريقة التسوية المحفوظة عند إقفال الشفت (فارغة قبل الإقفال) — لعرضها معطّلة في الشفت المقفول.</summary>
+    public string? SavedMode { get; set; }
+    /// <summary>الجزء الخزيني المحفوظ عند الإقفال (صفر في التسوية على حساب الدكتور).</summary>
+    public decimal SavedTreasuryAmount { get; set; }
+    /// <summary>خزينة سند التسوية المحفوظة عند الإقفال، لعرضها كما اختيرت في الشفت المقفول.</summary>
+    public Guid? SavedTreasuryId { get; set; }
 }
 
 /// <summary>صف معاينة إصلاح تخصيص تسوية شفت دكتور خارجي قديم — 0321.</summary>
