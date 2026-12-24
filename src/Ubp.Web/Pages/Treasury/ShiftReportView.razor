@@ -31,17 +31,6 @@
         </div>
     </div>
 
-    @if (VarianceWarnings.Count > 0)
-    {
-        <MudAlert Severity="Severity.Warning" Dense="true" Class="ubp-shift-variance-warnings">
-            <div class="ubp-shift-variance-title">@T.T("treasury.shift_variance_warnings")</div>
-            @foreach (var warning in VarianceWarnings)
-            {
-                <div class="ubp-shift-variance-line">- @warning</div>
-            }
-        </MudAlert>
-    }
-
     @if (!PrintMode)
     {
         <div class="ubp-toolbar ubp-print-hide">
