@@ -291,3 +291,7 @@
 
 /* صف يحتاج ملاحظة إلزامية في شاشة إدخال الجرد */
 .ubp-row-error > td { background: #FEF2F2 !important; }
+
+/* عملاء فيس بوك: المغلق أحمر خفيف والمكود أخضر خفيف */
+.ubp-row-closed > td { background: #FEF2F2 !important; }
+.ubp-row-converted > td { background: #F0FDF4 !important; }

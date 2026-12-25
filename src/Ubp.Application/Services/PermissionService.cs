@@ -71,6 +71,37 @@ public sealed class PermissionService
             }
         }
 
+        // عملاء فيس بوك بلا صلاحية جديدة: صلاحيتها هي نفس صلاحية حجز موعد
+        // ومتابعات العملاء الحالية (أيٌّ منهما يكفي)، ولا منح جديد لها.
+        EffectivePermission Alias(string action, params (string Screen, string Action)[] sources)
+        {
+            var allowed = sources
+                .Select(s => map.TryGetValue(Key(s.Screen, s.Action), out var p) ? p : null)
+                .Where(p => p is { Allowed: true }).ToList();
+            return new EffectivePermission
+            {
+                ScreenCode = ScreenCodes.FacebookCustomers, ActionCode = action,
+                Allowed = allowed.Count > 0,
+                Scope = allowed.Count > 0 ? allowed.Max(p => p!.Scope) : (short)0,
+                Source = allowed.Count > 0 ? "alias" : "none",
+                RoleAllowed = allowed.Any(p => p!.RoleAllowed),
+                RoleScope = allowed.Count > 0 ? allowed.Max(p => p!.RoleScope) : (short)0
+            };
+        }
+        map[Key(ScreenCodes.FacebookCustomers, ActionCodes.View)] = Alias(ActionCodes.View,
+            (ScreenCodes.FollowUps, ActionCodes.View),
+            (ScreenCodes.SalesBookings, ActionCodes.View));
+        map[Key(ScreenCodes.FacebookCustomers, ActionCodes.Create)] = Alias(ActionCodes.Create,
+            (ScreenCodes.FollowUps, ActionCodes.Create),
+            (ScreenCodes.SalesBookings, ActionCodes.Create));
+        map[Key(ScreenCodes.FacebookCustomers, ActionCodes.Edit)] = Alias(ActionCodes.Edit,
+            (ScreenCodes.SalesBookings, ActionCodes.Edit),
+            (ScreenCodes.FollowUps, ActionCodes.Complete));
+        map[Key(ScreenCodes.FacebookCustomers, ActionCodes.ConvertCustomer)] =
+            Alias(ActionCodes.ConvertCustomer,
+                (ScreenCodes.SalesBookings, ActionCodes.Edit),
+                (ScreenCodes.FollowUps, ActionCodes.Complete));
+
         _cache.Set(key, (IReadOnlyDictionary<string, EffectivePermission>)map, TimeSpan.FromMinutes(5));
         return map;
     }
@@ -116,6 +147,7 @@ public sealed class PermissionService
     {
         var snapshot = await GetSnapshotAsync(targetUserId, targetIsAdmin, ct);
         return AppRegistry.Screens
+            .Where(s => s.Code != ScreenCodes.FacebookCustomers)
             .SelectMany(s => s.Actions.Select(a =>
                 snapshot.TryGetValue(Key(s.Code, a.Code), out var p)
                     ? p

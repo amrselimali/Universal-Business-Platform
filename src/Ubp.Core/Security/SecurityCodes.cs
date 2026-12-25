@@ -83,6 +83,7 @@ public static class ScreenCodes
     public const string PosTerminal = "POS_TERMINAL";
     public const string PosReceipts = "POS_RECEIPTS";
     public const string FollowUps = "FOLLOW_UPS";
+    public const string FacebookCustomers = "FACEBOOK_CUSTOMERS";
     public const string PayrollItems = "PAYROLL_ITEMS";
     public const string PayrollItemPolicies = "PAYROLL_ITEM_POLICIES";
     public const string PayrollRuns = "PAYROLL_RUNS";
@@ -218,6 +219,8 @@ public static class ActionCodes
     public const string Collect = "COLLECT";
     public const string SendWhatsApp = "SEND_WHATSAPP";
     public const string TransferService = "TRANSFER_SERVICE";
+    /// <summary>تكويد عميل فيس بوك كعميل عادي — صلاحية مستقلة.</summary>
+    public const string ConvertCustomer = "CONVERT_CUSTOMER";
     /// <summary>إصلاح/عكس تحويلات خدمات قديمة بلا تخصيص رصيد مدفوع — 0315.</summary>
     public const string RepairServiceTransfers = "REPAIR_SERVICE_TRANSFERS";
     /// <summary>إتمام تحصيل الخدمات المحجوزة من نقطة البيع (زر «اتمام» في نافذة التحصيل).</summary>

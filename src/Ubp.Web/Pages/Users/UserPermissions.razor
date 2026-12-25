@@ -22,7 +22,7 @@
 }
 else
 {
-    @foreach (var screen in AppRegistry.Screens)
+    @foreach (var screen in AppRegistry.Screens.Where(s => s.Code != ScreenCodes.FacebookCustomers))
     {
         var actions = screen.Actions;
         <div class="ubp-perm-screen">

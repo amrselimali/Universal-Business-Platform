@@ -259,6 +259,11 @@ public static partial class AppRegistry
             new[] { A(ActionCodes.View), A(ActionCodes.ViewUnposted), A(ActionCodes.Reconcile) },
             "accounting.posting"),
 
+        new(ScreenCodes.FacebookCustomers, "/sales/facebook-customers", "Groups",
+            "screen.facebook_customers", GroupSales,
+            new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Edit),
+                    A(ActionCodes.ConvertCustomer) },
+            "sales.facebook_customers"),
         new(ScreenCodes.FollowUps, "/sales/follow-ups", "NotificationsActive",
             "screen.follow_ups", GroupSales,
             new[] { A(ActionCodes.View), A(ActionCodes.Create), A(ActionCodes.Complete) },

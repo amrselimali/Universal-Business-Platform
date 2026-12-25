@@ -63,6 +63,7 @@ public static partial class AuditLabels
             ["expense_button_definitions"] = ("أزرار مصروفات مخصصة", "Expense Button Definitions"),
             ["fiscal_periods"] = ("الفترات المالية", "Fiscal Periods"),
             ["fixed_assets"] = ("الأصول الثابتة", "Fixed Assets"),
+            ["facebook_customers"] = ("عملاء فيس بوك", "Facebook Customers"),
             ["follow_ups"] = ("متابعات العملاء", "Follow Ups"),
             ["item_categories"] = ("تصنيفات الأصناف", "Item Categories"),
             ["item_category_accounts"] = ("حسابات تصنيفات الأصناف", "Item Category Accounts"),

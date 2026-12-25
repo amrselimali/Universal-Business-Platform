@@ -1,0 +1,97 @@
+@inherits ComponentBase
+@inject FacebookCustomerService FacebookApi
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("common.edit") — @Customer.Name</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudForm @ref="_form">
+            <div class="ubp-form-grid">
+                <MudTextField @bind-Value="_name" Label="@T.T("sales.facebook_name")"
+                              Variant="Variant.Outlined" MaxLength="255" Required="true" />
+                <MudTextField @bind-Value="_phone" Label="@T.T("sales.facebook_phone")"
+                              Variant="Variant.Outlined" MaxLength="50" Required="true" />
+                <MudSelect T="Guid" @bind-Value="_branchId" Label="@T.T("common.branch")"
+                           Variant="Variant.Outlined">
+                    @foreach (var branch in Branches)
+                    {
+                        <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_service" Label="@T.T("sales.facebook_service")"
+                              Variant="Variant.Outlined" MaxLength="255" />
+                @if (!Customer.IsConverted)
+                {
+                    <MudSelect T="string" @bind-Value="_status" Label="@T.T("common.status")"
+                               Variant="Variant.Outlined">
+                        <MudSelectItem T="string" Value="@FacebookCustomerStatuses.Interested">
+                            @T.T("sales.facebook_status_interested")
+                        </MudSelectItem>
+                        <MudSelectItem T="string" Value="@FacebookCustomerStatuses.Closed">
+                            @T.T("sales.facebook_status_closed")
+                        </MudSelectItem>
+                    </MudSelect>
+                }
+                <MudTextField @bind-Value="_notes" Label="@T.T("sales.facebook_notes")"
+                              Variant="Variant.Outlined" MaxLength="1000" />
+            </div>
+        </MudForm>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="_busy">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public FacebookCustomer Customer { get; set; } = default!;
+    [Parameter] public IReadOnlyList<Branch> Branches { get; set; } = Array.Empty<Branch>();
+
+    private MudForm _form = default!;
+    private string _name = "";
+    private string _phone = "";
+    private Guid _branchId;
+    private string? _service;
+    private string _status = FacebookCustomerStatuses.Interested;
+    private string? _notes;
+    private bool _busy;
+
+    protected override void OnInitialized()
+    {
+        _name = Customer.Name;
+        _phone = Customer.Phone;
+        _branchId = Customer.BranchId;
+        _service = Customer.InterestedService;
+        _status = Customer.IsConverted
+            ? FacebookCustomerStatuses.Interested : Customer.Status;
+        _notes = Customer.Notes;
+    }
+
+    private async Task SaveAsync()
+    {
+        await _form.Validate();
+        if (!_form.IsValid) return;
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var saved = await FacebookApi.UpdateAsync(actor, Customer.Id, Customer.Version,
+                new FacebookCustomerInput
+                {
+                    Name = _name, Phone = _phone, BranchId = _branchId,
+                    InterestedService = _service, Status = _status, Notes = _notes
+                });
+            MudDialog.Close(DialogResult.Ok(saved));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+}

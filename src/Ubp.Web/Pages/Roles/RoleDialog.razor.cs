@@ -36,7 +36,9 @@ public partial class RoleDialog
 
     /// <summary>شاشات الصلاحيات = شاشات التطبيق + أقسام صلاحيات الوحدة (payroll.*) لإدارتها هنا.</summary>
     private static IEnumerable<ScreenDefinition> PermissionScreens =>
-        AppRegistry.Screens.Concat(PermissionAliases.ModuleScreens);
+        AppRegistry.Screens
+            .Where(s => s.Code != ScreenCodes.FacebookCustomers)
+            .Concat(PermissionAliases.ModuleScreens);
 
     protected override async Task OnInitializedAsync()
     {

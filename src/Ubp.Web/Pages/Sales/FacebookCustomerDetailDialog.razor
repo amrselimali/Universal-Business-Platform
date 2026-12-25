@@ -1,0 +1,134 @@
+@inherits ComponentBase
+@inject FacebookCustomerService FacebookApi
+@inject UserContext UserContext
+@inject UiCulture T
+@inject IDisplayFormatter Fmt
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@Customer.Name — <span dir="ltr">@Customer.Phone</span></MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+        }
+        else if (Mode == "history")
+        {
+            @if (_history.Count == 0)
+            {
+                <MudText>@T.T("sales.facebook_history_empty")</MudText>
+            }
+            else
+            {
+                <MudTable Items="_history" Dense="true" Hover="true" Elevation="0"
+                          Class="ubp-table">
+                    <HeaderContent>
+                        <MudTh>@T.T("sales.facebook_date")</MudTh>
+                        <MudTh>@FieldLabel</MudTh>
+                        <MudTh>@T.T("sales.facebook_created_by")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@Fmt.DateTime(context.CreatedAt)</MudTd>
+                        <MudTd>@DisplayValue(context.NewValue)</MudTd>
+                        <MudTd>@(context.CreatedByName ?? "—")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        }
+        else if (Mode == "bookings")
+        {
+            @if (_bookings.Count == 0)
+            {
+                <MudText>@T.T("sales.facebook_bookings_empty")</MudText>
+            }
+            else
+            {
+                <MudTable Items="_bookings" Dense="true" Hover="true" Elevation="0"
+                          Class="ubp-table">
+                    <HeaderContent>
+                        <MudTh>@T.T("sales.facebook_date")</MudTh>
+                        <MudTh>@T.T("sales.facebook_service")</MudTh>
+                        <MudTh>@T.T("sales.facebook_created_by")</MudTh>
+                        <MudTh>@T.T("sales.facebook_quantity")</MudTh>
+                        <MudTh>@T.T("sales.facebook_remaining")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.BookingDate.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd>@context.ServiceName</MudTd>
+                        <MudTd>@(context.CreatedByName ?? "—")</MudTd>
+                        <MudTd>@context.Quantity.ToString("0.##")</MudTd>
+                        <MudTd>@context.RemainingQty.ToString("0.##")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        }
+        else
+        {
+            @if (_payments.Count == 0)
+            {
+                <MudText>@T.T("sales.facebook_paid_empty")</MudText>
+            }
+            else
+            {
+                <MudTable Items="_payments" Dense="true" Hover="true" Elevation="0"
+                          Class="ubp-table">
+                    <HeaderContent>
+                        <MudTh>@T.T("sales.facebook_date")</MudTh>
+                        <MudTh>@T.T("common.status")</MudTh>
+                        <MudTh>@T.T("sales.facebook_amount")</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>@context.PaidDate.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd>@T.T("sales.facebook_kind_" + context.Kind)</MudTd>
+                        <MudTd>@context.Amount.ToString("N2")</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@T.T("common.cancel")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public FacebookCustomer Customer { get; set; } = default!;
+    [Parameter] public string Mode { get; set; } = "history";
+    [Parameter] public string Field { get; set; } = "notes";
+
+    private bool _loading = true;
+    private IReadOnlyList<FacebookCustomerHistoryEntry> _history =
+        Array.Empty<FacebookCustomerHistoryEntry>();
+    private IReadOnlyList<FacebookCustomerBookingRow> _bookings =
+        Array.Empty<FacebookCustomerBookingRow>();
+    private IReadOnlyList<FacebookCustomerPaymentRow> _payments =
+        Array.Empty<FacebookCustomerPaymentRow>();
+
+    private string FieldLabel => Field switch
+    {
+        "status" => T.T("common.status"),
+        "service" => T.T("sales.facebook_service"),
+        _ => T.T("sales.facebook_notes")
+    };
+
+    private string DisplayValue(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "—"
+        : Field == "status" ? T.T("sales.facebook_status_" + value)
+        : value;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var actor = await UserContext.RequireAsync();
+        if (Mode == "history")
+            _history = await FacebookApi.HistoryAsync(actor, Customer.Id, Field);
+        else if (Mode == "bookings")
+            _bookings = await FacebookApi.BookingsAsync(actor, Customer.Id);
+        else
+            _payments = await FacebookApi.PaymentsAsync(actor, Customer.Id);
+        _loading = false;
+    }
+
+    private void Close() => MudDialog.Cancel();
+}

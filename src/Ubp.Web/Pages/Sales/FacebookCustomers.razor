@@ -1,0 +1,179 @@
+@page "/sales/facebook-customers"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject FacebookCustomerService FacebookApi
+@inject BranchService Branches
+@inject IDialogService Dialogs
+<PageTitle>@T.T("screen.facebook_customers")</PageTitle>
+
+@if (Denied) { <ForbiddenView /> }
+else if (Loading) { <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div> }
+else
+{
+    <PageHeader Title="@T.T("screen.facebook_customers")"
+                Subtitle="@T.T("sales.facebook_customers_hint")" />
+
+    @if (Can(ActionCodes.Create))
+    {
+        @* صف إضافة بنفس فكرة حجز موعد: رقم موجود يُحدَّث في سطره ولا يتكرر. *@
+        <MudPaper Elevation="0" Class="ubp-card ubp-compact-screen mb-4">
+            <div class="ubp-form-grid">
+                @* رقم التليفون أولًا: البحث عنه يحمّل السطر الحالي إن كان مسجلًا. *@
+                <MudTextField @bind-Value="_addPhone" Label="@T.T("sales.facebook_phone")"
+                              Variant="Variant.Outlined" MaxLength="50" Required="true"
+                              Immediate="true" DebounceInterval="500"
+                              OnDebounceIntervalElapsed="LookupPhoneAsync"
+                              HelperText="@(_addExisting ? T.T("sales.facebook_existing_loaded")
+                                  : _addPhoneChecked ? T.T("sales.facebook_new_phone") : null)" />
+                <MudTextField @bind-Value="_addName" Label="@T.T("sales.facebook_name")"
+                              Variant="Variant.Outlined" MaxLength="255" Required="true" />
+                <MudSelect T="Guid" @bind-Value="_addBranchId" Label="@T.T("common.branch")"
+                           Variant="Variant.Outlined">
+                    @foreach (var branch in _branches)
+                    {
+                        <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_addService" Label="@T.T("sales.facebook_service")"
+                              Variant="Variant.Outlined" MaxLength="255" />
+                <MudSelect T="string" @bind-Value="_addStatus" Label="@T.T("common.status")"
+                           Variant="Variant.Outlined">
+                    <MudSelectItem T="string" Value="@FacebookCustomerStatuses.Interested">
+                        @T.T("sales.facebook_status_interested")
+                    </MudSelectItem>
+                    <MudSelectItem T="string" Value="@FacebookCustomerStatuses.Closed">
+                        @T.T("sales.facebook_status_closed")
+                    </MudSelectItem>
+                </MudSelect>
+                <MudTextField @bind-Value="_addNotes" Label="@T.T("sales.facebook_notes")"
+                              Variant="Variant.Outlined" MaxLength="1000" />
+                <div style="display:flex;align-items:center">
+                    <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="AddAsync"
+                               Disabled="_addBusy">@T.T("common.add")</MudButton>
+                </div>
+            </div>
+        </MudPaper>
+    }
+
+    <MudPaper Elevation="0" Class="ubp-card ubp-compact-screen">
+        <div class="ubp-toolbar ubp-filters-row">
+            <MudTextField @bind-Value="_filterPhone" Label="@T.T("sales.facebook_phone")"
+                          Immediate="true" DebounceInterval="400"
+                          OnDebounceIntervalElapsed="OnFilterChangedAsync"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                          Class="ubp-search" Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search" />
+            <MudTextField @bind-Value="_filterName" Label="@T.T("sales.facebook_name")"
+                          Immediate="true" DebounceInterval="400"
+                          OnDebounceIntervalElapsed="OnFilterChangedAsync"
+                          Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                          Class="ubp-search" Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search" />
+            <MudSelect T="Guid" SelectedValues="_branchIds" MultiSelection="true"
+                       Label="@T.T("common.branch")" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" SelectAll="true"
+                       SelectAllText="@T.T("common.select_all")"
+                       ToStringFunc="@BranchLabel" SelectedValuesChanged="OnBranchesChanged">
+                @foreach (var branch in _branches)
+                {
+                    <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="string" SelectedValues="_statuses" MultiSelection="true"
+                       Label="@T.T("common.status")" Variant="Variant.Outlined"
+                       Margin="Margin.Dense" SelectAll="true"
+                       SelectAllText="@T.T("common.select_all")"
+                       SelectedValuesChanged="OnStatusesChanged">
+                <MudSelectItem T="string" Value="@FacebookCustomerStatuses.Interested">
+                    @T.T("sales.facebook_status_interested")
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@FacebookCustomerStatuses.Closed">
+                    @T.T("sales.facebook_status_closed")
+                </MudSelectItem>
+                <MudSelectItem T="string" Value="@FacebookCustomerStatuses.Converted">
+                    @T.T("sales.facebook_status_converted")
+                </MudSelectItem>
+            </MudSelect>
+            <MudDatePicker Date="_from" Label="@T.T("common.from_date")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateChanged="OnFromChanged" Clearable="true" />
+            <MudDatePicker Date="_to" Label="@T.T("common.to_date")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateChanged="OnToChanged" Clearable="true" />
+        </div>
+
+        <MudTable @ref="_table" ServerData="LoadServerData" Dense="true" Hover="true"
+                  Elevation="0" RowsPerPage="25" Class="ubp-table"
+                  RowClassFunc="RowClass">
+            <HeaderContent>
+                <MudTh>@T.T("sales.facebook_registered_at")</MudTh>
+                <MudTh>@T.T("sales.facebook_name")</MudTh>
+                <MudTh>@T.T("sales.facebook_phone")</MudTh>
+                <MudTh>@T.T("common.branch")</MudTh>
+                <MudTh>@T.T("sales.facebook_service")</MudTh>
+                <MudTh>@T.T("common.status")</MudTh>
+                <MudTh>@T.T("sales.facebook_notes")</MudTh>
+                <MudTh Align="Right">@T.T("common.actions")</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.RegisteredAt.ToString("yyyy-MM-dd")</MudTd>
+                <MudTd>
+                    <span class="ubp-cell-main ubp-ellipsis" style="max-width:200px"
+                          title="@context.Name">@context.Name</span>
+                    @if (context.CustomerCode is not null)
+                    {
+                        <span class="ubp-cell-sub"><span class="ubp-code">@context.CustomerCode</span></span>
+                    }
+                </MudTd>
+                <MudTd><span dir="ltr">@context.Phone</span></MudTd>
+                <MudTd>@context.BranchName</MudTd>
+                <MudTd>
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               OnClick="@(() => HistoryAsync(context, "service"))">
+                        @(string.IsNullOrWhiteSpace(context.InterestedService)
+                            ? "—" : context.InterestedService)
+                    </MudButton>
+                </MudTd>
+                <MudTd>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                             Color="@StatusColor(context.Status)"
+                             OnClick="@(() => HistoryAsync(context, "status"))">
+                        @T.T("sales.facebook_status_" + context.Status)
+                    </MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               OnClick="@(() => HistoryAsync(context, "notes"))">
+                        @(string.IsNullOrWhiteSpace(context.Notes) ? "—" : context.Notes)
+                    </MudButton>
+                </MudTd>
+                <MudTd Align="Right">
+                    <MudIconButton Icon="@Icons.Material.Filled.BookmarkAdded" Size="Size.Small"
+                                   Disabled="@(!context.IsConverted)"
+                                   Title="@T.T("sales.facebook_bookings")"
+                                   OnClick="@(() => BookingsAsync(context))" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Paid" Size="Size.Small"
+                                   Disabled="@(!context.IsConverted)"
+                                   Title="@T.T("sales.facebook_paid")"
+                                   OnClick="@(() => PaymentsAsync(context))" />
+                    @if (!context.IsConverted && Can(ActionCodes.ConvertCustomer))
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.PersonAdd" Size="Size.Small"
+                                       Title="@T.T("sales.facebook_convert")"
+                                       OnClick="@(() => ConvertAsync(context))" />
+                    }
+                    @if (Can(ActionCodes.Edit))
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
+                                       Title="@T.T("common.edit")"
+                                       OnClick="@(() => EditAsync(context))" />
+                    }
+                </MudTd>
+            </RowTemplate>
+            <PagerContent>
+                <MudTablePager PageSizeOptions="new[] { 25 }"
+                               RowsPerPageString="@T.T("common.rows_per_page")" />
+            </PagerContent>
+        </MudTable>
+    </MudPaper>
+}

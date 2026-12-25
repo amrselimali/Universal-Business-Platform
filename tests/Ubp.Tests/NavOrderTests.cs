@@ -18,12 +18,12 @@ public sealed class NavOrderTests
             .Where(s => s.GroupKey == AppRegistry.GroupSales)
             .ToList();
 
-        var ordered = NavOrder.Apply(sales).Select(s => s.Code).Take(5).ToArray();
+        var ordered = NavOrder.Apply(sales).Select(s => s.Code).Take(6).ToArray();
 
         Assert.Equal(new[]
         {
             ScreenCodes.TreasuryShifts, ScreenCodes.SalesBookings, ScreenCodes.FollowUps,
-            ScreenCodes.PosTerminal, ScreenCodes.Reservations
+            ScreenCodes.FacebookCustomers, ScreenCodes.PosTerminal, ScreenCodes.Reservations
         }, ordered);
     }
 
@@ -35,7 +35,7 @@ public sealed class NavOrderTests
         var priority = new[]
         {
             ScreenCodes.TreasuryShifts, ScreenCodes.SalesBookings, ScreenCodes.FollowUps,
-            ScreenCodes.PosTerminal, ScreenCodes.Reservations
+            ScreenCodes.FacebookCustomers, ScreenCodes.PosTerminal, ScreenCodes.Reservations
         };
         var expected = sales.Where(s => !priority.Contains(s.Code)).Select(s => s.Code);
         var actual = NavOrder.Apply(sales).Skip(priority.Length).Select(s => s.Code);

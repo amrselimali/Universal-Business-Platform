@@ -146,6 +146,7 @@ public static partial class ServiceRegistration
         services.AddScoped<PosService>();
         services.AddScoped<EmployeeSessionService>();
         services.AddScoped<FollowUpService>();
+        services.AddScoped<FacebookCustomerService>();
         services.AddScoped<OperatingExpenseService>();
         services.AddScoped<ExpenseButtonService>();
         services.AddScoped<BuiltinExpenseButtonService>();

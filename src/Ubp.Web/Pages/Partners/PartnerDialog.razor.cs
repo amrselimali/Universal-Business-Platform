@@ -14,6 +14,8 @@ public partial class PartnerDialog
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public PartnerKind Kind { get; set; } = PartnerKind.Customer;
     [Parameter] public Partner? Model { get; set; }
+    /// <summary>قيم مبدئية عند التكويد من شاشة أخرى (عملاء فيس بوك) — الحفظ بنفس الاشتراطات.</summary>
+    [Parameter] public PartnerInput? Prefill { get; set; }
     [Inject] private PartnerService Partners { get; set; } = default!;
     [Inject] private BranchService Branches { get; set; } = default!;
     [Inject] private LookupService Lookup { get; set; } = default!;
@@ -90,6 +92,16 @@ public partial class PartnerDialog
             _input.ScopeType = "BRANCH";
             _input.BranchId = actor.CurrentBranchId ?? _branches.FirstOrDefault()?.Id
                               ?? actor.AllowedBranchIds.FirstOrDefault();
+            if (Prefill is not null)
+            {
+                _input.NameAr = Prefill.NameAr;
+                _input.Phone = Prefill.Phone;
+                _input.WhatsAppPhone = Prefill.WhatsAppPhone;
+                _input.Notes = Prefill.Notes;
+                if (Prefill.BranchId is { } prefillBranch &&
+                    _branches.Any(b => b.Id == prefillBranch))
+                    _input.BranchId = prefillBranch;
+            }
             _branchIds = _input.BranchId is { } firstBranch
                 ? new[] { firstBranch } : Array.Empty<Guid>();
             await RefreshNextCodeAsync(actor);
