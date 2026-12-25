@@ -2175,7 +2175,7 @@
   "validation.posting_key": "Unknown posting key.",
   "validation.price_invalid": "Invalid price",
   "validation.paid_exceeds_total": "The paid amount cannot exceed the total value",
-  "validation.due_exceeds_total": "The amount due from the customer cannot exceed the total value or be negative",
+  "validation.due_exceeds_total": "The amount due from the customer cannot be negative",
   "validation.item_not_service": "The selected item is not a service",
   "validation.price_negative": "Price cannot be negative",
   "validation.quantity_invalid": "Quantity must be greater than zero",

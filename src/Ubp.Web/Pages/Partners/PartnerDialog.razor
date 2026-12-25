@@ -196,7 +196,6 @@
                             <MudTd Align="Right">@context.Total.ToString("N2")</MudTd>
                             <MudTd Align="Right">
                                 <MudNumericField T="decimal" @bind-Value="context.DueAmount" Min="0m"
-                                                 Max="@context.Total"
                                                  Format="N2" Margin="Margin.Dense"
                                                  Variant="Variant.Outlined" Immediate="true" />
                             </MudTd>

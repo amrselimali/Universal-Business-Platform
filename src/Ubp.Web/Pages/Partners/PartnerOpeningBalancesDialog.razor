@@ -67,7 +67,7 @@
                                 <td style="max-width:140px">
                                     <MudNumericField T="decimal" Value="row.DueAmount"
                                                      ValueChanged="@(v => row.DueAmount = v)"
-                                                     Min="@row.MinDue" Max="@row.Total" Format="N2"
+                                                     Min="@row.MinDue" Format="N2"
                                                      Variant="Variant.Outlined" Margin="Margin.Dense"
                                                      Disabled="@(!row.CanEditPaid)" Immediate="true" />
                                 </td>

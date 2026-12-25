@@ -2175,7 +2175,7 @@
   "validation.posting_key": "مفتاح ترحيل غير معروف.",
   "validation.price_invalid": "السعر غير صالح",
   "validation.paid_exceeds_total": "المسدد لا يمكن أن يتجاوز إجمالي القيمة",
-  "validation.due_exceeds_total": "المبلغ المستحق على العميل لا يمكن أن يتجاوز إجمالي القيمة أو يكون سالباً",
+  "validation.due_exceeds_total": "المبلغ المستحق على العميل لا يمكن أن يكون سالباً",
   "validation.item_not_service": "الصنف المختار ليس خدمة",
   "validation.price_negative": "السعر لا يمكن أن يكون سالباً",
   "validation.quantity_invalid": "الكمية يجب أن تكون أكبر من صفر",
