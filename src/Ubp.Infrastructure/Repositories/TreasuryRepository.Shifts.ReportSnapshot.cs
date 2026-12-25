@@ -248,6 +248,7 @@ public sealed partial class TreasuryRepository
     private static void StripAuditMarks(ShiftReport report)
     {
         report.CanAudit = false;
+        report.CanSettleMeterDifference = false;
         report.SnapshotCapturedAt = null;
         report.SnapshotGeneration = null;
         foreach (var line in report.Lines)

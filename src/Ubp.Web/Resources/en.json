@@ -246,6 +246,7 @@
   "action.charge_to_employee": "Charge a reserved session to an employee",
   "action.charge_to_account": "Charge a reserved session to an account",
   "action.employee_sessions": "Register employee sessions",
+  "action.meter_difference_settlement": "Settle device meter difference",
   "action.save": "Save",
   "action.save_draft": "Save Draft",
   "action.save_filter": "Save filter",

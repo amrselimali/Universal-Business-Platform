@@ -246,6 +246,7 @@
   "action.charge_to_employee": "تحميل جلسة محجوزة على موظف",
   "action.charge_to_account": "تحميل جلسة محجوزة على حساب",
   "action.employee_sessions": "تسجيل جلسات الموظفين",
+  "action.meter_difference_settlement": "تسوية فرق عدّاد الجهاز",
   "action.save": "حفظ",
   "action.save_draft": "حفظ كمسودة",
   "action.save_filter": "حفظ فلتر",

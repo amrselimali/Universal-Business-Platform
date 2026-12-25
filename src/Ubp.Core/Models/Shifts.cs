@@ -340,6 +340,8 @@ public sealed partial class ShiftReport
     public Shift Shift { get; set; } = new();
     /// <summary>علامات Audit ظاهرة: صلاحيتها موجودة والشفت مغلق تحت المراجعة أو معتمدها — 0317.</summary>
     public bool CanAudit { get; set; }
+    /// <summary>زر تسوية فرق العدّاد ظاهر: صاحب إحدى صلاحيات حفظ التسوية الثلاث — 0355.</summary>
+    public bool CanSettleMeterDifference { get; set; }
     /// <summary>التحصيلات والإيرادات في جدول واحد مرتب بالعميل (0077).</summary>
     public List<ShiftCollectionRow> Lines { get; set; } = new();
     /// <summary>

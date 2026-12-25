@@ -226,13 +226,13 @@
                                  ? Color.Success : Color.Warning)">
                         @context.AdjustmentCount × @context.AdjustmentTotal.ToString("N2")
                     </MudChip>
-                    @if (Editable && context.AdjustmentEntryStatus != "posted")
+                    @if (Editable && Report.CanSettleMeterDifference && context.AdjustmentEntryStatus != "posted")
                     {
                         <MudIconButton Size="Size.Small" Icon="@Icons.Material.Filled.Edit"
                                        OnClick="@(() => AdjustMeterAsync(context))" />
                     }
                 }
-                else if (Editable && context.Variance is { } variance && variance != 0)
+                else if (Editable && Report.CanSettleMeterDifference && context.Variance is { } variance && variance != 0)
                 {
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
                                OnClick="@(() => AdjustMeterAsync(context))">

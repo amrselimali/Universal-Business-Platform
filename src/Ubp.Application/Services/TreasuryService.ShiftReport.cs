@@ -30,6 +30,15 @@ public sealed partial class TreasuryService
             await _treasury.EnsureLegacyShiftBalanceSnapshotAsync(
                 shiftId, actor.UserId, ct);
         await ApplyAuditVisibilityAsync(actor, report, ct);
+        // 0355: زر «تسوية الفرق» وأيقونة تعديلها لا يظهران إلا لمن يستطيع
+        // الحفظ فعلًا: تعديل الشفتات أو إضافة قراءة عدّاد أو الصلاحية المستقلة.
+        report.CanSettleMeterDifference =
+            await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.MeterDifferenceSettlement, ct)
+            || await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.Edit, ct)
+            || await _permissions.HasAsync(actor, ScreenCodes.Assets,
+                ActionCodes.AddMeterReading, ct);
         return report;
     }
 

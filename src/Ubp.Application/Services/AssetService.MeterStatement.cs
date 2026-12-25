@@ -180,7 +180,9 @@ public sealed partial class AssetService
     }
 
     /// <summary>
-    /// حفظ تسوية: صلاحية «إضافة قراءة عدّاد» أو تعديل الشفتات (تسوية فرق الشفت من تقرير الشفت).
+    /// حفظ تسوية: صلاحية «إضافة قراءة عدّاد»، أو لتسوية فرق الشفت من تقريره
+    /// «تعديل» الشفتات أو الصلاحية المستقلة «تسوية فرق عدّاد الجهاز» (0355)
+    /// التي لا تُظهر إدارة الأصول ولا تفتح تعديل الشفت.
     /// </summary>
     private async Task RequireMeterAdjustPermissionAsync(ActorContext actor,
         AssetMeterAdjustmentInput input, CancellationToken ct)
@@ -188,7 +190,9 @@ public sealed partial class AssetService
         if (await _permissions.HasAsync(actor, ScreenCodes.Assets, ActionCodes.AddMeterReading, ct))
             return;
         if (input.Source == MeterAdjustmentSources.Shift
-            && await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Edit, ct))
+            && (await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Edit, ct)
+                || await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts,
+                    ActionCodes.MeterDifferenceSettlement, ct)))
             return;
         throw new ForbiddenException();
     }
