@@ -36,6 +36,9 @@ public static class AppIcons
         "EventBusy" => Icons.Material.Filled.EventBusy,
         "EventNote" => Icons.Material.Filled.EventNote,
         "FactCheck" => Icons.Material.Filled.FactCheck,
+        // علامة فيس بوك الزرقاء المميزة: حرف f أبيض على دائرة زرقاء (#1877F2)،
+        // بألوان صريحة فلا تتلون بلون أيقونات القائمة ولا بلون الحالة النشطة.
+        "Facebook" => FacebookIcon,
         "FormatListNumbered" => Icons.Material.Filled.FormatListNumbered,
         "Functions" => Icons.Material.Filled.Functions,
         "Groups" => Icons.Material.Filled.Groups,
@@ -77,4 +80,16 @@ public static class AppIcons
         "Warehouse" => Icons.Material.Filled.Warehouse,
         _ => Icons.Material.Filled.Circle
     };
+
+    /// <summary>
+    /// أيقونة فيس بوك مرسومة SVG داخل المشروع (مكتبة الأيقونات لا تحمل
+    /// النسخة الملونة): دائرة زرقاء وحرف f أبيض، بنفس إطار 24×24 كباقي
+    /// أيقونات القائمة فتتساوى معها حجمًا ومحاذاة.
+    /// </summary>
+    private const string FacebookIcon =
+        "<circle cx=\"12\" cy=\"12\" r=\"10\" fill=\"#1877F2\"/>" +
+        "<path fill=\"#FFFFFF\" transform=\"translate(7.6 5.2) scale(0.0275)\" " +
+        "d=\"M279.14 288l14.22-92.66h-88.91v-60.13c0-25.35 12.42-50.06 " +
+        "52.24-50.06h40.42V6.26S260.43 0 225.36 0c-73.22 0-121.08 44.38" +
+        "-121.08 124.72v70.62H22.89V288h81.39v224h100.17V288z\"/>";
 }

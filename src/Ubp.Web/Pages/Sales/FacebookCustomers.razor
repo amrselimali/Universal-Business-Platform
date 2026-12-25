@@ -83,6 +83,7 @@ else
                        Label="@T.T("common.status")" Variant="Variant.Outlined"
                        Margin="Margin.Dense" SelectAll="true"
                        SelectAllText="@T.T("common.select_all")"
+                       ToStringFunc="@StatusLabel"
                        SelectedValuesChanged="OnStatusesChanged">
                 <MudSelectItem T="string" Value="@FacebookCustomerStatuses.Interested">
                     @T.T("sales.facebook_status_interested")

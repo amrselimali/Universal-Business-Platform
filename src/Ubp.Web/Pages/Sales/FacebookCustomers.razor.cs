@@ -119,6 +119,13 @@ public partial class FacebookCustomers
     private string BranchLabel(Guid id) =>
         _branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
 
+    /// <summary>
+    /// نص الحالة المعروض في فلتر الاختيار المتعدد: من غيرها يعرض MudSelect
+    /// القيم الخام (closed, converted) بدل الترجمة.
+    /// </summary>
+    private string StatusLabel(string status) =>
+        T.T("sales.facebook_status_" + status);
+
     private Task OnBranchesChanged(IEnumerable<Guid> values)
     {
         _branchIds = values.ToHashSet();
