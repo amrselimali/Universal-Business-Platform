@@ -76,8 +76,19 @@ public sealed partial class EmployeeSessionTests
         Assert.Equal(350m, session.MeterUnits);
         Assert.Equal(assetId, session.MeteredAssetId);
 
-        // تقرير الشفت: المستهلك يشملها مع تمييز مصدرها، قبل الاعتماد.
+        // تقرير الشفت: عدد البلصات واسم الجهاز على سطر إيراد الجلسة وحده،
+        // وسطر التحصيل صفر حتى لا تُحسب البلصات مرتين في الإجمالي.
         var report = await _db.TreasuryService().GetShiftReportAsync(actor, f.ShiftId);
+        var revenueLine = Assert.Single(report.Lines,
+            l => l.Source == "جلسة موظف — إيراد");
+        Assert.Equal(350m, revenueLine.MeterUnits);
+        Assert.Equal("جهاز جلسات 21", revenueLine.DeviceName);
+        var collectionLine = Assert.Single(report.Lines,
+            l => l.Source == "جلسة موظف — تحصيل");
+        Assert.Equal(0m, collectionLine.MeterUnits);
+        Assert.Equal(350m, report.MeterUnitsTotal);
+
+        // المستهلك يشملها مع تمييز مصدرها، قبل الاعتماد.
         var meter = Assert.Single(report.Meters, m => m.AssetId == assetId);
         Assert.Equal(350m, meter.Consumed);
         Assert.Equal(350m, meter.EmployeeSessionUnits);
@@ -97,6 +108,12 @@ public sealed partial class EmployeeSessionTests
 
         await CloseShiftAsync(f);
         await _db.TreasuryService().ReviewShiftAsync(actor, f.ShiftId);
+
+        // اللقطة المجمدة بعد الإغلاق والاعتماد تحمل البلصات وإجماليها كما هي.
+        var frozen = await _db.TreasuryService().GetShiftReportAsync(actor, f.ShiftId);
+        Assert.Equal(350m, Assert.Single(frozen.Lines,
+            l => l.Source == "جلسة موظف — إيراد").MeterUnits);
+        Assert.Equal(350m, frozen.MeterUnitsTotal);
 
         // بعد الاعتماد: قراءة مرتبطة بالجلسة وقيمة حالية محدثة في إدارة الأجهزة.
         Assert.Equal(350m, await CurrentMeterAsync(assetId));

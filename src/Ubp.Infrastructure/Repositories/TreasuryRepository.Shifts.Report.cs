@@ -368,11 +368,14 @@ public sealed partial class TreasuryRepository
             ), employee_sessions_rows AS (
                 -- جلسة الموظف (0280): سطر إيراد + سطر تحصيل على حساب الموظف، كل سطر مستقل،
                 -- والتحصيل هنا ليس نقدية ولا يمس أي خزينة — يُضاف لإجمالي تحصيلات الشفت فقط.
+                -- عدد البلصات واسم الجهاز على سطر الإيراد وحده (مثل تنفيذ العميل) حتى
+                -- يظهرا في العمود ويدخلا إجمالي البلصات مرة واحدة لا مرتين.
                 SELECT COALESCE(c.name_ar, '—') AS CustomerName,
                        NULL::varchar AS TreasuryType, NULL::varchar AS TreasuryCode,
                        NULL::varchar AS TreasuryName,
                        0::numeric AS Collected, es.net_amount AS Revenue,
-                       es.quantity AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
+                       es.quantity AS Quantity, es.meter_units AS MeterUnits,
+                       fa.name_ar AS DeviceName,
                        CASE WHEN emp.is_senior_management AND NOT @canViewSenior
                             THEN 'موظف إدارة عليا' ELSE es.employee_name END AS EmployeeName,
                        es.item_name AS ItemName,
@@ -384,6 +387,7 @@ public sealed partial class TreasuryRepository
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
                 LEFT JOIN employees emp ON emp.id = es.employee_id
+                LEFT JOIN fixed_assets fa ON fa.id = es.metered_asset_id
                 WHERE es.branch_id = @branchId AND es.status <> 'cancelled'
                   AND (es.shift_id = @shiftId
                        OR (es.shift_id IS NULL AND es.created_at >= @openedAt
