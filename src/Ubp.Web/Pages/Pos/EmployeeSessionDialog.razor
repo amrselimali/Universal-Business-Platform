@@ -37,7 +37,7 @@
                 @if (MeterCandidates.Count > 0)
                 {
                     <MudSelect T="Guid?" @bind-Value="_meterAssetId" Clearable="true"
-                               Required="true" Label="@T.T("execution.meter_asset")"
+                               Required="true" Label="@T.T("pos.employee_session_laser_device")"
                                Variant="Variant.Outlined" Margin="Margin.Dense">
                         @foreach (var asset in MeterCandidates)
                         {
@@ -54,7 +54,7 @@
                     </MudAlert>
                 }
                 <MudNumericField T="decimal" @bind-Value="_meterUnits"
-                                 Label="@T.T("pos.meter_units")"
+                                 Label="@T.T("pos.employee_session_pulses")"
                                  Min="0.01m" Format="N2" Variant="Variant.Outlined"
                                  Margin="Margin.Dense" Required="true" />
                 @if (SelectedMeterAsset is not null)

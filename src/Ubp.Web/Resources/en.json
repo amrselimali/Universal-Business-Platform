@@ -790,6 +790,8 @@
   "pos.employee_sessions_total": "Employee sessions total",
   "pos.employee_session_on_account": "On the employee account",
   "pos.meter_units": "Meter units",
+  "pos.employee_session_pulses": "Pulse count",
+  "pos.employee_session_laser_device": "Laser device",
   "pos.register_session": "Register session",
   "pos.session_registered": "Employee session registered",
   "pos.collect_title": "Collect reserved services value",

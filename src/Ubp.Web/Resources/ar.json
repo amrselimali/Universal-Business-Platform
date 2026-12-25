@@ -790,6 +790,8 @@
   "pos.employee_sessions_total": "إجمالي جلسات الموظفين",
   "pos.employee_session_on_account": "على حساب الموظف",
   "pos.meter_units": "وحدات العداد",
+  "pos.employee_session_pulses": "عدد البلصات",
+  "pos.employee_session_laser_device": "جهاز الليزر",
   "pos.register_session": "تسجيل الجلسة",
   "pos.session_registered": "تم تسجيل جلسة الموظف",
   "pos.collect_title": "تحصيل قيمة الخدمات المحجوزة",
