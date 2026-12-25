@@ -89,7 +89,10 @@ public sealed partial class PartnerRepository
             var total = balance.TotalAmount;
             // المسدد بدقة قرشين حتى لا تمنع كسور سعر الوحدة إدخال قيمة الإجمالي الظاهرة.
             var paid = Math.Round(balance.PaidAmount, 2, MidpointRounding.AwayFromZero);
-            if (paid < 0 || paid > total)
+            var executedDue = Math.Round(balance.ExecutedDueAmount, 2,
+                MidpointRounding.AwayFromZero);
+            if (paid < 0 || paid > total || executedDue < 0 ||
+                (executedDue > 0 && paid > 0))
                 throw new ValidationAppException("validation.paid_exceeds_total");
 
             var bookingId = Guid.CreateVersion7();
@@ -99,11 +102,12 @@ public sealed partial class PartnerRepository
                 """, new { branchId, docDate }, tx, cancellationToken: ct));
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO bookings (id, branch_id, doc_no, booking_date, status, customer_id,
-                    source, total_amount, deposit_amount, notes, is_opening_balance, created_by)
+                    source, total_amount, deposit_amount, opening_executed_due_amount,
+                    notes, is_opening_balance, created_by)
                 VALUES (@bookingId, @branchId, @docNo, @docDate, 'confirmed', @customerId,
-                        'opening', @total, @paid, @notes, true, @userId)
+                        'opening', @total, @paid, @executedDue, @notes, true, @userId)
                 """, new { bookingId, branchId, docNo, docDate, customerId, total,
-                    paid, notes = OpeningBalanceNote, userId }, tx,
+                    paid, executedDue, notes = OpeningBalanceNote, userId }, tx,
                 cancellationToken: ct));
 
             await connection.ExecuteAsync(new CommandDefinition("""
@@ -118,7 +122,8 @@ public sealed partial class PartnerRepository
             {
                 BookingId = bookingId, DocNo = docNo, ServiceId = balance.ServiceId,
                 Quantity = balance.Quantity, UnitPrice = balance.UnitPrice,
-                TotalAmount = total, PaidAmount = balance.PaidAmount
+                TotalAmount = total, PaidAmount = balance.PaidAmount,
+                ExecutedDueAmount = executedDue
             });
         }
 

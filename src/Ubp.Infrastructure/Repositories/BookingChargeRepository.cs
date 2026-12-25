@@ -62,6 +62,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         public decimal PaidLines { get; set; }
         public decimal TransferOutValue { get; set; }
         public decimal ExecutedValue { get; set; }
+        public decimal ExecutedDueAmount { get; set; }
     }
 
     private sealed record ResolvedDebit(Guid AccountId, string? AccountName,
@@ -131,7 +132,8 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
     {
         var paid = Math.Round(booking.DepositAmount + booking.PaidLines, 2,
             MidpointRounding.AwayFromZero);
-        var remaining = Math.Round(booking.TotalAmount - booking.DepositAmount
+        var remaining = Math.Round(booking.TotalAmount + booking.ExecutedDueAmount
+                                   - booking.DepositAmount
                                    - booking.PaidLines - booking.SettledAmount
                                    - booking.TransferOutValue, 2,
             MidpointRounding.AwayFromZero);
@@ -156,6 +158,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
             SELECT b.id AS Id, b.customer_id AS CustomerId, b.doc_no AS DocNo,
                    c.name_ar AS CustomerName, b.total_amount AS TotalAmount,
                    b.deposit_amount AS DepositAmount, b.settled_amount AS SettledAmount,
+                   b.opening_executed_due_amount AS ExecutedDueAmount,
                    COALESCE((SELECT SUM(bp.amount) FROM booking_payments bp
                              WHERE bp.booking_id = b.id
                                AND (@excludeChargeId::uuid IS NULL

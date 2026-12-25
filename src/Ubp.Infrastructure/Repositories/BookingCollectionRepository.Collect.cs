@@ -102,6 +102,7 @@ public sealed partial class BookingCollectionRepository
         var ids = lines.Select(l => l.BookingId).ToArray();
         var bookings = (await connection.QueryAsync<LockedBooking>(new CommandDefinition("""
             SELECT b.id AS Id, b.total_amount AS TotalAmount, b.deposit_amount AS DepositAmount,
+                   b.opening_executed_due_amount AS ExecutedDueAmount,
                    b.settled_amount AS SettledAmount,
                    COALESCE((SELECT SUM(bp.amount) FROM booking_payments bp
                              WHERE bp.booking_id = b.id), 0)
@@ -131,7 +132,8 @@ public sealed partial class BookingCollectionRepository
         {
             var booking = bookings[line.BookingId];
             // معادلة المتبقي الموحدة — 0315 (PaidAmount هنا صافي شامل التحويلات).
-            var remaining = Math.Max(booking.TotalAmount - booking.DepositAmount -
+            var remaining = Math.Max(booking.TotalAmount + booking.ExecutedDueAmount
+                                     - booking.DepositAmount -
                                      booking.PaidAmount - booking.SettledAmount -
                                      booking.TransferOutValue, 0);
             if (line.Amount > remaining)

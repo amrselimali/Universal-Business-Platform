@@ -107,7 +107,8 @@ public sealed partial class PosRepository
                    b.total_amount AS BookingTotal,
                    (b.created_at >= @createdAt) AS IsSale,
                    -- المتبقي بعد هذا الإيصال: يخصم دفعات هذا الإيصال والإيصالات الأسبق في نفس العملية.
-                   GREATEST(b.total_amount - b.deposit_amount
+                   GREATEST(b.total_amount + b.opening_executed_due_amount
+                       - b.deposit_amount
                        - COALESCE(bal.transferred_in_amount, 0)
                        + COALESCE(bal.transferred_out_amount, 0)
                        - b.settled_amount - COALESCE(bal.transfer_out_value, 0)

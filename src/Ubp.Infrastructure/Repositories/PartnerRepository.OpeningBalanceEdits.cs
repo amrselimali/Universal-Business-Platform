@@ -26,6 +26,7 @@ public sealed partial class PartnerRepository
         public decimal Quantity { get; set; }
         public decimal UnitPrice { get; set; }
         public decimal PaidAmount { get; set; }
+        public decimal ExecutedDueAmount { get; set; }
         /// <summary>إجمالي الحجز كاملًا (كل بنوده) — أساس حد المسدد في الحجز متعدد البنود.</summary>
         public decimal BookingTotal { get; set; }
         public decimal DeliveredQty { get; set; }
@@ -53,7 +54,9 @@ public sealed partial class PartnerRepository
                b.doc_no AS DocNo, b.booking_date AS BookingDate, b.status AS Status,
                l.item_id AS ServiceId, i.code AS ServiceCode, i.name_ar AS ServiceName,
                l.quantity AS Quantity, l.unit_price AS UnitPrice,
-               b.deposit_amount AS PaidAmount, b.total_amount AS BookingTotal,
+               b.deposit_amount AS PaidAmount,
+               b.opening_executed_due_amount AS ExecutedDueAmount,
+               b.total_amount AS BookingTotal,
                l.delivered_qty AS DeliveredQty, l.invoiced_qty AS InvoicedQty,
                l.transferred_qty AS TransferredQty, l.settled_qty AS SettledQty,
                (SELECT count(*)::int FROM booking_payments p WHERE p.booking_id = b.id)
@@ -113,6 +116,7 @@ public sealed partial class PartnerRepository
         DocNo = row.DocNo, BookingDate = row.BookingDate, Status = row.Status,
         ServiceId = row.ServiceId, ServiceCode = row.ServiceCode, ServiceName = row.ServiceName,
         Quantity = row.Quantity, UnitPrice = row.UnitPrice, PaidAmount = row.PaidAmount,
+        ExecutedDueAmount = row.ExecutedDueAmount,
         BookingTotal = row.BookingTotal,
         DeliveredQty = row.DeliveredQty, InvoicedQty = row.InvoicedQty,
         TransferredQty = row.TransferredQty, SettledQty = row.SettledQty,

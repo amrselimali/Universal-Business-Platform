@@ -65,6 +65,9 @@ public partial class PartnerOpeningBalancesDialog
         /// <summary>المسدد الداخلي المشتق من المستحق، لا يظهر في الشاشة.</summary>
         public decimal PaidAmount =>
             PartnerOpeningBalanceRules.PaidFromDue(Quantity, UnitPrice, DueAmount);
+        /// <summary>المنفذ غير المسدد المخفي المشتق من تجاوز المستحق، لا يظهر في الشاشة.</summary>
+        public decimal ExecutedDueAmount =>
+            PartnerOpeningBalanceRules.ExecutedDueFromDue(Quantity, UnitPrice, DueAmount);
         /// <summary>أدنى مستحق للبند المقفل: إجماليه ناقص أقصى مسدد مسموح (الإيصالات).</summary>
         public decimal MinDue => IsLocked ? Math.Max(Total - MaxPaidAmount, 0) : 0;
     }
@@ -91,7 +94,8 @@ public partial class PartnerOpeningBalancesDialog
                     },
                     Quantity = line.Quantity, UnitPrice = line.UnitPrice,
                     DueAmount = Math.Max(Math.Round(line.Quantity * line.UnitPrice, 2,
-                        MidpointRounding.AwayFromZero) - line.PaidAmount, 0)
+                        MidpointRounding.AwayFromZero) + line.ExecutedDueAmount
+                        - line.PaidAmount, 0)
                 });
             }
             _oldTotal = lines.Sum(l => l.TotalAmount);
@@ -155,10 +159,9 @@ public partial class PartnerOpeningBalancesDialog
             }
             if (row.IsLocked)
             {
-                // بند مستخدم: يُرسل المستحق فقط، بين حد أدنى تفرضه الإيصالات والإجمالي،
-                // مع التسامح مع فروق الكسور ≤ 0.001 (3 علامات عشرية) — 0220.
-                if (row.DueAmount < row.MinDue - PartnerOpeningBalanceRules.Tolerance ||
-                    row.DueAmount - row.Total > PartnerOpeningBalanceRules.Tolerance)
+                // بند مستخدم: يُرسل المستحق فقط بحد أدنى تفرضه الإيصالات، وبلا سقف
+                // إجمالي — التجاوز منفذ غير مسدد مخفي، مع تسامح الكسور ≤ 0.001.
+                if (row.DueAmount < row.MinDue - PartnerOpeningBalanceRules.Tolerance)
                 {
                     Snackbar.Add($"{prefix}: {T.T("validation.due_exceeds_total")}",
                         Severity.Warning);
@@ -179,7 +182,7 @@ public partial class PartnerOpeningBalancesDialog
             {
                 BookingLineId = row.BookingLineId, ServiceId = row.Service.Id,
                 Quantity = row.Quantity, UnitPrice = row.UnitPrice,
-                PaidAmount = row.PaidAmount
+                PaidAmount = row.PaidAmount, ExecutedDueAmount = row.ExecutedDueAmount
             });
         }
 

@@ -34,6 +34,7 @@ public sealed partial class BookingCollectionRepository : IBookingCollectionRepo
         public decimal PaidAmount { get; set; }
         public decimal SettledAmount { get; set; }
         public decimal TransferOutValue { get; set; }
+        public decimal ExecutedDueAmount { get; set; }
     }
 
     private readonly IDbConnectionFactory _factory;

@@ -58,6 +58,9 @@ public partial class PartnerDialog
         public decimal Total => Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
         /// <summary>المسدد الداخلي المشتق من المستحق، لا يظهر في الشاشة.</summary>
         public decimal Paid => PartnerOpeningBalanceRules.PaidFromDue(Quantity, UnitPrice, DueAmount);
+        /// <summary>المنفذ غير المسدد المخفي المشتق من تجاوز المستحق، لا يظهر في الشاشة.</summary>
+        public decimal ExecutedDue =>
+            PartnerOpeningBalanceRules.ExecutedDueFromDue(Quantity, UnitPrice, DueAmount);
     }
 
     /// <summary>كود العميل يُولَّد آليًا لكل فرع (بداية من 1) ولا يُعدَّل.</summary>
@@ -302,7 +305,8 @@ public partial class PartnerDialog
                 ? _balances.Select(r => new ServiceOpeningBalanceInput
                 {
                     ServiceId = r.Service!.Id, Quantity = r.Quantity,
-                    UnitPrice = r.UnitPrice, PaidAmount = r.Paid
+                    UnitPrice = r.UnitPrice, PaidAmount = r.Paid,
+                    ExecutedDueAmount = r.ExecutedDue
                 }).ToList()
                 : new List<ServiceOpeningBalanceInput>();
             var saved = Model is null

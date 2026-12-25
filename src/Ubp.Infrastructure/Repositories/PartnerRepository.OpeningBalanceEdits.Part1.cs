@@ -92,13 +92,17 @@ public sealed partial class PartnerRepository
             var total = RoundAmount(line.Quantity * unitPrice);
             // المسدد يُحسب بدقة قرشين: كسور سعر الوحدة لا تمنع إدخال قيمة الإجمالي الظاهرة.
             var paid = RoundAmount(line.PaidAmount);
+            var executedDue = RoundAmount(line.ExecutedDueAmount);
+            if (executedDue < 0 || (executedDue > 0 && paid > 0))
+                throw new ValidationAppException("validation.paid_exceeds_total");
             if (current is not null)
             {
                 var quantityChanged = line.Quantity != current.Quantity;
                 var priceChanged = unitPrice != current.UnitPrice;
                 var totalChanged = total != RoundAmount(current.Quantity * current.UnitPrice);
                 var structureChanged = quantityChanged || priceChanged || totalChanged;
-                var paidChanged = paid != current.PaidAmount;
+                var paidChanged = paid != current.PaidAmount ||
+                    executedDue != current.ExecutedDueAmount;
                 var structuralLock = OpeningBalanceLockReason(current);
 
                 // الكمية/السعر/الخدمة مقفولة بعد الاستخدام، أما المسدد فيبقى قابلًا للتعديل
@@ -137,19 +141,25 @@ public sealed partial class PartnerRepository
 
                         await connection.ExecuteAsync(new CommandDefinition("""
                             UPDATE bookings
-                               SET total_amount = @total, deposit_amount = @paid, updated_by = @userId
+                               SET total_amount = @total, deposit_amount = @paid,
+                                   opening_executed_due_amount = @executedDue,
+                                   updated_by = @userId
                              WHERE id = @bookingId
-                            """, new { total, paid, userId, bookingId = current.BookingId },
+                            """, new { total, paid, executedDue, userId,
+                                bookingId = current.BookingId },
                             tx, cancellationToken: ct));
                     }
                     else
                     {
-                        // تعديل المسدد فقط: لا لمس للكميات ولا للحركات اللاحقة.
+                        // تعديل المسدد/المنفذ غير المسدد فقط: لا لمس للكميات ولا للحركات.
                         await connection.ExecuteAsync(new CommandDefinition("""
                             UPDATE bookings
-                               SET deposit_amount = @paid, updated_by = @userId
+                               SET deposit_amount = @paid,
+                                   opening_executed_due_amount = @executedDue,
+                                   updated_by = @userId
                              WHERE id = @bookingId
-                            """, new { paid, userId, bookingId = current.BookingId },
+                            """, new { paid, executedDue, userId,
+                                bookingId = current.BookingId },
                             tx, cancellationToken: ct));
                     }
 
@@ -191,11 +201,12 @@ public sealed partial class PartnerRepository
                     """, new { branchId, docDate }, tx, cancellationToken: ct));
                 await connection.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO bookings (id, branch_id, doc_no, booking_date, status, customer_id,
-                        source, total_amount, deposit_amount, notes, is_opening_balance, created_by)
+                        source, total_amount, deposit_amount, opening_executed_due_amount,
+                        notes, is_opening_balance, created_by)
                     VALUES (@bookingId, @branchId, @docNo, @docDate, 'confirmed', @customerId,
-                            'opening', @total, @paid, @notes, true, @userId)
+                            'opening', @total, @paid, @executedDue, @notes, true, @userId)
                     """, new { bookingId, branchId, docNo, docDate, customerId, total,
-                        paid, notes = OpeningBalanceNote, userId },
+                        paid, executedDue, notes = OpeningBalanceNote, userId },
                     tx, cancellationToken: ct));
                 await connection.ExecuteAsync(new CommandDefinition("""
                     INSERT INTO booking_lines (booking_id, line_no, item_id, unit_id, warehouse_id,

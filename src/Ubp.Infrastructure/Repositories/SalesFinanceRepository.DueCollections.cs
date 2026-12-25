@@ -37,6 +37,7 @@ public sealed partial class SalesFinanceRepository
                              WHERE source_booking_id = b.id AND status = 'active'), 0)
                        AS transfer_out_value,
                    b.settled_amount,
+                   b.opening_executed_due_amount AS executed_due_amount,
                    COALESCE((SELECT SUM(amount)
                              FROM external_doctor_booking_closures
                              WHERE booking_id = b.id), 0) AS non_due_amount
@@ -104,7 +105,7 @@ public sealed partial class SalesFinanceRepository
     // أو أي متبقي مستحق بعد المدفوع والتسوية.
     private const string DueCollectionsCriterion = """
         WHERE CASE WHEN @anyRemaining
-                   THEN GREATEST(b.total_amount - paid.paid_amount
+                   THEN GREATEST(b.total_amount + paid.executed_due_amount - paid.paid_amount
                                  - paid.settled_amount - paid.non_due_amount
                                  - paid.transfer_out_value, 0) > 0
                    ELSE bc.executed_value > paid.paid_amount + paid.settled_amount
@@ -116,9 +117,9 @@ public sealed partial class SalesFinanceRepository
                bc.executed_value AS CumulativeExecutedValue,
                b.total_amount AS BookingTotal,
                paid.paid_amount AS PaidAmount,
-               GREATEST(bc.executed_value - paid.paid_amount
+               GREATEST(bc.executed_value + paid.executed_due_amount - paid.paid_amount
                         - paid.settled_amount - paid.non_due_amount, 0) AS DueForExecuted,
-               GREATEST(b.total_amount - paid.paid_amount
+               GREATEST(b.total_amount + paid.executed_due_amount - paid.paid_amount
                         - paid.settled_amount - paid.non_due_amount
                         - paid.transfer_out_value, 0) AS RemainingDue
         """;
@@ -152,7 +153,7 @@ public sealed partial class SalesFinanceRepository
                      c.name_ar, i.name_ar, b.booking_date, l.unit_price,
                      bc.executed_value, cum.sessions_since_purchase,
                      b.total_amount, paid.paid_amount, paid.settled_amount, paid.non_due_amount,
-                     paid.transfer_out_value
+                     paid.transfer_out_value, paid.executed_due_amount
             ORDER BY ExecutionDate, CustomerName, BookingNo
             LIMIT 501
             """

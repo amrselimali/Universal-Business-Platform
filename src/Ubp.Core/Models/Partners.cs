@@ -132,25 +132,30 @@ public static class PartnerOpeningBalanceRules
     }
 
     /// <summary>
-    /// إدخال الرصيد الافتتاحي بالمبلغ المستحق على العميل مباشرة: المستحق بين صفر
-    /// والإجمالي، والمسدد الداخلي (deposit_amount) يُشتق منه حتى لا يتغير منطق
-    /// التحصيل والخدمات المحجوزة.
+    /// إدخال الرصيد الافتتاحي بالمبلغ المستحق على العميل مباشرة. المستحق قد يتجاوز
+    /// إجمالي قيمة الكمية المتبقية حين نُفّذ جزء قبل النظام ولم يُسدد ثمنه؛ الفرق
+    /// «منفذ غير مسدد» مخفي بمعادلة مثل المسدد المخفي، ولا يظهر في أي شاشة.
     /// </summary>
     public static string? ValidateDueLine(decimal quantity, decimal unitPrice, decimal dueAmount)
     {
         if (quantity <= 0) return "validation.quantity_invalid";
         if (unitPrice < 0) return "validation.price_invalid";
-        var total = Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
-        if (dueAmount < 0 || dueAmount - total > Tolerance)
-            return "validation.due_exceeds_total";
+        if (dueAmount < 0) return "validation.due_exceeds_total";
         return null;
     }
 
-    /// <summary>المسدد الداخلي المشتق من المستحق المدخل: الإجمالي ناقص المستحق.</summary>
+    /// <summary>المسدد الداخلي المشتق من المستحق المدخل: الإجمالي ناقص المستحق، بصفر عند التجاوز.</summary>
     public static decimal PaidFromDue(decimal quantity, decimal unitPrice, decimal dueAmount)
     {
         var total = Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
         return Math.Max(Math.Round(total - dueAmount, 2, MidpointRounding.AwayFromZero), 0);
+    }
+
+    /// <summary>المنفذ غير المسدد المخفي المشتق: المستحق ناقص الإجمالي، بصفر دون التجاوز.</summary>
+    public static decimal ExecutedDueFromDue(decimal quantity, decimal unitPrice, decimal dueAmount)
+    {
+        var total = Math.Round(quantity * unitPrice, 2, MidpointRounding.AwayFromZero);
+        return Math.Max(Math.Round(dueAmount - total, 2, MidpointRounding.AwayFromZero), 0);
     }
 }
 
@@ -160,8 +165,10 @@ public sealed class ServiceOpeningBalanceInput
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal PaidAmount { get; set; }
+    /// <summary>منفذ غير مسدد مخفي مشتق من تجاوز المستحق للإجمالي — لا يظهر في الشاشة.</summary>
+    public decimal ExecutedDueAmount { get; set; }
     public decimal TotalAmount => Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
-    public decimal RemainingAmount => Math.Max(TotalAmount - PaidAmount, 0);
+    public decimal RemainingAmount => Math.Max(TotalAmount + ExecutedDueAmount - PaidAmount, 0);
 }
 
 /// <summary>نتيجة تكويد عميل مع أرصدة افتتاحية: العميل والحجوزات المنشأة لسجل المراجعة.</summary>
@@ -181,6 +188,7 @@ public sealed class PartnerOpeningBalanceBooking
     public decimal UnitPrice { get; set; }
     public decimal TotalAmount { get; set; }
     public decimal PaidAmount { get; set; }
+    public decimal ExecutedDueAmount { get; set; }
 }
 
 public sealed class PartnerCategory
@@ -223,6 +231,8 @@ public sealed class PartnerOpeningBalanceLine
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal PaidAmount { get; set; }
+    /// <summary>منفذ غير مسدد مخفي على الحجز — يُعاد به المستحق كما أُدخل عند فتح التعديل.</summary>
+    public decimal ExecutedDueAmount { get; set; }
     public decimal DeliveredQty { get; set; }
     public decimal InvoicedQty { get; set; }
     public decimal TransferredQty { get; set; }
@@ -235,7 +245,7 @@ public sealed class PartnerOpeningBalanceLine
     public decimal ReceiptsAmount { get; set; }
 
     public decimal TotalAmount => Math.Round(Quantity * UnitPrice, 2, MidpointRounding.AwayFromZero);
-    public decimal RemainingAmount => Math.Max(TotalAmount - PaidAmount, 0);
+    public decimal RemainingAmount => Math.Max(TotalAmount + ExecutedDueAmount - PaidAmount, 0);
 
     /// <summary>إجمالي الحجز كاملًا (كل بنوده) — حد المسدد في الحجز متعدد البنود.</summary>
     public decimal BookingTotal { get; set; }
@@ -267,6 +277,8 @@ public sealed class PartnerOpeningBalanceEditLine
     public decimal Quantity { get; set; }
     public decimal UnitPrice { get; set; }
     public decimal PaidAmount { get; set; }
+    /// <summary>منفذ غير مسدد مخفي مشتق من المستحق — لا يظهر في الشاشة.</summary>
+    public decimal ExecutedDueAmount { get; set; }
 }
 
 /// <summary>تغيّر مسجَّل في المراجعة لكل بند رصيد افتتاحي بعد الحفظ.</summary>

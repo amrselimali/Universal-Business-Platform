@@ -42,7 +42,7 @@ public sealed partial class PartnerService
                 {
                     CustomerId = result.Partner.Id, booking.DocNo, booking.ServiceId,
                     booking.Quantity, booking.UnitPrice, booking.TotalAmount, booking.PaidAmount,
-                    Remaining = Math.Max(booking.TotalAmount - booking.PaidAmount, 0),
+                    Remaining = Math.Max(booking.TotalAmount + booking.ExecutedDueAmount - booking.PaidAmount, 0),
                     Source = "opening_balance"
                 }, ct);
 
@@ -54,7 +54,7 @@ public sealed partial class PartnerService
                 {
                     b.BookingId, b.DocNo, b.ServiceId, b.Quantity, b.UnitPrice,
                     b.TotalAmount, b.PaidAmount,
-                    Remaining = Math.Max(b.TotalAmount - b.PaidAmount, 0)
+                    Remaining = Math.Max(b.TotalAmount + b.ExecutedDueAmount - b.PaidAmount, 0)
                 }).ToArray()
             }, ct);
 
@@ -108,6 +108,10 @@ public sealed partial class PartnerService
                 if (line.PaidAmount < 0)
                     throw new ValidationAppException("validation.paid_exceeds_total");
             }
+            // المنفذ غير المسدد المخفي لا يجتمع مع مسدد: أحدهما صفر دائمًا بالمعادلة.
+            if (line.ExecutedDueAmount < 0 ||
+                (line.ExecutedDueAmount > 0 && line.PaidAmount > 0))
+                throw new ValidationAppException("validation.paid_exceeds_total");
             if (line.BookingLineId is null && line.ServiceId is null)
                 throw new ValidationAppException("validation.required_fields");
         }
