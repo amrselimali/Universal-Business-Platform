@@ -154,6 +154,11 @@ public sealed class FacebookCustomerService
             throw new ValidationAppException("validation.name_required");
         if (input.Phone.Length == 0)
             throw new ValidationAppException("validation.customer_phone_required");
+        // «رد العميل» إجباري إنشاءً وتحديثًا؛ السطور القائمة برد فارغ لا تتأثر
+        // ولا تُحذف، لكن أي تحديث جديد لها يلزمه رد. التكويد لا يمر هنا.
+        if (input.Notes is null)
+            throw new ValidationAppException(
+                "validation.facebook_customer_reply_required");
         if (input.BranchId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         // «تم التكويد» لا تُختار يدويًا أبدًا.

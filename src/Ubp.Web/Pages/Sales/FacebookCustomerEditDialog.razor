@@ -37,7 +37,8 @@
                     </MudSelect>
                 }
                 <MudTextField @bind-Value="_notes" Label="@T.T("sales.facebook_notes")"
-                              Variant="Variant.Outlined" MaxLength="1000" />
+                              Variant="Variant.Outlined" MaxLength="1000" Required="true"
+                              RequiredError="@T.T("validation.facebook_customer_reply_required")" />
             </div>
         </MudForm>
     </DialogContent>

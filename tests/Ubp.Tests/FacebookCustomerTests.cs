@@ -184,6 +184,52 @@ public sealed class FacebookCustomerTests : IClassFixture<TestDb>
     }
 
     [Fact]
+    public async Task Customer_reply_is_required_on_create_and_update()
+    {
+        var actor = await _db.AdminActorAsync();
+        var branch = await _db.CreateBranchAsync("FB-B-5", "فرع فيس بوك 5");
+        var svc = Service();
+
+        // إنشاء برد فارغ أو مسافات فقط يُرفض من الخادم.
+        foreach (var empty in new string?[] { null, "", "   " })
+        {
+            var ex = await Assert.ThrowsAsync<ValidationAppException>(() =>
+                svc.RegisterAsync(actor,
+                    Input(branch, "عميلة بلا رد", "01090000006", notes: empty)));
+            Assert.Equal("validation.facebook_customer_reply_required", ex.Code);
+        }
+        Assert.Empty((await svc.ListAsync(actor,
+            new FacebookCustomerFilter { Phone = "01090000006" },
+            new PageRequest())).Items);
+
+        // رد مكتوب يُقبل، وتحديثه بفارغ/مسافات يُرفض إنشاءً متكررًا وتعديلًا.
+        var row = (await svc.RegisterAsync(actor,
+            Input(branch, "عميلة برد", "01090000006", notes: "مهتمة بالعرض"))).Row;
+        Assert.Equal("مهتمة بالعرض", row.Notes);
+        foreach (var empty in new string?[] { null, "   " })
+        {
+            var reRegister = await Assert.ThrowsAsync<ValidationAppException>(() =>
+                svc.RegisterAsync(actor,
+                    Input(branch, "عميلة برد", "01090000006", notes: empty)));
+            Assert.Equal("validation.facebook_customer_reply_required",
+                reRegister.Code);
+            var update = await Assert.ThrowsAsync<ValidationAppException>(() =>
+                svc.UpdateAsync(actor, row.Id, row.Version,
+                    Input(branch, "عميلة برد", "01090000006", notes: empty)));
+            Assert.Equal("validation.facebook_customer_reply_required", update.Code);
+        }
+        var kept = Assert.Single((await svc.ListAsync(actor,
+            new FacebookCustomerFilter { Phone = "01090000006" },
+            new PageRequest())).Items);
+        Assert.Equal("مهتمة بالعرض", kept.Notes);
+
+        // تحديث برد مكتوب يُقبل.
+        var updated = await svc.UpdateAsync(actor, row.Id, row.Version,
+            Input(branch, "عميلة برد", "01090000006", notes: "طلبت موعدًا"));
+        Assert.Equal("طلبت موعدًا", updated.Notes);
+    }
+
+    [Fact]
     public void Permission_is_alias_of_bookings_and_followups_no_new_grant()
     {
         // الشاشة مسجلة للتنقل تحت متابعات العملاء، وصلاحيتها alias الحاليتين.

@@ -445,6 +445,7 @@
   "validation.facebook_customer_already_converted": "Customer is already converted to a regular customer",
   "validation.facebook_customer_phone_duplicate": "Phone number is already registered for another Facebook customer",
   "validation.facebook_customer_status": "Follow-up status must be interested or closed",
+  "validation.facebook_customer_reply_required": "Customer reply is required",
   "validation.whatsapp_credentials_required": "Phone Number ID and Access Token are required when enabled",
   "validation.whatsapp_api_url_invalid": "Invalid API URL",
   "branches.title": "Branches",

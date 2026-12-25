@@ -445,6 +445,7 @@
   "validation.facebook_customer_already_converted": "العميل مكوَّد من قبل كعميل عادي",
   "validation.facebook_customer_phone_duplicate": "رقم التليفون مسجل من قبل لعميل فيس بوك آخر",
   "validation.facebook_customer_status": "حالة المتابعة يجب أن تكون مهتم أو مغلق",
+  "validation.facebook_customer_reply_required": "رد العميل إجباري",
   "validation.whatsapp_credentials_required": "عند التفعيل يجب إدخال Phone Number ID و Access Token",
   "validation.whatsapp_api_url_invalid": "عنوان API غير صالح",
   "branches.title": "الفروع",

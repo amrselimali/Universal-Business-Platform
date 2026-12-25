@@ -93,6 +93,12 @@ public partial class FacebookCustomers
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
             return;
         }
+        if (string.IsNullOrWhiteSpace(_addNotes))
+        {
+            Snackbar.Add(T.T("validation.facebook_customer_reply_required"),
+                Severity.Warning);
+            return;
+        }
         _addBusy = true;
         try
         {
