@@ -19,8 +19,8 @@ public sealed partial class BranchRepository
     public async Task<Branch> CreateAsync(BranchInput input, CancellationToken ct = default)
     {
         const string sql = """
-            INSERT INTO branches (code, name_ar, name_en, address, phone, is_active, require_confirmed_booking_for_execution, require_next_day_schedule_before_shift_close, require_counted_cash_and_meter_reading_before_shift_close, custom_fields)
-            VALUES (@Code, @NameAr, @NameEn, @Address, @Phone, @IsActive, @RequireConfirmedBookingForExecution, @RequireNextDayScheduleBeforeShiftClose, @RequireCountedCashAndMeterReadingBeforeShiftClose, CAST(@CustomFields AS jsonb))
+            INSERT INTO branches (code, name_ar, name_en, address, phone, is_active, require_confirmed_booking_for_execution, require_next_day_schedule_before_shift_close, require_next_day_schedule_in_evening_shift_only, require_counted_cash_and_meter_reading_before_shift_close, custom_fields)
+            VALUES (@Code, @NameAr, @NameEn, @Address, @Phone, @IsActive, @RequireConfirmedBookingForExecution, @RequireNextDayScheduleBeforeShiftClose, @RequireNextDayScheduleInEveningShiftOnly, @RequireCountedCashAndMeterReadingBeforeShiftClose, CAST(@CustomFields AS jsonb))
             RETURNING id
             """;
         await using var connection = await _factory.OpenAsync(ct);
@@ -29,6 +29,7 @@ public sealed partial class BranchRepository
             input.Code, input.NameAr, input.NameEn, input.Address, input.Phone, input.IsActive,
             input.RequireConfirmedBookingForExecution,
             input.RequireNextDayScheduleBeforeShiftClose,
+            input.RequireNextDayScheduleInEveningShiftOnly,
             input.RequireCountedCashAndMeterReadingBeforeShiftClose,
             CustomFields = JsonSerializer.Serialize(input.CustomFields)
         }, cancellationToken: ct));
@@ -43,6 +44,7 @@ public sealed partial class BranchRepository
                 phone = @Phone, is_active = @IsActive,
                 require_confirmed_booking_for_execution = @RequireConfirmedBookingForExecution,
                 require_next_day_schedule_before_shift_close = @RequireNextDayScheduleBeforeShiftClose,
+                require_next_day_schedule_in_evening_shift_only = @RequireNextDayScheduleInEveningShiftOnly,
                 require_counted_cash_and_meter_reading_before_shift_close = @RequireCountedCashAndMeterReadingBeforeShiftClose,
                 custom_fields = CAST(@CustomFields AS jsonb)
             WHERE id = @id AND version = @version
@@ -54,6 +56,7 @@ public sealed partial class BranchRepository
             id, version, input.Code, input.NameAr, input.NameEn, input.Address, input.Phone,
             input.IsActive, input.RequireConfirmedBookingForExecution,
             input.RequireNextDayScheduleBeforeShiftClose,
+            input.RequireNextDayScheduleInEveningShiftOnly,
             input.RequireCountedCashAndMeterReadingBeforeShiftClose,
             CustomFields = JsonSerializer.Serialize(input.CustomFields)
         }, cancellationToken: ct));
@@ -93,6 +96,7 @@ public sealed partial class BranchRepository
         Address = row.Address, Phone = row.Phone, IsActive = row.IsActive,
         RequireConfirmedBookingForExecution = row.RequireConfirmedBookingForExecution,
         RequireNextDayScheduleBeforeShiftClose = row.RequireNextDayScheduleBeforeShiftClose,
+        RequireNextDayScheduleInEveningShiftOnly = row.RequireNextDayScheduleInEveningShiftOnly,
         RequireCountedCashAndMeterReadingBeforeShiftClose = row.RequireCountedCashAndMeterReadingBeforeShiftClose,
         CustomFields = string.IsNullOrWhiteSpace(row.CustomFieldsJson)
             ? new() : JsonSerializer.Deserialize<Dictionary<string, object?>>(row.CustomFieldsJson) ?? new(),
@@ -110,6 +114,7 @@ public sealed partial class BranchRepository
         public bool IsActive { get; set; }
         public bool RequireConfirmedBookingForExecution { get; set; }
         public bool RequireNextDayScheduleBeforeShiftClose { get; set; } = true;
+        public bool RequireNextDayScheduleInEveningShiftOnly { get; set; }
         public bool RequireCountedCashAndMeterReadingBeforeShiftClose { get; set; }
         public string? CustomFieldsJson { get; set; }
         public DateTimeOffset CreatedAt { get; set; }

@@ -51,4 +51,29 @@ public sealed partial class TreasuryRepository
             new { branchId }, cancellationToken: ct));
         return required ?? true;
     }
+
+    /// <summary>
+    /// خيارا اشتراط دوام اليوم التالي للفرع — 0356: العام (0329) والمسائي فقط.
+    /// فرع غير موجود يُعامل كالعام مفعّل والمسائي مطفأ (السلوك الأصلي) احتياطاً.
+    /// </summary>
+    public async Task<(bool Always, bool EveningOnly)> BranchNextDayScheduleSettingsAsync(
+        Guid branchId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var row = await connection.QuerySingleOrDefaultAsync<NextDayScheduleSettingsRow>(
+            new CommandDefinition(
+                """
+                SELECT require_next_day_schedule_before_shift_close AS Always,
+                       require_next_day_schedule_in_evening_shift_only AS EveningOnly
+                FROM branches WHERE id = @branchId
+                """,
+                new { branchId }, cancellationToken: ct));
+        return row is null ? (true, false) : (row.Always, row.EveningOnly);
+    }
+
+    private sealed class NextDayScheduleSettingsRow
+    {
+        public bool Always { get; set; }
+        public bool EveningOnly { get; set; }
+    }
 }

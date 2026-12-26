@@ -187,6 +187,56 @@ public sealed class TreasuryShiftTests : IClassFixture<TestDb>
         Assert.Equal(ShiftStatuses.Closed, closed.Status);
     }
 
+    [Theory]
+    // شتاء القاهرة UTC+2: 15:59Z=17:59، 16:00Z=18:00 بالضبط، 16:00:01Z بعدها.
+    [InlineData(true, true, "2026-12-26T15:59:00Z", true)]
+    [InlineData(true, false, "2026-12-26T15:59:00Z", true)]
+    [InlineData(false, true, "2026-12-26T15:59:00Z", false)]
+    [InlineData(false, true, "2026-12-26T16:00:00Z", false)]
+    [InlineData(false, true, "2026-12-26T16:00:01Z", true)]
+    [InlineData(false, false, "2026-12-26T16:00:01Z", false)]
+    [InlineData(true, true, "2026-12-26T16:00:01Z", true)]
+    // صيف القاهرة UTC+3: 15:00Z=18:00 بالضبط لا تشترط، وبعدها بثانية تشترط.
+    [InlineData(false, true, "2026-07-01T15:00:00Z", false)]
+    [InlineData(false, true, "2026-07-01T15:00:01Z", true)]
+    public void Evening_shift_schedule_rule_uses_cairo_time_after_18(
+        bool always, bool eveningOnly, string nowUtc, bool expected)
+    {
+        Assert.Equal(expected, BranchShiftCloseScheduleRules.IsRequired(
+            always, eveningOnly, DateTimeOffset.Parse(nowUtc)));
+    }
+
+    [Fact]
+    public async Task Evening_shift_schedule_setting_defaults_off_and_persists_per_branch()
+    {
+        var f = await SetupAsync("EVENING");
+        var branch = (await _db.BranchRepo.GetAsync(f.Branch))!;
+        // الافتراضي معطّل حتى لا يتغير سلوك أي فرع — 0356.
+        Assert.False(branch.RequireNextDayScheduleInEveningShiftOnly);
+        Assert.Equal((true, false), await _db.TreasuryRepo
+            .BranchNextDayScheduleSettingsAsync(f.Branch));
+
+        // العام مطفأ والمسائي مفعّل: يُحفظ ويُقرأ كما هو.
+        var updated = await _db.BranchRepo.UpdateAsync(f.Branch, branch.Version,
+            new BranchInput
+            {
+                Code = branch.Code, NameAr = branch.NameAr, NameEn = branch.NameEn,
+                Address = branch.Address, Phone = branch.Phone, IsActive = true,
+                RequireConfirmedBookingForExecution =
+                    branch.RequireConfirmedBookingForExecution,
+                RequireNextDayScheduleBeforeShiftClose = false,
+                RequireNextDayScheduleInEveningShiftOnly = true,
+                RequireCountedCashAndMeterReadingBeforeShiftClose =
+                    branch.RequireCountedCashAndMeterReadingBeforeShiftClose,
+                CustomFields = branch.CustomFields
+            });
+        Assert.NotNull(updated);
+        Assert.False(updated!.RequireNextDayScheduleBeforeShiftClose);
+        Assert.True(updated.RequireNextDayScheduleInEveningShiftOnly);
+        Assert.Equal((false, true), await _db.TreasuryRepo
+            .BranchNextDayScheduleSettingsAsync(f.Branch));
+    }
+
     /// <summary>
     /// عجز العدّ (−10) عند اعتماد المراجعة: مدين الافتراضي employee_penalties (12.3)
     /// لا حساب العجز/الزيادة (5490) — ذاك للزيادة فقط؛ ودائن حساب الخزينة. وقبل الاعتماد

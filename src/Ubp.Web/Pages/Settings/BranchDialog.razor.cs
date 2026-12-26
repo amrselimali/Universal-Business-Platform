@@ -35,6 +35,7 @@ public partial class BranchDialog
                 Address = Model.Address, Phone = Model.Phone, IsActive = Model.IsActive,
                 RequireConfirmedBookingForExecution = Model.RequireConfirmedBookingForExecution,
                 RequireNextDayScheduleBeforeShiftClose = Model.RequireNextDayScheduleBeforeShiftClose,
+                RequireNextDayScheduleInEveningShiftOnly = Model.RequireNextDayScheduleInEveningShiftOnly,
                 RequireCountedCashAndMeterReadingBeforeShiftClose = Model.RequireCountedCashAndMeterReadingBeforeShiftClose,
                 CustomFields = Model.CustomFields
             };

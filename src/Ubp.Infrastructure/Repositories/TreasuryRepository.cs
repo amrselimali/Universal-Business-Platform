@@ -130,6 +130,9 @@ public partial interface ITreasuryRepository : IShiftGate
     /// <summary>هل يشترط الفرع دوام اليوم التالي قبل إقفال الشفت اليدوي؟ (إعداد الفرع — 0329)</summary>
     Task<bool> BranchRequiresNextDayScheduleBeforeShiftCloseAsync(Guid branchId,
         CancellationToken ct = default);
+    /// <summary>خيارا اشتراط دوام اليوم التالي للفرع: دائماً، وفي الشفت المسائي فقط — 0356.</summary>
+    Task<(bool Always, bool EveningOnly)> BranchNextDayScheduleSettingsAsync(Guid branchId,
+        CancellationToken ct = default);
     /// <summary>إدخالات النقد/العدادات الناقصة قبل إقفال الشفت اليدوي عند تفعيل إعداد الفرع — 0348.</summary>
     Task<IReadOnlyList<string>> ListMissingShiftCloseEntriesAsync(Guid shiftId,
         IReadOnlyList<ShiftCashCountInput>? counts, CancellationToken ct = default);

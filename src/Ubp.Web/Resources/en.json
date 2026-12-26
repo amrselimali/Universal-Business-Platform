@@ -386,6 +386,8 @@
   "branches.require_confirmed_booking_hint": "When enabled, a reserved service can only be executed if a confirmed booking exists for the same customer with the same employee on the same day; when disabled, execution is accepted without that requirement.",
   "branches.require_next_day_schedule": "Require next-day schedule before closing a shift",
   "branches.require_next_day_schedule_hint": "When enabled, a shift in this branch cannot be closed manually unless every active time-managed employee has an appointment or leave on the next day; when disabled, the shift closes without that requirement. Automatic closing is not affected.",
+  "branches.require_next_day_schedule_evening_only": "Require next-day schedule in the evening shift only",
+  "branches.require_next_day_schedule_evening_only_hint": "Applies when the next-day schedule requirement above is disabled: a shift cannot be closed manually after 6:00 PM Cairo time unless every active time-managed employee has an appointment or leave on the next day; at or before 6:00 PM it closes without that requirement. If the option above is enabled, the requirement always applies. Automatic closing is not affected.",
   "branches.require_counted_cash_and_meter_reading": "Require counted cash and device readings before closing a shift",
   "branches.require_counted_cash_and_meter_reading_hint": "When enabled, an open shift in this branch cannot be closed manually until counted cash is entered for every followed treasury and a reading for every active metered device; the refusal names what is missing. Automatic closing is not affected.",
   "branches.delete_confirm": "Branch '{0}' will be deleted or deactivated if in use. Continue?",

@@ -198,11 +198,14 @@ public sealed partial class TreasuryService
         NextDayScheduleBlockAsync(Shift shift, CancellationToken ct)
     {
         if (shift.Status != ShiftStatuses.Open) return null;
-        // إعداد الفرع (0329): عند إطفائه لا يُطلب دوام اليوم التالي ولا يمنع
-        // الإقفال اليدوي في هذا الفرع؛ الافتراضي مفعّل كما كان، والإقفال
-        // الآلي لا يمر بهذا الشرط أصلاً.
-        if (!await _treasury.BranchRequiresNextDayScheduleBeforeShiftCloseAsync(
-                shift.BranchId, ct))
+        // إعدادا الفرع: العام (0329) مفعّل = الشرط دائماً كما كان ويغلب؛
+        // العام مطفأ والمسائي فقط (0356) مفعّل = الشرط فقط لو محاولة
+        // الإقفال اليدوي بعد 18:00 بتوقيت القاهرة (18:00 بالضبط لا تشترط)؛
+        // الاثنان مطفآن = لا شرط. الإقفال الآلي لا يمر بهذا الشرط أصلاً.
+        var scheduleSettings = await _treasury.BranchNextDayScheduleSettingsAsync(
+            shift.BranchId, ct);
+        if (!BranchShiftCloseScheduleRules.IsRequired(scheduleSettings.Always,
+                scheduleSettings.EveningOnly, DateTimeOffset.UtcNow))
             return null;
         var localOpened = _formatter.ToUserTime(shift.OpenedAt);
         // اليوم التالي ليوم الفتح، ولا يقل عن يوم غد حتى لا يُغلق شفت قديم
