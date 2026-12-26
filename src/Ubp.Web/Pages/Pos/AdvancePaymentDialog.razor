@@ -47,7 +47,7 @@
                     <div>@T.T("treasury.treasury"): @preview.NameAr</div>
                 </div>
                 <div class="pos-receipt-totals">
-                    <div><span>مبلغ الدفعة</span><span>@(_amount - _fee).ToString("N2")</span></div>
+                    <div><span>مبلغ الدفعة</span><span>@((_amount - _fee).ToString("N2"))</span></div>
                     <div><span>@T.T("pos.treasury_fee")</span><span>@_fee.ToString("N2")</span></div>
                     <div><b>@T.T("pos.grand_due")</b><b>@_amount.ToString("N2")</b></div>
                     <div><span>@T.T("pos.paid_amount")</span><span>@_amount.ToString("N2")</span></div>

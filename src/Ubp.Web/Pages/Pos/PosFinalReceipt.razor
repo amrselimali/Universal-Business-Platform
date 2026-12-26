@@ -77,7 +77,7 @@
                     }
                     @if (Math.Max(Receipt.Total + Receipt.FeeTotal - Receipt.Paid, 0) != 0)
                     {
-                        <div><span>@T.T("pos.remaining")</span><span>@Math.Max(Receipt.Total + Receipt.FeeTotal - Receipt.Paid, 0).ToString("N2")</span></div>
+                        <div><span>@T.T("pos.remaining")</span><span>@(Math.Max(Receipt.Total + Receipt.FeeTotal - Receipt.Paid, 0).ToString("N2"))</span></div>
                     }
                 </div>
                 @if (ShowExpiryDate && Receipt.ExpiresAt is { } expiryDate)
