@@ -119,7 +119,7 @@ public sealed partial class AssetService
                ?? await _assets.DefaultAccountAsync(PostingKeys.SalesRevenue, ct);
     }
 
-    /// <summary>موظفو دوام يوم الشفت (قائمة اختيار جهة تحميل فرق العدّاد) — 0231.</summary>
+    /// <summary>موظفو فرع الشفت النشطون الخاضعون لإدارة الوقت (قائمة تحميل فرق العدّاد)، بلا شرط حضور/وردية.</summary>
     public async Task<IReadOnlyList<Employee>> ShiftDayEmployeesAsync(ActorContext actor,
         Guid shiftId, CancellationToken ct = default)
     {

@@ -2,6 +2,7 @@ using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -84,7 +85,7 @@ public sealed partial class AssetMeterStatementTests
     /// تسوية فرق عدّاد من **تقرير الشفت** (0231): تُحمَّل على موظف بسعر وحدة، القيد دائمًا
     /// **مدين حساب علاج الموظف / دائن إيرادات تسويات العدادات** مهما كانت إشارة الوحدات، ويبقى
     /// مسودة على الشفت ويُعتمد مع اعتماد المراجعة، والتعديل يُحدِّث نفس التسوية قبل الترحيل
-    /// ويُرفض بعده. كذلك تُعرض موظفو دوام يوم الشفت.
+    /// ويُرفض بعده. كذلك تُعرض قائمة الخاضعين لإدارة الوقت.
     /// </summary>
     [Fact]
     public async Task Shift_meter_adjustment_charges_employee_and_posts_with_shift_review()
@@ -110,7 +111,9 @@ public sealed partial class AssetMeterStatementTests
         var shift = await _db.TreasuryService().OpenShiftAsync(actor,
             new ShiftInput { NormalShift = true, BranchId = branch });
 
-        // موظفو دوام يوم الشفت: بلا بيانات حضور ⇒ كل موظفي الفرع النشطين.
+        // قائمة فرق العدّاد: الخاضعون لإدارة الوقت فقط، بلا شرط حضور/وردية.
+        await new PayrollFoundationRepository(_db.Factory).SaveProfileAsync(employeeId,
+            new PayrollEmployeeProfileInput { TimeManagementEnabled = true });
         var onDuty = await _db.Assets().ShiftDayEmployeesAsync(actor, shift.Id);
         Assert.Contains(onDuty, e => e.Id == employeeId);
 

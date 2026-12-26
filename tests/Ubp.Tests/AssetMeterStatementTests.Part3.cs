@@ -2,6 +2,8 @@ using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
+using Ubp.Core.Security;
+using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -144,5 +146,58 @@ public sealed partial class AssetMeterStatementTests
         Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
             "SELECT COUNT(*)::int FROM journal_entries WHERE id = @id",
             new { id = maintenance.JournalEntryId }));
+    }
+
+    /// <summary>
+    /// قائمة تحميل فرق عدّاد الشفت: النشطون **الخاضعون لإدارة الوقت** المرتبطون بفرع
+    /// الشفت أو على مستوى الشركة، دون حضور/إسناد وردية؛ لا يظهر غير الخاضع لإدارة
+    /// الوقت ولا غير النشط ولا موظف فرع آخر، والإدارة العليا الخاضعة تظهر لمن يراها.
+    /// </summary>
+    [Fact]
+    public async Task Shift_meter_employee_list_is_active_time_managed_branch_employees()
+    {
+        var actor = await _db.AdminActorAsync();   // مدير أعلى
+        var branch = await _db.CreateBranchAsync("MC-B-32", "فرع قائمة فرق العدّاد");
+        var otherBranch = await _db.CreateBranchAsync("MC-B-33", "فرع آخر لقائمة العدّاد");
+
+        async Task<Guid> EmployeeAsync(string code, Guid? employeeBranch,
+            bool active = true, bool senior = false, bool timeManaged = false)
+        {
+            var id = Guid.CreateVersion7();
+            await _db.EmployeeRepo.CreateAsync(id, new EmployeeInput
+            {
+                Code = code, NameAr = code, BranchId = employeeBranch,
+                IsActive = active, IsSeniorManagement = senior
+            }, actor.UserId);
+            if (timeManaged)
+                await new PayrollFoundationRepository(_db.Factory).SaveProfileAsync(id,
+                    new PayrollEmployeeProfileInput { TimeManagementEnabled = true });
+            return id;
+        }
+
+        // خاضع لإدارة الوقت بفرع الشفت بلا حضور ولا إسناد وردية: يظهر.
+        var branchEmployee = await EmployeeAsync("MC-E-32A", branch, timeManaged: true);
+        var companyEmployee = await EmployeeAsync("MC-E-32B", null, timeManaged: true);
+        var senior = await EmployeeAsync("MC-E-32C", branch, senior: true, timeManaged: true);
+        var inactive = await EmployeeAsync("MC-E-32D", branch, active: false, timeManaged: true);
+        var other = await EmployeeAsync("MC-E-32E", otherBranch, timeManaged: true);
+        // نشط بفرع الشفت لكن غير خاضع لإدارة الوقت: لا يظهر.
+        var notTimeManaged = await EmployeeAsync("MC-E-32F", branch);
+
+        var shift = await _db.TreasuryService().OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        var employees = await _db.Assets().ShiftDayEmployeesAsync(actor, shift.Id);
+
+        Assert.Contains(employees, e => e.Id == branchEmployee);
+        Assert.Contains(employees, e => e.Id == companyEmployee);
+        // الإدارة العليا الخاضعة تظهر لمن حُسمت رؤيته لها (المدير الأعلى في التطبيق).
+        var seniorContext = new SeniorVisibilityContext();
+        seniorContext.Resolve(true);
+        var withSenior = await new AssetRepository(_db.Factory, seniorContext)
+            .ListShiftDayEmployeesAsync(shift.Id);
+        Assert.Contains(withSenior, e => e.Id == senior);
+        Assert.DoesNotContain(employees, e => e.Id == inactive);
+        Assert.DoesNotContain(employees, e => e.Id == other);
+        Assert.DoesNotContain(employees, e => e.Id == notTimeManaged);
     }
 }

@@ -34,7 +34,7 @@ public interface IAssetRepository
     /// <summary>تسوية عدّاد مع تحميل الفرق على موظف/حساب وإنشاء قيدها — 0230.</summary>
     Task<AssetMeterAdjustment> AddAdjustmentAsync(AssetMeterAdjustmentInput input, Guid userId,
         CancellationToken ct = default);
-    /// <summary>موظفو دوام يوم الشفت المحدد (تسوية فروق العدادات من تقرير الشفت) — 0231.</summary>
+    /// <summary>نشطو فرع الشفت الخاضعون لإدارة الوقت (تسوية فروق العدادات من تقرير الشفت).</summary>
     Task<IReadOnlyList<Employee>> ListShiftDayEmployeesAsync(Guid shiftId,
         CancellationToken ct = default);
     /// <summary>تسوية فرق الشفت المسجَّلة لهذا الأصل (إن وُجدت) — 0231.</summary>

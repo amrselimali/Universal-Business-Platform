@@ -6,62 +6,39 @@ using Ubp.Core.Results;
 namespace Ubp.Infrastructure.Repositories;
 
 /// <summary>
-/// تسويات فروق عدادات الأجهزة من **تقرير الشفت** (0231): موظفو دوام يوم الشفت، والتسوية القائمة
+/// تسويات فروق عدادات الأجهزة من **تقرير الشفت** (0231): موظفو فرع الشفت، والتسوية القائمة
 /// لكل (شفت، أصل). الإنشاء/التعديل يتم عبر <see cref="AddAdjustmentAsync"/> مع ShiftId.
 /// </summary>
 public sealed partial class AssetRepository
 {
     /// <summary>
-    /// موظفو **دوام يوم الشفت**: من لهم حضور في `attendance_daily` أو تكليف شفت يغطي اليوم
-    /// (في فرع الشفت، والموظفون على مستوى الشركة). إن لم تكن هناك بيانات حضور إطلاقًا لهذا
-    /// اليوم يُعاد كل الموظفين النشطين في الفرع حتى تبقى التسوية ممكنة.
+    /// قائمة تحميل فرق العدّاد: الموظفون **النشطون الخاضعون لإدارة الوقت** في ملفهم
+    /// المرتبي (`time_management_enabled`) المرتبطون بفرع الشفت أو على مستوى الشركة،
+    /// دون شرط حضور أو إسناد وردية. الإدارة العليا محجوبة عمن لا يراها كالمعتاد،
+    /// والمحمّل أصلًا في تسوية قائمة يبقى ظاهرًا في حواره لعرضها.
     /// </summary>
     public async Task<IReadOnlyList<Employee>> ListShiftDayEmployeesAsync(Guid shiftId,
         CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
-        var shift = await connection.QuerySingleOrDefaultAsync<(Guid BranchId, DateTimeOffset OpenedAt)>(
-            new CommandDefinition("SELECT branch_id, opened_at FROM cashier_shifts WHERE id = @id",
+        var branchId = await connection.ExecuteScalarAsync<Guid?>(
+            new CommandDefinition("SELECT branch_id FROM cashier_shifts WHERE id = @id",
                 new { id = shiftId }, cancellationToken: ct));
-        if (shift.BranchId == Guid.Empty) return Array.Empty<Employee>();
+        if (branchId is null || branchId == Guid.Empty) return Array.Empty<Employee>();
 
-        var day = shift.OpenedAt.ToLocalTime().Date;
-        const string columns = """
-            e.id AS Id, e.code AS Code, e.name_ar AS NameAr, e.name_en AS NameEn,
-            e.treatment_account_id AS TreatmentAccountId, e.branch_id AS BranchId
-            """;
-        var onDuty = (await connection.QueryAsync<Employee>(new CommandDefinition($"""
-            SELECT DISTINCT {columns}
-            FROM employees e
-            WHERE e.is_active
-              AND (@canViewSenior OR NOT e.is_senior_management)
-              AND ((e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb
-                        WHERE eb.employee_id = e.id))
-                   OR EXISTS (SELECT 1 FROM employee_branches eb
-                        WHERE eb.employee_id = e.id AND eb.branch_id = @branchId))
-              AND (EXISTS (SELECT 1 FROM attendance_daily a
-                           WHERE a.employee_id = e.id AND a.work_date = @day)
-                   OR EXISTS (SELECT 1 FROM attendance_shift_assignments sa
-                              WHERE sa.employee_id = e.id
-                                AND sa.effective_from <= @day
-                                AND (sa.effective_to IS NULL OR sa.effective_to >= @day)))
-            ORDER BY e.code
-            """, new { branchId = shift.BranchId, day, canViewSenior = CanViewSenior },
-            cancellationToken: ct))).ToList();
-        if (onDuty.Count > 0) return onDuty;
-
-        // لا حضور/تكليفات مسجّلة لهذا اليوم ⇒ كل موظفي الفرع النشطين.
-        return (await connection.QueryAsync<Employee>(new CommandDefinition($"""
-            SELECT {columns}
+        return (await connection.QueryAsync<Employee>(new CommandDefinition("""
+            SELECT e.id AS Id, e.code AS Code, e.name_ar AS NameAr, e.name_en AS NameEn,
+                   e.treatment_account_id AS TreatmentAccountId, e.branch_id AS BranchId
             FROM employees e
             WHERE e.is_active AND (@canViewSenior OR NOT e.is_senior_management)
+              AND EXISTS (SELECT 1 FROM payroll_employee_profiles p
+                          WHERE p.employee_id = e.id AND p.time_management_enabled)
               AND ((e.branch_id IS NULL AND NOT EXISTS (SELECT 1 FROM employee_branches eb
                         WHERE eb.employee_id = e.id))
                    OR EXISTS (SELECT 1 FROM employee_branches eb
                         WHERE eb.employee_id = e.id AND eb.branch_id = @branchId))
             ORDER BY e.code
-            """, new { branchId = shift.BranchId, canViewSenior = CanViewSenior },
-            cancellationToken: ct))).ToList();
+            """, new { branchId, canViewSenior = CanViewSenior }, cancellationToken: ct))).ToList();
     }
 
     /// <summary>تسوية فرق الشفت المسجَّلة لهذا الأصل (إن وُجدت) — 0231.</summary>
