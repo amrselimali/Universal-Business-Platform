@@ -1,0 +1,107 @@
+@inject TreasuryService Treasury
+@inject Ubp.Web.Services.UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+    <MudText Typo="Typo.subtitle1" Class="pa-3">@T.T("posting.collection_reconciliation")</MudText>
+    <MudText Typo="Typo.caption" Class="px-3 pb-2">@T.T("posting.collection_reconciliation_hint")</MudText>
+    @if (BranchId is null)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" Class="mx-3 mb-3">
+            @T.T("posting.collection_select_branch")
+        </MudAlert>
+    }
+    else if (_loading)
+    {
+        <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+    }
+    else if (_result is not null)
+    {
+        <div class="ubp-toolbar px-3">
+            <div>
+                <MudText Typo="Typo.caption">@T.T("posting.cash_revenue")</MudText>
+                <MudText Typo="Typo.h6">@_result.CashRevenue.ToString("N2")</MudText>
+            </div>
+            <div>
+                <MudText Typo="Typo.caption">@T.T("posting.shift_collections")</MudText>
+                <MudText Typo="Typo.h6">@_result.ShiftCollections.ToString("N2")</MudText>
+            </div>
+            <div>
+                <MudText Typo="Typo.caption">@T.T("posting.difference")</MudText>
+                <MudText Typo="Typo.h6"
+                         Color="@(_result.Difference == 0 ? Color.Success : Color.Error)">
+                    @_result.Difference.ToString("N2")
+                </MudText>
+            </div>
+        </div>
+        <MudExpansionPanels Elevation="0" Class="px-3 pb-3">
+            @foreach (var component in _result.Components)
+            {
+                <MudExpansionPanel>
+                    <TitleContent>
+                        <div class="d-flex justify-space-between align-center" style="width:100%">
+                            <MudText>@T.T("posting.collection_component_" + component.Key)</MudText>
+                            <MudText><b>@component.Amount.ToString("N2")</b></MudText>
+                        </div>
+                    </TitleContent>
+                    <ChildContent>
+                        @if (component.Lines.Count == 0)
+                        {
+                            <MudText Typo="Typo.caption">@T.T("posting.collection_no_lines")</MudText>
+                        }
+                        else
+                        {
+                            <MudTable Items="component.Lines" Dense="true" Hover="true"
+                                      Elevation="0" Class="ubp-table" RowsPerPage="25">
+                                <HeaderContent>
+                                    <MudTh>@T.T("treasury.doc_no")</MudTh>
+                                    <MudTh>@T.T("common.date")</MudTh>
+                                    <MudTh>@T.T("posting.collection_party")</MudTh>
+                                    <MudTh Align="Right">@T.T("common.amount")</MudTh>
+                                    <MudTh>@T.T("posting.collection_linked_shift")</MudTh>
+                                    <MudTh>@T.T("posting.collection_counted_shift")</MudTh>
+                                    <MudTh>@T.T("posting.collection_reason")</MudTh>
+                                </HeaderContent>
+                                <RowTemplate>
+                                    <MudTd><span class="ubp-code">@(context.DocNo ?? "—")</span></MudTd>
+                                    <MudTd>@context.Date.ToString("yyyy-MM-dd")</MudTd>
+                                    <MudTd>@(context.PartyName ?? "—")</MudTd>
+                                    <MudTd Align="Right">@context.Amount.ToString("N2")</MudTd>
+                                    <MudTd><span class="ubp-code">@(context.LinkedShiftCode ?? "—")</span></MudTd>
+                                    <MudTd><span class="ubp-code">@(context.CountedShiftCodes ?? "—")</span></MudTd>
+                                    <MudTd>@T.T("posting.collection_reason_" + context.ReasonKey)</MudTd>
+                                </RowTemplate>
+                            </MudTable>
+                        }
+                    </ChildContent>
+                </MudExpansionPanel>
+            }
+        </MudExpansionPanels>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public ActorContext Actor { get; set; } = default!;
+    [Parameter] public Guid? BranchId { get; set; }
+    [Parameter] public DateTime From { get; set; }
+    [Parameter] public DateTime To { get; set; }
+
+    private CollectionReconciliation? _result;
+    private bool _loading;
+    private (Guid?, DateTime, DateTime)? _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var key = (BranchId, From.Date, To.Date);
+        if (_loadedFor == key) return;
+        _loadedFor = key;
+        _result = null;
+        if (BranchId is null) return;
+        _loading = true;
+        try
+        {
+            _result = await Treasury.GetCollectionReconciliationAsync(
+                Actor, BranchId, From.Date, To.Date);
+        }
+        finally { _loading = false; }
+    }
+}
