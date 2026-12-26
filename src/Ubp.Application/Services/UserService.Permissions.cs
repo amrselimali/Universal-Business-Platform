@@ -12,7 +12,8 @@ public sealed partial class UserService
         await _permissions.RequireAsync(actor, ScreenCodes.Users, ActionCodes.View, ct: ct);
         var target = await _users.GetDetailAsync(targetUserId, ct) ?? throw new NotFoundAppException();
         EnsureTargetVisible(actor, target.User);
-        return await _permissions.GetMatrixAsync(actor, targetUserId, target.User.IsAdmin, ct);
+        return await _permissions.GetMatrixAsync(actor, targetUserId,
+            target.User.IsAdmin || target.User.IsSuperAdmin, ct);
     }
 
     public async Task SavePermissionsAsync(ActorContext actor, Guid targetUserId,

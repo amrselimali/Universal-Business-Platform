@@ -10,7 +10,8 @@ public sealed class PermissionService
 {
     private static int _version;
     public static void InvalidateAll() => Interlocked.Increment(ref _version);
-    private static string CacheKey(Guid userId) => $"perm:{userId}:{Volatile.Read(ref _version)}";
+    private static string CacheKey(Guid userId, bool isAdmin) =>
+        $"perm:{userId}:{(isAdmin ? 1 : 0)}:{Volatile.Read(ref _version)}";
 
     private readonly IPermissionRepository _permissions;
     private readonly IMemoryCache _cache;
@@ -50,7 +51,7 @@ public sealed class PermissionService
     public async Task<IReadOnlyDictionary<string, EffectivePermission>> GetSnapshotAsync(
         Guid userId, bool isAdmin, CancellationToken ct = default)
     {
-        var key = CacheKey(userId);
+        var key = CacheKey(userId, isAdmin);
         if (_cache.TryGetValue(key, out IReadOnlyDictionary<string, EffectivePermission>? cached) && cached is not null)
             return cached;
 
@@ -112,7 +113,11 @@ public sealed class PermissionService
         if (!AppRegistry.IsRegistered(screenCode, actionCode))
             return new EffectivePermission { ScreenCode = screenCode, ActionCode = actionCode };
 
-        var snapshot = await GetSnapshotAsync(actor.UserId, actor.IsAdmin, ct);
+        // المدير الأعلى أدمن بالضرورة في الصلاحيات، حتى لو لم يُعلَّم IsAdmin
+        // في بيانات قديمة؛ وإلا اختفت عنه أفعال جديدة غير ممنوحة لأي دور
+        // (مثل استخدام دفعة مقدمة غير مخصصة) رغم أنه صاحب النظام.
+        var snapshot = await GetSnapshotAsync(actor.UserId,
+            actor.IsAdmin || actor.IsSuperAdmin, ct);
         return snapshot.TryGetValue(Key(screenCode, actionCode), out var permission)
             ? permission
             : new EffectivePermission { ScreenCode = screenCode, ActionCode = actionCode };
@@ -159,7 +164,8 @@ public sealed class PermissionService
     public async Task<IReadOnlyList<string>> GetVisibleScreenCodesAsync(ActorContext actor,
         CancellationToken ct = default)
     {
-        var snapshot = await GetSnapshotAsync(actor.UserId, actor.IsAdmin, ct);
+        var snapshot = await GetSnapshotAsync(actor.UserId,
+            actor.IsAdmin || actor.IsSuperAdmin, ct);
         return AppRegistry.Screens
             .Where(s => snapshot.TryGetValue(Key(s.Code, ActionCodes.View), out var p) && p.Allowed)
             .Select(s => s.Code)

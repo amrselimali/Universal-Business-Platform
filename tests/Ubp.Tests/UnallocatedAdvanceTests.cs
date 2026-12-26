@@ -369,4 +369,42 @@ public sealed class UnallocatedAdvanceTests : IClassFixture<TestDb>
             "SELECT shift_id FROM vouchers WHERE id = @id",
             new { id = collected.VoucherId }));
     }
+
+    [Fact]
+    public async Task Admin_sees_use_button_balance_230_in_invoice_branch_only()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("6");
+        await _db.BookingCollections().CollectUnallocatedAdvanceAsync(actor,
+            new AdvancePaymentInput
+            {
+                BranchId = f.Branch, CustomerId = f.Customer.Id,
+                TreasuryId = f.TreasuryId, TreasuryMethodId = f.MethodId, Amount = 230
+            });
+
+        // أدمن بلا أي منح دور، ومدير أعلى وحده بلا IsAdmin: صلاحية الاستخدام
+        // لا تُخفي الزر عن أيٍّ منهما، والرصيد يُقرأ لفرع الفاتورة وحده.
+        foreach (var admin in new[]
+        {
+            new ActorContext { UserId = Guid.CreateVersion7(), Username = "ua-admin-6",
+                IsAdmin = true },
+            new ActorContext { UserId = Guid.CreateVersion7(), Username = "ua-super-6",
+                IsSuperAdmin = true }
+        })
+        {
+            Assert.True(await _db.Permissions().HasAsync(admin,
+                ScreenCodes.PosTerminal, ActionCodes.UnallocatedAdvanceUse));
+            Assert.Equal(230m, await _db.BookingCollections()
+                .UnallocatedAdvanceBalanceAsync(admin, f.Branch, f.Customer.Id));
+            // فرع آخر: صفر فيختفي الزر، عزل الفروع كما هو.
+            Assert.Equal(0m, await _db.BookingCollections()
+                .UnallocatedAdvanceBalanceAsync(admin, f.OtherBranch, f.Customer.Id));
+            // عميلة بلا رصيد في فرع الفاتورة: صفر فيختفي الزر.
+            var zeroCustomer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer,
+                new PartnerInput { Code = "UA-C6Z-" + admin.Username,
+                    NameAr = "عميلة صفر " + admin.Username });
+            Assert.Equal(0m, await _db.BookingCollections()
+                .UnallocatedAdvanceBalanceAsync(admin, f.Branch, zeroCustomer.Id));
+        }
+    }
 }

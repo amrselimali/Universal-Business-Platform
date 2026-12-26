@@ -195,7 +195,11 @@ public sealed class BookingCollectionService
                       || await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
                           ActionCodes.UnallocatedAdvanceUse, ct);
         if (!allowed) throw new ForbiddenException();
-        BranchScope.Ensure(actor, branchId);
+        // الأدمن/المدير الأعلى يقرأ رصيد فرع الفاتورة حتى لو لم يكن الفرع
+        // ضمن فروع حسابه المخصصة؛ العزل بين الفروع يبقى بفرع الاستعلام نفسه،
+        // ولا يسقط الرصيد بصمت فيختفي زر السداد من نقطة البيع.
+        if (!actor.IsAdmin && !actor.IsSuperAdmin)
+            BranchScope.Ensure(actor, branchId);
         return await _collections.UnallocatedAdvanceBalanceAsync(branchId, customerId, ct);
     }
 

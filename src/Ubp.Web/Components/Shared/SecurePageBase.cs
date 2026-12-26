@@ -40,7 +40,8 @@ public abstract class SecurePageBase : ComponentBase
                 return;
             }
 
-            _snapshot = await PermissionService.GetSnapshotAsync(Actor.UserId, Actor.IsAdmin);
+            _snapshot = await PermissionService.GetSnapshotAsync(Actor.UserId,
+                Actor.IsAdmin || Actor.IsSuperAdmin);
             if (!RequiredActions.Any(Can))
             {
                 Denied = true;
