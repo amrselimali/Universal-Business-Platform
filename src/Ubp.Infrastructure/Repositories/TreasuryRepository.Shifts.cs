@@ -133,6 +133,13 @@ public sealed partial class TreasuryRepository
             throw new ValidationAppException("validation.shift_already_open");
         }
 
+        // 0362: فترة الفتح الفعلية الأولى — نافذة تحصيل الشفت.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO shift_open_periods (id, shift_id, opened_at)
+            SELECT @periodId, id, opened_at FROM cashier_shifts WHERE id = @id
+            """, new { periodId = Guid.CreateVersion7(), id }, tx,
+            cancellationToken: ct));
+
         // لقطة افتتاح كل خزينة متابَعة: تُستخدم لحساب المتوقع عند الإغلاق وترحيل الفرق.
         foreach (var row in balances.Treasuries)
         {

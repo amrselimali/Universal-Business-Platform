@@ -37,10 +37,7 @@ public sealed partial class PayrollAmountDetailService
                     FROM displayed d
                     JOIN vouchers v ON v.branch_id = d.branch_id
                        AND v.voucher_type = 'receipt' AND v.status <> 'cancelled'
-                       AND ((v.created_at >= d.opened_at
-                             AND (d.closed_at IS NULL OR v.created_at <= d.closed_at))
-                            OR (v.shift_id = d.id
-                                AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
+                       AND {ShiftCollectionsSql.ReceiptInShiftCondition("d")}
                     UNION ALL
                     SELECT 'sessions', es.session_date, es.doc_no, es.total_amount
                     FROM displayed d

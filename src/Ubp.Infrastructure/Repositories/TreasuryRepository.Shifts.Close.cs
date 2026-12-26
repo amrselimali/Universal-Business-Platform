@@ -106,6 +106,13 @@ public sealed partial class TreasuryRepository
             variance = Math.Round(totalVariance, 2), userId, autoClosed, shiftId
         }, tx, cancellationToken: ct));
 
+        // 0362: إقفال فترة الفتح الجارية بنفس لحظة إقفال الشفت (now()
+        // واحدة داخل المعاملة)؛ شفت بلا فترة (مزروع مباشرة) لا يتأثر.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE shift_open_periods SET closed_at = now()
+            WHERE shift_id = @shiftId AND closed_at IS NULL
+            """, new { shiftId }, tx, cancellationToken: ct));
+
         // 0281: لقطة حالة سداد الخدمات المحجوزة عند الإغلاق المبدئي (لا تتغير بعدها).
         await SnapshotServiceStatusAsync(connection, tx, shiftId, userId, ct);
 

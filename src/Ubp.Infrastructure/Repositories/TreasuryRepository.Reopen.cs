@@ -56,6 +56,14 @@ public sealed partial class TreasuryRepository
             throw new ValidationAppException("validation.shift_already_open");
         }
 
+        // 0362: إعادة الفتح فترة فتح جديدة مستقلة، فلا تمتد نافذة تحصيل
+        // الشفت فوق الشفتات التي جاءت بعده ولا يتكرر إيصال منها.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            INSERT INTO shift_open_periods (id, shift_id, opened_at)
+            VALUES (@periodId, @shiftId, now())
+            """, new { periodId = Guid.CreateVersion7(), shiftId }, tx,
+            cancellationToken: ct));
+
         // 0318: إعادة الفتح تجعل لقطة رصيد العملاء جيلاً سابقاً غير حالي
         // بلا حذف — العرض حي أثناء الفتح، وإعادة الإغلاق جيل جديد.
         await connection.ExecuteAsync(new CommandDefinition("""
