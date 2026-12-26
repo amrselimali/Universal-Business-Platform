@@ -21,7 +21,7 @@ public static class PayrollProviderCatalog
     public static readonly PayrollProviderDescriptor MeterAdjustments = new(
         "meter_adjustments", "METER_ADJUSTMENT_TOTAL", "تسويات العدادات",
         SupportsIncludeCancelled: false);
-    /// <summary>تحصيل الفرع بإقفال الشفت — أساس نسبة الإدارة (0291).</summary>
+    /// <summary>تحصيل الفرع بمنطق تحصيلات الشفتات — أساس نسبة الإدارة.</summary>
     public static readonly PayrollProviderDescriptor BranchCollection = new(
         "branch_collection", PayrollBranchAdminFee.CollectionVariable, "تحصيل الفرع",
         SupportsIncludeCancelled: false);

@@ -47,7 +47,7 @@ public sealed partial class TreasuryRepository
         public string? SettlementMode { get; set; }
     }
 
-    private const string ShiftSelect = """
+    private static readonly string ShiftSelect = $"""
         SELECT s.id AS Id, s.branch_id AS BranchId, br.name_ar AS BranchName,
                s.treasury_id AS TreasuryId, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
                s.user_id AS UserId, u.username AS Username, s.code AS Code,
@@ -68,23 +68,7 @@ public sealed partial class TreasuryRepository
                s.settlement_amount AS SettlementAmount,
                s.settlement_treasury_amount AS SettlementTreasuryAmount,
                s.settlement_mode AS SettlementMode,
-               COALESCE((SELECT SUM(CASE WHEN EXISTS (
-                             SELECT 1 FROM customer_account_settlements bs WHERE bs.voucher_id = v.id)
-                         THEN -v.total_amount ELSE v.total_amount END)
-                         FROM vouchers v
-                         WHERE v.branch_id = s.branch_id AND v.voucher_type = 'receipt'
-                           AND v.status <> 'cancelled'
-                           AND ((v.created_at >= s.opened_at
-                                 AND (s.closed_at IS NULL
-                                      OR v.created_at <= s.closed_at))
-                                OR (v.shift_id = s.id
-                                    AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))), 0)
-                   -- تحصيلات جلسات الموظفين (على حساب الموظف، ليست نقدية) تُضاف لإجمالي
-                   -- التحصيلات بجانب تحصيلات الخزائن — 0280.
-                   + COALESCE((SELECT SUM(es.total_amount) FROM employee_sessions es
-                               WHERE es.branch_id = s.branch_id AND es.shift_id = s.id
-                                 AND es.status <> 'cancelled'), 0)
-                   AS ReceiptsTotal,
+               {ShiftCollectionsSql.ReceiptsTotal("s")} AS ReceiptsTotal,
                COALESCE((SELECT SUM(COALESCE(c.counted_cash, c.expected_cash))
                          FROM shift_cash_counts c WHERE c.shift_id = s.id), 0) AS TreasuryBalance
         FROM cashier_shifts s

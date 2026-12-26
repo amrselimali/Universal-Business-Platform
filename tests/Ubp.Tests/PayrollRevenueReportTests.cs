@@ -250,7 +250,7 @@ public sealed class PayrollRevenueReportTests : IClassFixture<TestDb>
         Assert.Equal("تصنيف REV", Assert.Single(report.Columns).NameAr);
         Assert.Equal(1380m, report.GrandTotal);
         Assert.Contains("سيلفى", report.ToCsv());
-        // بلا شفت مقفول في الفترة: الإيراد النقدي صفر بمنطق نسبة الإدارة.
+        // بلا شفتات مفتوحة في الفترة: الإيراد النقدي صفر بمنطق تحصيلات الشفتات.
         Assert.Equal(0m, report.CashRevenue);
 
         // تفصيل خلية «سيلفى» × التصنيف: تنفيذ موجب وتسوية سالبة،

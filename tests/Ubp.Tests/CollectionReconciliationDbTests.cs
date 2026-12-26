@@ -1,15 +1,17 @@
 using Dapper;
 using Ubp.Core.Models;
+using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
 
 /// <summary>
 /// مطابقة «الإيراد النقدي × تحصيلات الشفتات» على قاعدة حقيقية بفترة
-/// 24/11–23/12/2026: كل المكونات السبعة حاضرة (إيصال في نافذة معروضة غير
-/// مرتبط بمقفول، إيصال مقفول خارج النوافذ، تكرار بين شفتين متداخلتين،
-/// تسويات عملاء بسند وسطور نقدية، تسوية دكتور خارجي، جلسات موظفين،
-/// تحميلات)، ومجموع المكونات يساوي الفرق بين الرقمين تمامًا.
+/// 24/11–23/12/2026 فيها المكونات السبعة كلها حاضرة (إيصال في نافذة
+/// معروضة غير مرتبط بمقفول، إيصال مقفول خارج النوافذ، تكرار بين شفتين
+/// متداخلتين، تسويات عملاء بسند وسطور نقدية، تسوية دكتور خارجي، جلسات
+/// موظفين، تحميلات): بقرار 2026-12-26 الرقمان بمنطق واحد فمتساويان
+/// والفرق والمكونات صفر، ومزوّد تحصيل الفرع يقرأ الرقم نفسه.
 /// </summary>
 public sealed class CollectionReconciliationDbTests : IClassFixture<TestDb>
 {
@@ -29,7 +31,7 @@ public sealed class CollectionReconciliationDbTests : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task Difference_decomposes_into_seven_components_receipt_by_receipt()
+    public async Task Cash_revenue_equals_shift_collections_with_all_seven_components_present()
     {
         var actor = await _db.AdminActorAsync();
         var branch = await _db.CreateBranchAsync("CR1", "فرع CR1");
@@ -184,34 +186,25 @@ public sealed class CollectionReconciliationDbTests : IClassFixture<TestDb>
         var result = await _db.TreasuryRepo.GetCollectionReconciliationAsync(branch,
             new DateTime(2026, 11, 24), new DateTime(2026, 12, 23));
 
-        // الإيراد النقدي: إيصالات 1500 + تسويات 100 − دكتور 120 + جلسات 60
-        // + تحميلات 90 = 1630. تحصيلات الشفتات: A ‏800 + C ‏200 + B ‏80
-        // + E ‏700 = 1780. الفرق 150.
-        Assert.Equal(1630m, result.CashRevenue);
+        // تحصيلات الشفتات: A ‏800 + C ‏200 + B ‏80 + E ‏700 = 1780،
+        // والإيراد النقدي الرقم نفسه حرفيًا، والفرق والمكونات صفر.
         Assert.Equal(1780m, result.ShiftCollections);
-        Assert.Equal(150m, result.Difference);
-        Assert.Equal(result.Difference, result.ComponentsTotal);
+        Assert.Equal(result.ShiftCollections, result.CashRevenue);
+        Assert.Equal(0m, result.Difference);
+        Assert.Equal(0m, result.ComponentsTotal);
+        Assert.Equal(CollectionReconciliationKeys.All.Length, result.Components.Count);
+        Assert.All(result.Components, c =>
+        {
+            Assert.Equal(0m, c.Amount);
+            Assert.Empty(c.Lines);
+        });
 
-        decimal Component(string key) =>
-            result.Components.Single(x => x.Key == key).Amount;
-        Assert.Equal(700m, Component(CollectionReconciliationKeys.InDisplayedNotClosed));
-        Assert.Equal(-300m, Component(CollectionReconciliationKeys.InClosedNotDisplayed));
-        Assert.Equal(200m, Component(CollectionReconciliationKeys.Duplicate));
-        Assert.Equal(-500m, Component(CollectionReconciliationKeys.CustomerSettlements));
-        Assert.Equal(120m, Component(CollectionReconciliationKeys.DoctorSettlements));
-        Assert.Equal(20m, Component(CollectionReconciliationKeys.EmployeeSessions));
-        Assert.Equal(-90m, Component(CollectionReconciliationKeys.Charges));
-
-        // كل مكوّن بسطوره: التكرار سطر واحد بإيصال R4 وشفتيه،
-        // والمقفول خارج النوافذ سطر R3 بشفته المرتبط D.
-        var duplicate = Assert.Single(result.Components
-            .Single(x => x.Key == CollectionReconciliationKeys.Duplicate).Lines);
-        Assert.Equal("CR1-R4", duplicate.DocNo);
-        Assert.Contains("CR1-A", duplicate.CountedShiftCodes);
-        Assert.Contains("CR1-C", duplicate.CountedShiftCodes);
-        var closedOnly = Assert.Single(result.Components
-            .Single(x => x.Key == CollectionReconciliationKeys.InClosedNotDisplayed).Lines);
-        Assert.Equal("CR1-R3", closedOnly.DocNo);
-        Assert.Equal("CR1-D", closedOnly.LinkedShiftCode);
+        // مزوّد تحصيل الفرع (الإيراد النقدي وأساس رسم الإدارة) يقرأ
+        // الرقم نفسه لنفس الفرع والفترة.
+        var provider = new BranchCollectionPayrollDataProvider(_db.Factory);
+        var collection = await provider.ReadAsync(new PayrollProviderQuery(
+            Guid.Empty, branch, new DateOnly(2026, 11, 24),
+            new DateOnly(2026, 12, 23), new PayrollDataSource()));
+        Assert.Equal(result.ShiftCollections, collection);
     }
 }

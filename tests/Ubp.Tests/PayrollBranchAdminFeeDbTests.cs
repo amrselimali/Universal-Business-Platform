@@ -6,11 +6,11 @@ using Xunit;
 namespace Ubp.Tests;
 
 /// <summary>
-/// 0291 على قاعدة حقيقية: تعريف تحصيل الفرع (إيصالات القبض + صافي تسويات
-/// العملاء − تسويات الدكتور الخارجي + جلسات الموظفين + التحميلات على
-/// موظف/حساب)، والفترة بتاريخ إقفال الشفت، والشفت
-/// المفتوح خارج الحساب مع تنبيه، ونسبة الإدارة صفر بلا سجل ومقصوصة على فرع
-/// الموظف.
+/// على قاعدة حقيقية: تحصيل الفرع بمنطق «تحصيلات الشفتات» بقرار
+/// 2026-12-26 (شفتات مفتوحة داخل الفترة بأي حالة، إيصالات نوافذها وسند
+/// تسوية العميلة بالسالب وجلسات الموظفين المرتبطة، بلا تحميلات ولا
+/// تسويات عملاء/دكتور إضافية)، ونسبة الإدارة صفر بلا سجل ومقصوصة على
+/// فرع الموظف.
 /// </summary>
 public sealed partial class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
 {
@@ -141,7 +141,7 @@ public sealed partial class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
     }
 
     [Fact]
-    public async Task Collection_is_receipts_plus_settlement_net_minus_doctor_settlements()
+    public async Task Collection_is_shift_window_receipts_only_without_extra_settlements()
     {
         var seed = await SeedAsync("BA1");
         var shift = await ShiftAsync(seed, "BA1-S1", new DateTime(2026, 12, 5, 9, 0, 0),
@@ -151,24 +151,24 @@ public sealed partial class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
             createdAt: new DateTime(2026, 12, 10, 12, 0, 0));
         await DoctorSettlementAsync(seed, 100m, new DateTime(2026, 12, 12, 12, 0, 0));
 
-        // 1000 + (200 − 50) − 100 = 1050.
-        Assert.Equal(1050m, await CollectionAsync(seed.BranchId, seed.EmployeeId));
+        // إيصالات نافذة الشفت فقط: تسويات العملاء والدكتور لا تُضاف ولا تُخصم.
+        Assert.Equal(1000m, await CollectionAsync(seed.BranchId, seed.EmployeeId));
     }
 
     [Fact]
-    public async Task Period_is_the_shift_close_date_not_the_open_date()
+    public async Task Period_is_the_shift_open_date_not_the_close_date()
     {
         var seed = await SeedAsync("BA2");
-        // شفت اتفتح داخل النافذة واتقفل بعدها: خارج حساب ديسمبر.
+        // شفت اتفتح داخل النافذة واتقفل بعدها: داخل حساب ديسمبر.
         var shift = await ShiftAsync(seed, "BA2-S1", new DateTime(2026, 12, 28, 9, 0, 0),
             new DateTime(2027, 1, 3, 20, 0, 0), "closed");
         await ReceiptAsync(seed, shift, 900m, new DateTime(2026, 12, 28, 12, 0, 0));
 
-        Assert.Equal(0m, await CollectionAsync(seed.BranchId, seed.EmployeeId));
+        Assert.Equal(900m, await CollectionAsync(seed.BranchId, seed.EmployeeId));
     }
 
     [Fact]
-    public async Task Open_shift_is_excluded_and_reported_with_its_own_code()
+    public async Task Open_shift_is_included_without_a_note()
     {
         var seed = await SeedAsync("BA3");
         var shift = await ShiftAsync(seed, "BA3-S1", new DateTime(2026, 12, 20, 9, 0, 0),
@@ -179,12 +179,8 @@ public sealed partial class PayrollBranchAdminFeeDbTests : IClassFixture<TestDb>
         var total = await provider.ReadAsync(new PayrollProviderQuery(
             seed.EmployeeId, seed.BranchId, From, To, new PayrollDataSource()));
 
-        Assert.Equal(0m, total);
-        var note = Assert.Single(provider.DrainNotes());
-        Assert.Equal(PayrollBranchAdminFee.OpenShiftIssueCode, note.Code);
-        Assert.Contains("شفت", note.MessageAr);
-        Assert.Contains("shift", note.MessageEn, StringComparison.OrdinalIgnoreCase);
-        // التنبيه لا يمنع الدورة: المزود رجع رقماً ولم يرمِ استثناء.
+        // الشفت المفتوح داخل الحساب بالمنطق الجديد، فلا تنبيه عنه.
+        Assert.Equal(700m, total);
         Assert.Empty(provider.DrainNotes());
     }
 
