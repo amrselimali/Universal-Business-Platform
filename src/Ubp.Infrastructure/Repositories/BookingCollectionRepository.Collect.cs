@@ -96,7 +96,11 @@ public sealed partial class BookingCollectionRepository
         var feeTotal = Math.Round(payRows.Sum(r => r.Fee), 2, MidpointRounding.AwayFromZero);
         var collectedTotal = Math.Round(payRows.Sum(r => r.Collected), 2,
             MidpointRounding.AwayFromZero);
-        if (collectedTotal > bookingTotal)
+        var advanceTotal = Math.Round(input.UnallocatedAdvanceAmount, 2,
+            MidpointRounding.AwayFromZero);
+        if (advanceTotal < 0 || advanceTotal > collectedTotal)
+            throw new ValidationAppException("validation.unallocated_advance_amount");
+        if (collectedTotal - advanceTotal > bookingTotal)
             throw new ValidationAppException("validation.collection_exceeds_selected");
 
         var ids = lines.Select(l => l.BookingId).ToArray();
@@ -212,7 +216,8 @@ public sealed partial class BookingCollectionRepository
         // توزيع المبلغ المحصل (قد يكون جزئيًا) على الحجوزات المحددة بحدود المتبقي لكل حجز.
         var voucherIndex = 0;
         var voucherRemaining = vouchers[0].Collected;
-        var collectedRemaining = collectedTotal;
+        var collectedRemaining = Math.Round(collectedTotal - advanceTotal, 2,
+            MidpointRounding.AwayFromZero);
         foreach (var line in lines)
         {
             if (collectedRemaining <= 0) break;
@@ -262,11 +267,29 @@ public sealed partial class BookingCollectionRepository
             }
         }
 
+        // ذيل الصافي بعد تخصيص الحجوزات هو الزيادة المؤكدة صراحةً:
+        // حركة دفعة مقدمة غير مخصصة على سندها، لا تخصيص صامت — 0358.
+        var advanceRemaining = advanceTotal;
+        for (var i = voucherIndex; i < vouchers.Count && advanceRemaining > 0; i++)
+        {
+            var available = i == voucherIndex ? voucherRemaining : vouchers[i].Collected;
+            var advanceAmount = Math.Min(available, advanceRemaining);
+            if (advanceAmount <= 0) continue;
+            await UnallocatedAdvanceLedger.InsertDepositAsync(connection, tx,
+                input.BranchId, input.CustomerId, vouchers[i].Id, advanceAmount,
+                UnallocatedAdvanceLedger.CollectionExcess, userId, ct);
+            advanceRemaining = Math.Round(advanceRemaining - advanceAmount, 2,
+                MidpointRounding.AwayFromZero);
+        }
+        if (advanceRemaining != 0)
+            throw new ValidationAppException("validation.unallocated_advance_amount");
+
         await tx.CommitAsync(ct);
         return new BookingCollectionResult
         {
             VoucherId = vouchers[0].Id, VoucherNo = vouchers[0].No,
-            Total = collectedTotal, Fee = feeTotal, Bookings = lines.Count
+            Total = collectedTotal, Fee = feeTotal, Bookings = lines.Count,
+            UnallocatedAdvanceAmount = advanceTotal
         };
     }
 }

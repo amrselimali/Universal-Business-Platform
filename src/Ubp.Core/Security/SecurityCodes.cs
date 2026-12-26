@@ -235,6 +235,8 @@ public static class ActionCodes
     public const string ChargeToAccount = "CHARGE_TO_ACCOUNT";
     /// <summary>تسجيل جلسات الموظفين من نقطة البيع — صلاحية مستقلة عن إتمام البيع — 0352.</summary>
     public const string EmployeeSessions = "EMPLOYEE_SESSIONS";
+    /// <summary>إيداع دفعة مقدمة غير مخصصة لعميل من نقطة البيع — صلاحية مستقلة — 0358.</summary>
+    public const string UnallocatedAdvanceDeposit = "UNALLOCATED_ADVANCE_DEPOSIT";
     /// <summary>تسوية فرق عدّاد الجهاز من تقرير الشفت — صلاحية مستقلة عن تعديل الشفت وإدارة الأصول — 0355.</summary>
     public const string MeterDifferenceSettlement = "METER_DIFFERENCE_SETTLEMENT";
     /// <summary>إدارة تصنيفات العملاء/الموردين من شاشة الأطراف.</summary>

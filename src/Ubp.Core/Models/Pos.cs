@@ -67,6 +67,12 @@ public sealed class PosCheckoutInput
     /// <summary>ترحيل مسودة: تُنشأ إيصالات القبض كمسودات بلا أي أثر على الحسابات.</summary>
     public bool DraftOnly { get; set; }
 
+    /// <summary>
+    /// صافي المبلغ الذي أكّده المستخدم صراحةً ليُضاف كدفعة مقدمة غير مخصصة
+    /// للعميل في هذا الفرع — 0358. صفر = لا زيادة، وأي صافي مدفوع فوق
+    /// قيمة الحجز بلا هذا التأكيد يُرفض.
+    /// </summary>
+    public decimal UnallocatedAdvanceAmount { get; set; }
     public List<PosLineInput> Lines { get; set; } = new();
     public List<PosPaymentInput> Payments { get; set; } = new();
 }
@@ -157,6 +163,8 @@ public sealed class PosReceipt
     public decimal Total { get; set; }
     public decimal TaxTotal { get; set; }
     public decimal Paid { get; set; }
+    /// <summary>صافي ما أُضيف كدفعة مقدمة غير مخصصة في هذه العملية — 0358.</summary>
+    public decimal UnallocatedAdvanceAmount { get; set; }
     public decimal FeeTotal { get; set; }
     public List<PosPaymentResult> Vouchers { get; set; } = new();
 }

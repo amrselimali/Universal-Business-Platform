@@ -25,7 +25,9 @@ public static partial class AppRegistry
                     // تحميل على موظف/حساب من حوار تحصيل الخدمات المحجوزة وحده.
                     SA(ChargeToEmployee), SA(ChargeToAccount),
                     // تسجيل جلسات الموظفين وحده، بلا إتمام بيع للعملاء — 0352.
-                    SA(EmployeeSessions) }, "pos.terminal"),
+                    SA(EmployeeSessions),
+                    // إيداع دفعة مقدمة غير مخصصة وحده — 0358.
+                    SA(UnallocatedAdvanceDeposit) }, "pos.terminal"),
 
         new(PosReceipts, "/pos/receipts", "ReceiptLong", "screen.pos_receipts", GroupSales,
             new[] { SA(View), SA(Print), SA(EditReceipt), SA(Delete) }, "pos.receipts")

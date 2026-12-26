@@ -36,6 +36,11 @@ public partial class CollectBookingsDialog
     private bool _canComplete;
     private bool _canChargeEmployee;
     private bool _canChargeAccount;
+    private bool _canUnallocatedAdvance;
+    private decimal? _unallocatedAdvanceOverride;
+    private decimal ExcessAdvance => Math.Max(Math.Round(CollectedTotal - SelectedTotal, 2,
+        MidpointRounding.AwayFromZero), 0);
+    private decimal UnallocatedAdvance => _unallocatedAdvanceOverride ?? ExcessAdvance;
 
     /// <summary>لقطة الإيصال المحفوظ اللي بيعرضها وضع «تسجيل» — قبل أي مسح/إعادة تحميل.</summary>
     private sealed record SavedReceiptLine(string? BookingNo, string? Services, decimal TotalAmount);
@@ -111,6 +116,8 @@ public partial class CollectBookingsDialog
                 ScreenCodes.PosTerminal, ActionCodes.ChargeToEmployee);
             _canChargeAccount = await Permissions.HasAsync(actor,
                 ScreenCodes.PosTerminal, ActionCodes.ChargeToAccount);
+            _canUnallocatedAdvance = await Permissions.HasAsync(actor,
+                ScreenCodes.PosTerminal, ActionCodes.UnallocatedAdvanceDeposit);
 
             // بلا شفت مفتوح تُغلق النافذة برسالة واضحة بدلاً من التعليق بلا بيانات.
             if (!await Collections.HasOpenShiftAsync(actor, BranchId))
@@ -205,16 +212,21 @@ public partial class CollectBookingsDialog
 
     private void SetTotal(PayLine line, decimal total)
     {
-        // الحد الأقصى يمنع كتابة إجمالي مدفوع يجعل المحصل يتجاوز المتبقي على الخدمات المحددة.
-        line.Total = Math.Clamp(total, 0m, MaxGrossFor(line));
+        // بلا صلاحية إيداع يبقى الحد الأقصى عند المتبقي؛ وبها تظهر الزيادة
+        // صراحةً في خانة الدفعة المقدمة غير المخصصة قبل الحفظ — 0358.
+        line.Total = _canUnallocatedAdvance
+            ? Math.Max(total, 0m)
+            : Math.Clamp(total, 0m, MaxGrossFor(line));
         line.Fee = FeeFor(line.TreasuryId, line.Total);
+        _unallocatedAdvanceOverride = null;
         StateHasChanged();
     }
 
     private void Cancel() => MudDialog.Cancel();
 
     /// <summary>المحصل أكبر من إجمالي الخدمات المحددة: مرفوض من الخادم ويُنبَّه عليه قبل الحفظ.</summary>
-    private bool CollectedExceedsSelected => CollectedTotal > SelectedTotal;
+    private bool CollectedExceedsSelected =>
+        CollectedTotal > SelectedTotal + UnallocatedAdvance;
 
     private bool CannotSave => _busy || _loading || SelectedTotal <= 0 || CollectedTotal <= 0 ||
                                CollectedExceedsSelected;
@@ -242,7 +254,8 @@ public partial class CollectBookingsDialog
             var result = await Collections.CollectAsync(actor, new BookingCollectionInput
             {
                 BranchId = BranchId, CustomerId = CustomerId, DocDate = DateTime.Today,
-                Lines = lines, Payments = payments, DraftOnly = draftOnly
+                Lines = lines, Payments = payments, DraftOnly = draftOnly,
+                UnallocatedAdvanceAmount = UnallocatedAdvance
             });
             Snackbar.Add(T.T(draftOnly ? "common.saved" : "pos.collected") +
                          (result.VoucherNo is null ? "" : $" — {result.VoucherNo}"),

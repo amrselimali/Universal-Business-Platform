@@ -79,13 +79,27 @@ public sealed partial class SalesInvoiceRepository
     {
         var vouchers = (await connection.QueryAsync<OpenVoucherRow>(new CommandDefinition("""
             SELECT v.id AS Id,
-                   v.total_amount - COALESCE(SUM(a.amount), 0) AS Remaining
+                   v.total_amount - v.fee_total
+                   - COALESCE((SELECT SUM(amount) FROM document_allocations
+                               WHERE source_voucher_id = v.id), 0)
+                   - COALESCE((SELECT SUM(amount) FROM booking_payments
+                               WHERE voucher_id = v.id), 0)
+                   - COALESCE((SELECT SUM(amount)
+                               FROM customer_unallocated_advance_movements
+                               WHERE voucher_id = v.id AND status = 'active'), 0)
+                       AS Remaining
             FROM vouchers v
-            LEFT JOIN document_allocations a ON a.source_voucher_id = v.id
-            WHERE v.status = 'posted' AND v.voucher_type = 'receipt'
+            WHERE v.status = 'posted' AND NOT v.is_reversed
+              AND v.voucher_type = 'receipt'
               AND v.party_type = 'C' AND v.party_id = @customerId
-            GROUP BY v.id, v.doc_date, v.total_amount
-            HAVING v.total_amount - COALESCE(SUM(a.amount), 0) > 0
+              AND v.total_amount - v.fee_total
+                   - COALESCE((SELECT SUM(amount) FROM document_allocations
+                               WHERE source_voucher_id = v.id), 0)
+                   - COALESCE((SELECT SUM(amount) FROM booking_payments
+                               WHERE voucher_id = v.id), 0)
+                   - COALESCE((SELECT SUM(amount)
+                               FROM customer_unallocated_advance_movements
+                               WHERE voucher_id = v.id AND status = 'active'), 0) > 0
             ORDER BY v.doc_date, v.id
             LIMIT 50
             """, new { customerId = head.CustomerId }, tx, cancellationToken: ct))).ToList();

@@ -165,6 +165,14 @@
                     }
                 </div>
             }
+            @if (_canUnallocatedAdvance && (ExcessAdvance > 0 || UnallocatedAdvance > 0))
+            {
+                <MudNumericField T="decimal" Value="UnallocatedAdvance"
+                                 ValueChanged="@(v => _unallocatedAdvanceOverride = Math.Max(v, 0))"
+                                 Label="@T.T("pos.unallocated_advance_excess")"
+                                 Min="0m" Format="N2" Dense="true" HideSpinButtons="true"
+                                 Variant="Variant.Outlined" Class="mt-2" />
+            }
             @if (CollectedExceedsSelected)
             {
                 <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined"

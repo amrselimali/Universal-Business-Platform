@@ -8,6 +8,7 @@
     <TitleContent>
         <MudText Typo="Typo.h6">
             @(_receipt?.IsSettlementReceipt == true ? T.T("settlement.receipt_title")
+              : _receipt?.IsUnallocatedAdvanceReceipt == true ? T.T("pos.unallocated_advance_receipt")
               : _receipt?.IsAdvanceReceipt == true ? T.T("pos.advance_receipt")
               : T.T("pos.receipt"))
             — @(_receipt?.DocNo ?? "…")

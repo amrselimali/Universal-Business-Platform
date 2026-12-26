@@ -77,7 +77,13 @@ public sealed partial class PosRepository
             result.Add(account);
         }
 
-        if (result.Sum(p => p.Amount - p.Fee) > total)
+        var collected = Math.Round(result.Sum(p => p.Amount - p.Fee), 2,
+            MidpointRounding.AwayFromZero);
+        var advance = Math.Round(input.UnallocatedAdvanceAmount, 2,
+            MidpointRounding.AwayFromZero);
+        if (advance < 0 || advance > collected)
+            throw new ValidationAppException("validation.unallocated_advance_amount");
+        if (collected - advance > total)
             throw new ValidationAppException("validation.pos_payment_exceeds_total");
 
         return result;

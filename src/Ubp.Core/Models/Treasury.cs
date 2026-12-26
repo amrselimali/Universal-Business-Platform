@@ -49,6 +49,8 @@ public static class VoucherReceiptTypes
     public const string Adjusted = "ADJUSTED";
     /// <summary>إيصال دفعة مقدمة (شفت دكتور خارجي) — يُعامَل كإيصال قبض عادي في شاشات POS.</summary>
     public const string Advance = "ADVANCE";
+    /// <summary>إيصال دفعة مقدمة غير مخصصة لعميل وفرع — 0358.</summary>
+    public const string UnallocatedAdvance = "UNALLOCATED_ADVANCE";
 }
 
 public static class VoucherStatuses
@@ -236,6 +238,8 @@ public sealed class Voucher
     public bool IsSettlementReceipt { get; set; }
     /// <summary>true = إيصال دفعة مقدمة (شفت دكتور خارجي) يُعرض كإيصال تحصيل عادي.</summary>
     public bool IsAdvanceReceipt { get; set; }
+    /// <summary>إيصال دفعة مقدمة غير مخصصة — 0358.</summary>
+    public bool IsUnallocatedAdvanceReceipt { get; set; }
     public List<BookingSettlementReceiptLine> SettlementLines { get; set; } = new();
     /// <summary>اسم منشئ الإيصال لعرضه في إيصال تسوية الحساب.</summary>
     public string? CreatedByName { get; set; }

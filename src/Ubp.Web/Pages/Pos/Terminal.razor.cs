@@ -73,6 +73,12 @@ public partial class Terminal : SecurePageBase
     private Guid _customerId;
     private string? _customerName;
     private bool _advanceAllowed;
+    private decimal? _unallocatedAdvanceOverride;
+    private decimal CollectedNet => Math.Round(_payments.Sum(p => p.Collected), 2,
+        MidpointRounding.AwayFromZero);
+    private decimal ExcessAdvance => Math.Max(Math.Round(CollectedNet - Total, 2,
+        MidpointRounding.AwayFromZero), 0);
+    private decimal UnallocatedAdvance => _unallocatedAdvanceOverride ?? ExcessAdvance;
     /// <summary>رقم الإيصال المطبوع: رقم سند القبض الناتج (أو رقم الحجز كبديل) — من الإيصال المحفوظ المعروض تحت الفاتورة.</summary>
     private string ReceiptNo =>
         _lastReceipt?.Vouchers.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v.VoucherNo))?.VoucherNo

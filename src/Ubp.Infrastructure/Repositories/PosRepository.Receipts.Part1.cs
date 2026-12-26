@@ -43,18 +43,23 @@ public sealed partial class PosRepository
             """, new { id = voucherId }, cancellationToken: ct))).ToList();
 
         // إيصال دفعة مقدمة (شفت دكتور خارجي): يُعرض بجدول إيصال التحصيل العادي — 0215.
-        if (voucher.ReceiptType == VoucherReceiptTypes.Advance)
+        if (voucher.ReceiptType is VoucherReceiptTypes.Advance
+            or VoucherReceiptTypes.UnallocatedAdvance)
         {
             var net = Math.Round(voucher.TotalAmount - voucher.FeeTotal, 2,
                 MidpointRounding.AwayFromZero);
             voucher.IsAdvanceReceipt = true;
+            voucher.IsUnallocatedAdvanceReceipt =
+                voucher.ReceiptType == VoucherReceiptTypes.UnallocatedAdvance;
+            var advanceLabel = voucher.IsUnallocatedAdvanceReceipt
+                ? "دفعة مقدمة غير مخصصة" : "دفعة مقدمة";
             voucher.IsCollectionReceipt = true;
             voucher.DisplayLines = new List<ReceiptLineDisplay>
             {
                 new()
                 {
-                    Description = "دفعة مقدمة — " + (voucher.TreasuryName ?? ""),
-                    ServiceName = "دفعة مقدمة", Quantity = 1, UnitPrice = net, Value = net
+                    Description = advanceLabel + " — " + (voucher.TreasuryName ?? ""),
+                    ServiceName = advanceLabel, Quantity = 1, UnitPrice = net, Value = net
                 }
             };
             voucher.DueTotal = net;

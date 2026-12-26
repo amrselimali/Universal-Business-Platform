@@ -165,6 +165,7 @@ public partial class Terminal
     {
         payment.Total = Math.Max(total, 0);
         payment.Fee = FeeOf(payment);
+        _unallocatedAdvanceOverride = null;
         StateHasChanged();
     }
 
@@ -227,17 +228,23 @@ public partial class Terminal
             Snackbar.Add(T.T("pos.no_collection_methods"), Severity.Warning);
             return;
         }
-        var dialog = await Dialogs.ShowAsync<AdvancePaymentDialog>("دفعة مقدمة",
+        // عميل شفت الدكتور الخارجي: نفس السلوك الحالي؛ غيره: دفعة مقدمة
+        // غير مخصصة للعميل نفسه وفرع الشفت — 0358.
+        var unallocated = !_advanceAllowed;
+        var dialog = await Dialogs.ShowAsync<AdvancePaymentDialog>(
+            unallocated ? T.T("pos.unallocated_advance") : "دفعة مقدمة",
             new DialogParameters
             {
                 ["BranchId"] = _branchId, ["CustomerId"] = _customerId,
-                ["CustomerName"] = _customerName, ["Treasuries"] = _treasuries
+                ["CustomerName"] = _customerName, ["Treasuries"] = _treasuries,
+                ["UnallocatedAdvance"] = unallocated
             });
         if ((await dialog.Result) is { Canceled: false, Data: AdvancePaymentResult advance })
         {
             ShowSuccess("common.saved");
             // الإيصال يظهر على الشاشة فور التسجيل (عرض/طباعة) مثل الإيصال العادي.
-            await Dialogs.ShowAsync<ViewReceiptDialog>(T.T("pos.advance_receipt"),
+            await Dialogs.ShowAsync<ViewReceiptDialog>(
+                T.T(unallocated ? "pos.unallocated_advance_receipt" : "pos.advance_receipt"),
                 new DialogParameters { ["VoucherId"] = advance.VoucherId },
                 new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
             StateHasChanged();

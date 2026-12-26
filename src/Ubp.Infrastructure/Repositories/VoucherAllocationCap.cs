@@ -65,6 +65,20 @@ internal static class VoucherAllocationCap
                         new { amount = amounts[i], id = rows[i].Id }, tx,
                         cancellationToken: ct));
             }
+            else if (rows[i].Kind == "unallocated_advance")
+            {
+                if (amounts[i] <= 0)
+                    await connection.ExecuteAsync(new CommandDefinition("""
+                        UPDATE customer_unallocated_advance_movements
+                        SET status = 'reversed', reversed_at = now() WHERE id = @id
+                        """, new { id = rows[i].Id }, tx, cancellationToken: ct));
+                else
+                    await connection.ExecuteAsync(new CommandDefinition("""
+                        UPDATE customer_unallocated_advance_movements
+                        SET amount = @amount WHERE id = @id
+                        """, new { amount = amounts[i], id = rows[i].Id }, tx,
+                        cancellationToken: ct));
+            }
             else
             {
                 if (amounts[i] <= 0)
@@ -118,6 +132,13 @@ internal static class VoucherAllocationCap
             FROM document_allocations a
             JOIN commercial_documents d ON d.id = a.target_document_id
             WHERE a.source_voucher_id = @voucherId FOR UPDATE OF a
+            """, new { voucherId }, tx, cancellationToken: ct)));
+        rows.AddRange(await connection.QueryAsync<AllocationRow>(new CommandDefinition("""
+            SELECT 'unallocated_advance' AS Kind, id AS Id, voucher_id AS TargetId,
+                   amount AS Amount, NULL::numeric AS Cap, created_at AS CreatedAt
+            FROM customer_unallocated_advance_movements
+            WHERE voucher_id = @voucherId AND status = 'active'
+              AND movement_type = 'deposit' FOR UPDATE
             """, new { voucherId }, tx, cancellationToken: ct)));
         return rows.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).ToList();
     }
@@ -197,6 +218,11 @@ internal static class VoucherAllocationCap
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM booking_payments WHERE voucher_id = @voucherId",
             new { voucherId }, tx, cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE customer_unallocated_advance_movements
+            SET status = 'reversed', reversed_at = now()
+            WHERE voucher_id = @voucherId AND status = 'active'
+            """, new { voucherId }, tx, cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM document_allocations WHERE source_voucher_id = @voucherId",
             new { voucherId }, tx, cancellationToken: ct));

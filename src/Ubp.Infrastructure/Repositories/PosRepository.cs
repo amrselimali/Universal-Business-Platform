@@ -250,14 +250,36 @@ public sealed partial class PosRepository : IPosRepository
         // تسجيل المبالغ المحصلة على الحجز: أساس «المسدد سابقًا» في تحصيل الخدمات المحجوزة.
         // يُسجَّل حتى في «تسجيل» (مسودة) ليخفض المتبقي غير المسدد فورًا، بلا أي ترحيل محاسبي؛
         // وإلغاء/حذف المسودة يحذف هذه التخصيصات — 0095.
+        // الصافي يتقسم صراحةً: تخصيص على الحجز حتى قيمته، والباقي المؤكد
+        // من المستخدم حركة «دفعة مقدمة غير مخصصة» على نفس السند — 0358.
+        var advanceRemaining = Math.Round(input.UnallocatedAdvanceAmount, 2,
+            MidpointRounding.AwayFromZero);
+        var bookingRemaining = Math.Round(
+            receipt.Vouchers.Sum(v => v.Amount - v.Fee) - advanceRemaining, 2,
+            MidpointRounding.AwayFromZero);
         foreach (var voucher in receipt.Vouchers)
         {
-            await connection.ExecuteAsync(new CommandDefinition("""
-                INSERT INTO booking_payments (booking_id, voucher_id, amount, created_by, notes)
-                VALUES (@bookingId, @voucherId, @amount, @userId, 'دفع مع إنشاء الحجز من نقطة البيع')
-                """, new { bookingId, voucherId = voucher.VoucherId,
-                    amount = voucher.Amount - voucher.Fee, userId }, tx, cancellationToken: ct));
+            var voucherNet = Math.Round(voucher.Amount - voucher.Fee, 2,
+                MidpointRounding.AwayFromZero);
+            var bookingAmount = Math.Min(voucherNet, bookingRemaining);
+            if (bookingAmount > 0)
+                await connection.ExecuteAsync(new CommandDefinition("""
+                    INSERT INTO booking_payments (booking_id, voucher_id, amount, created_by, notes)
+                    VALUES (@bookingId, @voucherId, @amount, @userId, 'دفع مع إنشاء الحجز من نقطة البيع')
+                    """, new { bookingId, voucherId = voucher.VoucherId,
+                        amount = bookingAmount, userId }, tx, cancellationToken: ct));
+            bookingRemaining = Math.Round(bookingRemaining - bookingAmount, 2,
+                MidpointRounding.AwayFromZero);
+            var advanceAmount = Math.Min(voucherNet - bookingAmount, advanceRemaining);
+            if (advanceAmount > 0)
+                await UnallocatedAdvanceLedger.InsertDepositAsync(connection, tx,
+                    input.BranchId, input.CustomerId, voucher.VoucherId, advanceAmount,
+                    UnallocatedAdvanceLedger.CheckoutExcess, userId, ct);
+            advanceRemaining = Math.Round(advanceRemaining - advanceAmount, 2,
+                MidpointRounding.AwayFromZero);
         }
+        receipt.UnallocatedAdvanceAmount = Math.Round(input.UnallocatedAdvanceAmount, 2,
+            MidpointRounding.AwayFromZero);
 
         await ConsumeServiceRecipesAsync(connection, tx, input, lines, userId, ct);
 

@@ -51,7 +51,9 @@ public sealed partial class PosRepository
                    t.name_ar AS TreasuryName,
                    -- مضمون جدول الإيصال في خلية واحدة: دفعة مقدمة/تسوية/خدمات البيع/حجوزات السداد — 0096.
                    COALESCE(
-                     CASE WHEN v.receipt_type = 'ADVANCE'
+                     CASE WHEN v.receipt_type = 'UNALLOCATED_ADVANCE'
+                          THEN 'دفعة مقدمة غير مخصصة — ' || COALESCE(t.name_ar, '')
+                          WHEN v.receipt_type = 'ADVANCE'
                           THEN 'دفعة مقدمة — ' || COALESCE(t.name_ar, '') END,
                      (SELECT string_agg(i.name_ar || ' × ' ||
                               trim(to_char(bsl.settled_qty, 'FM999999990.##')) || ' — ' ||
@@ -106,7 +108,7 @@ public sealed partial class PosRepository
                    OR EXISTS (SELECT 1 FROM booking_payments bp WHERE bp.voucher_id = v.id)
                    OR EXISTS (SELECT 1 FROM customer_account_settlements bs WHERE bs.voucher_id = v.id)
                    -- إيصال دفعة مقدمة (شفت دكتور خارجي) يُعامل كإيصال التحصيل العادي — 0215.
-                   OR v.receipt_type = 'ADVANCE')
+                   OR v.receipt_type IN ('ADVANCE', 'UNALLOCATED_ADVANCE'))
               AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)
               AND (@from::date IS NULL OR v.doc_date >= @from::date)
               AND (@to::date IS NULL OR v.doc_date <= @to::date)
@@ -152,7 +154,7 @@ public sealed partial class PosRepository
                    OR EXISTS (SELECT 1 FROM booking_payments bp WHERE bp.voucher_id = v.id)
                    OR EXISTS (SELECT 1 FROM customer_account_settlements bs WHERE bs.voucher_id = v.id)
                    -- إيصال دفعة مقدمة (شفت دكتور خارجي) يُعامل كإيصال التحصيل العادي — 0215.
-                   OR v.receipt_type = 'ADVANCE')
+                   OR v.receipt_type IN ('ADVANCE', 'UNALLOCATED_ADVANCE'))
               AND (@branchId::uuid IS NULL OR v.branch_id = @branchId::uuid)
               AND (@from::date IS NULL OR v.doc_date >= @from::date)
               AND (@to::date IS NULL OR v.doc_date <= @to::date)
@@ -202,7 +204,9 @@ public sealed partial class PosRepository
                    t.name_ar AS TreasuryName,
                    -- مضمون جدول الإيصال في خلية واحدة: دفعة مقدمة/تسوية/خدمات البيع/حجوزات السداد — 0096.
                    COALESCE(
-                     CASE WHEN v.receipt_type = 'ADVANCE'
+                     CASE WHEN v.receipt_type = 'UNALLOCATED_ADVANCE'
+                          THEN 'دفعة مقدمة غير مخصصة — ' || COALESCE(t.name_ar, '')
+                          WHEN v.receipt_type = 'ADVANCE'
                           THEN 'دفعة مقدمة — ' || COALESCE(t.name_ar, '') END,
                      (SELECT string_agg(i.name_ar || ' × ' ||
                               trim(to_char(bsl.settled_qty, 'FM999999990.##')) || ' — ' ||

@@ -159,6 +159,12 @@ public sealed partial class TreasuryRepository
               AND EXISTS (SELECT 1 FROM vouchers v WHERE v.id = @id AND v.status = 'draft')
             """, new { id }, tx, cancellationToken: ct));
 
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE customer_unallocated_advance_movements
+            SET status = 'reversed', reversed_at = now()
+            WHERE voucher_id = @id AND status = 'active'
+              AND EXISTS (SELECT 1 FROM vouchers v WHERE v.id = @id AND v.status = 'draft')
+            """, new { id }, tx, cancellationToken: ct));
         var deleted = await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM vouchers WHERE id = @id AND status = 'draft'", new { id }, tx,
             cancellationToken: ct));
@@ -213,10 +219,15 @@ public sealed partial class TreasuryRepository
         if (duplicate)
             throw new ValidationAppException("validation.allocation_duplicate");
 
-        var allocated = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition(
-            "SELECT COALESCE(SUM(amount), 0) FROM document_allocations " +
-            "WHERE source_voucher_id = @voucherId", new { voucherId }, tx,
-            cancellationToken: ct));
+        var allocated = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
+            SELECT COALESCE((SELECT SUM(amount) FROM document_allocations
+                             WHERE source_voucher_id = @voucherId), 0)
+                 + COALESCE((SELECT SUM(amount) FROM booking_payments
+                             WHERE voucher_id = @voucherId), 0)
+                 + COALESCE((SELECT SUM(amount)
+                             FROM customer_unallocated_advance_movements
+                             WHERE voucher_id = @voucherId AND status = 'active'), 0)
+            """, new { voucherId }, tx, cancellationToken: ct));
         if (allocated + amount > voucher.TotalAmount)
             throw new ValidationAppException("validation.allocation_exceeds_voucher");
 
@@ -271,6 +282,11 @@ public sealed partial class TreasuryRepository
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM booking_payments WHERE voucher_id = @id", new { id }, tx,
             cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE customer_unallocated_advance_movements
+            SET status = 'reversed', reversed_at = now()
+            WHERE voucher_id = @id AND status = 'active'
+            """, new { id }, tx, cancellationToken: ct));
 
         await tx.CommitAsync(ct);
         return true;

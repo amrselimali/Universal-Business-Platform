@@ -36,6 +36,11 @@ public sealed class BookingCollectionInput
     public List<BookingCollectionLineInput> Lines { get; set; } = new();
     /// <summary>سطور السداد (طريقة + إجمالي مدفوع)؛ تدعم أكثر من طريقة.</summary>
     public List<PosPaymentInput> Payments { get; set; } = new();
+    /// <summary>
+    /// صافي المبلغ الذي أكّده المستخدم صراحةً ليُضاف كدفعة مقدمة غير مخصصة
+    /// للعميل في هذا الفرع — 0358.
+    /// </summary>
+    public decimal UnallocatedAdvanceAmount { get; set; }
     /// <summary>ترحيل مسودة: سند القبض مسودة بلا أثر على الحسابات ولا تخصيص — 0077.</summary>
     public bool DraftOnly { get; set; }
 }
@@ -47,4 +52,6 @@ public sealed class BookingCollectionResult
     public decimal Total { get; set; }
     public decimal Fee { get; set; }
     public int Bookings { get; set; }
+    /// <summary>صافي ما أُضيف كدفعة مقدمة غير مخصصة في هذه العملية — 0358.</summary>
+    public decimal UnallocatedAdvanceAmount { get; set; }
 }

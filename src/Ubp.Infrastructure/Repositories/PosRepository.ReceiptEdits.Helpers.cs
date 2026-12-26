@@ -87,6 +87,9 @@ public sealed partial class PosRepository
                                  WHERE voucher_id = @originalId), 0)
                      + COALESCE((SELECT SUM(amount) FROM document_allocations
                                  WHERE source_voucher_id = @originalId), 0)
+                     + COALESCE((SELECT SUM(amount)
+                                 FROM customer_unallocated_advance_movements
+                                 WHERE voucher_id = @originalId AND status = 'active'), 0)
                 """, new { originalId }, tx, cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition(
             "UPDATE booking_payments SET voucher_id = @adjustedId WHERE voucher_id = @originalId",
@@ -95,6 +98,12 @@ public sealed partial class PosRepository
             UPDATE document_allocations SET source_voucher_id = @adjustedId
             WHERE source_voucher_id = @originalId
             """, new { adjustedId, originalId }, tx, cancellationToken: ct));
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE customer_unallocated_advance_movements
+            SET voucher_id = @adjustedId, customer_id = @customerId
+            WHERE voucher_id = @originalId AND status = 'active'
+            """, new { adjustedId, originalId, customerId = input.CustomerId }, tx,
+            cancellationToken: ct));
         // الأساس هو مجموع التخصيص الأصلي حتى يصل المجموع لصافي
         // المعدّل كاملاً كما كانت دورة تعديل POS، بسقف الصافي نفسه.
         await VoucherAllocationCap.RescaleAndCapAsync(connection, tx, adjustedId,

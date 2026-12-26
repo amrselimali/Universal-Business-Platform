@@ -6,10 +6,12 @@
 @inject ISnackbar Snackbar
 
 <MudDialog>
-    <TitleContent><MudText Typo="Typo.h6">دفعة مقدمة — @CustomerName</MudText></TitleContent>
+    <TitleContent><MudText Typo="Typo.h6">@(UnallocatedAdvance ? T.T("pos.unallocated_advance") : "دفعة مقدمة") — @CustomerName</MudText></TitleContent>
     <DialogContent>
         <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
-            دفعة مقدمة بلا خدمة محجوزة داخل شفت الدكتور الخارجى (تُرَحَّل ضمن دفعات العملاء المقدمة).
+            @(UnallocatedAdvance
+                ? "دفعة مقدمة غير مخصصة للعميل في هذا الفرع فقط، بلا خدمة حالية."
+                : "دفعة مقدمة بلا خدمة محجوزة داخل شفت الدكتور الخارجى (تُرَحَّل ضمن دفعات العملاء المقدمة).")
             الخزينة هي طريقة الدفع، وعمولة التحصيل تُحسب تلقائيًا من إعدادات الخزينة مثل الإيصال العادي.
         </MudAlert>
         <div class="ubp-form-grid">
@@ -68,6 +70,8 @@
     [Parameter] public Guid BranchId { get; set; }
     [Parameter] public Guid CustomerId { get; set; }
     [Parameter] public string? CustomerName { get; set; }
+    /// <summary>وضع الإيداع المستقل لدفعة مقدمة غير مخصصة — 0358.</summary>
+    [Parameter] public bool UnallocatedAdvance { get; set; }
     [Parameter] public IReadOnlyList<TreasuryModel> Treasuries { get; set; } =
         Array.Empty<TreasuryModel>();
 
@@ -118,11 +122,14 @@
         try
         {
             var actor = await UserContext.RequireAsync();
-            var result = await Collections.CollectAdvanceAsync(actor, new AdvancePaymentInput
+            var input = new AdvancePaymentInput
             {
                 BranchId = BranchId, CustomerId = CustomerId, TreasuryId = _treasuryId.Value,
                 Amount = _amount, Notes = _notes
-            });
+            };
+            var result = UnallocatedAdvance
+                ? await Collections.CollectUnallocatedAdvanceAsync(actor, input)
+                : await Collections.CollectAdvanceAsync(actor, input);
             MudDialog.Close(DialogResult.Ok(result));
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }

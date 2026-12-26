@@ -115,11 +115,14 @@ else
                                                OnClick="CollectBookingsAsync" Disabled="@(_busy || _customerId == Guid.Empty)" />
                             </MudTooltip>
                         }
-                        @if (_advanceAllowed && Can(ActionCodes.Collect))
+                        @* نفس زر «دفعة مقدمة» الحالي: لعميل شفت الدكتور الخارجي بسلوكه
+                           الحالي، ولأي عميل آخر دفعة مقدمة غير مخصصة لفرع الشفت — 0358. *@
+                        @if ((_advanceAllowed && Can(ActionCodes.Collect)) ||
+                             Can(ActionCodes.UnallocatedAdvanceDeposit))
                         {
-                            <MudTooltip Text="دفعة مقدمة">
+                            <MudTooltip Text="@(_advanceAllowed ? "دفعة مقدمة" : T.T("pos.unallocated_advance"))">
                                 <MudIconButton Icon="@Icons.Material.Filled.AccountBalanceWallet" Color="Color.Info" Size="Size.Small"
-                                               OnClick="OpenAdvanceAsync" Disabled="@_busy" />
+                                               OnClick="OpenAdvanceAsync" Disabled="@(_busy || _customerId == Guid.Empty)" />
                             </MudTooltip>
                         }
                         @if (Can(ActionCodes.TransferService))
@@ -293,6 +296,15 @@ else
                             </div>
                         }
 
+                        @if (Can(ActionCodes.UnallocatedAdvanceDeposit) &&
+                             (ExcessAdvance > 0 || UnallocatedAdvance > 0))
+                        {
+                            <MudNumericField T="decimal" Value="UnallocatedAdvance"
+                                             ValueChanged="@(v => _unallocatedAdvanceOverride = Math.Max(v, 0))"
+                                             Label="@T.T("pos.unallocated_advance_excess")"
+                                             Min="0m" Format="N2" Dense="true" HideSpinButtons="true"
+                                             Variant="Variant.Outlined" Class="mt-2" />
+                        }
                         <div class="pos-actions mt-2">
                             @if (Can(ActionCodes.Checkout))
                             {

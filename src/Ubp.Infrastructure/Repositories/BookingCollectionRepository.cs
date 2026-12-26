@@ -14,6 +14,13 @@ public interface IBookingCollectionRepository
     /// <summary>سداد مبالغ على حجوزات محددة بسند قبض مرحّل داخل معاملة واحدة.</summary>
     Task<BookingCollectionResult> CollectAsync(Guid voucherId, BookingCollectionInput input,
         Guid userId, CancellationToken ct = default);
+    /// <summary>إيداع دفعة مقدمة غير مخصصة بسند وشفت ودفتر حركة في معاملة واحدة — 0358.</summary>
+    Task<AdvancePaymentResult> CollectUnallocatedAdvanceAsync(Guid voucherId,
+        AdvancePaymentInput input, Guid shiftId, string customerName, Guid methodId,
+        decimal fee, Guid userId, CancellationToken ct = default);
+    /// <summary>رصيد الدفعة المقدمة غير المخصصة لعميل في فرع واحد — 0358.</summary>
+    Task<decimal> UnallocatedAdvanceBalanceAsync(Guid branchId, Guid customerId,
+        CancellationToken ct = default);
 }
 
 /// <summary>

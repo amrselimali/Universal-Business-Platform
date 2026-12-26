@@ -131,6 +131,66 @@ public sealed class BookingCollectionService
         };
     }
 
+    /// <summary>
+    /// إيداع «دفعة مقدمة غير مخصصة» مستقل لأي عميل داخل شفت الفرع المفتوح،
+    /// بصلاحية إيداع مستقلة — 0358. السند مسودة كالمعتاد ويُرحَّل قيد
+    /// الخزينة/دفعات العملاء المقدمة عند ترحيله/اعتماد مراجعة الشفت.
+    /// </summary>
+    public async Task<AdvancePaymentResult> CollectUnallocatedAdvanceAsync(
+        ActorContext actor, AdvancePaymentInput input, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+            ActionCodes.UnallocatedAdvanceDeposit, ct: ct);
+        BranchScope.Ensure(actor, input.BranchId);
+        if (input.Amount <= 0) throw new ValidationAppException("validation.voucher_amount");
+        var shift = await _treasury.GetOpenShiftAsync(input.BranchId, ct)
+            ?? throw new ValidationAppException("pos.open_shift_first");
+        if (input.TreasuryId == Guid.Empty)
+            throw new ValidationAppException("validation.required_fields");
+        var customer = (await _partners.GetAsync(PartnerKind.Customer, input.CustomerId, ct))
+                       ?? throw new ValidationAppException("validation.customer_not_found");
+        var treasury = (await _treasury.ListTreasuriesAsync(input.BranchId, ct))
+            .FirstOrDefault(t => t.Id == input.TreasuryId)
+            ?? throw new ValidationAppException("validation.treasury_not_found");
+        if (!treasury.IsCompanyWide && treasury.BranchId != input.BranchId
+            && !treasury.LinkedBranchIds.Contains(input.BranchId))
+            throw new ValidationAppException("validation.treasury_branch_mismatch");
+        var methods = await _treasury.ListMethodsAsync(input.TreasuryId, ct);
+        var method = (input.TreasuryMethodId == Guid.Empty
+                ? null
+                : methods.FirstOrDefault(m => m.Id == input.TreasuryMethodId))
+            ?? methods.FirstOrDefault(m => m.Code == "DEFAULT")
+            ?? methods.FirstOrDefault()
+            ?? throw new ValidationAppException("validation.treasury_method_not_found");
+        var fee = TreasuryFeeRules.CollectionFee(input.Amount, treasury.CollectionFeePercent);
+        if (fee < 0 || fee >= input.Amount)
+            throw new ValidationAppException("validation.invalid_fee");
+        var voucherId = Guid.CreateVersion7();
+        AdvancePaymentResult result;
+        try
+        {
+            result = await _collections.CollectUnallocatedAdvanceAsync(voucherId, input,
+                shift.Id, customer.NameAr, method.Id, fee, actor.UserId, ct);
+        }
+        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+        await _audit.WriteAsync(actor, "customer_unallocated_advance_movements",
+            voucherId.ToString(), "INSERT", null,
+            new { input.CustomerId, input.BranchId, input.Amount, Fee = fee,
+                  Net = result.Net, ShiftId = shift.Id, TreasuryId = input.TreasuryId,
+                  TreasuryMethodId = method.Id }, ct);
+        return result;
+    }
+
+    /// <summary>رصيد الدفعة المقدمة غير المخصصة لعميل في فرع واحد — 0358.</summary>
+    public async Task<decimal> UnallocatedAdvanceBalanceAsync(ActorContext actor,
+        Guid branchId, Guid customerId, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+            ActionCodes.UnallocatedAdvanceDeposit, ct: ct);
+        BranchScope.Ensure(actor, branchId);
+        return await _collections.UnallocatedAdvanceBalanceAsync(branchId, customerId, ct);
+    }
+
     public async Task<IReadOnlyList<BookingCollectionRow>> ListOutstandingAsync(
         ActorContext actor, Guid branchId, Guid customerId, CancellationToken ct = default)
     {
@@ -145,6 +205,9 @@ public sealed class BookingCollectionService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal, ActionCodes.Collect,
             ct: ct);
+        if (input.UnallocatedAdvanceAmount > 0)
+            await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.UnallocatedAdvanceDeposit, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         var id = Guid.CreateVersion7();
         BookingCollectionResult result;
@@ -155,6 +218,7 @@ public sealed class BookingCollectionService
             new
             {
                 input.CustomerId, result.VoucherNo, result.Total, result.Fee,
+                result.UnallocatedAdvanceAmount,
                 Lines = input.Lines.Select(l => new { l.BookingId, l.Amount }).ToArray()
             }, ct);
 
