@@ -20,6 +20,14 @@ public sealed partial class PayrollOperationsRepository
             WHERE el.employee_id = @employeeId
               AND be.status = 'posted'
               AND NOT be.is_reversed
+              -- عكسي تصحيح جهاز الجلسة (معدّله على جهاز آخر) لا يسترد عمولة:
+              -- المعدّل وحده يمثل الجلسة بتاريخها الأصلي، فلا تتغير عمولتها.
+              AND NOT (be.execution_type = 'REVERSAL' AND EXISTS (
+                    SELECT 1 FROM booking_executions adj
+                    JOIN booking_execution_lines al ON al.execution_id = adj.id
+                    WHERE adj.parent_execution_id = be.parent_execution_id
+                      AND adj.execution_type = 'ADJUSTED'
+                      AND al.metered_asset_id IS DISTINCT FROM el.metered_asset_id))
               AND be.execution_date BETWEEN @from AND @to
             """, new { employeeId, from, to }, cancellationToken: ct));
     }

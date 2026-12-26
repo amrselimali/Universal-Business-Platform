@@ -1963,6 +1963,7 @@
   "validation.appointment_range": "End time must be after start time",
   "validation.appointment_status": "Unsupported appointment status",
   "validation.asset_meter_required": "Select the asset/device linked to the meter",
+  "validation.asset_not_metered": "The selected device is not an active meter in the shift branch or is not linked to the item",
   "validation.assignment_role": "Unsupported assignment role",
   "validation.barcode_invalid": "Invalid barcode",
   "validation.base_currency_required": "At least one base currency must remain",

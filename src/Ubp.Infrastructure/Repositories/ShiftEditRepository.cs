@@ -178,7 +178,7 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
                    el.unit_price AS UnitPrice, el.total_amount AS Amount,
                    NULL::text AS Description,
                    CASE WHEN el.metered_asset_id IS NULL THEN 'quantity,unit_price,employee'
-                        ELSE 'quantity,unit_price,employee,meter_units' END AS FieldsCsv,
+                        ELSE 'quantity,unit_price,employee,meter_asset,meter_units' END AS FieldsCsv,
                    NULL::uuid AS TreasuryId, NULL::uuid AS AccountId, el.employee_id AS EmployeeId,
                    be.status AS DocStatus, bl.id AS BookingLineId, be.shift_id AS ShiftId,
                    el.meter_units AS MeterUnits, el.metered_asset_id AS MeteredAssetId,

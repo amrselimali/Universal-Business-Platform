@@ -1963,6 +1963,7 @@
   "validation.appointment_range": "وقت النهاية يجب أن يكون بعد البداية",
   "validation.appointment_status": "حالة موعد غير مدعومة",
   "validation.asset_meter_required": "اختر الأصل/الجهاز المرتبط بالعدّاد",
+  "validation.asset_not_metered": "الجهاز المختار ليس عدّاداً نشطاً في فرع الشفت أو غير مرتبط بالصنف",
   "validation.assignment_role": "دور الإسناد غير مدعوم",
   "validation.barcode_invalid": "الباركود غير صالح",
   "validation.base_currency_required": "يجب أن تبقى عملة أساسية واحدة على الأقل",

@@ -34,17 +34,18 @@ public sealed partial class ShiftEditRepository
     private static async Task<bool> UpdateDraftExecutionAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, EditExecutionRow e, decimal newQty, decimal newPrice,
         Guid? newEmployee, decimal net, decimal tax, decimal total, decimal delta,
-        decimal newMeter, string field, Guid userId, CancellationToken ct)
+        decimal newMeter, Guid? newMeterAsset, string field, Guid userId, CancellationToken ct)
     {
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE booking_execution_lines
             SET quantity = @qty, unit_price = @price, employee_id = @employee,
-                meter_units = @meter,
+                meter_units = @meter, metered_asset_id = @meterAsset,
                 net_amount = @net, tax_amount = @tax, total_amount = @total, cost_total = 0
             WHERE id = @id
             """, new
         {
             qty = newQty, price = newPrice, employee = newEmployee, meter = newMeter,
+            meterAsset = newMeterAsset,
             net, tax, total, id = e.LineId
         }, tx, cancellationToken: ct));
 
