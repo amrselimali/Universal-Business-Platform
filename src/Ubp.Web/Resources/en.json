@@ -2568,6 +2568,7 @@
   "pos.unallocated_advance_balance": "Unallocated advance payment balance",
   "pos.unallocated_advance_use_amount": "Amount used from unallocated advance payment",
   "pos.unallocated_advance": "Unallocated advance payment",
+  "pos.currency_short": "EGP",
   "pos.unallocated_advance_excess": "Added as unallocated advance payment",
   "pos.unallocated_advance_receipt": "Unallocated advance payment receipt",
   "pos.advance_receipt": "Advance payment receipt",

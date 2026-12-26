@@ -7,7 +7,7 @@ namespace Ubp.Infrastructure.Repositories;
 public sealed partial class BookingCollectionRepository
 {
     public async Task<AdvancePaymentResult> CollectUnallocatedAdvanceAsync(Guid voucherId,
-        AdvancePaymentInput input, Guid shiftId, string customerName, Guid methodId,
+        AdvancePaymentInput input, Guid? shiftId, string customerName, Guid methodId,
         decimal fee, Guid userId, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);

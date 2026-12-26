@@ -94,14 +94,18 @@ public sealed partial class TreasuryRepository
                        v.total_amount AS Collected,
                        0::numeric AS Revenue, 0::numeric AS Quantity, 0::numeric AS MeterUnits, NULL::text AS DeviceName,
                        NULL::text AS EmployeeName,
-                       (SELECT string_agg(i.name_ar || ' × ' ||
+                       CASE WHEN v.receipt_type = 'UNALLOCATED_ADVANCE'
+                            THEN 'دفعة مقدمة غير مخصصة'::text
+                            ELSE (SELECT string_agg(i.name_ar || ' × ' ||
                                    trim(to_char(bl.quantity, 'FM999999990.##')), ' • ')
                         FROM booking_payments bp
                         JOIN booking_lines bl ON bl.booking_id = bp.booking_id
                         JOIN items i ON i.id = bl.item_id
-                        WHERE bp.voucher_id = v.id) AS ItemName,
+                        WHERE bp.voucher_id = v.id) END AS ItemName,
                        0::numeric AS UnitPrice,
                        CASE WHEN v.is_shift_settlement THEN 'تسوية دكتور خارجى'::varchar
+                            WHEN v.receipt_type = 'UNALLOCATED_ADVANCE'
+                            THEN 'دفعة مقدمة غير مخصصة'::varchar
                             WHEN v.receipt_type = 'ADVANCE' THEN 'دفعة مقدمة'::varchar
                             ELSE 'تحصيل/قبض'::varchar END AS Source,
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,

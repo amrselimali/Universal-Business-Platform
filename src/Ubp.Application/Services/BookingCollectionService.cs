@@ -35,8 +35,11 @@ public sealed class BookingCollectionService
     /// «يجب فتح شفت أولاً» بدلاً من تعليق النافذة بلا بيانات.
     /// </summary>
     public async Task<bool> HasOpenShiftAsync(ActorContext actor, Guid branchId,
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool allowAdminWithoutShift = false)
     {
+        // الأدمن يحصّل ويودع دفعة مقدمة غير مخصصة بلا شفت مفتوح، كحجز عرض
+        // جديد والزيادة فوق قيمته؛ غير الأدمن يبقى بشرط الشفت — قرار صاحب المشروع.
+        if (allowAdminWithoutShift && (actor.IsAdmin || actor.IsSuperAdmin)) return true;
         if (!actor.RequiresShift) return true;
         if (_shiftGate is null) return true;
         return await _shiftGate.HasOpenShiftAsync(actor.UserId, branchId,
@@ -133,8 +136,9 @@ public sealed class BookingCollectionService
 
     /// <summary>
     /// إيداع «دفعة مقدمة غير مخصصة» مستقل لأي عميل داخل شفت الفرع المفتوح،
-    /// بصلاحية إيداع مستقلة — 0358. السند مسودة كالمعتاد ويُرحَّل قيد
-    /// الخزينة/دفعات العملاء المقدمة عند ترحيله/اعتماد مراجعة الشفت.
+    /// بصلاحية إيداع مستقلة — 0358. الأدمن وحده يودع بلا شفت مفتوح فيُسجَّل
+    /// السند بلا شفت بفرع وخزينة نقطة البيع الحالية؛ غير الأدمن بشرط الشفت،
+    /// وعميلة الدكتور الخارجي بسلوكها المرتبط بشفته في CollectAdvanceAsync.
     /// </summary>
     public async Task<AdvancePaymentResult> CollectUnallocatedAdvanceAsync(
         ActorContext actor, AdvancePaymentInput input, CancellationToken ct = default)
@@ -143,8 +147,9 @@ public sealed class BookingCollectionService
             ActionCodes.UnallocatedAdvanceDeposit, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         if (input.Amount <= 0) throw new ValidationAppException("validation.voucher_amount");
-        var shift = await _treasury.GetOpenShiftAsync(input.BranchId, ct)
-            ?? throw new ValidationAppException("pos.open_shift_first");
+        var shift = await _treasury.GetOpenShiftAsync(input.BranchId, ct);
+        if (shift is null && !actor.IsAdmin && !actor.IsSuperAdmin)
+            throw new ValidationAppException("pos.open_shift_first");
         if (input.TreasuryId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         var customer = (await _partners.GetAsync(PartnerKind.Customer, input.CustomerId, ct))
@@ -170,13 +175,13 @@ public sealed class BookingCollectionService
         try
         {
             result = await _collections.CollectUnallocatedAdvanceAsync(voucherId, input,
-                shift.Id, customer.NameAr, method.Id, fee, actor.UserId, ct);
+                shift?.Id, customer.NameAr, method.Id, fee, actor.UserId, ct);
         }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
         await _audit.WriteAsync(actor, "customer_unallocated_advance_movements",
             voucherId.ToString(), "INSERT", null,
             new { input.CustomerId, input.BranchId, input.Amount, Fee = fee,
-                  Net = result.Net, ShiftId = shift.Id, TreasuryId = input.TreasuryId,
+                  Net = result.Net, ShiftId = shift?.Id, TreasuryId = input.TreasuryId,
                   TreasuryMethodId = method.Id }, ct);
         return result;
     }

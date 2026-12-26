@@ -2568,6 +2568,7 @@
   "pos.unallocated_advance_balance": "رصيد الدفعة المقدمة غير المخصصة",
   "pos.unallocated_advance_use_amount": "مبلغ الاستخدام من الدفعة المقدمة غير المخصصة",
   "pos.unallocated_advance": "دفعة مقدمة غير مخصصة",
+  "pos.currency_short": "ج",
   "pos.unallocated_advance_excess": "يُضاف كدفعة مقدمة غير مخصصة",
   "pos.unallocated_advance_receipt": "إيصال دفعة مقدمة غير مخصصة",
   "pos.advance_receipt": "إيصال دفعة مقدمة",

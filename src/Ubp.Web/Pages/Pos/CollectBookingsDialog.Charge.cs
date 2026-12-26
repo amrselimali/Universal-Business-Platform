@@ -18,8 +18,12 @@ public partial class CollectBookingsDialog
 
     private async Task ChargeAsync(string kind)
     {
+        // التحميل على موظف/حساب بسقف متبقي كل حجز؛ الزيادة فوقه دفعة مقدمة
+        // غير مخصصة نقدية لا تدخل التحميل.
         var lines = _rows.Where(r => r.Selected && r.Amount > 0)
-            .Select(r => new BookingChargeBatchLine(r.BookingId, r.BookingNo, r.Amount))
+            .Select(r => new BookingChargeBatchLine(r.BookingId, r.BookingNo,
+                Math.Min(r.Amount, r.RemainingAmount)))
+            .Where(l => l.Amount > 0)
             .ToList();
         if (_busy || lines.Count == 0) return;
         var dialog = await Dialogs.ShowAsync<BookingChargeDialog>(

@@ -282,8 +282,7 @@ else
                                                Size="Size.Small" FullWidth="true" Disabled="@_busy"
                                                OnClick="AddUnallocatedAdvanceUse">
                                         @T.T("pos.unallocated_advance")
-                                        (@T.T("pos.unallocated_advance_balance"):
-                                        @_unallocatedAdvanceBalance.ToString("N2")) <b>+</b>
+                                        @_unallocatedAdvanceBalance.ToString("0.##") @T.T("pos.currency_short") <b>+</b>
                                     </MudButton>
                                 }
                             </div>
@@ -315,14 +314,9 @@ else
                                 <b class="pos-pay-name">@T.T("pos.unallocated_advance")</b>
                                 <MudNumericField T="decimal" Value="_unallocatedAdvanceUse"
                                                  ValueChanged="@(v => { _unallocatedAdvanceUse = Math.Clamp(v, 0, _unallocatedAdvanceBalance); _unallocatedAdvanceOverride = null; })"
-                                                 Label="@T.T("pos.unallocated_advance_use_amount")"
-                                                 Min="0m" Max="@_unallocatedAdvanceBalance"
+                                                             Min="0m" Max="@_unallocatedAdvanceBalance"
                                                  Format="N2" Dense="true" HideSpinButtons="true"
                                                  Class="pos-pay-amount" />
-                                <span class="pos-pay-collected">
-                                    @T.T("pos.unallocated_advance_balance"):
-                                    @_unallocatedAdvanceBalance.ToString("N2")
-                                </span>
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
                                                OnClick="@(() => { _unallocatedAdvanceUse = 0; _showUnallocatedAdvanceUse = false; _unallocatedAdvanceOverride = null; })" />
                             </div>

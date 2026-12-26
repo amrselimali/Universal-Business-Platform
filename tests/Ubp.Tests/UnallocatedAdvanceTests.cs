@@ -78,6 +78,12 @@ public sealed class UnallocatedAdvanceTests : IClassFixture<TestDb>
             .GetCustomerServiceBalanceAsync(actor, f.Branch, f.Customer.Id);
         Assert.Equal(250m, bookedBalance.UnallocatedAdvanceAmount);
         Assert.Equal(0m, bookedBalance.TotalUnpaidAmount);
+        // سطر تقرير الشفت: خانة الصنف/الخدمة بالنص صراحة، إيراد صفر ومحصل كما هو.
+        var reportLine = Assert.Single((await _db.TreasuryService()
+            .GetShiftReportAsync(actor, f.ShiftId)).Lines,
+            l => l.Collected == 250m);
+        Assert.Equal("دفعة مقدمة غير مخصصة", reportLine.ItemName);
+        Assert.Equal(0m, reportLine.Revenue);
 
         await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
         await connection.OpenAsync();
@@ -234,5 +240,133 @@ public sealed class UnallocatedAdvanceTests : IClassFixture<TestDb>
                     BranchId = f.Branch, CustomerId = f.Customer.Id,
                     TreasuryId = f.TreasuryId, Amount = 10
                 }));
+    }
+    [Fact]
+    public async Task Collection_500_on_270_remaining_splits_270_and_230_admin_needs_no_shift()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var f = await SetupAsync("5");
+        // حجز 500 مسدد منه 230 فيبقى 270 كما في مثال صاحب المشروع.
+        var receipt = await _db.Pos().CheckoutAsync(actor, new PosCheckoutInput
+        {
+            BranchId = f.Branch, CustomerId = f.Customer.Id, WarehouseId = f.Warehouse,
+            DocDate = DateTime.Today,
+            Lines = { new PosLineInput { ItemId = f.Service.Id,
+                UnitId = f.Service.BaseUnitId, Quantity = 1, UnitPrice = 500 } },
+            Payments = { new PosPaymentInput { TreasuryId = f.TreasuryId,
+                TreasuryMethodId = f.MethodId, Amount = 230 } }
+        });
+        Assert.Equal(270m, (await _db.BookingCollections()
+            .ListOutstandingAsync(actor, f.Branch, f.Customer.Id)).Single().RemainingAmount);
+
+        // سداد مختلط 300 + 200: 270 تحصيل الحجز و230 دفعة مقدمة غير مخصصة.
+        var treasury2 = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateTreasuryAsync(treasury2, new TreasuryInput
+        {
+            BranchId = f.Branch, Code = "UA-T5B", NameAr = "خزينة الدفعة الثانية 5",
+            TreasuryType = TreasuryTypes.Bank, AccountId = chart["1101"].Id
+        }, actor.UserId);
+        var method2 = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateMethodAsync(method2, new TreasuryMethodInput
+        { TreasuryId = treasury2, Code = "BANK", NameAr = "بنكي" }, actor.UserId);
+        var result = await _db.BookingCollections().CollectAsync(actor,
+            new BookingCollectionInput
+            {
+                BranchId = f.Branch, CustomerId = f.Customer.Id, DocDate = DateTime.Today,
+                UnallocatedAdvanceAmount = 230,
+                Lines = { new BookingCollectionLineInput
+                    { BookingId = receipt.BookingId, Amount = 270 } },
+                Payments =
+                {
+                    new PosPaymentInput { TreasuryId = f.TreasuryId,
+                        TreasuryMethodId = f.MethodId, Amount = 300 },
+                    new PosPaymentInput { TreasuryId = treasury2,
+                        TreasuryMethodId = method2, Amount = 200 }
+                }
+            });
+        Assert.Equal(230m, result.UnallocatedAdvanceAmount);
+        Assert.Equal(230m, await BalanceAsync(f));
+        Assert.Empty(await _db.BookingCollections()
+            .ListOutstandingAsync(actor, f.Branch, f.Customer.Id));
+
+        // فرع آخر بلا أي شفت: الأدمن يودع ويحصّل بزيادة، والسند بلا شفت.
+        var otherTreasury = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateTreasuryAsync(otherTreasury, new TreasuryInput
+        {
+            BranchId = f.OtherBranch, Code = "UA-T5O", NameAr = "خزينة بلا شفت 5",
+            TreasuryType = TreasuryTypes.Cash, AccountId = chart["1101"].Id
+        }, actor.UserId);
+        var otherMethod = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateMethodAsync(otherMethod, new TreasuryMethodInput
+        { TreasuryId = otherTreasury, Code = "CASH", NameAr = "نقدي" }, actor.UserId);
+        var deposit = await _db.BookingCollections().CollectUnallocatedAdvanceAsync(actor,
+            new AdvancePaymentInput
+            {
+                BranchId = f.OtherBranch, CustomerId = f.Customer.Id,
+                TreasuryId = otherTreasury, TreasuryMethodId = otherMethod, Amount = 100
+            });
+        Assert.Equal(100m, await BalanceAsync(f, f.OtherBranch));
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        Assert.Null(await connection.ExecuteScalarAsync<Guid?>(
+            "SELECT shift_id FROM vouchers WHERE id = @id", new { id = deposit.VoucherId }));
+
+        // غير الأدمن ولو معه صلاحية الإيداع يبقى بشرط الشفت المفتوح.
+        var userId = await _db.CreateUserAsync("ua-noshift-5", "Test-User!2026",
+            new[] { f.OtherBranch });
+        var roleId = await connection.ExecuteScalarAsync<Guid>(
+            "INSERT INTO roles (code, name_ar) VALUES (@code, @code) RETURNING id",
+            new { code = "UA-NOSHIFT-R-5" });
+        await connection.ExecuteAsync(
+            "INSERT INTO user_roles (user_id, role_id) VALUES (@userId, @roleId)",
+            new { userId, roleId });
+        await connection.ExecuteAsync("""
+            INSERT INTO role_permissions (role_id, screen_code, action_code, is_allowed, scope)
+            VALUES (@roleId, @screen, @action, true, 1)
+            """, new { roleId, screen = ScreenCodes.PosTerminal,
+                action = ActionCodes.UnallocatedAdvanceDeposit });
+        var nonAdmin = new ActorContext
+        {
+            UserId = userId, Username = "ua-noshift-5", CurrentBranchId = f.OtherBranch,
+            AllowedBranchIds = new[] { f.OtherBranch },
+            AllBranchIds = new[] { f.OtherBranch }
+        };
+        var denied = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.BookingCollections().CollectUnallocatedAdvanceAsync(nonAdmin,
+                new AdvancePaymentInput
+                {
+                    BranchId = f.OtherBranch, CustomerId = f.Customer.Id,
+                    TreasuryId = otherTreasury, Amount = 10
+                }));
+        Assert.Equal("pos.open_shift_first", denied.Code);
+
+        // تحصيل الأدمن بلا شفت في الفرع الآخر: 500 على متبقي 270.
+        var otherWarehouse = await _db.CreateWarehouseAsync("UA-W5O", "مخزن بلا شفت 5",
+            f.OtherBranch);
+        var booking = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = f.OtherBranch, BookingDate = DateTime.Today,
+            CustomerId = f.Customer.Id,
+            Lines = { new BookingLineInput { ItemId = f.Service.Id,
+                UnitId = f.Service.BaseUnitId, WarehouseId = otherWarehouse,
+                Quantity = 1, UnitPrice = 270 } }
+        });
+        await _db.BookingRepo.ConfirmAsync(booking.Id, actor.UserId, reserveStock: false);
+        var collected = await _db.BookingCollections().CollectAsync(actor,
+            new BookingCollectionInput
+            {
+                BranchId = f.OtherBranch, CustomerId = f.Customer.Id,
+                DocDate = DateTime.Today, UnallocatedAdvanceAmount = 230,
+                Lines = { new BookingCollectionLineInput
+                    { BookingId = booking.Id, Amount = 270 } },
+                Payments = { new PosPaymentInput { TreasuryId = otherTreasury,
+                    TreasuryMethodId = otherMethod, Amount = 500 } }
+            });
+        Assert.Equal(230m, collected.UnallocatedAdvanceAmount);
+        Assert.Equal(330m, await BalanceAsync(f, f.OtherBranch));
+        Assert.Null(await connection.ExecuteScalarAsync<Guid?>(
+            "SELECT shift_id FROM vouchers WHERE id = @id",
+            new { id = collected.VoucherId }));
     }
 }

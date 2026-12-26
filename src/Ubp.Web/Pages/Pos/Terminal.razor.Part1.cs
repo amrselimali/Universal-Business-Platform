@@ -285,7 +285,8 @@ public partial class Terminal
     {
         if (_customerId == Guid.Empty || _branchId == Guid.Empty) return;
         // لا شفت مفتوح => رسالة واضحة بدلاً من نافذة تظل تحمّل بلا بيانات.
-        if (!await Collections.HasOpenShiftAsync(Actor!, _branchId))
+        if (!await Collections.HasOpenShiftAsync(Actor!, _branchId,
+                allowAdminWithoutShift: true))
         {
             Snackbar.Add(T.T("pos.open_shift_first"), Severity.Warning);
             return;

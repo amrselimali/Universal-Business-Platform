@@ -42,9 +42,13 @@ public partial class CollectBookingsDialog
     private decimal _unallocatedAdvanceUse;
     private bool _showUnallocatedAdvanceUse;
     private decimal? _unallocatedAdvanceOverride;
-    private decimal ExcessAdvance => Math.Max(Math.Round(
+    /// <summary>الزيادة المكتوبة في سطور الحجوزات فوق متبقي كل حجز — تُضاف دفعة مقدمة غير مخصصة.</summary>
+    private decimal RowExcessAdvance => Math.Round(_rows.Where(r => r.Selected)
+        .Sum(r => Math.Max(Math.Round(r.Amount, 2, MidpointRounding.AwayFromZero)
+                           - r.RemainingAmount, 0)), 2, MidpointRounding.AwayFromZero);
+    private decimal ExcessAdvance => Math.Max(RowExcessAdvance, Math.Max(Math.Round(
         CollectedTotal + _unallocatedAdvanceUse - SelectedTotal, 2,
-        MidpointRounding.AwayFromZero), 0);
+        MidpointRounding.AwayFromZero), 0));
     private decimal UnallocatedAdvance => _unallocatedAdvanceOverride ?? ExcessAdvance;
 
     /// <summary>لقطة الإيصال المحفوظ اللي بيعرضها وضع «تسجيل» — قبل أي مسح/إعادة تحميل.</summary>
@@ -77,9 +81,10 @@ public partial class CollectBookingsDialog
     private string TreasuryName(Guid treasuryId) => Treasuries
         .FirstOrDefault(t => t.Id == treasuryId)?.NameAr ?? "—";
 
+    /// <summary>المخصص على الحجوزات فعلًا: مبلغ كل سطر بسقف متبقي حجزه، والزيادة دفعة مقدمة.</summary>
     private decimal SelectedTotal => Math.Round(_rows.Where(r => r.Selected)
-        .Sum(r => Math.Round(r.Amount, 2, MidpointRounding.AwayFromZero)), 2,
-        MidpointRounding.AwayFromZero);
+        .Sum(r => Math.Min(Math.Round(r.Amount, 2, MidpointRounding.AwayFromZero),
+            r.RemainingAmount)), 2, MidpointRounding.AwayFromZero);
     private decimal FeeTotal => Math.Round(_payments.Sum(p => p.Fee), 2,
         MidpointRounding.AwayFromZero);
     private decimal PaidTotal => Math.Round(_payments.Sum(p => p.Total), 2,
@@ -131,7 +136,8 @@ public partial class CollectBookingsDialog
                     .UnallocatedAdvanceBalanceAsync(actor, BranchId, CustomerId);
 
             // بلا شفت مفتوح تُغلق النافذة برسالة واضحة بدلاً من التعليق بلا بيانات.
-            if (!await Collections.HasOpenShiftAsync(actor, BranchId))
+            if (!await Collections.HasOpenShiftAsync(actor, BranchId,
+                    allowAdminWithoutShift: true))
             {
                 Snackbar.Add(T.T("pos.open_shift_first"), Severity.Warning);
                 MudDialog.Cancel();
@@ -155,10 +161,66 @@ public partial class CollectBookingsDialog
 
     private void Toggle(BookingCollectionRow row, bool value)
     {
+        var old = row.Amount;
         row.Selected = value;
         row.Amount = value ? row.RemainingAmount : 0m;
         if (value && _payments.Count == 0) AddPayment();
+        else AdjustPayments(row.Amount - old);
+        _unallocatedAdvanceOverride = null;
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// مبلغ التحصيل المكتوب في سطر الحجز: بلا قصّ صامت عند المتبقي لمن معه صلاحية
+    /// إيداع الدفعة المقدمة غير المخصصة — ما فوق المتبقي يظهر في خانة الزيادة قبل
+    /// الحفظ، وسطور السداد تتزامن بمقدار التغيير فقط فيبقى التقسيم ممولًا.
+    /// </summary>
+    private void SetRowAmount(BookingCollectionRow row, decimal value)
+    {
+        var old = row.Amount;
+        var amount = Math.Max(Math.Round(value, 2, MidpointRounding.AwayFromZero), 0m);
+        if (!_canUnallocatedAdvance) amount = Math.Min(amount, row.RemainingAmount);
+        row.Amount = amount;
+        if (amount > 0) row.Selected = true;
+        AdjustPayments(amount - old);
+        _unallocatedAdvanceOverride = null;
+        StateHasChanged();
+    }
+
+    /// <summary>مزامنة صافي سطور السداد بمقدار تغيير مبلغ سطر حجز، مع عمولة الخزينة.</summary>
+    private void AdjustPayments(decimal deltaNet)
+    {
+        deltaNet = Math.Round(deltaNet, 2, MidpointRounding.AwayFromZero);
+        if (deltaNet == 0) return;
+        if (_payments.Count == 0)
+        {
+            var treasury = Treasuries.FirstOrDefault();
+            if (treasury is null || deltaNet < 0) return;
+            _payments.Add(new PayLine { TreasuryId = treasury.Id });
+        }
+        if (deltaNet > 0)
+        {
+            var line = _payments[^1];
+            var percent = Treasuries.FirstOrDefault(t => t.Id == line.TreasuryId)
+                ?.CollectionFeePercent ?? 0m;
+            line.Total = Math.Round(line.Total
+                + deltaNet * (100m + percent) / 100m, 2, MidpointRounding.AwayFromZero);
+            line.Fee = FeeFor(line.TreasuryId, line.Total);
+            return;
+        }
+        var remaining = -deltaNet;
+        for (var i = _payments.Count - 1; i >= 0 && remaining > 0; i--)
+        {
+            var line = _payments[i];
+            var take = Math.Min(line.Collected, remaining);
+            if (take <= 0) continue;
+            var percent = Treasuries.FirstOrDefault(t => t.Id == line.TreasuryId)
+                ?.CollectionFeePercent ?? 0m;
+            line.Total = Math.Max(Math.Round(line.Total
+                - take * (100m + percent) / 100m, 2, MidpointRounding.AwayFromZero), 0m);
+            line.Fee = FeeFor(line.TreasuryId, line.Total);
+            remaining = Math.Round(remaining - take, 2, MidpointRounding.AwayFromZero);
+        }
     }
 
     /// <summary>
@@ -241,10 +303,14 @@ public partial class CollectBookingsDialog
     private bool CollectedExceedsSelected =>
         CollectedTotal + _unallocatedAdvanceUse > SelectedTotal + UnallocatedAdvance;
 
+    /// <summary>الزيادة المعروضة أكبر مما مولته سطور السداد فوق المخصص على الحجوزات.</summary>
+    private bool AdvanceUnfunded => UnallocatedAdvance > Math.Max(
+        CollectedTotal + _unallocatedAdvanceUse - SelectedTotal, 0) + 0.005m;
+
     private bool CannotSave => _busy || _loading || SelectedTotal <= 0 ||
                                (CollectedTotal <= 0 && _unallocatedAdvanceUse <= 0) ||
                                _unallocatedAdvanceUse > _unallocatedAdvanceBalance ||
-                               CollectedExceedsSelected;
+                               CollectedExceedsSelected || AdvanceUnfunded;
 
     private void AddUnallocatedAdvanceUse()
     {
@@ -263,7 +329,11 @@ public partial class CollectBookingsDialog
     {
         var lines = _rows.Where(r => r.Selected && r.Amount > 0)
             .Select(r => new BookingCollectionLineInput
-            { BookingId = r.BookingId, Kind = r.Kind, Amount = r.Amount })
+            {
+                BookingId = r.BookingId, Kind = r.Kind,
+                Amount = Math.Min(r.Amount, r.RemainingAmount)
+            })
+            .Where(l => l.Amount > 0)
             .ToList();
         var payments = _payments.Where(p => p.Total > 0).Select(p => new PosPaymentInput
         {
