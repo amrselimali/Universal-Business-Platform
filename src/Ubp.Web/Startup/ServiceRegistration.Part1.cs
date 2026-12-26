@@ -100,6 +100,8 @@ public static partial class ServiceRegistration
         services.AddScoped<IBiRepository, BiRepository>();
         services.AddScoped<IStandardReportRepository, StandardReportRepository>();
         services.AddScoped<StandardReportService>();
+        services.AddScoped<IUnallocatedAdvanceReportRepository, UnallocatedAdvanceReportRepository>();
+        services.AddScoped<UnallocatedAdvanceReportService>();
         services.AddScoped<IBackupLogRepository, BackupLogRepository>();
         services.AddScoped<ISystemHealthRepository, SystemHealthRepository>();
         services.AddScoped<SystemHealthService>();

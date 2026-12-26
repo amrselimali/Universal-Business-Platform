@@ -48,7 +48,6 @@ public sealed class StandardReportService
                 branches, ct),
             StandardReportKeys.BookingConversion => await _reports.BookingConversionAsync(from, to,
                 branches, ct),
-            StandardReportKeys.UnappliedAdvances => await _reports.UnappliedAdvancesAsync(branches, ct),
             StandardReportKeys.CreditLimits => await _reports.CreditLimitsAsync(branches, ct),
             StandardReportKeys.FollowUps => await _reports.FollowUpsAsync(from, to, ct),
             StandardReportKeys.DepreciationSchedule => await _reports.AssetDepreciationAsync(branches, ct),

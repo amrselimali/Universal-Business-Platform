@@ -59,7 +59,7 @@ public static class ReportCatalog
             "report.stock_value", ScreenCodes.ReportsCenter),
         new(StandardReportKeys.BookingConversion, "/reports/standard/sales.booking_conversion",
             "report.booking_conversion", ScreenCodes.ReportsCenter),
-        new(StandardReportKeys.UnappliedAdvances, "/reports/standard/sales.unapplied_advances",
+        new(StandardReportKeys.UnappliedAdvances, "/reports/unallocated-advances",
             "report.unapplied_advances", ScreenCodes.ReportsCenter),
         new(StandardReportKeys.CreditLimits, "/reports/standard/sales.credit_limits",
             "report.credit_limits", ScreenCodes.ReportsCenter),

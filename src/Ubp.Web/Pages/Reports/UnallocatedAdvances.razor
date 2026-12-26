@@ -1,0 +1,156 @@
+@page "/reports/unallocated-advances"
+@attribute [Authorize]
+@inherits SecurePageBase
+@inject UnallocatedAdvanceReportService ReportsSvc
+@inject BranchService Branches
+<PageTitle>@T.T("report.unapplied_advances")</PageTitle>
+
+@if (Denied)
+{
+    <ForbiddenView />
+}
+else if (Loading)
+{
+    <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+}
+else
+{
+    <PageHeader Title="@T.T("report.unapplied_advances")"
+                Subtitle="@T.T("report.unallocated_advances_hint")" />
+
+    <MudPaper Elevation="0" Class="ubp-card">
+        <div class="ubp-toolbar">
+            <MudDatePicker @bind-Date="_from" Label="@T.T("common.from")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateFormat="yyyy-MM-dd" />
+            <MudDatePicker @bind-Date="_to" Label="@T.T("common.to")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense"
+                           DateFormat="yyyy-MM-dd" />
+            <BranchScopePicker Branches="_branches" Selected="_branchIds"
+                               SelectedChanged="OnBranchScope"
+                               Label="@T.T("common.branch")"
+                               AllText="@T.T("common.all")" />
+            <MudTextField @bind-Value="_customerSearch"
+                          Label="@T.T("sales.customer_search")"
+                          Placeholder="@T.T("sales.customer_search_hint")"
+                          Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Immediate="true" DebounceInterval="350"
+                          OnDebounceIntervalElapsed="LoadAsync"
+                          Adornment="Adornment.Start"
+                          AdornmentIcon="@Icons.Material.Filled.Search"
+                          Class="ubp-search" />
+            <MudSelect T="string" Value="_status" Label="@T.T("common.status")"
+                       Variant="Variant.Outlined" Margin="Margin.Dense"
+                       ValueChanged="OnStatusChanged">
+                <MudSelectItem T="string" Value="@("")">@T.T("common.all")</MudSelectItem>
+                <MudSelectItem T="string" Value="@("draft")">@T.T("accounting.status_draft")</MudSelectItem>
+                <MudSelectItem T="string" Value="@("posted")">@T.T("accounting.status_posted")</MudSelectItem>
+                <MudSelectItem T="string" Value="@("reversed")">@T.T("accounting.reversed")</MudSelectItem>
+            </MudSelect>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       OnClick="LoadAsync" Disabled="_busy">
+                @T.T("common.search")
+            </MudButton>
+        </div>
+
+        @if (_rows.Count == 0)
+        {
+            <MudText Class="ubp-muted">@T.T("common.no_data")</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Hover="true" Class="ubp-table">
+                <thead>
+                <tr>
+                    <th>@T.T("report.customer")</th>
+                    <th>@T.T("common.branch")</th>
+                    <th>@T.T("report.unallocated_voucher_no")</th>
+                    <th>@T.T("common.date")</th>
+                    <th>@T.T("report.net")</th>
+                    <th>@T.T("report.unallocated_allocated")</th>
+                    <th>@T.T("report.unallocated_refunded")</th>
+                    <th>@T.T("report.unallocated_remaining")</th>
+                    <th>@T.T("common.status")</th>
+                    <th></th>
+                </tr>
+                </thead>
+                <tbody>
+                @foreach (var row in _rows)
+                {
+                    <tr>
+                        <td>@row.CustomerName</td>
+                        <td>@row.BranchName</td>
+                        <td><span class="ubp-code">@(row.VoucherNo ?? "—")</span></td>
+                        <td>@row.VoucherDate.ToString("yyyy-MM-dd")</td>
+                        <td>@row.NetAmount.ToString("N2")</td>
+                        <td>@row.AllocatedAmount.ToString("N2")</td>
+                        <td>@row.RefundedAmount.ToString("N2")</td>
+                        <td>@row.RemainingAmount.ToString("N2")</td>
+                        <td>@StatusLabel(row.Status)</td>
+                        <td>
+                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                       OnClick="@(() => ShowMovementsAsync(row))">
+                                @T.T("report.unallocated_movements")
+                            </MudButton>
+                        </td>
+                    </tr>
+                }
+                <tr>
+                    <td colspan="4"><strong>@T.T("report.unallocated_totals")</strong></td>
+                    <td><strong>@_rows.Sum(r => r.NetAmount).ToString("N2")</strong></td>
+                    <td><strong>@_rows.Sum(r => r.AllocatedAmount).ToString("N2")</strong></td>
+                    <td><strong>@_rows.Sum(r => r.RefundedAmount).ToString("N2")</strong></td>
+                    <td><strong>@_rows.Sum(r => r.RemainingAmount).ToString("N2")</strong></td>
+                    <td colspan="2"></td>
+                </tr>
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudPaper>
+
+    @if (_selected is not null)
+    {
+        <MudPaper Elevation="0" Class="ubp-card mt-4">
+            <MudText Typo="Typo.subtitle1">
+                @T.T("report.unallocated_movements") —
+                @_selected.CustomerName / @_selected.BranchName
+            </MudText>
+            @if (_movements.Count == 0)
+            {
+                <MudText Class="ubp-muted">@T.T("common.no_data")</MudText>
+            }
+            else
+            {
+                <MudSimpleTable Dense="true" Hover="true" Class="ubp-table">
+                    <thead>
+                    <tr>
+                        <th>@T.T("common.date")</th>
+                        <th>@T.T("report.unallocated_movement_type")</th>
+                        <th>@T.T("report.net")</th>
+                        <th>@T.T("common.status")</th>
+                        <th>@T.T("report.unallocated_voucher_no")</th>
+                        <th>@T.T("common.user")</th>
+                        <th>@T.T("treasury.shift_code")</th>
+                        <th>@T.T("report.unallocated_service")</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var movement in _movements)
+                    {
+                        <tr>
+                            <td>@Fmt.DateTime(movement.CreatedAt)</td>
+                            <td>@MovementLabel(movement.MovementType)</td>
+                            <td>@movement.Amount.ToString("N2")</td>
+                            <td>@MovementStatusLabel(movement.Status)</td>
+                            <td><span class="ubp-code">@(movement.VoucherNo ?? "—")</span></td>
+                            <td>@(movement.UserName ?? "—")</td>
+                            <td><span class="ubp-code">@(movement.ShiftCode ?? "—")</span></td>
+                            <td>@ServiceLabel(movement)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </MudPaper>
+    }
+}

@@ -35,7 +35,6 @@ public interface IStandardReportRepository
     Task<ReportTable> StockValueByWarehouseAsync(Guid[] branchIds, CancellationToken ct = default);
     Task<ReportTable> BookingConversionAsync(DateOnly from, DateOnly to, Guid[] branchIds,
         CancellationToken ct = default);
-    Task<ReportTable> UnappliedAdvancesAsync(Guid[] branchIds, CancellationToken ct = default);
     Task<ReportTable> CreditLimitsAsync(Guid[] branchIds, CancellationToken ct = default);
     Task<ReportTable> FollowUpsAsync(DateOnly from, DateOnly to, CancellationToken ct = default);
     Task<ReportTable> AssetDepreciationAsync(Guid[] branchIds, CancellationToken ct = default);

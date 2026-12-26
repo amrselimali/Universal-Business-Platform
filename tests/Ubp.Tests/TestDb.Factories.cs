@@ -157,6 +157,9 @@ public sealed partial class TestDb
         new BookingSettlementRepository(Factory), TreasuryRepo, ItemRepo, Permissions(),
         new AuditService(AuditRepo));
 
+    public UnallocatedAdvanceReportService UnallocatedAdvanceReports() => new(
+        new UnallocatedAdvanceReportRepository(Factory), Permissions());
+
     public BookingChargeRepository BookingChargesRepo => new(Factory);
 
     public BookingChargeService BookingCharges() => new(

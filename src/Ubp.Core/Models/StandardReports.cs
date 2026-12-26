@@ -44,7 +44,7 @@ public static class StandardReportKeys
     public static readonly IReadOnlyList<string> All =
         [Vat, ItemMargin, CustomerMeter, Reservations, ShiftVariance, DeadStock, SupplierPerformance,
          StockAging, StockMovements, StockFlow, StockValueByWarehouse, BookingConversion,
-         UnappliedAdvances, CreditLimits, FollowUps, DepreciationSchedule, DueMaintenance, DailySales,
+         CreditLimits, FollowUps, DepreciationSchedule, DueMaintenance, DailySales,
          PartyBalances];
 }
 

@@ -36,29 +36,6 @@ public sealed partial class StandardReportRepository
             .ToList());
     }
 
-    /// <summary>المقدمات غير المخصصة: أرصدة دائنة قائمة للعملاء (مصدرها party_balances).</summary>
-    public async Task<ReportTable> UnappliedAdvancesAsync(Guid[] branchIds,
-        CancellationToken ct = default)
-    {
-        const string sql = """
-            SELECT c.name_ar AS CustomerName, SUM(pb.credit - pb.debit) AS Balance
-            FROM party_balances pb
-            JOIN customers c ON c.id = pb.party_id
-            WHERE pb.party_type = 'C'
-              AND (@allBranches OR pb.branch_id = ANY(@branchIds))
-            GROUP BY c.id, c.name_ar
-            HAVING SUM(pb.credit - pb.debit) > 0
-            ORDER BY SUM(pb.credit - pb.debit) DESC
-            LIMIT 200
-            """;
-        var rows = await QueryAsync<AdvanceRow>(sql, new
-        { branchIds, allBranches = branchIds.Length == 0 }, ct);
-        return new ReportTable(
-        [new("customer", "report.customer"), new("balance", "report.advance", ReportValueType.Money)],
-        rows.Select(r => (IReadOnlyList<string?>)[r.CustomerName, Money(r.Balance)]).ToList(),
-        $"report.advance_total={Money(rows.Sum(r => r.Balance))}");
-    }
-
     /// <summary>استغلال حدود الائتمان لكل عميل/فرع.</summary>
     public async Task<ReportTable> CreditLimitsAsync(Guid[] branchIds, CancellationToken ct = default)
     {
@@ -126,12 +103,6 @@ public sealed partial class StandardReportRepository
         public int Bookings { get; set; }
         public decimal Amount { get; set; }
         public decimal Deposits { get; set; }
-    }
-
-    private sealed class AdvanceRow
-    {
-        public string CustomerName { get; set; } = "";
-        public decimal Balance { get; set; }
     }
 
     private sealed class LimitRow
