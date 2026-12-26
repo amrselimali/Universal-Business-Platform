@@ -320,11 +320,14 @@
     <MudDivider Class="my-2" />
 
     <MudText Typo="Typo.body2" Class="mt-2">
+        @if (ShowAudit) { <ShiftAuditCheckbox ShiftId="Report.Shift.Id" Section="@ShiftAuditSections.IdleCustomers" RowKey="idle_customers" Marked="Report.IdleCustomersAuditMarked" MarkedByName="@Report.IdleCustomersAuditMarkedByName" MarkedAt="Report.IdleCustomersAuditMarkedAt" Disabled="@(!AuditEditable)" /> }
         @T.T("treasury.report_idle_customers"): <b>@Report.IdleCustomersCount</b>
     </MudText>
     <MudText Typo="Typo.body2" Class="mt-1">
+        @if (ShowAudit) { <ShiftAuditCheckbox ShiftId="Report.Shift.Id" Section="@ShiftAuditSections.TomorrowBookings" RowKey="confirmed" Marked="Report.TomorrowBookingsConfirmedAuditMarked" MarkedByName="@Report.TomorrowBookingsConfirmedAuditMarkedByName" MarkedAt="Report.TomorrowBookingsConfirmedAuditMarkedAt" Disabled="@(!AuditEditable)" /> }
         @T.T("treasury.report_tomorrow_bookings_confirmed"): <b>@Report.TomorrowBookingsCount</b>
         —
+        @if (ShowAudit) { <ShiftAuditCheckbox ShiftId="Report.Shift.Id" Section="@ShiftAuditSections.TomorrowBookings" RowKey="unconfirmed" Marked="Report.TomorrowBookingsUnconfirmedAuditMarked" MarkedByName="@Report.TomorrowBookingsUnconfirmedAuditMarkedByName" MarkedAt="Report.TomorrowBookingsUnconfirmedAuditMarkedAt" Disabled="@(!AuditEditable)" /> }
         @T.T("treasury.report_tomorrow_bookings_unconfirmed"): <b>@Report.TomorrowBookingsUnconfirmedCount</b>
     </MudText>
 
@@ -334,17 +337,20 @@
         <MudText Typo="Typo.subtitle2" Class="mt-3 ubp-sec-title ubp-sec-tomorrow">
             @T.T("treasury.report_tomorrow_appointments") (@Report.TomorrowAppointments.Count)
         </MudText>
-        <MudTable Items="Report.TomorrowAppointments" Dense="true" Elevation="0" Class="ubp-table ubp-shift-tomorrow">
+        <MudTable Items="Report.TomorrowAppointments" Dense="true" Elevation="0" Class="@($"ubp-table ubp-shift-tomorrow{(ShowAudit ? " ubp-has-audit" : "")}")">
             <ColGroup>
+                @if (ShowAudit) { <col style="width:24px" /> }
                 <col /><col /><col /><col />
             </ColGroup>
             <HeaderContent>
+                @if (ShowAudit) { <MudTh Class="ubp-shift-audit-cell" Style="width:24px"></MudTh> }
                 <MudTh Style="width:28%">@T.T("common.employee")</MudTh>
                 <MudTh Style="width:26%">@T.T("sales.work_start_time")</MudTh>
                 <MudTh Style="width:26%">@T.T("sales.work_end_time")</MudTh>
                 <MudTh Style="width:20%">@T.T("common.status")</MudTh>
             </HeaderContent>
             <RowTemplate>
+                @if (ShowAudit) { <MudTd Class="ubp-shift-audit-cell"><ShiftAuditCheckbox ShiftId="Report.Shift.Id" Section="@ShiftAuditSections.TomorrowAppointments" RowKey="@("appointment:" + context.Id)" Marked="context.AuditMarked" MarkedByName="@context.AuditMarkedByName" MarkedAt="context.AuditMarkedAt" Disabled="@(!AuditEditable)" /></MudTd> }
                 <MudTd><span class="ubp-ellipsis" style="max-width:100%" title="@context.EmployeeName">@context.EmployeeName</span></MudTd>
                 <MudTd>@Fmt.DateTime(context.StartsAt)</MudTd>
                 <MudTd>@Fmt.DateTime(context.EndsAt)</MudTd>

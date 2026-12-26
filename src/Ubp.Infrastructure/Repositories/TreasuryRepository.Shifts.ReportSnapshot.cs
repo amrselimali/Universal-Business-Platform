@@ -275,6 +275,21 @@ public sealed partial class TreasuryRepository
             meter.AuditMarkedByName = null;
             meter.AuditMarkedAt = null;
         }
+        foreach (var appointment in report.TomorrowAppointments)
+        {
+            appointment.AuditMarked = false;
+            appointment.AuditMarkedByName = null;
+            appointment.AuditMarkedAt = null;
+        }
+        report.TomorrowBookingsConfirmedAuditMarked = false;
+        report.TomorrowBookingsConfirmedAuditMarkedByName = null;
+        report.TomorrowBookingsConfirmedAuditMarkedAt = null;
+        report.TomorrowBookingsUnconfirmedAuditMarked = false;
+        report.TomorrowBookingsUnconfirmedAuditMarkedByName = null;
+        report.TomorrowBookingsUnconfirmedAuditMarkedAt = null;
+        report.IdleCustomersAuditMarked = false;
+        report.IdleCustomersAuditMarkedByName = null;
+        report.IdleCustomersAuditMarkedAt = null;
     }
 
     /// <summary>

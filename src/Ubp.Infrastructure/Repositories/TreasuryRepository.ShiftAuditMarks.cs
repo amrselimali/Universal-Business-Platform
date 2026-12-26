@@ -78,7 +78,7 @@ public sealed partial class TreasuryRepository
     }
 
     /// <summary>
-    /// توزيع علامات Audit المحفوظة على صفوف التقرير الأربعة بهوياتها الثابتة —
+    /// توزيع علامات Audit المحفوظة على صفوف التقرير بهوياتها الثابتة —
     /// لأي شفت مغلق فعلياً؛ المفتوح لا تُحمَّل علاماته أصلاً.
     /// </summary>
     private async Task ApplyShiftAuditMarksAsync(ShiftReport report, CancellationToken ct)
@@ -122,5 +122,36 @@ public sealed partial class TreasuryRepository
                 meter.AuditMarkedByName = mark.MarkedByName;
                 meter.AuditMarkedAt = mark.MarkedAt;
             }
+        foreach (var appointment in report.TomorrowAppointments)
+            if (byKey.TryGetValue((ShiftAuditSections.TomorrowAppointments,
+                    "appointment:" + appointment.Id), out var mark))
+            {
+                appointment.AuditMarked = mark.IsMarked;
+                appointment.AuditMarkedByName = mark.MarkedByName;
+                appointment.AuditMarkedAt = mark.MarkedAt;
+            }
+        if (byKey.TryGetValue((ShiftAuditSections.TomorrowBookings, "confirmed"),
+                out var confirmedMark))
+        {
+            report.TomorrowBookingsConfirmedAuditMarked = confirmedMark.IsMarked;
+            report.TomorrowBookingsConfirmedAuditMarkedByName =
+                confirmedMark.MarkedByName;
+            report.TomorrowBookingsConfirmedAuditMarkedAt = confirmedMark.MarkedAt;
+        }
+        if (byKey.TryGetValue((ShiftAuditSections.TomorrowBookings, "unconfirmed"),
+                out var unconfirmedMark))
+        {
+            report.TomorrowBookingsUnconfirmedAuditMarked = unconfirmedMark.IsMarked;
+            report.TomorrowBookingsUnconfirmedAuditMarkedByName =
+                unconfirmedMark.MarkedByName;
+            report.TomorrowBookingsUnconfirmedAuditMarkedAt = unconfirmedMark.MarkedAt;
+        }
+        if (byKey.TryGetValue((ShiftAuditSections.IdleCustomers, "idle_customers"),
+                out var idleMark))
+        {
+            report.IdleCustomersAuditMarked = idleMark.IsMarked;
+            report.IdleCustomersAuditMarkedByName = idleMark.MarkedByName;
+            report.IdleCustomersAuditMarkedAt = idleMark.MarkedAt;
+        }
     }
 }

@@ -1,6 +1,6 @@
 namespace Ubp.Core.Models;
 
-/// <summary>أقسام تقرير الشفت التي تحمل علامة Audit — 0317.</summary>
+/// <summary>أقسام تقرير الشفت التي تحمل علامة Audit — 0317 و0357.</summary>
 public static class ShiftAuditSections
 {
     /// <summary>الجدول الرئيسي: صفوف العملاء/الخدمات.</summary>
@@ -11,6 +11,12 @@ public static class ShiftAuditSections
     public const string CashCounts = "cash_counts";
     /// <summary>جزء رصيد عدادات الأجهزة.</summary>
     public const string Meters = "meters";
+    /// <summary>جدول مواعيد الموظفين في اليوم التالي للشفت — 0357.</summary>
+    public const string TomorrowAppointments = "tomorrow_appts";
+    /// <summary>سطرا حجوزات اليوم التالي (مؤكدة/غير مؤكدة) — 0357.</summary>
+    public const string TomorrowBookings = "tomorrow_bookings";
+    /// <summary>سطر عملاء بلا متابعة أو حجز مستقبلي — 0357.</summary>
+    public const string IdleCustomers = "idle_customers";
 }
 
 /// <summary>

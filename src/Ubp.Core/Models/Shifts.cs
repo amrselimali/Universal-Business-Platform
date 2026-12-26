@@ -351,10 +351,21 @@ public sealed partial class ShiftReport
     public List<ShiftUnpaidServiceRow> UnpaidServices { get; set; } = new();
     /// <summary>عدد عملاء بلا متابعة أو حجز مستقبلي (يُعرض عدداً فقط) — 0094.</summary>
     public int IdleCustomersCount { get; set; }
+    // ---- علامة Audit على سطر العملاء الخاملين نفسه (0357) ----
+    public bool IdleCustomersAuditMarked { get; set; }
+    public string? IdleCustomersAuditMarkedByName { get; set; }
+    public DateTimeOffset? IdleCustomersAuditMarkedAt { get; set; }
     /// <summary>عدد حجوزات الغد المؤكدة فقط (يُعرض عدداً فقط) — 0094.</summary>
     public int TomorrowBookingsCount { get; set; }
     /// <summary>عدد حجوزات الغد غير المؤكدة (باستثناء الملغى/المنتهي) — 0095.</summary>
     public int TomorrowBookingsUnconfirmedCount { get; set; }
+    // ---- علامتا Audit على سطري حجوزات اليوم التالي (0357) ----
+    public bool TomorrowBookingsConfirmedAuditMarked { get; set; }
+    public string? TomorrowBookingsConfirmedAuditMarkedByName { get; set; }
+    public DateTimeOffset? TomorrowBookingsConfirmedAuditMarkedAt { get; set; }
+    public bool TomorrowBookingsUnconfirmedAuditMarked { get; set; }
+    public string? TomorrowBookingsUnconfirmedAuditMarkedByName { get; set; }
+    public DateTimeOffset? TomorrowBookingsUnconfirmedAuditMarkedAt { get; set; }
     public List<ShiftAppointmentRow> TomorrowAppointments { get; set; } = new();
     /// <summary>عدّ النقدية لكل خزينة (مسودة حتى اعتماد المحاسب) — 0076.</summary>
     public List<ShiftCashCount> CashCounts { get; set; } = new();
@@ -435,4 +446,8 @@ public sealed class ShiftAppointmentRow
     public DateTimeOffset StartsAt { get; set; }
     public DateTimeOffset EndsAt { get; set; }
     public string Status { get; set; } = "";
+    // ---- علامة Audit (0357): الهوية موعد+شفت ----
+    public bool AuditMarked { get; set; }
+    public string? AuditMarkedByName { get; set; }
+    public DateTimeOffset? AuditMarkedAt { get; set; }
 }

@@ -17,7 +17,8 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
     public ShiftAuditMarkTests(TestDb db) => _db = db;
 
     private sealed record Fixture(Guid Branch, Guid TreasuryId, Guid ShiftId,
-        string LineKey, string ExpenseKey, string CashKey, Guid AssetId, string MeterKey);
+        string LineKey, string ExpenseKey, string CashKey, Guid AssetId, string MeterKey,
+        Guid AppointmentId);
 
     /// <summary>
     /// شفت فيه صف تحصيل عميل وصف مصروف (تسوية وسيط) وعداد جهاز وصف عدّ خزينة،
@@ -60,6 +61,26 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
             });
         }
 
+        // موعد موظف في اليوم التالي لجدول «مواعيد الموظفين» — 0357.
+        var appointmentId = Guid.CreateVersion7();
+        await using (var connection = await _db.Factory.OpenAsync())
+        {
+            var employeeId = Guid.CreateVersion7();
+            await connection.ExecuteAsync(
+                "INSERT INTO employees (id, code, name_ar) VALUES (@id, @code, @name)",
+                new { id = employeeId, code = "AUD-E-" + suffix, name = "موظف Audit " + suffix });
+            var startsAt = new DateTimeOffset(
+                DateTimeOffset.UtcNow.Date.AddDays(1).AddHours(12), TimeSpan.Zero);
+            await connection.ExecuteAsync("""
+                INSERT INTO appointments (id, branch_id, employee_id, starts_at, ends_at)
+                VALUES (@appointmentId, @branch, @employeeId, @startsAt, @endsAt)
+                """, new
+            {
+                appointmentId, branch, employeeId, startsAt,
+                endsAt = startsAt.AddHours(1)
+            });
+        }
+
         var treasury = _db.TreasuryService();
         var shift = await treasury.OpenShiftAsync(actor, new ShiftInput
         { NormalShift = true, BranchId = branch });
@@ -93,7 +114,7 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
             Assert.StartsWith("clearing_settlement:", expenseKey);
         }
         return new Fixture(branch, treasuryId, shift.Id, lineKey, expenseKey,
-            "treasury:" + treasuryId, assetId, "meter:" + assetId);
+            "treasury:" + treasuryId, assetId, "meter:" + assetId, appointmentId);
     }
 
     private async Task<ActorContext> UserWithAsync(string suffix, Guid branch,
@@ -178,6 +199,66 @@ public sealed class ShiftAuditMarkTests : IClassFixture<TestDb>
         await Assert.ThrowsAsync<ValidationAppException>(() =>
             treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
                 ShiftAuditSections.Collections, f.ExpenseKey, true));
+    }
+
+    [Fact]
+    public async Task Marks_save_unmark_and_survive_reload_tomorrow_and_idle()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await ClosedShiftAsync("5");
+        var treasury = _db.TreasuryService();
+        var appointmentKey = "appointment:" + f.AppointmentId;
+
+        var report = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.Contains(report.TomorrowAppointments, a => a.Id == f.AppointmentId);
+
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.TomorrowAppointments, appointmentKey, true);
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.TomorrowBookings, "confirmed", true);
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.TomorrowBookings, "unconfirmed", true);
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.IdleCustomers, "idle_customers", true);
+
+        var reloaded = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        var appointment = reloaded.TomorrowAppointments
+            .Single(a => a.Id == f.AppointmentId);
+        Assert.True(appointment.AuditMarked);
+        Assert.Equal(actor.Username, appointment.AuditMarkedByName);
+        Assert.NotNull(appointment.AuditMarkedAt);
+        Assert.True(reloaded.TomorrowBookingsConfirmedAuditMarked);
+        Assert.True(reloaded.TomorrowBookingsUnconfirmedAuditMarked);
+        Assert.True(reloaded.IdleCustomersAuditMarked);
+        Assert.Equal(actor.Username, reloaded.IdleCustomersAuditMarkedByName);
+
+        // الإلغاء قبل الاعتماد، ومفتاح موعد مخترع مرفوض.
+        await treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+            ShiftAuditSections.IdleCustomers, "idle_customers", false);
+        Assert.False((await treasury.GetShiftReportAsync(actor, f.ShiftId))
+            .IdleCustomersAuditMarked);
+        await Assert.ThrowsAsync<ValidationAppException>(() =>
+            treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+                ShiftAuditSections.TomorrowAppointments,
+                "appointment:" + Guid.CreateVersion7(), true));
+
+        // بلا صلاحية Audit لا تصله العلامات الجديدة.
+        var viewer = await UserWithAsync("5V", f.Branch, ActionCodes.View);
+        var viewerReport = await treasury.GetShiftReportAsync(viewer, f.ShiftId);
+        Assert.All(viewerReport.TomorrowAppointments, a =>
+        {
+            Assert.False(a.AuditMarked);
+            Assert.Null(a.AuditMarkedByName);
+        });
+        Assert.False(viewerReport.TomorrowBookingsConfirmedAuditMarked);
+        Assert.False(viewerReport.IdleCustomersAuditMarked);
+
+        // بعد اعتماد المراجعة تُقفل العلامات الجديدة كالأقسام الأربعة.
+        await treasury.ReviewShiftAsync(actor, f.ShiftId);
+        var locked = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            treasury.SetShiftAuditMarkAsync(actor, f.ShiftId,
+                ShiftAuditSections.TomorrowAppointments, appointmentKey, false));
+        Assert.Equal("validation.shift_audit_locked", locked.Code);
     }
 
     [Fact]

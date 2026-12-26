@@ -39,6 +39,13 @@ public sealed partial class TreasuryService
                 report.CashCounts.Any(c => "treasury:" + c.TreasuryId == rowKey),
             ShiftAuditSections.Meters =>
                 report.Meters.Any(m => "meter:" + m.AssetId == rowKey),
+            ShiftAuditSections.TomorrowAppointments =>
+                report.TomorrowAppointments.Any(a => "appointment:" + a.Id == rowKey),
+            // سطرا حجوزات اليوم التالي وسطر العملاء الخاملين معروضة دائماً
+            // في التقرير، فهويتها ثابتة بلا صف مصدر.
+            ShiftAuditSections.TomorrowBookings =>
+                rowKey is "confirmed" or "unconfirmed",
+            ShiftAuditSections.IdleCustomers => rowKey == "idle_customers",
             _ => false
         };
         if (!known)
@@ -93,5 +100,20 @@ public sealed partial class TreasuryService
             meter.AuditMarkedByName = null;
             meter.AuditMarkedAt = null;
         }
+        foreach (var appointment in report.TomorrowAppointments)
+        {
+            appointment.AuditMarked = false;
+            appointment.AuditMarkedByName = null;
+            appointment.AuditMarkedAt = null;
+        }
+        report.TomorrowBookingsConfirmedAuditMarked = false;
+        report.TomorrowBookingsConfirmedAuditMarkedByName = null;
+        report.TomorrowBookingsConfirmedAuditMarkedAt = null;
+        report.TomorrowBookingsUnconfirmedAuditMarked = false;
+        report.TomorrowBookingsUnconfirmedAuditMarkedByName = null;
+        report.TomorrowBookingsUnconfirmedAuditMarkedAt = null;
+        report.IdleCustomersAuditMarked = false;
+        report.IdleCustomersAuditMarkedByName = null;
+        report.IdleCustomersAuditMarkedAt = null;
     }
 }
