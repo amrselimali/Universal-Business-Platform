@@ -3995,5 +3995,9 @@
   "report.unallocated_active": "Active",
   "report.unallocated_reversed": "Reversed",
   "report.unallocated_service": "Related service",
-  "report.unallocated_totals": "Totals"
+  "report.unallocated_totals": "Totals",
+  "action.treasury_transfer": "Transfer between treasuries",
+  "expenses.treasury_transfer": "Transfer between treasuries",
+  "expenses.from_treasury": "From treasury",
+  "expenses.transfer_amount": "Transfer amount"
 }

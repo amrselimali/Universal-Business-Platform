@@ -25,7 +25,7 @@ public partial class OperatingExpenses
     [Inject] private PermissionService PermissionsApi { get; set; } = default!;
     [Inject] private BuiltinExpenseButtonService BuiltinButtons { get; set; } = default!;
 
-    private enum InlineKind { None, Expense, Handover, Advance, Transfer, Return, Deferred }
+    private enum InlineKind { None, Expense, Handover, Advance, Transfer, Return, Deferred, TreasuryTransfer }
 
     private InlineKind _inlineKind = InlineKind.None;
     private AppSettings _screenSettings = new();
@@ -183,6 +183,13 @@ public partial class OperatingExpenses
                             "treasury")
                         ?? _inTreasuries.FirstOrDefault()?.Id;
         _dpNotes = CellDefault(BuiltinExpenseButtons.DeferredPayment, "notes");
+        _ttFromId = CellDefaultGuid(BuiltinExpenseButtons.TreasuryTransfer, "from_treasury")
+                    ?? _inTreasuries.FirstOrDefault()?.Id ?? Guid.Empty;
+        _ttToId = CellDefaultGuid(BuiltinExpenseButtons.TreasuryTransfer, "to_treasury")
+                  ?? _inTreasuries.FirstOrDefault(t => t.Id != _ttFromId)?.Id
+                  ?? Guid.Empty;
+        _ttAmount = CellDefaultDecimal(BuiltinExpenseButtons.TreasuryTransfer, "amount") ?? 0;
+        _ttNotes = CellDefault(BuiltinExpenseButtons.TreasuryTransfer, "notes");
         _ = kind;
     }
 
@@ -324,6 +331,27 @@ public partial class OperatingExpenses
             ClearingAccountId = Guid.Empty, Amount = _hoAmount,
             CommissionAmount = HoFollowInShift ? _hoCommission : 0,
             DocDate = DateTime.Today, Notes = _hoNotes
+        });
+    });
+
+    // ---------- تحويل بين الخزائن ----------
+    private Guid _ttFromId;
+    private Guid _ttToId;
+    private decimal _ttAmount;
+    private string? _ttNotes;
+
+    private Task AddTreasuryTransferInlineAsync() => SaveInlineAsync(async () =>
+    {
+        if (ScreenBranchId is not { } branchId || _ttFromId == Guid.Empty
+            || _ttToId == Guid.Empty || _ttFromId == _ttToId || _ttAmount <= 0)
+        {
+            InlineError("validation.required_fields");
+            return;
+        }
+        await TreasuryApi.CreateTreasuryTransferAsync(Actor!, new TreasuryTransferInput
+        {
+            BranchId = branchId, FromTreasuryId = _ttFromId,
+            ToTreasuryId = _ttToId, Amount = _ttAmount, Notes = _ttNotes
         });
     });
 

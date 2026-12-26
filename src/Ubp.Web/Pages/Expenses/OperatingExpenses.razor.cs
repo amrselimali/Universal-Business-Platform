@@ -120,7 +120,8 @@ public partial class OperatingExpenses
                 Expense is { PaidAmount: > 0 },
             BuiltinExpenseButtons.CashHandover
                 or BuiltinExpenseButtons.EmployeeAdvance
-                or BuiltinExpenseButtons.ItemTransfer => false,
+                or BuiltinExpenseButtons.ItemTransfer
+                or BuiltinExpenseButtons.TreasuryTransfer => false,
             _ => TypeKey == type
         };
         /// <summary>المسدد: مرتجع أو مصروف بخزينة (نقدي أو وسيط) مسدد

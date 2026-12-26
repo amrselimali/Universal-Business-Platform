@@ -11,47 +11,53 @@ else
 {
     <PageHeader Title="@T.T("screen.operating_expenses")">
         <Actions>
-            @if (Can(ActionCodes.Create))
+            @if (Can(ActionCodes.Create) || Can(ActionCodes.TreasuryTransfer))
             {
                 @foreach (var entry in OrderedButtons())
                 {
-                @if (entry.Key == BuiltinExpenseButtons.Expense && Def(BuiltinExpenseButtons.Expense).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.Expense && Can(ActionCodes.Create) && Def(BuiltinExpenseButtons.Expense).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Expense ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Expense))">@ButtonTitle(BuiltinExpenseButtons.Expense)</MudButton>
                 }
-                @if (entry.Key == BuiltinExpenseButtons.CashHandover && Def(BuiltinExpenseButtons.CashHandover).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.CashHandover && Can(ActionCodes.Create) && Def(BuiltinExpenseButtons.CashHandover).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Handover ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Warning" StartIcon="@Icons.Material.Filled.Payments"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Handover))">@ButtonTitle(BuiltinExpenseButtons.CashHandover)</MudButton>
                 }
-                @if (entry.Key == BuiltinExpenseButtons.EmployeeAdvance && Def(BuiltinExpenseButtons.EmployeeAdvance).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.EmployeeAdvance && Can(ActionCodes.Create) && Def(BuiltinExpenseButtons.EmployeeAdvance).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Advance ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Tertiary" StartIcon="@Icons.Material.Filled.AccountBalanceWallet"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Advance))">@ButtonTitle(BuiltinExpenseButtons.EmployeeAdvance)</MudButton>
                 }
-                @if (entry.Key == BuiltinExpenseButtons.ItemTransfer && Def(BuiltinExpenseButtons.ItemTransfer).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.ItemTransfer && Can(ActionCodes.Create) && Def(BuiltinExpenseButtons.ItemTransfer).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Transfer ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Info" StartIcon="@Icons.Material.Filled.SwapHoriz"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Transfer))">@ButtonTitle(BuiltinExpenseButtons.ItemTransfer)</MudButton>
                 }
-                @if (entry.Key == BuiltinExpenseButtons.PurchaseReturn && Def(BuiltinExpenseButtons.PurchaseReturn).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.PurchaseReturn && Can(ActionCodes.Create) && Def(BuiltinExpenseButtons.PurchaseReturn).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Return ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Undo"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Return))">@ButtonTitle(BuiltinExpenseButtons.PurchaseReturn)</MudButton>
                 }
-                @if (entry.Key == BuiltinExpenseButtons.DeferredPayment && Def(BuiltinExpenseButtons.DeferredPayment).ShowInScreen)
+                @if (entry.Key == BuiltinExpenseButtons.DeferredPayment && Can(ActionCodes.Create) && Def(BuiltinExpenseButtons.DeferredPayment).ShowInScreen)
                 {
                     <MudButton Variant="@(_inlineKind == InlineKind.Deferred ? Variant.Filled : Variant.Outlined)"
                                Color="Color.Success" StartIcon="@Icons.Material.Filled.PriceCheck"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.Deferred))">@ButtonTitle(BuiltinExpenseButtons.DeferredPayment)</MudButton>
                 }
-                @if (entry.Custom is { } customButton)
+                @if (entry.Key == BuiltinExpenseButtons.TreasuryTransfer && Can(ActionCodes.TreasuryTransfer) && Def(BuiltinExpenseButtons.TreasuryTransfer).ShowInScreen)
+                {
+                    <MudButton Variant="@(_inlineKind == InlineKind.TreasuryTransfer ? Variant.Filled : Variant.Outlined)"
+                               Color="Color.Info" StartIcon="@Icons.Material.Filled.SwapHoriz"
+                               Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.TreasuryTransfer))">@ButtonTitle(BuiltinExpenseButtons.TreasuryTransfer)</MudButton>
+                }
+                @if (entry.Custom is { } customButton && Can(ActionCodes.Create))
                 {
                     <MudButton Variant="@(_activeButton?.Id == customButton.Id
                                              ? Variant.Filled : Variant.Outlined)"
@@ -330,6 +336,45 @@ else
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
                                StartIcon="@Icons.Material.Filled.Add"
                                OnClick="AddHandoverInlineAsync">@T.T("common.add")</MudButton>
+                    <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="CloseInline">@T.T("common.cancel")</MudButton>
+                </div>
+            }
+            else if (_inlineKind == InlineKind.TreasuryTransfer)
+            {
+                <div class="ubp-toolbar ubp-custom-expense-row">
+                    @if (CellVisible(BuiltinExpenseButtons.TreasuryTransfer, "from_treasury"))
+                    {
+                        <MudSelect T="Guid" @bind-Value="_ttFromId" Label="@CellTitle(BuiltinExpenseButtons.TreasuryTransfer, "from_treasury")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var treasury in _inTreasuries)
+                            {
+                                <MudSelectItem T="Guid" Value="@treasury.Id">@treasury.NameAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.TreasuryTransfer, "to_treasury"))
+                    {
+                        <MudSelect T="Guid" @bind-Value="_ttToId" Label="@CellTitle(BuiltinExpenseButtons.TreasuryTransfer, "to_treasury")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var treasury in _inTreasuries)
+                            {
+                                <MudSelectItem T="Guid" Value="@treasury.Id">@treasury.NameAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.TreasuryTransfer, "amount"))
+                    {
+                        <MudNumericField @bind-Value="_ttAmount" Label="@CellTitle(BuiltinExpenseButtons.TreasuryTransfer, "amount")"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" Min="0.01m" Format="N2" />
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.TreasuryTransfer, "notes"))
+                    {
+                        <MudTextField @bind-Value="_ttNotes" Label="@CellTitle(BuiltinExpenseButtons.TreasuryTransfer, "notes")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="500" />
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="AddTreasuryTransferInlineAsync">@T.T("common.add")</MudButton>
                     <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="CloseInline">@T.T("common.cancel")</MudButton>
                 </div>
             }

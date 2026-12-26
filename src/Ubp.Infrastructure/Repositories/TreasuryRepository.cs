@@ -109,6 +109,9 @@ public partial interface ITreasuryRepository : IShiftGate
     /// <summary>تسليم نقدية من خزينة إلى حساب وسيط لنقدية الفرع — 0080.</summary>
     Task<Guid> CreateCashHandoverAsync(Guid id, CashHandoverInput input, Guid userId,
         CancellationToken ct = default);
+    /// <summary>تحويل بين خزينتين مسودة مرتبط بالشفت المفتوح — 0363.</summary>
+    Task<Guid> CreateTreasuryTransferAsync(Guid id, TreasuryTransferInput input,
+        Guid userId, CancellationToken ct = default);
     Task<IReadOnlyList<CashHandover>> ListCashHandoversAsync(Guid branchId, DateTime? from,
         DateTime? to, int limit, CancellationToken ct = default);
 

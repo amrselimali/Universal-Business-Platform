@@ -255,6 +255,36 @@ public sealed partial class TreasuryService
         return id;
     }
 
+    /// <summary>تحويل بين خزينتين من مصروفات التشغيل بصلاحية مستقلة
+    /// «تحويل بين الخزائن» (0363): مسودة فورية الأثر ترحّل مع اعتماد الشفت.</summary>
+    public async Task<Guid> CreateTreasuryTransferAsync(ActorContext actor,
+        TreasuryTransferInput input, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
+            ActionCodes.TreasuryTransfer, ct: ct);
+        BranchScope.Ensure(actor, input.BranchId);
+        if (_builtin is not null)
+        {
+            await _builtin.EnsureShownAsync(actor,
+                BuiltinExpenseButtons.TreasuryTransfer, ct);
+            input.FromTreasuryId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.TreasuryTransfer, "from_treasury",
+                input.FromTreasuryId, ct) ?? input.FromTreasuryId;
+            input.ToTreasuryId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.TreasuryTransfer, "to_treasury",
+                input.ToTreasuryId, ct) ?? input.ToTreasuryId;
+            input.Amount = await _builtin.ResolveDecimalAsync(actor,
+                BuiltinExpenseButtons.TreasuryTransfer, "amount", input.Amount, ct);
+            input.Notes = await _builtin.ResolveTextAsync(actor,
+                BuiltinExpenseButtons.TreasuryTransfer, "notes", input.Notes, ct);
+        }
+        var id = Guid.CreateVersion7();
+        try { await _treasury.CreateTreasuryTransferAsync(id, input, actor.UserId, ct); }
+        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+        await _audit.WriteAsync(actor, "vouchers", id.ToString(), "INSERT", null, input, ct);
+        return id;
+    }
+
     /// <summary>حسابات الترحيل المتاحة لشاشات الخزينة (بدون اشتراط صلاحية شاشة الحسابات).</summary>
     public async Task<IReadOnlyList<Account>> PostableAccountsAsync(ActorContext actor,
         CancellationToken ct = default)

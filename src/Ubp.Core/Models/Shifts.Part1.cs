@@ -173,6 +173,17 @@ public sealed class CashHandoverInput
     public string? Notes { get; set; }
 }
 
+/// <summary>تحويل بين خزينتين من مصروفات التشغيل (0363): سند تحويل
+/// مسودة مرتبط بالشفت المفتوح، أثره فوري ويرحّل مع اعتماد الشفت.</summary>
+public sealed class TreasuryTransferInput
+{
+    public Guid BranchId { get; set; }
+    public Guid FromTreasuryId { get; set; }
+    public Guid ToTreasuryId { get; set; }
+    public decimal Amount { get; set; }
+    public string? Notes { get; set; }
+}
+
 public sealed class ShiftTreasuryBalance
 {
     public Guid TreasuryId { get; set; }

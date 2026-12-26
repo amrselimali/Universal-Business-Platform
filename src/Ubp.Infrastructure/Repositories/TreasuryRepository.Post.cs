@@ -81,7 +81,8 @@ public sealed partial class TreasuryRepository
             SELECT id FROM adopted
             UNION
             SELECT id FROM vouchers
-            WHERE voucher_type = 'receipt' AND status = 'draft' AND shift_id = @shiftId
+            WHERE voucher_type IN ('receipt', 'transfer')
+              AND status = 'draft' AND shift_id = @shiftId
             ORDER BY 1
             """, new { shiftId }, cancellationToken: ct));
         return ids.ToList();

@@ -43,16 +43,17 @@ public static class BuiltinExpenseButtons
     public const string ItemTransfer = "item_transfer";
     public const string PurchaseReturn = "purchase_return";
     public const string DeferredPayment = "deferred_payment";
+    public const string TreasuryTransfer = "treasury_transfer";
 
     public static readonly string[] Keys =
         { Expense, CashHandover, EmployeeAdvance, ItemTransfer, PurchaseReturn,
-          DeferredPayment };
+          DeferredPayment, TreasuryTransfer };
 
     /// <summary>الترتيب الحالي افتراضياً: الحالية أولاً ثم المخصصة من 100.</summary>
     public static int DefaultSortOrder(string button) => button switch
     {
         Expense => 10, CashHandover => 20, EmployeeAdvance => 30,
-        ItemTransfer => 40, PurchaseReturn => 50, _ => 60
+        ItemTransfer => 40, PurchaseReturn => 50, DeferredPayment => 60, _ => 70
     };
 
     public static string NameKey(string button) => button switch
@@ -62,7 +63,8 @@ public static class BuiltinExpenseButtons
         EmployeeAdvance => "expenses.employee_advance",
         ItemTransfer => "expenses.item_transfer",
         PurchaseReturn => "expenses.purchase_return",
-        _ => "expenses.deferred_payment"
+        DeferredPayment => "expenses.deferred_payment",
+        _ => "expenses.treasury_transfer"
     };
 
     public static IReadOnlyList<BuiltinCellCatalog> Cells(string button) => button switch
@@ -117,7 +119,7 @@ public static class BuiltinExpenseButtons
             new("notes", "common.notes", "text"),
             new("return_quantity", "expenses.return_quantity", "decimal")
         },
-        _ => new BuiltinCellCatalog[]
+        DeferredPayment => new BuiltinCellCatalog[]
         {
             // سطر الاختيار: قائمة غير المسددة وبجانبها بيانات الاستلام،
             // ثم سطر السداد تحته. كل خلية بتعليم وافتراضي واسم عرض.
@@ -132,6 +134,13 @@ public static class BuiltinExpenseButtons
             new("treasury", "expenses.payment_treasury", "treasury"),
             new("notes", "common.notes", "text"),
             new("register", "expenses.register_payment", "button")
+        },
+        _ => new BuiltinCellCatalog[]
+        {
+            new("from_treasury", "expenses.from_treasury", "treasury"),
+            new("to_treasury", "treasury.to_treasury", "treasury"),
+            new("amount", "expenses.transfer_amount", "decimal"),
+            new("notes", "common.notes", "text")
         }
     };
 }

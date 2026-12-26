@@ -3995,5 +3995,9 @@
   "report.unallocated_active": "نشطة",
   "report.unallocated_reversed": "معكوسة",
   "report.unallocated_service": "الخدمة المرتبطة",
-  "report.unallocated_totals": "الإجماليات"
+  "report.unallocated_totals": "الإجماليات",
+  "action.treasury_transfer": "تحويل بين الخزائن",
+  "expenses.treasury_transfer": "تحويل بين الخزائن",
+  "expenses.from_treasury": "من خزينة",
+  "expenses.transfer_amount": "مبلغ التحويل"
 }

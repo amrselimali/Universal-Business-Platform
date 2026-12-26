@@ -978,6 +978,67 @@ public sealed partial class TreasuryRepository
             ORDER BY a.starts_at
             """, args, tx, cancellationToken: ct))).ToList();
 
+        // تحويلات بين الخزائن (0363): سطران بنفس رقم السند، خارج من
+        // المرسلة بموجب وداخل للمستلمة بسالب في مصروفات الشفت، صافي
+        // صفر داخل الفرع، وحركة كل خزينة ومتوقعها محسوبان أصلًا من
+        // سند التحويل فلا يتغير حساب. المسودة والمرحّل غير الملغى.
+        report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
+            SELECT t.treasury_type AS TreasuryType, t.code AS TreasuryCode, t.name_ar AS TreasuryName,
+                   v.total_amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
+                   0::numeric AS UnitPrice,
+                   concat_ws(' — ', button_name.name,
+                       'إلى ' || tt.name_ar,
+                       COALESCE(v.doc_no, 'مسودة'),
+                       NULLIF(NULLIF(TRIM(v.notes), ''), button_name.name)) AS Description,
+                   CASE WHEN v.status = 'posted' THEN 'POSTED'::varchar
+                        ELSE 'DRAFT'::varchar END AS Status,
+                   'treasury_transfer_out:' || v.id AS AuditKey
+            FROM vouchers v
+            JOIN treasuries t ON t.id = v.treasury_id
+            JOIN treasuries tt ON tt.id = v.to_treasury_id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'treasury_transfer')), ''),
+                                'تحويل بين الخزائن') AS name
+            ) button_name ON true
+            WHERE v.voucher_type = 'transfer' AND v.status <> 'cancelled'
+              AND v.branch_id = @branchId
+              AND (v.shift_id = @shiftId
+                   OR (v.shift_id IS NULL AND v.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL
+                            OR v.created_at <= @until::timestamptz)))
+            ORDER BY v.created_at
+            """, args, tx, cancellationToken: ct)));
+        report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""
+            SELECT tt.treasury_type AS TreasuryType, tt.code AS TreasuryCode, tt.name_ar AS TreasuryName,
+                   -v.total_amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
+                   0::numeric AS UnitPrice,
+                   concat_ws(' — ', button_name.name,
+                       'من ' || t.name_ar,
+                       COALESCE(v.doc_no, 'مسودة'),
+                       NULLIF(NULLIF(TRIM(v.notes), ''), button_name.name)) AS Description,
+                   CASE WHEN v.status = 'posted' THEN 'POSTED'::varchar
+                        ELSE 'DRAFT'::varchar END AS Status,
+                   'treasury_transfer_in:' || v.id AS AuditKey
+            FROM vouchers v
+            JOIN treasuries t ON t.id = v.treasury_id
+            JOIN treasuries tt ON tt.id = v.to_treasury_id
+            LEFT JOIN LATERAL (
+                SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'treasury_transfer')), ''),
+                                'تحويل بين الخزائن') AS name
+            ) button_name ON true
+            WHERE v.voucher_type = 'transfer' AND v.status <> 'cancelled'
+              AND v.branch_id = @branchId
+              AND (v.shift_id = @shiftId
+                   OR (v.shift_id IS NULL AND v.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL
+                            OR v.created_at <= @until::timestamptz)))
+            ORDER BY v.created_at
+            """, args, tx, cancellationToken: ct)));
+
         // تسوية حساب وسيط (بطاقة/محفظة/شيك): تظهر في جدول المصروفات بإشارة نقد الخزينة —
         // موجب = دخول نقد للخزينة (يُخصم من المصروفات)، سالب = خروج نقد (يضاف للمصروفات) — 0219.
         report.Expenses.AddRange(await connection.QueryAsync<ShiftExpenseRow>(new CommandDefinition("""

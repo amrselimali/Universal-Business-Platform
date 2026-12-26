@@ -243,6 +243,8 @@ public static class ActionCodes
     public const string UnallocatedAdvanceRefund = "UNALLOCATED_ADVANCE_REFUND";
     /// <summary>تسوية فرق عدّاد الجهاز من تقرير الشفت — صلاحية مستقلة عن تعديل الشفت وإدارة الأصول — 0355.</summary>
     public const string MeterDifferenceSettlement = "METER_DIFFERENCE_SETTLEMENT";
+    /// <summary>تحويل بين الخزائن من مصروفات التشغيل — صلاحية مستقلة — 0363.</summary>
+    public const string TreasuryTransfer = "TREASURY_TRANSFER";
     /// <summary>إدارة تصنيفات العملاء/الموردين من شاشة الأطراف.</summary>
     public const string ManageCategories = "MANAGE_CATEGORIES";
     /// <summary>حساب دورة مرتبات / حساب تجريبي.</summary>

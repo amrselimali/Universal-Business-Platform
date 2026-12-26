@@ -138,7 +138,8 @@ public static partial class AppRegistry
                     A(ActionCodes.AdvanceSourceControl),
                     A(ActionCodes.ShowExpenseButtonDefaults),
                     A(ActionCodes.ShowExpenseStatusColumn),
-                    A(ActionCodes.ShowExpenseActionsColumn) }),
+                    A(ActionCodes.ShowExpenseActionsColumn),
+                    A(ActionCodes.TreasuryTransfer) }),
 
         new(ScreenCodes.LedgerReport, "/reports/accounting/ledger", "FormatListNumbered",
             "screen.ledger", GroupReports,
