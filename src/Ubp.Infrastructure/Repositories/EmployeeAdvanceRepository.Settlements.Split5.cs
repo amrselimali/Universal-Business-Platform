@@ -21,6 +21,7 @@ public sealed partial class EmployeeAdvanceRepository
             UPDATE employee_advance_installments
             SET paid_amount = paid_amount + @delta,
                 status = CASE WHEN paid_amount + @delta >= amount - 0.005 THEN 'paid'
+                              WHEN paid_amount + @delta <= 0.005 THEN 'open'
                               ELSE 'partial' END
             WHERE id = @installmentId
             """, new { installmentId, delta }, tx, cancellationToken: ct));
@@ -29,6 +30,7 @@ public sealed partial class EmployeeAdvanceRepository
             UPDATE employee_penalty_installments
             SET paid_amount = paid_amount + @delta,
                 status = CASE WHEN paid_amount + @delta >= amount - 0.005 THEN 'paid'
+                              WHEN paid_amount + @delta <= 0.005 THEN 'open'
                               ELSE 'partial' END
             WHERE id = @installmentId
             """, new { installmentId, delta }, tx, cancellationToken: ct));

@@ -78,8 +78,11 @@ public sealed partial class EmployeeAdvanceRepository
                    s.method AS Method, t.name_ar AS TreasuryName, o.name_ar AS OffsetAccountName,
                    c.name_ar AS CreditAccountName, e.name_ar AS EmployeeName,
                    s.advance_id AS AdvanceId, s.source_line_id AS SourceLineId,
-                   s.journal_entry_id AS JournalEntryId, s.notes AS Notes, s.created_at AS CreatedAt
+                   s.journal_entry_id AS JournalEntryId, s.notes AS Notes, s.created_at AS CreatedAt,
+                   s.payroll_run_id AS PayrollRunId, pr.status AS PayrollRunStatus,
+                   s.installment_id AS InstallmentId
             FROM employee_advance_settlements s
+            LEFT JOIN payroll_runs pr ON pr.id = s.payroll_run_id
             LEFT JOIN treasuries t ON t.id = s.treasury_id
             JOIN accounts o ON o.id = s.offset_account_id
             JOIN accounts c ON c.id = s.credit_account_id

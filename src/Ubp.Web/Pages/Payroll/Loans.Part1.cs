@@ -85,7 +85,7 @@ public partial class Loans
     private async Task MovementsAsync(EmployeeAdvanceRow row)
     {
         var dialog = await Dialogs.ShowAsync<AdvanceMovementsDialog>(T.T("payroll.loans.movements"),
-            new DialogParameters { ["Advance"] = row },
+            new DialogParameters { ["Advance"] = row, ["CanSettle"] = Can(ActionCodes.Create) },
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
         if (!(await dialog.Result).Canceled) await SearchAsync();
     }

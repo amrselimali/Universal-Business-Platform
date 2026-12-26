@@ -102,6 +102,10 @@ public sealed class EmployeeAdvanceMovement
     public Guid? JournalEntryId { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
+    /// <summary>دورة المرتبات المرتبطة بتسوية «ضمن المرتب» وحالتها — لزر إلغاء تسوية المرتب.</summary>
+    public Guid? PayrollRunId { get; set; }
+    public string? PayrollRunStatus { get; set; }
+    public Guid? InstallmentId { get; set; }
 }
 
 /// <summary>ظ‚ط³ط· ظ…ظ† ط®ط·ط© طھظ‚ط³ظٹط· ط³ظ„ظپط© â€” 0226.</summary>

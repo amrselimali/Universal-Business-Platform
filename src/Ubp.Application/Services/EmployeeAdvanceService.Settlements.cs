@@ -238,6 +238,27 @@ public sealed partial class EmployeeAdvanceService
         return settlement;
     }
 
+    /// <summary>إلغاء تسوية «ضمن المرتب» ما دامت دورتها غير مرحّلة، بصلاحية
+    /// إنشاء التسوية نفسها على شاشة السلف: يعود المبلغ متبقيًا على السلفة
+    /// لتسويته نقدًا أو على حساب، بلا مساس بقيد الصرف أو الشفت أو الخزينة.</summary>
+    public async Task<EmployeeAdvanceSettlement> CancelPayrollSettlementAsync(ActorContext actor,
+        Guid settlementId, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.PayrollLoans, ActionCodes.Create, ct: ct);
+        if (_seniorGuard is not null) await _seniorGuard.ResolveAsync(actor, ct);
+        var settlement = await _repo.CancelPayrollSettlementAsync(settlementId, actor.UserId, ct);
+        BranchScope.Ensure(actor, settlement.BranchId);
+        if (settlement.EmployeeId is { } employeeId)
+            await EnsureEmployeeVisibleAsync(actor, employeeId, ct);
+        await _audit.WriteAsync(actor, "employee_advance_settlements", settlement.Id.ToString(),
+            "DELETE", new
+            {
+                settlement.DocNo, settlement.AdvanceId, settlement.SourceLineId,
+                settlement.EmployeeId, settlement.Amount, settlement.Method
+            }, null, ct);
+        return settlement;
+    }
+
     /// <summary>إنشاء خطة تقسيط للسلفة (أقساط شهرية/دورية).</summary>
     public async Task<IReadOnlyList<EmployeeAdvanceInstallment>> CreatePlanAsync(
         ActorContext actor, EmployeeAdvancePlanInput input, CancellationToken ct = default)

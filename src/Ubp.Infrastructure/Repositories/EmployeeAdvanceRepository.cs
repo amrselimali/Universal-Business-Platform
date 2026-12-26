@@ -85,6 +85,9 @@ public interface IEmployeeAdvanceRepository
     /// <summary>تسوية سلفة/تسجيل موظف بترحيل قيد محاسبي — 0226.</summary>
     Task<EmployeeAdvanceSettlement> SettleAsync(EmployeeAdvanceSettlementInput input, Guid userId,
         CancellationToken ct = default);
+    /// <summary>إلغاء تسوية «ضمن المرتب» قبل ترحيل دورتها: حذف صفها وإعادة قسطها مفتوحًا.</summary>
+    Task<EmployeeAdvanceSettlement> CancelPayrollSettlementAsync(Guid settlementId, Guid userId,
+        CancellationToken ct = default);
     /// <summary>ترحيل قيود تسويات «ضمن المرتب» المسودة عند ترحيل دورة المرتبات — 0235.</summary>
     Task<int> PostPendingPayrollSettlementsAsync(Guid payrollRunId, Guid userId,
         CancellationToken ct = default);

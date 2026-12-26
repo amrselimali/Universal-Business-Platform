@@ -23,6 +23,7 @@
                 <MudTh>@T.T("common.amount")</MudTh>
                 <MudTh>@T.T("payroll.loans.method")</MudTh>
                 <MudTh>@T.T("payroll.loans.offset_account")</MudTh>
+                <MudTh>@T.T("common.actions")</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd>@context.DocNo</MudTd>
@@ -30,6 +31,14 @@
                 <MudTd>@context.Amount.ToString("N2")</MudTd>
                 <MudTd>@T.T(EmployeeAdvanceSettlementMethods.LabelKey(context.Method))</MudTd>
                 <MudTd>@(context.TreasuryName ?? context.OffsetAccountName)</MudTd>
+                <MudTd>
+                    @if (_canSettle && CanCancelPayrollSettlement(context))
+                    {
+                        <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text"
+                                   OnClick="@(() => CancelPayrollSettlementAsync(context))">
+                            @T.T("payroll.loans.cancel_payroll_settlement")</MudButton>
+                    }
+                </MudTd>
             </RowTemplate>
             <NoRecordsContent>
                 <MudText Typo="Typo.body2">@T.T("common.no_data")</MudText>
@@ -107,6 +116,33 @@
         _movements = await AdvancesService.MovementsAsync(actor, Advance.Id);
         _installments = await AdvancesService.InstallmentsAsync(actor, Advance.Id);
         StateHasChanged();
+    }
+
+    private static bool CanCancelPayrollSettlement(EmployeeAdvanceMovement movement) =>
+        movement.Method == EmployeeAdvanceSettlementMethods.Payroll
+        && movement.PayrollRunId is not null
+        && movement.JournalEntryId is null
+        && movement.PayrollRunStatus is not ("posted" or "partially_paid" or "paid" or "closed");
+
+    private async Task CancelPayrollSettlementAsync(EmployeeAdvanceMovement movement)
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            T.T("payroll.loans.cancel_payroll_settlement"),
+            T.T("payroll.loans.cancel_payroll_settlement_confirm"),
+            yesText: T.T("payroll.loans.cancel_payroll_settlement"),
+            cancelText: T.T("common.cancel"));
+        if (confirmed != true) return;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            await AdvancesService.CancelPayrollSettlementAsync(actor, movement.Id);
+            _settled = true;
+            _movements = await AdvancesService.MovementsAsync(actor, Advance.Id);
+            _installments = await AdvancesService.InstallmentsAsync(actor, Advance.Id);
+            Snackbar.Add(T.T("payroll.loans.cancel_payroll_settlement_done"), Severity.Success);
+            StateHasChanged();
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
 
     private static string StatusKey(string? status) => status switch
