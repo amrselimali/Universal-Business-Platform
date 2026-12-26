@@ -147,6 +147,59 @@ internal static class UnallocatedAdvanceLedger
                 "validation.unallocated_advance_insufficient");
     }
 
+    /// <summary>
+    /// استرداد نقدي من الرصيد — 0361: حركة سالبة لكل جزء مرتبطة بحركة
+    /// الإيداع الأقدم أولاً وبسند الصرف، فينقص رصيد الفرع وحده ولا
+    /// يُسترد المبلغ مرتين. حذف/إلغاء سند الصرف المسودة يعكس حركاته
+    /// فيعود الرصيد كما كان.
+    /// </summary>
+    internal static async Task RefundAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, Guid branchId, Guid customerId, Guid refundVoucherId,
+        decimal amount, Guid userId, CancellationToken ct)
+    {
+        amount = Math.Round(amount, 2, MidpointRounding.AwayFromZero);
+        if (amount <= 0)
+            throw new ValidationAppException("validation.unallocated_advance_amount");
+        var deposits = (await connection.QueryAsync<DepositRow>(new CommandDefinition("""
+            SELECT m.id AS Id, m.voucher_id AS VoucherId,
+                   m.amount + COALESCE((SELECT SUM(a.amount)
+                       FROM customer_unallocated_advance_movements a
+                       WHERE a.source_movement_id = m.id AND a.status = 'active'), 0)
+                       AS Remaining
+            FROM customer_unallocated_advance_movements m
+            JOIN vouchers v ON v.id = m.voucher_id
+            WHERE m.branch_id = @branchId AND m.customer_id = @customerId
+              AND m.status = 'active' AND m.movement_type = 'deposit'
+              AND v.status IN ('draft', 'posted') AND NOT v.is_reversed
+            ORDER BY m.created_at, m.id
+            FOR UPDATE OF m
+            """, new { branchId, customerId }, tx, cancellationToken: ct))).ToList();
+        if (deposits.Sum(d => Math.Max(d.Remaining, 0)) < amount)
+            throw new ValidationAppException(
+                "validation.unallocated_advance_insufficient");
+        var remaining = amount;
+        foreach (var deposit in deposits)
+        {
+            if (remaining <= 0) break;
+            var take = Math.Min(Math.Max(deposit.Remaining, 0), remaining);
+            if (take <= 0) continue;
+            remaining -= take;
+            await connection.ExecuteAsync(new CommandDefinition("""
+                INSERT INTO customer_unallocated_advance_movements
+                    (id, branch_id, customer_id, voucher_id, source_movement_id,
+                     movement_type, source_kind, amount, status, notes, created_by)
+                VALUES (@id, @branchId, @customerId, @refundVoucherId, @sourceId,
+                        'refund', 'refund', @amount, 'active',
+                        'استرداد دفعة مقدمة غير مخصصة', @userId)
+                """, new { id = Guid.CreateVersion7(), branchId, customerId,
+                    refundVoucherId, sourceId = deposit.Id, amount = -take, userId },
+                tx, cancellationToken: ct));
+        }
+        if (remaining != 0)
+            throw new ValidationAppException(
+                "validation.unallocated_advance_insufficient");
+    }
+
     internal static Task<decimal> BalanceAsync(NpgsqlConnection connection,
         Guid branchId, Guid customerId, CancellationToken ct,
         NpgsqlTransaction? tx = null) =>

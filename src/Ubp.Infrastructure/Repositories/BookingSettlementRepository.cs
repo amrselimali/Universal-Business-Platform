@@ -14,6 +14,9 @@ public interface IBookingSettlementRepository
     Task<bool> PostAsync(Guid voucherId, Guid userId, CancellationToken ct = default);
     Task<IReadOnlyList<BookingSettlementReceiptLine>> GetReceiptLinesAsync(Guid voucherId,
         CancellationToken ct = default);
+    /// <summary>استرداد نقدي من دفعة مقدمة غير مخصصة بسند صرف شفت مفتوح — 0361.</summary>
+    Task<UnallocatedAdvanceRefundResult> RefundUnallocatedAdvanceAsync(Guid voucherId,
+        UnallocatedAdvanceRefundInput input, Guid userId, CancellationToken ct = default);
 }
 
 public sealed partial class BookingSettlementRepository : IBookingSettlementRepository
@@ -64,6 +67,9 @@ public sealed partial class BookingSettlementRepository : IBookingSettlementRepo
             CustomerId = head.CustomerId, CustomerName = head.CustomerName,
             CustomerCode = head.CustomerCode, CustomerPhone = head.CustomerPhone,
             BranchId = head.BranchId, BranchName = head.BranchName, PaperCode = head.PaperCode,
+            // بند مستقل لفرع التسوية وحده، منفصل عن مدفوع الخدمات — 0361.
+            UnallocatedAdvanceAmount = await UnallocatedAdvanceLedger.BalanceAsync(
+                connection, branchId, customerId, ct),
             Lines = lines
         };
     }

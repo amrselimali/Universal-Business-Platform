@@ -11,6 +11,11 @@ public sealed class BookingSettlementSheet
     public string? BranchName { get; set; }
     /// <summary>رقم آخر حجز/الكود الورقي المعروض أعلى شاشة التسوية.</summary>
     public string? PaperCode { get; set; }
+    /// <summary>رصيد «دفعة مقدمة غير مخصصة» لفرع التسوية وحده — بند مستقل
+    /// منفصل عن الرصيد المدفوع غير المستهلك على الخدمات — 0361.</summary>
+    public decimal UnallocatedAdvanceAmount { get; set; }
+    public bool CanUseUnallocatedAdvance { get; set; }
+    public bool CanRefundUnallocatedAdvance { get; set; }
     public List<BookingSettlementSheetRow> Lines { get; set; } = new();
 }
 
@@ -76,6 +81,9 @@ public sealed class BookingSettlementInput
     /// <summary>تأجيل الفرق المستحق على العميل عند شراء خدمة أخرى أكبر من مستحقه:
     /// لا تحصيل خزينة وقت التسوية، ويبقى الفرق مستحقًا على الحجز الجديد.</summary>
     public bool DeferDifference { get; set; }
+    /// <summary>مبلغ يُستخدم من «دفعة مقدمة غير مخصصة» لفرع التسوية لتغطية
+    /// فرق الخدمة الجديدة، بلا حركة خزينة جديدة — 0361.</summary>
+    public decimal UnallocatedAdvanceUseAmount { get; set; }
     /// <summary>سطور عروض متعددة في الحجز الجديد — 0105.</summary>
     public List<NewBookingLineInput> NewBookingLines { get; set; } = new();
     public DateTime DocDate { get; set; } = DateTime.Today;
@@ -106,6 +114,7 @@ public sealed class BookingSettlementResult
     public Guid? NewBookingId { get; set; }
     public string? NewBookingNo { get; set; }
     public decimal TotalRefund { get; set; }
+    public decimal UnallocatedAdvanceUseAmount { get; set; }
     public decimal TotalSettledQty { get; set; }
     public int LinesCount { get; set; }
 }
@@ -118,6 +127,24 @@ public sealed class BookingSettlementReceiptLine
     public decimal RemainingQty { get; set; }
     public decimal ExternalUnitPrice { get; set; }
     public decimal RefundAmount { get; set; }
+}
+
+/// <summary>استرداد نقدي جزئي/كلي من «دفعة مقدمة غير مخصصة» من تسوية العميلة — 0361.</summary>
+public sealed class UnallocatedAdvanceRefundInput
+{
+    public Guid BranchId { get; set; }
+    public Guid CustomerId { get; set; }
+    public Guid TreasuryId { get; set; }
+    public decimal Amount { get; set; }
+    public DateTime DocDate { get; set; } = DateTime.Today;
+    public string? Notes { get; set; }
+}
+
+public sealed class UnallocatedAdvanceRefundResult
+{
+    public Guid VoucherId { get; set; }
+    public decimal Amount { get; set; }
+    public decimal RemainingBalance { get; set; }
 }
 
 /// <summary>حالة قديمة لفرق تسوية محصّل غير مخصص على الحجز الجديد — 0323.</summary>

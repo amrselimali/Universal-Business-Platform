@@ -14,6 +14,8 @@ public static partial class AppRegistry
         new(Reservations, "/sales/reservations", "BookmarkAdded", "screen.reservations", GroupSales,
             new[] { SA(View), SA(Execute), SA(EditExecuted), SA(ReleaseReservation),
                     SA(ExtendReservation), SA(SettleAccount), SA(AdjustPrice),
+                    // استخدام/استرداد دفعة مقدمة غير مخصصة من تسوية العميلة — 0361.
+                    SA(UnallocatedAdvanceUse), SA(UnallocatedAdvanceRefund),
                     SA(ExportCsv),
                     SA(Print) }),
 

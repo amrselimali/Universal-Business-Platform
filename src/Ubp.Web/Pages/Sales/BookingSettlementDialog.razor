@@ -23,7 +23,35 @@
                 <MudText Typo="Typo.body2">@T.T("settlement.customer_phone"): <b>@(_sheet.CustomerPhone ?? "—")</b></MudText>
                 <MudText Typo="Typo.body2">@T.T("common.branch"): <b>@_sheet.BranchName</b></MudText>
                 <MudText Typo="Typo.body2">@T.T("settlement.paper_code"): <b>@(_sheet.PaperCode ?? "—")</b></MudText>
+                <MudText Typo="Typo.body2">@T.T("settlement.unallocated_advance"): <b>@_sheet.UnallocatedAdvanceAmount.ToString("N2")</b></MudText>
             </div>
+            @if (_sheet.UnallocatedAdvanceAmount > 0 && _sheet.CanRefundUnallocatedAdvance)
+            {
+                <div class="ubp-inline mb-3">
+                    <MudNumericField T="decimal" Value="_advanceRefundAmount"
+                                     ValueChanged="@(v => _advanceRefundAmount = v)"
+                                     Label="@T.T("settlement.unallocated_advance_refund_amount")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Min="0m" Max="@_sheet.UnallocatedAdvanceAmount" Format="N2"
+                                     Style="min-width:260px" />
+                    <MudSelect T="Guid" Value="_advanceRefundTreasuryId"
+                               ValueChanged="@(v => _advanceRefundTreasuryId = v)"
+                               Label="@T.T("treasury.treasury")" Variant="Variant.Outlined"
+                               Margin="Margin.Dense" Style="min-width:240px">
+                        @foreach (var treasury in _treasuries)
+                        {
+                            <MudSelectItem T="Guid" Value="@treasury.Id">@treasury.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudButton Color="Color.Warning" Variant="Variant.Outlined"
+                               OnClick="RefundAdvanceAsync"
+                               Disabled="@(_busy || _advanceRefundAmount <= 0 ||
+                                           _advanceRefundAmount > _sheet.UnallocatedAdvanceAmount ||
+                                           _advanceRefundTreasuryId == Guid.Empty)">
+                        @T.T("settlement.unallocated_advance_refund")
+                    </MudButton>
+                </div>
+            }
             <div class="ubp-inline mb-3">
                 <MudSelect T="string" Value="_settlementType" ValueChanged="OnSettlementTypeChanged"
                            Label="@T.T("settlement.type")" Variant="Variant.Outlined"
@@ -173,6 +201,17 @@
                     </div>
                 }
 
+                @if (_sheet.UnallocatedAdvanceAmount > 0 && _sheet.CanUseUnallocatedAdvance)
+                {
+                    <div class="ubp-inline mb-2">
+                        <MudNumericField T="decimal" Value="_advanceUseAmount"
+                                         ValueChanged="@(v => _advanceUseAmount = v)"
+                                         Label="@T.T("settlement.unallocated_advance_use")"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         Min="0m" Max="@AdvanceUseMax" Format="N2"
+                                         Style="min-width:320px" />
+                    </div>
+                }
                 <div class="ubp-inline mb-2">
                     <MudText Typo="Typo.body2">
                         @T.T("settlement.new_services_total"): <b>@NewServicesTotal.ToString("N2")</b>
@@ -240,7 +279,7 @@
         }
     </DialogContent>
     <DialogActions>
-        @if (_sheet is not null && _rows.Count > 0)
+        @if (_sheet is not null && (_rows.Count > 0 || _sheet.UnallocatedAdvanceAmount > 0))
         {
             <MudButton Color="Color.Success" Variant="Variant.Filled" OnClick="SettleAsync"
                        Disabled="CannotSettle">

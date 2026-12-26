@@ -152,6 +152,19 @@ public sealed partial class TreasuryRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        // إيداع استُرد جزء منه نقداً لا يُحذف/يُلغى، وإلا استُرد مرتين — 0361.
+        var refundedDeposit = await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition("""
+            SELECT EXISTS (SELECT 1 FROM customer_unallocated_advance_movements r
+                           JOIN customer_unallocated_advance_movements d
+                             ON d.id = r.source_movement_id
+                           JOIN vouchers v ON v.id = @id AND v.status = 'draft'
+                           WHERE d.voucher_id = @id AND r.status = 'active'
+                             AND r.movement_type = 'refund')
+            """, new { id }, tx, cancellationToken: ct));
+        if (refundedDeposit)
+            throw new ValidationAppException(
+                "validation.unallocated_advance_used_edit");
         await UndoDraftInvoiceAllocationsAsync(connection, tx, id, ct);
         // مسودة التحصيل قد تكون خصّصت مبالغ على الحجوزات: تُحذف معها حتى يعود «غير المسدد» — 0095.
         await connection.ExecuteAsync(new CommandDefinition("""
@@ -300,6 +313,18 @@ public sealed partial class TreasuryRepository
             return false;
         }
 
+        // إيداع استُرد جزء منه نقداً لا يُحذف/يُلغى، وإلا استُرد مرتين — 0361.
+        var refundedDeposit = await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition("""
+            SELECT EXISTS (SELECT 1 FROM customer_unallocated_advance_movements r
+                           JOIN customer_unallocated_advance_movements d
+                             ON d.id = r.source_movement_id
+                                                      WHERE d.voucher_id = @id AND r.status = 'active'
+                             AND r.movement_type = 'refund')
+            """, new { id }, tx, cancellationToken: ct));
+        if (refundedDeposit)
+            throw new ValidationAppException(
+                "validation.unallocated_advance_used_edit");
         await UndoDraftInvoiceAllocationsAsync(connection, tx, id, ct);
         // إلغاء مسودة التحصيل يعيد المبالغ المخصّصة على الحجوزات إلى «غير المسدد» — 0095.
         await connection.ExecuteAsync(new CommandDefinition(

@@ -3938,5 +3938,12 @@
   "treasury.receipt_allocation_repair_done": "Selected receipt allocations repaired",
   "treasury.receipt_allocation_repair_reason_eligible": "Eligible for repair",
   "treasury.receipt_allocation_repair_reason_approved_shift": "Finally approved shift — untouched",
-  "customer_balance.saved_review_edit": "Balance saved after an edit during shift review on {0}"
+  "customer_balance.saved_review_edit": "Balance saved after an edit during shift review on {0}",
+  "action.unallocated_advance_refund": "Refund unallocated advance payment",
+  "settlement.unallocated_advance": "Unallocated advance payment",
+  "settlement.unallocated_advance_use": "Amount used from unallocated advance payment",
+  "settlement.unallocated_advance_refund_amount": "Unallocated advance payment refund amount",
+  "settlement.unallocated_advance_refund": "Refund unallocated advance payment",
+  "settlement.unallocated_advance_refund_confirm": "A draft payment voucher will be created from the open shift treasury and the amount refunded to the customer. Continue?",
+  "settlement.unallocated_advance_refunded": "Unallocated advance payment refund voucher created"
 }

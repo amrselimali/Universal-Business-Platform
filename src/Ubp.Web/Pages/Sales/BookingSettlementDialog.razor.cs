@@ -33,11 +33,16 @@ public partial class BookingSettlementDialog
     private List<NewOfferRow> _newOffers = new();
     private string? _notes;
     private bool _deferDifference;
+    private decimal _advanceUseAmount;
+    private decimal _advanceRefundAmount;
+    private Guid _advanceRefundTreasuryId;
     private bool _loading = true;
     private bool _busy;
 
-    private bool CannotSettle => _busy || _loading || SelectedCount == 0 ||
-                                 SelectedTotal == 0 ||
+    private bool CannotSettle => _busy || _loading ||
+                                 (SelectedCount == 0 && _advanceUseAmount <= 0) ||
+                                 (SelectedTotal == 0 && _advanceUseAmount <= 0) ||
+                                 _advanceUseAmount < 0 || _advanceUseAmount > AdvanceUseMax ||
                                  (_settlementType == BookingSettlementTypes.Refund &&
                                   _treasuryId == Guid.Empty) ||
                                  (_settlementType == BookingSettlementTypes.NewBooking &&
@@ -51,8 +56,13 @@ public partial class BookingSettlementDialog
         MidpointRounding.AwayFromZero);
     private decimal NewServicesTotal => Math.Round(
         _newOffers.Sum(o => o.Quantity * o.UnitPrice), 2, MidpointRounding.AwayFromZero);
-    /// <summary>سطر تسوية الخزينة = المستحق للعميل − إجمالي العروض الجديدة.</summary>
-    private decimal CashSettlement => Math.Round(SelectedTotal - NewServicesTotal, 2,
+    /// <summary>أقصى استخدام من الدفعة غير المخصصة: فرق الخدمة الجديدة أو الرصيد أيهما أقل.</summary>
+    private decimal AdvanceUseMax => _sheet is null ? 0
+        : Math.Min(_sheet.UnallocatedAdvanceAmount,
+            Math.Max(NewServicesTotal - SelectedTotal, 0));
+    /// <summary>سطر تسوية الخزينة = المستحق + المستخدم من الدفعة − العروض الجديدة.</summary>
+    private decimal CashSettlement => Math.Round(
+        SelectedTotal + _advanceUseAmount - NewServicesTotal, 2,
         MidpointRounding.AwayFromZero);
     /// <summary>تأجيل الفرق فعّال فقط عند شراء خدمة أخرى أكبر من مستحق العميل.</summary>
     private bool DeferActive => _deferDifference &&
@@ -70,6 +80,7 @@ public partial class BookingSettlementDialog
                 _services = await Settlements.ListServicesAsync(actor);
                 _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
                 _cashTreasuryId = _treasuryId;
+                _advanceRefundTreasuryId = _treasuryId;
                 _newOffers = new List<NewOfferRow> { NewOffer() };
                 _rows = _sheet.Lines.Select(line => new SettlementRow
                 {
@@ -165,7 +176,7 @@ public partial class BookingSettlementDialog
             return;
         }
         var selected = _rows.Where(r => r.Selected).ToList();
-        if (selected.Count == 0 ||
+        if ((selected.Count == 0 && _advanceUseAmount <= 0) ||
             (_settlementType == BookingSettlementTypes.Refund &&
              selected.Sum(r => r.Due) <= 0))
         {
@@ -190,6 +201,8 @@ public partial class BookingSettlementDialog
                     ? _treasuryId
                     : DeferActive ? Guid.Empty : _cashTreasuryId,
                 DeferDifference = DeferActive,
+                UnallocatedAdvanceUseAmount = _settlementType ==
+                    BookingSettlementTypes.NewBooking ? _advanceUseAmount : 0,
                 SettlementType = _settlementType,
                 NewBookingLines = _settlementType == BookingSettlementTypes.NewBooking
                     ? _newOffers.Select(o => new NewBookingLineInput
@@ -210,6 +223,40 @@ public partial class BookingSettlementDialog
             Snackbar.Add(T.T(_settlementType == BookingSettlementTypes.NewBooking
                 ? "settlement.new_booking_created" : "settlement.created"), Severity.Success);
             MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        catch (Exception) { Snackbar.Add(T.T("error.generic"), Severity.Error); }
+        finally { _busy = false; }
+    }
+
+    private async Task RefundAdvanceAsync()
+    {
+        if (_busy || _sheet is null || _advanceRefundAmount <= 0 ||
+            _advanceRefundTreasuryId == Guid.Empty) return;
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            T.T("settlement.unallocated_advance_refund"),
+            T.T("settlement.unallocated_advance_refund_confirm"),
+            yesText: T.T("settlement.unallocated_advance_refund"),
+            cancelText: T.T("common.cancel"));
+        if (confirmed != true) return;
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var result = await Settlements.RefundUnallocatedAdvanceAsync(actor,
+                new UnallocatedAdvanceRefundInput
+                {
+                    BranchId = BranchId, CustomerId = CustomerId,
+                    TreasuryId = _advanceRefundTreasuryId,
+                    Amount = _advanceRefundAmount, DocDate = DateTime.Today,
+                    Notes = _notes
+                });
+            _sheet.UnallocatedAdvanceAmount = result.RemainingBalance;
+            _advanceRefundAmount = 0;
+            _advanceUseAmount = Math.Min(_advanceUseAmount, AdvanceUseMax);
+            Snackbar.Add(T.T("settlement.unallocated_advance_refunded"),
+                Severity.Success);
+            StateHasChanged();
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
         catch (Exception) { Snackbar.Add(T.T("error.generic"), Severity.Error); }

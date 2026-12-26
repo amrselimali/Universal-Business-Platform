@@ -42,6 +42,11 @@ internal static class VoucherAllocationCap
             SELECT EXISTS (SELECT 1 FROM customer_unallocated_advance_movements
                            WHERE voucher_id = @voucherId AND status = 'active'
                              AND movement_type = 'allocation')
+               OR EXISTS (SELECT 1 FROM customer_unallocated_advance_movements r
+                          JOIN customer_unallocated_advance_movements d
+                            ON d.id = r.source_movement_id
+                          WHERE d.voucher_id = @voucherId AND r.status = 'active'
+                            AND r.movement_type = 'refund')
             """, new { voucherId }, tx, cancellationToken: ct));
         if (used)
             throw new ValidationAppException(
@@ -221,6 +226,17 @@ internal static class VoucherAllocationCap
         NpgsqlConnection connection, NpgsqlTransaction tx, Guid voucherId,
         CancellationToken ct)
     {
+        // إيداع استُرد جزء منه نقداً لا يُحذف/يُعكس، وإلا استُرد مرتين — 0361.
+        var refunded = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS (SELECT 1 FROM customer_unallocated_advance_movements r
+                           JOIN customer_unallocated_advance_movements d
+                             ON d.id = r.source_movement_id
+                           WHERE d.voucher_id = @voucherId AND r.status = 'active'
+                             AND r.movement_type = 'refund')
+            """, new { voucherId }, tx, cancellationToken: ct));
+        if (refunded)
+            throw new ValidationAppException(
+                "validation.unallocated_advance_used_edit");
         var invoiceIds = (await connection.QueryAsync<Guid>(new CommandDefinition("""
             SELECT DISTINCT target_document_id FROM document_allocations
             WHERE source_voucher_id = @voucherId

@@ -3938,5 +3938,12 @@
   "treasury.receipt_allocation_repair_done": "تم إصلاح تخصيص الإيصالات المحددة",
   "treasury.receipt_allocation_repair_reason_eligible": "قابل للإصلاح",
   "treasury.receipt_allocation_repair_reason_approved_shift": "شفت معتمد نهائياً — لا يُمسّ",
-  "customer_balance.saved_review_edit": "رصيد محفوظ بعد تعديل أثناء مراجعة الشفت بتاريخ {0}"
+  "customer_balance.saved_review_edit": "رصيد محفوظ بعد تعديل أثناء مراجعة الشفت بتاريخ {0}",
+  "action.unallocated_advance_refund": "استرداد دفعة مقدمة غير مخصصة",
+  "settlement.unallocated_advance": "دفعة مقدمة غير مخصصة",
+  "settlement.unallocated_advance_use": "مبلغ الاستخدام من الدفعة المقدمة غير المخصصة",
+  "settlement.unallocated_advance_refund_amount": "مبلغ استرداد الدفعة المقدمة غير المخصصة",
+  "settlement.unallocated_advance_refund": "استرداد الدفعة المقدمة غير المخصصة",
+  "settlement.unallocated_advance_refund_confirm": "سيتم إنشاء سند صرف مسودة من خزينة الشفت المفتوح واسترداد المبلغ للعميلة. متابعة؟",
+  "settlement.unallocated_advance_refunded": "تم إنشاء سند صرف استرداد الدفعة المقدمة غير المخصصة"
 }

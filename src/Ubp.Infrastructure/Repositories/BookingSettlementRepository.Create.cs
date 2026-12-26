@@ -27,7 +27,13 @@ public sealed partial class BookingSettlementRepository
         if (isNewBooking && (newBookingLines.Count == 0 ||
                              newBookingLines.Any(l => l.Quantity <= 0 || l.UnitPrice < 0)))
             throw new ValidationAppException("validation.required_fields");
-        if (input.Lines.Count == 0)
+        var advanceUse = Math.Round(input.UnallocatedAdvanceUseAmount, 2,
+            MidpointRounding.AwayFromZero);
+        if (advanceUse < 0 || (advanceUse > 0 && !isNewBooking))
+            throw new ValidationAppException("validation.unallocated_advance_amount");
+        // بلا سطور قديمة تجوز التسوية فقط لاستخدام الدفعة غير المخصصة
+        // في خدمة جديدة — 0361.
+        if (input.Lines.Count == 0 && advanceUse <= 0)
             throw new ValidationAppException("validation.document_has_no_lines");
         if (input.Lines.Select(l => l.BookingLineId).Distinct().Count() != input.Lines.Count)
             throw new ValidationAppException("validation.booking_duplicate_line");
@@ -145,11 +151,23 @@ public sealed partial class BookingSettlementRepository
         {
             (newBookingId, newBookingNo, newBookingTotal) = await CreateNewBookingAsync(connection,
                 tx, input, newBookingLines, totalRefund, customer.Name, userId, ct);
+            // الدفعة غير المخصصة تغطي فرق الخدمة الجديدة فقط؛ الزيادة
+            // تبقى رصيداً غير مخصص ولا تُستهلك صامتاً — 0361.
+            var difference = Math.Max(newBookingTotal - totalRefund, 0);
+            if (advanceUse > difference)
+                throw new ValidationAppException("validation.unallocated_advance_amount");
+            if (advanceUse > 0)
+                await UnallocatedAdvanceLedger.AllocateAsync(connection, tx,
+                    input.BranchId, input.CustomerId, advanceUse,
+                    new[] { new UnallocatedAdvanceLedger.AllocationTarget(
+                        newBookingId!.Value, false, advanceUse) }, userId, ct);
         }
 
-        // سطر تسوية الخزينة: إجمالي العروض الجديدة + سطر الخزينة = المستحق للعميل.
+        // سطر تسوية الخزينة: العروض الجديدة = المستحق للعميل + المستخدم
+        // من الدفعة غير المخصصة + سطر الخزينة (تحصيلاً أو استرداداً).
         var cashAmount = isNewBooking
-            ? Math.Round(totalRefund - newBookingTotal, 2, MidpointRounding.AwayFromZero)
+            ? Math.Round(totalRefund + advanceUse - newBookingTotal, 2,
+                MidpointRounding.AwayFromZero)
             : totalRefund;
         // تأجيل الفرق: فقط عند شراء خدمة أخرى أكبر من مستحق العميل؛ يُلغى سطر
         // التحصيل والإيصال وقيد الخزينة، ويبقى الفرق مستحقًا على الحجز الجديد
@@ -306,7 +324,8 @@ public sealed partial class BookingSettlementRepository
         {
             SettlementId = settlementId, VoucherId = settlementVoucherId ?? Guid.Empty,
             NewBookingId = newBookingId, NewBookingNo = newBookingNo,
-            TotalRefund = totalRefund, TotalSettledQty = totalQty, LinesCount = calcs.Count
+            TotalRefund = totalRefund, UnallocatedAdvanceUseAmount = advanceUse,
+            TotalSettledQty = totalQty, LinesCount = calcs.Count
         };
     }
 }

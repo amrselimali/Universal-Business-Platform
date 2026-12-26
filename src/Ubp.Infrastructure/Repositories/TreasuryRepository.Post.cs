@@ -232,6 +232,17 @@ public sealed partial class TreasuryRepository
                     asCustomer: true);
                 break;
 
+            // استرداد دفعة مقدمة غير مخصصة: مدين دفعات العملاء المقدمة
+            // مقابل الخزينة، لا دفعات موردين — 0361.
+            case VoucherTypes.Payment
+                when head.ReceiptType == VoucherReceiptTypes.UnallocatedAdvanceRefund:
+                Add(need(PostingKeys.CustomerAdvances), head.TotalAmount, 0,
+                    asCustomer: true);
+                foreach (var line in lines)
+                    Add(line.ClearingAccountId ?? source.AccountId, 0,
+                        line.Amount - line.FeeAmount);
+                break;
+
             case VoucherTypes.Payment:
                 Add(need(PostingKeys.SupplierAdvances), head.TotalAmount, 0, asSupplier: true);
                 if (head.FeeTotal > 0) Add(need(PostingKeys.PaymentFees), head.FeeTotal, 0);

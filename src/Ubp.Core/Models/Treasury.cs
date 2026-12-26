@@ -51,6 +51,8 @@ public static class VoucherReceiptTypes
     public const string Advance = "ADVANCE";
     /// <summary>إيصال دفعة مقدمة غير مخصصة لعميل وفرع — 0358.</summary>
     public const string UnallocatedAdvance = "UNALLOCATED_ADVANCE";
+    /// <summary>سند صرف استرداد دفعة مقدمة غير مخصصة لعميل وفرع — 0361.</summary>
+    public const string UnallocatedAdvanceRefund = "UNALLOCATED_ADVANCE_REFUND";
 }
 
 public static class VoucherStatuses

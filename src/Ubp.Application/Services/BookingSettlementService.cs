@@ -41,7 +41,19 @@ public sealed class BookingSettlementService
         await _permissions.RequireAsync(actor, ScreenCodes.Reservations,
             ActionCodes.SettleAccount, ct: ct);
         BranchScope.Ensure(actor, branchId);
-        return await _settlements.GetSheetAsync(branchId, customerId, ct);
+        var sheet = await _settlements.GetSheetAsync(branchId, customerId, ct);
+        if (sheet is not null)
+        {
+            sheet.CanUseUnallocatedAdvance =
+                await _permissions.HasAsync(actor, ScreenCodes.Reservations,
+                    ActionCodes.UnallocatedAdvanceUse, ct)
+                || await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
+                    ActionCodes.UnallocatedAdvanceUse, ct);
+            sheet.CanRefundUnallocatedAdvance =
+                await _permissions.HasAsync(actor, ScreenCodes.Reservations,
+                    ActionCodes.UnallocatedAdvanceRefund, ct);
+        }
+        return sheet;
     }
 
     public async Task<IReadOnlyList<Treasury>> ListTreasuriesAsync(ActorContext actor,
@@ -60,6 +72,13 @@ public sealed class BookingSettlementService
         await _permissions.RequireAsync(actor, ScreenCodes.Reservations,
             ActionCodes.SettleAccount, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        if (input.UnallocatedAdvanceUseAmount > 0 &&
+            !await _permissions.HasAsync(actor, ScreenCodes.Reservations,
+                ActionCodes.UnallocatedAdvanceUse, ct) &&
+            !await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.UnallocatedAdvanceUse, ct))
+            await _permissions.RequireAsync(actor, ScreenCodes.Reservations,
+                ActionCodes.UnallocatedAdvanceUse, ct: ct);
 
         var settlementId = Guid.CreateVersion7();
         var voucherId = Guid.CreateVersion7();
@@ -71,8 +90,34 @@ public sealed class BookingSettlementService
                 "INSERT", null, new
                 {
                     input.CustomerId, input.TreasuryId, input.DeferDifference, result.TotalRefund,
+                    result.UnallocatedAdvanceUseAmount,
                     result.TotalSettledQty, result.LinesCount, result.VoucherId,
                     result.NewBookingId, result.NewBookingNo
+                }, ct);
+            return result;
+        }
+        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+    }
+
+    /// <summary>استرداد نقدي من دفعة مقدمة غير مخصصة بصلاحية مستقلة — 0361.</summary>
+    public async Task<UnallocatedAdvanceRefundResult> RefundUnallocatedAdvanceAsync(
+        ActorContext actor, UnallocatedAdvanceRefundInput input,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.Reservations,
+            ActionCodes.SettleAccount, ct: ct);
+        await _permissions.RequireAsync(actor, ScreenCodes.Reservations,
+            ActionCodes.UnallocatedAdvanceRefund, ct: ct);
+        BranchScope.Ensure(actor, input.BranchId);
+        try
+        {
+            var result = await _settlements.RefundUnallocatedAdvanceAsync(
+                Guid.CreateVersion7(), input, actor.UserId, ct);
+            await _audit.WriteAsync(actor, "customer_unallocated_advance_movements",
+                result.VoucherId.ToString(), "INSERT", null, new
+                {
+                    input.BranchId, input.CustomerId, input.TreasuryId,
+                    result.Amount, result.RemainingBalance
                 }, ct);
             return result;
         }
