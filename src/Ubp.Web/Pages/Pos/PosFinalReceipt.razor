@@ -67,6 +67,10 @@
                         <div><span>@T.T("pos.collection_fee")</span><span>@Receipt.FeeTotal.ToString("N2")</span></div>
                     }
                     <div><b>@T.T("pos.grand_due")</b><b>@((Receipt.Total + Receipt.FeeTotal).ToString("N2"))</b></div>
+                    @if (Receipt.UnallocatedAdvanceUseAmount != 0)
+                    {
+                        <div><span>@T.T("pos.unallocated_advance")</span><span>@Receipt.UnallocatedAdvanceUseAmount.ToString("N2")</span></div>
+                    }
                     @if (Receipt.Paid != 0)
                     {
                         <div><span>@T.T("pos.paid_amount")</span><span>@Receipt.Paid.ToString("N2")</span></div>

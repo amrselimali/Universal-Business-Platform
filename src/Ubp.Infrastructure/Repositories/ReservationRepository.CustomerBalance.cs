@@ -29,6 +29,8 @@ public sealed partial class ReservationRepository
                 new { branchId, customerIds = new[] { customerId } },
                 cancellationToken: ct));
         head.Rows = CustomerBalanceSql.Aggregate(lines);
+        head.UnallocatedAdvanceAmount = await UnallocatedAdvanceLedger.BalanceAsync(
+            connection, branchId, customerId, ct);
         return head;
     }
 }

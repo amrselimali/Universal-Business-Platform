@@ -72,7 +72,14 @@ else
                     <div class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:115px" title="@context.BookingNo">@context.BookingNo</span></div>
                     <div class="ubp-cell-sub">@context.BookingDate.ToString("yyyy-MM-dd")</div>
                 </MudTd>
-                <MudTd><span class="ubp-ellipsis" style="max-width:100px" title="@context.CustomerName">@context.CustomerName</span></MudTd>
+                <MudTd>
+                    <span class="ubp-ellipsis" style="max-width:100px" title="@context.CustomerName">@context.CustomerName</span>
+                    <MudTooltip Text="@T.T("customer_balance.tooltip")">
+                        <MudIconButton Icon="@Icons.Material.Filled.AccountBalanceWallet"
+                                       Color="Color.Success" Size="Size.Small"
+                                       OnClick="@(() => ShowCustomerBalanceAsync(context))" />
+                    </MudTooltip>
+                </MudTd>
                 <MudTd>
                     <div class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:130px" title="@($"{context.ItemCode} — {context.ItemName}")">@context.ItemCode — @context.ItemName</span></div>
                     @if (!string.IsNullOrWhiteSpace(context.BookingNotes))

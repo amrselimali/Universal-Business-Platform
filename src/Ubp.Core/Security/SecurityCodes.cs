@@ -237,6 +237,8 @@ public static class ActionCodes
     public const string EmployeeSessions = "EMPLOYEE_SESSIONS";
     /// <summary>إيداع دفعة مقدمة غير مخصصة لعميل من نقطة البيع — صلاحية مستقلة — 0358.</summary>
     public const string UnallocatedAdvanceDeposit = "UNALLOCATED_ADVANCE_DEPOSIT";
+    /// <summary>استخدام رصيد دفعة مقدمة غير مخصصة كطريقة سداد — صلاحية مستقلة — 0360.</summary>
+    public const string UnallocatedAdvanceUse = "UNALLOCATED_ADVANCE_USE";
     /// <summary>تسوية فرق عدّاد الجهاز من تقرير الشفت — صلاحية مستقلة عن تعديل الشفت وإدارة الأصول — 0355.</summary>
     public const string MeterDifferenceSettlement = "METER_DIFFERENCE_SETTLEMENT";
     /// <summary>إدارة تصنيفات العملاء/الموردين من شاشة الأطراف.</summary>

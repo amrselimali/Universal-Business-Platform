@@ -73,6 +73,11 @@ public sealed class PosCheckoutInput
     /// قيمة الحجز بلا هذا التأكيد يُرفض.
     /// </summary>
     public decimal UnallocatedAdvanceAmount { get; set; }
+    /// <summary>
+    /// مبلغ يُسدَّد من رصيد «دفعة مقدمة غير مخصصة» للعميل في هذا الفرع
+    /// كطريقة سداد بلا حركة خزينة — 0360.
+    /// </summary>
+    public decimal UnallocatedAdvanceUseAmount { get; set; }
     public List<PosLineInput> Lines { get; set; } = new();
     public List<PosPaymentInput> Payments { get; set; } = new();
 }
@@ -165,6 +170,8 @@ public sealed class PosReceipt
     public decimal Paid { get; set; }
     /// <summary>صافي ما أُضيف كدفعة مقدمة غير مخصصة في هذه العملية — 0358.</summary>
     public decimal UnallocatedAdvanceAmount { get; set; }
+    /// <summary>ما سُدِّد من رصيد الدفعة المقدمة غير المخصصة — 0360.</summary>
+    public decimal UnallocatedAdvanceUseAmount { get; set; }
     public decimal FeeTotal { get; set; }
     public List<PosPaymentResult> Vouchers { get; set; } = new();
 }

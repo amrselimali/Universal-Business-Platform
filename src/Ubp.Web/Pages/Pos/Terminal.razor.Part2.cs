@@ -23,7 +23,8 @@ public partial class Terminal
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
             return;
         }
-        if (_payments.Sum(p => p.Collected) > Total + UnallocatedAdvance)
+        if (_payments.Sum(p => p.Collected) + _unallocatedAdvanceUse
+            > Total + UnallocatedAdvance)
         {
             Snackbar.Add(T.T("validation.pos_payment_exceeds_total"), Severity.Warning);
             return;
@@ -41,6 +42,7 @@ public partial class Terminal
                 ExpiresAt = Fmt.StartOfDay(_expiryDate.Value),
                 Notes = string.IsNullOrWhiteSpace(_bookingNotes) ? null : _bookingNotes.Trim(),
                 UnallocatedAdvanceAmount = UnallocatedAdvance,
+                UnallocatedAdvanceUseAmount = _unallocatedAdvanceUse,
                 Lines = _cart.Select(l => new PosLineInput
                 {
                     ItemId = l.ItemId, UnitId = l.UnitId, Quantity = l.Qty2,
@@ -82,6 +84,9 @@ public partial class Terminal
             _cart.Clear();
             _payments.Clear();
             _unallocatedAdvanceOverride = null;
+            _unallocatedAdvanceBalance = 0;
+            _unallocatedAdvanceUse = 0;
+            _showUnallocatedAdvanceUse = false;
             _bookingNotes = null;
             await SearchAsync();
         }

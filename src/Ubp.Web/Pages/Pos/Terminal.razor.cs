@@ -74,9 +74,14 @@ public partial class Terminal : SecurePageBase
     private string? _customerName;
     private bool _advanceAllowed;
     private decimal? _unallocatedAdvanceOverride;
+    /// <summary>رصيد الدفعة غير المخصصة للعميل في فرع الشاشة؛ صفر = لا زر استخدام.</summary>
+    private decimal _unallocatedAdvanceBalance;
+    private decimal _unallocatedAdvanceUse;
+    private bool _showUnallocatedAdvanceUse;
     private decimal CollectedNet => Math.Round(_payments.Sum(p => p.Collected), 2,
         MidpointRounding.AwayFromZero);
-    private decimal ExcessAdvance => Math.Max(Math.Round(CollectedNet - Total, 2,
+    private decimal ExcessAdvance => Math.Max(Math.Round(
+        CollectedNet + _unallocatedAdvanceUse - Total, 2,
         MidpointRounding.AwayFromZero), 0);
     private decimal UnallocatedAdvance => _unallocatedAdvanceOverride ?? ExcessAdvance;
     /// <summary>رقم الإيصال المطبوع: رقم سند القبض الناتج (أو رقم الحجز كبديل) — من الإيصال المحفوظ المعروض تحت الفاتورة.</summary>
@@ -146,7 +151,8 @@ public partial class Terminal : SecurePageBase
     private decimal Fees => Math.Round(_payments.Sum(p => p.Fee), 2,
         MidpointRounding.AwayFromZero);
     private decimal GrandTotal => Math.Round(Total + Fees, 2, MidpointRounding.AwayFromZero);
-    private decimal Paid => Math.Round(_payments.Sum(p => p.Total), 2,
+    private decimal Paid => Math.Round(
+        _payments.Sum(p => p.Total) + _unallocatedAdvanceUse, 2,
         MidpointRounding.AwayFromZero);
     private decimal Remaining => Math.Max(Math.Round(GrandTotal - Paid, 2,
         MidpointRounding.AwayFromZero), 0);

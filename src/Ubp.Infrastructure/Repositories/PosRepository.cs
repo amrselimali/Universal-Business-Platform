@@ -243,7 +243,8 @@ public sealed partial class PosRepository : IPosRepository
             });
         }
 
-        receipt.Paid = receipt.Vouchers.Sum(v => v.Amount);
+        receipt.Paid = Math.Round(receipt.Vouchers.Sum(v => v.Amount)
+            + input.UnallocatedAdvanceUseAmount, 2, MidpointRounding.AwayFromZero);
         receipt.FeeTotal = receipt.Vouchers.Sum(v => v.Fee);
         receipt.TaxTotal = lines.Sum(l => l.TaxAmount);
 
@@ -254,8 +255,9 @@ public sealed partial class PosRepository : IPosRepository
         // من المستخدم حركة «دفعة مقدمة غير مخصصة» على نفس السند — 0358.
         var advanceRemaining = Math.Round(input.UnallocatedAdvanceAmount, 2,
             MidpointRounding.AwayFromZero);
-        var bookingRemaining = Math.Round(
-            receipt.Vouchers.Sum(v => v.Amount - v.Fee) - advanceRemaining, 2,
+        var bookingRemaining = Math.Round(Math.Min(
+            receipt.Vouchers.Sum(v => v.Amount - v.Fee) - advanceRemaining,
+            total - input.UnallocatedAdvanceUseAmount), 2,
             MidpointRounding.AwayFromZero);
         foreach (var voucher in receipt.Vouchers)
         {
@@ -280,6 +282,13 @@ public sealed partial class PosRepository : IPosRepository
         }
         receipt.UnallocatedAdvanceAmount = Math.Round(input.UnallocatedAdvanceAmount, 2,
             MidpointRounding.AwayFromZero);
+        // الاستخدام من رصيد الفرع نفسه كطريقة سداد، بلا سند/حركة خزينة جديدة.
+        await UnallocatedAdvanceLedger.AllocateAsync(connection, tx, input.BranchId,
+            input.CustomerId, input.UnallocatedAdvanceUseAmount,
+            new[] { new UnallocatedAdvanceLedger.AllocationTarget(
+                bookingId, false, total) }, userId, ct);
+        receipt.UnallocatedAdvanceUseAmount = Math.Round(
+            input.UnallocatedAdvanceUseAmount, 2, MidpointRounding.AwayFromZero);
 
         await ConsumeServiceRecipesAsync(connection, tx, input, lines, userId, ct);
 

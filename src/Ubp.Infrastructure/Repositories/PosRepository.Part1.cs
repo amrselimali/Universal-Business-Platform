@@ -14,7 +14,6 @@ public sealed partial class PosRepository
         CancellationToken ct)
     {
         var result = new List<PaymentAccount>();
-        if (input.Payments.Count == 0) return result;
 
         foreach (var payment in input.Payments)
         {
@@ -81,9 +80,11 @@ public sealed partial class PosRepository
             MidpointRounding.AwayFromZero);
         var advance = Math.Round(input.UnallocatedAdvanceAmount, 2,
             MidpointRounding.AwayFromZero);
-        if (advance < 0 || advance > collected)
+        var use = Math.Round(input.UnallocatedAdvanceUseAmount, 2,
+            MidpointRounding.AwayFromZero);
+        if (advance < 0 || advance > collected || use < 0)
             throw new ValidationAppException("validation.unallocated_advance_amount");
-        if (collected - advance > total)
+        if (collected - advance + use > total)
             throw new ValidationAppException("validation.pos_payment_exceeds_total");
 
         return result;

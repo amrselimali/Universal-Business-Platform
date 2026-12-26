@@ -152,6 +152,7 @@ public sealed partial class TreasuryRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        await UndoDraftInvoiceAllocationsAsync(connection, tx, id, ct);
         // مسودة التحصيل قد تكون خصّصت مبالغ على الحجوزات: تُحذف معها حتى يعود «غير المسدد» — 0095.
         await connection.ExecuteAsync(new CommandDefinition("""
             DELETE FROM booking_payments
@@ -176,6 +177,27 @@ public sealed partial class TreasuryRepository
 
         await tx.CommitAsync(ct);
         return true;
+    }
+
+    /// <summary>فك تخصيصات فواتير مسودة سند وإعادة allocated_total لمجموع الباقي.</summary>
+    private static async Task UndoDraftInvoiceAllocationsAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid id, CancellationToken ct)
+    {
+        var invoiceIds = (await connection.QueryAsync<Guid>(new CommandDefinition("""
+            SELECT DISTINCT target_document_id FROM document_allocations
+            WHERE source_voucher_id = @id
+            """, new { id }, tx, cancellationToken: ct))).ToArray();
+        await connection.ExecuteAsync(new CommandDefinition(
+            "DELETE FROM document_allocations WHERE source_voucher_id = @id",
+            new { id }, tx, cancellationToken: ct));
+        foreach (var invoiceId in invoiceIds)
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE commercial_documents
+                SET allocated_total = LEAST(total, COALESCE((
+                    SELECT SUM(amount) FROM document_allocations
+                    WHERE target_document_id = @invoiceId), 0))
+                WHERE id = @invoiceId
+                """, new { invoiceId }, tx, cancellationToken: ct));
     }
 
     /// <summary>تخصيص دفعة (سند مرحّل) على فاتورة مرحّلة مع منع تجاوز مبلغ السند.</summary>
@@ -278,6 +300,7 @@ public sealed partial class TreasuryRepository
             return false;
         }
 
+        await UndoDraftInvoiceAllocationsAsync(connection, tx, id, ct);
         // إلغاء مسودة التحصيل يعيد المبالغ المخصّصة على الحجوزات إلى «غير المسدد» — 0095.
         await connection.ExecuteAsync(new CommandDefinition(
             "DELETE FROM booking_payments WHERE voucher_id = @id", new { id }, tx,

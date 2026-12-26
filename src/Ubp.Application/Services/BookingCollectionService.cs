@@ -185,8 +185,11 @@ public sealed class BookingCollectionService
     public async Task<decimal> UnallocatedAdvanceBalanceAsync(ActorContext actor,
         Guid branchId, Guid customerId, CancellationToken ct = default)
     {
-        await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
-            ActionCodes.UnallocatedAdvanceDeposit, ct: ct);
+        var allowed = await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
+                          ActionCodes.UnallocatedAdvanceDeposit, ct)
+                      || await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
+                          ActionCodes.UnallocatedAdvanceUse, ct);
+        if (!allowed) throw new ForbiddenException();
         BranchScope.Ensure(actor, branchId);
         return await _collections.UnallocatedAdvanceBalanceAsync(branchId, customerId, ct);
     }
@@ -208,6 +211,9 @@ public sealed class BookingCollectionService
         if (input.UnallocatedAdvanceAmount > 0)
             await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
                 ActionCodes.UnallocatedAdvanceDeposit, ct: ct);
+        if (input.UnallocatedAdvanceUseAmount > 0)
+            await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.UnallocatedAdvanceUse, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
         var id = Guid.CreateVersion7();
         BookingCollectionResult result;
@@ -218,7 +224,7 @@ public sealed class BookingCollectionService
             new
             {
                 input.CustomerId, result.VoucherNo, result.Total, result.Fee,
-                result.UnallocatedAdvanceAmount,
+                result.UnallocatedAdvanceAmount, result.UnallocatedAdvanceUseAmount,
                 Lines = input.Lines.Select(l => new { l.BookingId, l.Amount }).ToArray()
             }, ct);
 

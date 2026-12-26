@@ -36,6 +36,16 @@ internal static class VoucherAllocationCap
         NpgsqlConnection connection, NpgsqlTransaction tx, Guid voucherId,
         decimal oldNet, decimal newNet, CancellationToken ct)
     {
+        // سند استُخدم جزء من دفعته غير المخصصة: تعديله/إعادة قياسه يكسر
+        // ربط التخصيص بمصدره، فيُرفض حتى يُعكس الاستخدام أولاً — 0360.
+        var used = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+            SELECT EXISTS (SELECT 1 FROM customer_unallocated_advance_movements
+                           WHERE voucher_id = @voucherId AND status = 'active'
+                             AND movement_type = 'allocation')
+            """, new { voucherId }, tx, cancellationToken: ct));
+        if (used)
+            throw new ValidationAppException(
+                "validation.unallocated_advance_used_edit");
         var rows = await LoadAsync(connection, tx, voucherId, ct);
         var before = rows.Sum(r => r.Amount);
         if (rows.Count == 0) return (0, 0);

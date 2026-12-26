@@ -41,6 +41,8 @@ public sealed class BookingCollectionInput
     /// للعميل في هذا الفرع — 0358.
     /// </summary>
     public decimal UnallocatedAdvanceAmount { get; set; }
+    /// <summary>مبلغ يُسدَّد من رصيد الدفعة المقدمة غير المخصصة في الفرع — 0360.</summary>
+    public decimal UnallocatedAdvanceUseAmount { get; set; }
     /// <summary>ترحيل مسودة: سند القبض مسودة بلا أثر على الحسابات ولا تخصيص — 0077.</summary>
     public bool DraftOnly { get; set; }
 }
@@ -54,4 +56,6 @@ public sealed class BookingCollectionResult
     public int Bookings { get; set; }
     /// <summary>صافي ما أُضيف كدفعة مقدمة غير مخصصة في هذه العملية — 0358.</summary>
     public decimal UnallocatedAdvanceAmount { get; set; }
+    /// <summary>ما سُدِّد من رصيد الدفعة المقدمة غير المخصصة — 0360.</summary>
+    public decimal UnallocatedAdvanceUseAmount { get; set; }
 }

@@ -18,7 +18,7 @@ public sealed class UnallocatedAdvanceTests : IClassFixture<TestDb>
     public UnallocatedAdvanceTests(TestDb db) => _db = db;
 
     private sealed record Fixture(Guid Branch, Guid OtherBranch, Guid Warehouse,
-        Partner Customer, Item Service, Guid TreasuryId, Guid MethodId);
+        Partner Customer, Item Service, Guid TreasuryId, Guid MethodId, Guid ShiftId);
 
     private async Task<Fixture> SetupAsync(string suffix)
     {
@@ -47,9 +47,10 @@ public sealed class UnallocatedAdvanceTests : IClassFixture<TestDb>
         var methodId = Guid.CreateVersion7();
         await _db.TreasuryRepo.CreateMethodAsync(methodId, new TreasuryMethodInput
         { TreasuryId = treasuryId, Code = "CASH", NameAr = "نقدي" }, actor.UserId);
-        await _db.TreasuryService().OpenShiftAsync(actor,
+        var shift = await _db.TreasuryService().OpenShiftAsync(actor,
             new ShiftInput { BranchId = branch, NormalShift = true });
-        return new Fixture(branch, other, warehouse, customer, service, treasuryId, methodId);
+        return new Fixture(branch, other, warehouse, customer, service, treasuryId, methodId,
+            shift.Id);
     }
 
     private async Task<decimal> BalanceAsync(Fixture f, Guid? branch = null) =>
@@ -69,6 +70,14 @@ public sealed class UnallocatedAdvanceTests : IClassFixture<TestDb>
             });
         Assert.Equal(250m, await BalanceAsync(f));
         Assert.Equal(0m, await BalanceAsync(f, f.OtherBranch));
+        // بند مستقل في رصيد العميلة بتقرير الشفت وشاشة الخدمات المحجوزة.
+        var shiftBalance = await _db.TreasuryService()
+            .GetShiftCustomerBalanceAsync(actor, f.ShiftId, f.Customer.Id);
+        Assert.Equal(250m, shiftBalance.UnallocatedAdvanceAmount);
+        var bookedBalance = await _db.Reservations()
+            .GetCustomerServiceBalanceAsync(actor, f.Branch, f.Customer.Id);
+        Assert.Equal(250m, bookedBalance.UnallocatedAdvanceAmount);
+        Assert.Equal(0m, bookedBalance.TotalUnpaidAmount);
 
         await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
         await connection.OpenAsync();
@@ -113,6 +122,61 @@ public sealed class UnallocatedAdvanceTests : IClassFixture<TestDb>
         // عكس الإيصال المرحّل يعيد رصيد الدفعة غير المخصصة لصفر.
         await _db.Pos().DeleteReceiptAsync(actor, receipt.Vouchers.Single().VoucherId);
         Assert.Equal(0m, await BalanceAsync(f));
+    }
+
+    [Fact]
+    public async Task Use_as_payment_method_in_checkout_and_collection_never_double_uses()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("4");
+        await _db.BookingCollections().CollectUnallocatedAdvanceAsync(actor,
+            new AdvancePaymentInput
+            {
+                BranchId = f.Branch, CustomerId = f.Customer.Id,
+                TreasuryId = f.TreasuryId, TreasuryMethodId = f.MethodId, Amount = 250
+            });
+
+        // استخدام جزئي في حجز عرض جديد بلا نقدي: ينقص الرصيد ويُسدد الحجز.
+        var receipt = await _db.Pos().CheckoutAsync(actor, new PosCheckoutInput
+        {
+            BranchId = f.Branch, CustomerId = f.Customer.Id, WarehouseId = f.Warehouse,
+            DocDate = DateTime.Today, UnallocatedAdvanceUseAmount = 100,
+            Lines = { new PosLineInput { ItemId = f.Service.Id,
+                UnitId = f.Service.BaseUnitId, Quantity = 1, UnitPrice = 300 } }
+        });
+        Assert.Equal(100m, receipt.UnallocatedAdvanceUseAmount);
+        Assert.Equal(150m, await BalanceAsync(f));
+        Assert.Equal(0m, await BalanceAsync(f, f.OtherBranch));
+        var outstanding = await _db.BookingCollections()
+            .ListOutstandingAsync(actor, f.Branch, f.Customer.Id);
+        Assert.Equal(200m, outstanding.Single().RemainingAmount);
+
+        // أكثر من الرصيد يُرفض ولا يستهلك شيئاً.
+        await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.BookingCollections().CollectAsync(actor, new BookingCollectionInput
+            {
+                BranchId = f.Branch, CustomerId = f.Customer.Id,
+                DocDate = DateTime.Today, UnallocatedAdvanceUseAmount = 151,
+                Lines = { new BookingCollectionLineInput
+                    { BookingId = receipt.BookingId, Amount = 200 } }
+            }));
+        Assert.Equal(150m, await BalanceAsync(f));
+
+        // تحصيل مختلط: 50 نقدي + 150 من الرصيد يقفل الحجز والرصيد صفر.
+        var result = await _db.BookingCollections().CollectAsync(actor,
+            new BookingCollectionInput
+            {
+                BranchId = f.Branch, CustomerId = f.Customer.Id,
+                DocDate = DateTime.Today, UnallocatedAdvanceUseAmount = 150,
+                Lines = { new BookingCollectionLineInput
+                    { BookingId = receipt.BookingId, Amount = 200 } },
+                Payments = { new PosPaymentInput { TreasuryId = f.TreasuryId,
+                    TreasuryMethodId = f.MethodId, Amount = 50 } }
+            });
+        Assert.Equal(150m, result.UnallocatedAdvanceUseAmount);
+        Assert.Equal(0m, await BalanceAsync(f));
+        Assert.Empty(await _db.BookingCollections()
+            .ListOutstandingAsync(actor, f.Branch, f.Customer.Id));
     }
 
     [Fact]

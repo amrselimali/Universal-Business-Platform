@@ -5,6 +5,7 @@ using Ubp.Application.Services;
 using Ubp.Core;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
+using Ubp.Core.Results;
 using Ubp.Core.Security;
 using Ubp.Web.Components.Shared;
 using TreasuryModel = Ubp.Core.Models.Treasury;
@@ -39,6 +40,31 @@ public partial class Terminal
         return label;
     }
 
+    /// <summary>رصيد الاستخدام لفرع الشاشة؛ يُجلب فقط لصاحب صلاحية الاستخدام.</summary>
+    private async Task LoadUnallocatedAdvanceBalanceAsync()
+    {
+        _unallocatedAdvanceBalance = 0;
+        _unallocatedAdvanceUse = 0;
+        _showUnallocatedAdvanceUse = false;
+        if (_customerId == Guid.Empty || _branchId == Guid.Empty ||
+            !Can(ActionCodes.UnallocatedAdvanceUse)) return;
+        try
+        {
+            _unallocatedAdvanceBalance = await Collections
+                .UnallocatedAdvanceBalanceAsync(Actor!, _branchId, _customerId);
+        }
+        catch (AppException) { _unallocatedAdvanceBalance = 0; }
+    }
+
+    private void AddUnallocatedAdvanceUse()
+    {
+        _showUnallocatedAdvanceUse = true;
+        _unallocatedAdvanceUse = Math.Min(_unallocatedAdvanceBalance,
+            Math.Max(Total - CollectedNet, 0));
+        _unallocatedAdvanceOverride = null;
+        StateHasChanged();
+    }
+
     private async Task OnCustomerPickedAsync(Partner? customer)
     {
         _selectedCustomer = customer;
@@ -57,6 +83,7 @@ public partial class Terminal
             _advanceAllowed = await Collections.CanTakeAdvanceAsync(Actor!, _branchId, _customerId);
         }
         else _advanceAllowed = false;
+        await LoadUnallocatedAdvanceBalanceAsync();
         StateHasChanged();
     }
 
@@ -83,6 +110,7 @@ public partial class Terminal
                 customerId);
         }
         else _advanceAllowed = false;
+        await LoadUnallocatedAdvanceBalanceAsync();
         StateHasChanged();
     }
 
@@ -201,7 +229,8 @@ public partial class Terminal
 
     private void AddPaymentFor(TreasuryModel treasury, Guid? methodId)
     {
-        var remaining = Math.Max(Total - _payments.Sum(p => p.Collected), 0);
+        var remaining = Math.Max(
+            Total - _unallocatedAdvanceUse - _payments.Sum(p => p.Collected), 0);
         var fee = Math.Round(remaining * treasury.CollectionFeePercent / 100m,
             2, MidpointRounding.AwayFromZero);
         _payments.Add(new PaymentModel
@@ -247,6 +276,7 @@ public partial class Terminal
                 T.T(unallocated ? "pos.unallocated_advance_receipt" : "pos.advance_receipt"),
                 new DialogParameters { ["VoucherId"] = advance.VoucherId },
                 new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+            await LoadUnallocatedAdvanceBalanceAsync();
             StateHasChanged();
         }
     }
@@ -272,7 +302,11 @@ public partial class Terminal
                 ["BranchId"] = _branchId, ["CustomerId"] = _customerId,
                 ["CustomerName"] = _customerName, ["Treasuries"] = _treasuries
             });
-        if ((await dialog.Result) is { Canceled: false }) StateHasChanged();
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await LoadUnallocatedAdvanceBalanceAsync();
+            StateHasChanged();
+        }
     }
 
     private Task CheckoutAsync() => CheckoutCoreAsync(sendWhatsApp: false);

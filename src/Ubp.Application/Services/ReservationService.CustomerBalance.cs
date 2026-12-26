@@ -15,8 +15,11 @@ public sealed partial class ReservationService
     public async Task<CustomerServiceBalance> GetCustomerServiceBalanceAsync(
         ActorContext actor, Guid branchId, Guid customerId, CancellationToken ct = default)
     {
-        await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
-            ActionCodes.View, ct: ct);
+        var allowed = await _permissions.HasAsync(actor, ScreenCodes.TreasuryShifts,
+                          ActionCodes.View, ct)
+                      || await _permissions.HasAsync(actor, ScreenCodes.Reservations,
+                          ActionCodes.View, ct);
+        if (!allowed) throw new ForbiddenException();
         BranchScope.Ensure(actor, branchId);
         return await _reservations.GetCustomerServiceBalanceAsync(branchId, customerId, ct)
                ?? throw new NotFoundAppException();

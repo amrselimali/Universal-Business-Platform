@@ -103,6 +103,18 @@ public partial class Reservations
         finally { _busy = false; }
     }
 
+    /// <summary>رصيد العميلة في فرع السطر، وفيه الدفعات المقدمة غير المخصصة كبند مستقل.</summary>
+    private async Task ShowCustomerBalanceAsync(ReservationRow row)
+    {
+        await Dialogs.ShowAsync<Ubp.Web.Pages.Treasury.CustomerServiceBalanceDialog>(
+            T.T("customer_balance.title"),
+            new DialogParameters
+            {
+                ["BranchId"] = row.BranchId, ["CustomerId"] = row.CustomerId
+            },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+    }
+
     /// <summary>فتح تفاصيل السداد: الإيصالات والتسويات التي سددت من قيمة الخدمة.</summary>
     private async Task ShowPaymentsAsync(ReservationRow row)
     {

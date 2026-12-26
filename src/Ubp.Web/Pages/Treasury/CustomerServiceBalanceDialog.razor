@@ -31,6 +31,13 @@
                 @T.T("customer_balance.hint")
             </MudText>
 
+            <div class="ubp-inline ubp-gap mb-3">
+                <MudText Typo="Typo.body2">
+                    @T.T("customer_balance.unallocated_advance"):
+                    <b>@_balance.UnallocatedAdvanceAmount.ToString("N2")</b>
+                </MudText>
+            </div>
+
             @if (_balance.Rows.Count == 0)
             {
                 <MudAlert Severity="Severity.Info" Dense="true">

@@ -37,8 +37,13 @@ public partial class CollectBookingsDialog
     private bool _canChargeEmployee;
     private bool _canChargeAccount;
     private bool _canUnallocatedAdvance;
+    private bool _canUnallocatedAdvanceUse;
+    private decimal _unallocatedAdvanceBalance;
+    private decimal _unallocatedAdvanceUse;
+    private bool _showUnallocatedAdvanceUse;
     private decimal? _unallocatedAdvanceOverride;
-    private decimal ExcessAdvance => Math.Max(Math.Round(CollectedTotal - SelectedTotal, 2,
+    private decimal ExcessAdvance => Math.Max(Math.Round(
+        CollectedTotal + _unallocatedAdvanceUse - SelectedTotal, 2,
         MidpointRounding.AwayFromZero), 0);
     private decimal UnallocatedAdvance => _unallocatedAdvanceOverride ?? ExcessAdvance;
 
@@ -83,7 +88,8 @@ public partial class CollectBookingsDialog
         MidpointRounding.AwayFromZero);
     private decimal GrandTotal => Math.Round(CollectedTotal + FeeTotal, 2,
         MidpointRounding.AwayFromZero);
-    private decimal RemainingOnServices => Math.Max(Math.Round(SelectedTotal - CollectedTotal, 2,
+    private decimal RemainingOnServices => Math.Max(Math.Round(
+        SelectedTotal - CollectedTotal - _unallocatedAdvanceUse, 2,
         MidpointRounding.AwayFromZero), 0);
 
     private async Task ReloadRowsAsync(ActorContext actor)
@@ -118,6 +124,11 @@ public partial class CollectBookingsDialog
                 ScreenCodes.PosTerminal, ActionCodes.ChargeToAccount);
             _canUnallocatedAdvance = await Permissions.HasAsync(actor,
                 ScreenCodes.PosTerminal, ActionCodes.UnallocatedAdvanceDeposit);
+            _canUnallocatedAdvanceUse = await Permissions.HasAsync(actor,
+                ScreenCodes.PosTerminal, ActionCodes.UnallocatedAdvanceUse);
+            if (_canUnallocatedAdvanceUse)
+                _unallocatedAdvanceBalance = await Collections
+                    .UnallocatedAdvanceBalanceAsync(actor, BranchId, CustomerId);
 
             // بلا شفت مفتوح تُغلق النافذة برسالة واضحة بدلاً من التعليق بلا بيانات.
             if (!await Collections.HasOpenShiftAsync(actor, BranchId))
@@ -181,7 +192,8 @@ public partial class CollectBookingsDialog
     /// <summary>سطر سداد من زر الخزينة اللي اتضغط: نفس حساب AddPayment() بالظبط بس بخزينة الزر.</summary>
     private void AddPaymentFor(TreasuryModel treasury)
     {
-        var remaining = Math.Max(SelectedTotal - _payments.Sum(p => p.Collected), 0);
+        var remaining = Math.Max(SelectedTotal - _unallocatedAdvanceUse
+            - _payments.Sum(p => p.Collected), 0);
         // العمولة تُحسب على الصافي ثم تُضاف لإجمالي المدفوع، فيعود الخادم بنفس الصافي تمامًا.
         var fee = Math.Round(remaining * treasury.CollectionFeePercent / 100m, 2,
             MidpointRounding.AwayFromZero);
@@ -204,7 +216,8 @@ public partial class CollectBookingsDialog
             ?.CollectionFeePercent ?? 0m;
         var otherNet = Math.Round(_payments.Where(p => !ReferenceEquals(p, line))
             .Sum(p => p.Collected), 2, MidpointRounding.AwayFromZero);
-        var allowedNet = Math.Round(SelectedTotal - otherNet, 2, MidpointRounding.AwayFromZero);
+        var allowedNet = Math.Round(SelectedTotal - _unallocatedAdvanceUse - otherNet, 2,
+            MidpointRounding.AwayFromZero);
         if (allowedNet <= 0) return 0m;
         return Math.Round(allowedNet * (100m + percent) / 100m, 2,
             MidpointRounding.AwayFromZero);
@@ -226,10 +239,21 @@ public partial class CollectBookingsDialog
 
     /// <summary>المحصل أكبر من إجمالي الخدمات المحددة: مرفوض من الخادم ويُنبَّه عليه قبل الحفظ.</summary>
     private bool CollectedExceedsSelected =>
-        CollectedTotal > SelectedTotal + UnallocatedAdvance;
+        CollectedTotal + _unallocatedAdvanceUse > SelectedTotal + UnallocatedAdvance;
 
-    private bool CannotSave => _busy || _loading || SelectedTotal <= 0 || CollectedTotal <= 0 ||
+    private bool CannotSave => _busy || _loading || SelectedTotal <= 0 ||
+                               (CollectedTotal <= 0 && _unallocatedAdvanceUse <= 0) ||
+                               _unallocatedAdvanceUse > _unallocatedAdvanceBalance ||
                                CollectedExceedsSelected;
+
+    private void AddUnallocatedAdvanceUse()
+    {
+        _showUnallocatedAdvanceUse = true;
+        _unallocatedAdvanceUse = Math.Min(_unallocatedAdvanceBalance,
+            Math.Max(SelectedTotal - CollectedTotal, 0));
+        _unallocatedAdvanceOverride = null;
+        StateHasChanged();
+    }
 
     private Task DraftAsync() => SaveAsync(draftOnly: true, closeAfter: false);
     private Task CompleteAsync() => SaveAsync(draftOnly: false, closeAfter: true);
@@ -245,7 +269,8 @@ public partial class CollectBookingsDialog
         {
             TreasuryId = p.TreasuryId, TreasuryMethodId = Guid.Empty, Amount = p.Total
         }).ToList();
-        if (lines.Count == 0 || payments.Count == 0) return;
+        if (lines.Count == 0 || (payments.Count == 0 && _unallocatedAdvanceUse <= 0))
+            return;
 
         _busy = true;
         try
@@ -255,7 +280,8 @@ public partial class CollectBookingsDialog
             {
                 BranchId = BranchId, CustomerId = CustomerId, DocDate = DateTime.Today,
                 Lines = lines, Payments = payments, DraftOnly = draftOnly,
-                UnallocatedAdvanceAmount = UnallocatedAdvance
+                UnallocatedAdvanceAmount = UnallocatedAdvance,
+                UnallocatedAdvanceUseAmount = _unallocatedAdvanceUse
             });
             Snackbar.Add(T.T(draftOnly ? "common.saved" : "pos.collected") +
                          (result.VoucherNo is null ? "" : $" — {result.VoucherNo}"),
@@ -271,6 +297,9 @@ public partial class CollectBookingsDialog
                 _savedPayments = _payments.Where(p => p.Total > 0)
                     .Select(p => new SavedPaymentLine(TreasuryName(p.TreasuryId),
                         p.Total)).ToList();
+                if (_unallocatedAdvanceUse > 0)
+                    _savedPayments.Add(new SavedPaymentLine(
+                        T.T("pos.unallocated_advance"), _unallocatedAdvanceUse));
                 // المستحق الفعال قبل التحصيل: المتبقي الموحد + المدفوع الصافي،
                 // حتى لا يدخل المحوَّل صادرًا أو المسوّى في إجمالي الإيصال — 0315.
                 _savedDue = Math.Round(SelectedRemainingBefore + SelectedPaidBefore, 2,
@@ -280,7 +309,8 @@ public partial class CollectBookingsDialog
                 _savedFee = FeeTotal;
                 _savedGrand = Math.Round(_savedDue - _savedPaidBefore + _savedFee, 2,
                     MidpointRounding.AwayFromZero);
-                _savedRemaining = Math.Max(Math.Round(_savedGrand - PaidTotal, 2,
+                _savedRemaining = Math.Max(Math.Round(
+                    _savedGrand - PaidTotal - _unallocatedAdvanceUse, 2,
                     MidpointRounding.AwayFromZero), 0);
                 _saved = result;
                 StateHasChanged();
@@ -296,7 +326,7 @@ public partial class CollectBookingsDialog
     /// <summary>إرسال الإيصال المحفوظ واتساب — نفس Pos.SendReceiptWhatsAppAsync بتاع الفاتورة.</summary>
     private async Task SendSavedWhatsAppAsync()
     {
-        if (_saved is null) return;
+        if (_saved is null || _saved.VoucherId == Guid.Empty) return;
         _busy = true;
         try
         {

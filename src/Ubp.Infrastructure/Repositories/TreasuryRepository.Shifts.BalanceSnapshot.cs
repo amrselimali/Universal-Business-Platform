@@ -99,10 +99,17 @@ public sealed partial class TreasuryRepository
             INSERT INTO shift_customer_balance_snapshots
                 (id, shift_id, customer_id, branch_id, customer_name, branch_name,
                  generation, is_current, source, shift_closed_at, captured_at,
-                 captured_by)
+                 captured_by, unallocated_advance_amount)
             SELECT gen_random_uuid(), @shiftId, c.id, @branchId, c.name_ar,
                    b.name_ar, @generation, true, @source, @shiftClosedAt,
-                   now(), @userId
+                   now(), @userId,
+                   COALESCE((SELECT SUM(m.amount)
+                             FROM customer_unallocated_advance_movements m
+                             JOIN vouchers v ON v.id = m.voucher_id
+                             WHERE m.branch_id = @branchId AND m.customer_id = c.id
+                               AND m.status = 'active'
+                               AND v.status IN ('draft', 'posted')
+                               AND NOT v.is_reversed), 0)
             FROM customers c CROSS JOIN branches b
             WHERE c.id = ANY(@customerIds) AND b.id = @branchId
             """, new
@@ -203,6 +210,7 @@ public sealed partial class TreasuryRepository
                        h.generation AS Generation,
                        h.shift_closed_at AS ShiftClosedAt,
                        h.captured_at AS CapturedAt,
+                       h.unallocated_advance_amount AS UnallocatedAdvanceAmount,
                        u.username AS CapturedByName
                 FROM shift_customer_balance_snapshots h
                 LEFT JOIN users u ON u.id = h.captured_by
@@ -259,6 +267,8 @@ public sealed partial class TreasuryRepository
                 new { branchId, customerIds = new[] { customerId } },
                 cancellationToken: ct));
         head.Rows = CustomerBalanceSql.Aggregate(lines);
+        head.UnallocatedAdvanceAmount = await UnallocatedAdvanceLedger.BalanceAsync(
+            connection, branchId, customerId, ct);
         head.Source = CustomerBalanceSources.Live;
         return head;
     }

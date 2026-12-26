@@ -35,6 +35,11 @@ public sealed class CustomerServiceBalance
     public decimal TotalDueToCustomer => Rows.Sum(r => r.DueToCustomer);
     /// <summary>إجمالي «عليه» عبر كل الخدمات.</summary>
     public decimal TotalDueFromCustomer => Rows.Sum(r => r.DueFromCustomer);
+    /// <summary>
+    /// رصيد «دفعة مقدمة غير مخصصة» للعميل في هذا الفرع وحده — بند مستقل
+    /// منفصل عن غير المسدد والرصيد المدفوع على الخدمات — 0358/0359.
+    /// </summary>
+    public decimal UnallocatedAdvanceAmount { get; set; }
     /// <summary>إجمالي «مبالغ غير مسددة» الموقّع عبر الخدمات.</summary>
     public decimal TotalUnpaidAmount => Rows.Sum(r => r.UnpaidAmount);
 }

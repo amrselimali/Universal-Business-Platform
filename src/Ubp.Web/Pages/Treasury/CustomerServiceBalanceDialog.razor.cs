@@ -16,9 +16,12 @@ public partial class CustomerServiceBalanceDialog
 {
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public Guid ShiftId { get; set; }
+    /// <summary>فرع الشاشة عند الفتح من «الخدمات المحجوزة» بلا شفت — 0359.</summary>
+    [Parameter] public Guid BranchId { get; set; }
     [Parameter] public Guid CustomerId { get; set; }
 
     [Inject] private TreasuryService Treasury { get; set; } = default!;
+    [Inject] private ReservationService Reservations { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
 
@@ -31,8 +34,10 @@ public partial class CustomerServiceBalanceDialog
         try
         {
             var actor = await UserContext.RequireAsync();
-            _balance = await Treasury.GetShiftCustomerBalanceAsync(
-                actor, ShiftId, CustomerId);
+            _balance = ShiftId != Guid.Empty
+                ? await Treasury.GetShiftCustomerBalanceAsync(actor, ShiftId, CustomerId)
+                : await Reservations.GetCustomerServiceBalanceAsync(
+                    actor, BranchId, CustomerId);
         }
         catch (AppException ex) { _error = T.T(ex.Code); }
         catch (Exception) { _error = T.T("customer_balance.load_error"); }

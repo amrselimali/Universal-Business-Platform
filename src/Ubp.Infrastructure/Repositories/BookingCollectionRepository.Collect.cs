@@ -33,7 +33,8 @@ public sealed partial class BookingCollectionRepository
                 TreasuryId = input.TreasuryId, TreasuryMethodId = input.TreasuryMethodId,
                 Amount = bookingTotal
             });
-        if (payments.Count == 0)
+        // الاستخدام وحده طريقة سداد كاملة بلا خزينة/سند جديد — 0360.
+        if (payments.Count == 0 && input.UnallocatedAdvanceUseAmount <= 0)
             throw new ValidationAppException("validation.required_fields");
         if (payments.Select(p => p.TreasuryId).Distinct().Count() != payments.Count)
             throw new ValidationAppException("validation.payment_duplicate_method");
@@ -98,9 +99,11 @@ public sealed partial class BookingCollectionRepository
             MidpointRounding.AwayFromZero);
         var advanceTotal = Math.Round(input.UnallocatedAdvanceAmount, 2,
             MidpointRounding.AwayFromZero);
-        if (advanceTotal < 0 || advanceTotal > collectedTotal)
+        var useTotal = Math.Round(input.UnallocatedAdvanceUseAmount, 2,
+            MidpointRounding.AwayFromZero);
+        if (advanceTotal < 0 || advanceTotal > collectedTotal || useTotal < 0)
             throw new ValidationAppException("validation.unallocated_advance_amount");
-        if (collectedTotal - advanceTotal > bookingTotal)
+        if (collectedTotal - advanceTotal + useTotal > bookingTotal)
             throw new ValidationAppException("validation.collection_exceeds_selected");
 
         var ids = lines.Select(l => l.BookingId).ToArray();
@@ -215,9 +218,11 @@ public sealed partial class BookingCollectionRepository
 
         // توزيع المبلغ المحصل (قد يكون جزئيًا) على الحجوزات المحددة بحدود المتبقي لكل حجز.
         var voucherIndex = 0;
-        var voucherRemaining = vouchers[0].Collected;
-        var collectedRemaining = Math.Round(collectedTotal - advanceTotal, 2,
+        var voucherRemaining = vouchers.Count == 0 ? 0 : vouchers[0].Collected;
+        var collectedRemaining = Math.Round(Math.Min(
+            collectedTotal - advanceTotal, bookingTotal - useTotal), 2,
             MidpointRounding.AwayFromZero);
+        var cashAllocated = new Dictionary<Guid, decimal>();
         foreach (var line in lines)
         {
             if (collectedRemaining <= 0) break;
@@ -227,6 +232,7 @@ public sealed partial class BookingCollectionRepository
             if (input.DraftOnly && isInvoice) continue;
             var cap = Math.Round(line.Amount, 2, MidpointRounding.AwayFromZero);
             var amount = Math.Min(cap, collectedRemaining);
+            cashAllocated[line.BookingId] = amount;
             collectedRemaining = Math.Round(collectedRemaining - amount, 2,
                 MidpointRounding.AwayFromZero);
             while (amount > 0)
@@ -284,12 +290,26 @@ public sealed partial class BookingCollectionRepository
         if (advanceRemaining != 0)
             throw new ValidationAppException("validation.unallocated_advance_amount");
 
+        // الاستخدام يغطي باقي كل سطر بعد النقدي، من رصيد الفرع وحده.
+        await UnallocatedAdvanceLedger.AllocateAsync(connection, tx, input.BranchId,
+            input.CustomerId, useTotal,
+            lines.Select(l => new UnallocatedAdvanceLedger.AllocationTarget(
+                l.BookingId,
+                string.Equals(l.Kind, "invoice", StringComparison.OrdinalIgnoreCase),
+                Math.Round(l.Amount - cashAllocated.GetValueOrDefault(l.BookingId), 2,
+                    MidpointRounding.AwayFromZero))).ToList(),
+            userId, ct);
+
         await tx.CommitAsync(ct);
         return new BookingCollectionResult
         {
-            VoucherId = vouchers[0].Id, VoucherNo = vouchers[0].No,
-            Total = collectedTotal, Fee = feeTotal, Bookings = lines.Count,
-            UnallocatedAdvanceAmount = advanceTotal
+            VoucherId = vouchers.Count == 0 ? Guid.Empty : vouchers[0].Id,
+            VoucherNo = vouchers.Count == 0 ? null : vouchers[0].No,
+            Total = Math.Round(collectedTotal + useTotal, 2,
+                MidpointRounding.AwayFromZero),
+            Fee = feeTotal, Bookings = lines.Count,
+            UnallocatedAdvanceAmount = advanceTotal,
+            UnallocatedAdvanceUseAmount = useTotal
         };
     }
 }

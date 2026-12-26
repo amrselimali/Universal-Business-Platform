@@ -44,6 +44,9 @@ public sealed class PosService
         if (input.UnallocatedAdvanceAmount > 0)
             await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
                 ActionCodes.UnallocatedAdvanceDeposit, ct: ct);
+        if (input.UnallocatedAdvanceUseAmount > 0)
+            await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.UnallocatedAdvanceUse, ct: ct);
 
         // تاريخ نهاية العرض: افتراضي 6 أشهر، ويُرفض التاريخ الماضي.
         input.ExpiresAt ??= DateTimeOffset.UtcNow.AddMonths(6);
@@ -73,7 +76,7 @@ public sealed class PosService
             new
             {
                 receipt.BookingNo, receipt.ExpiresAt, receipt.Total, receipt.Paid,
-                receipt.UnallocatedAdvanceAmount,
+                receipt.UnallocatedAdvanceAmount, receipt.UnallocatedAdvanceUseAmount,
                 receipt.Executed,
                 Vouchers = receipt.Vouchers.Select(v => v.VoucherNo).ToArray()
             }, ct);

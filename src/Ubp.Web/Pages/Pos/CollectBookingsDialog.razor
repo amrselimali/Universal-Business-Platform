@@ -66,9 +66,12 @@
             <div class="d-flex gap-2 mt-3">
                 <MudButton StartIcon="@Icons.Material.Filled.Print" Variant="Variant.Outlined"
                            OnClick="PrintSavedAsync">@T.T("pos.print")</MudButton>
-                <MudButton StartIcon="@Icons.Material.Filled.Send" Variant="Variant.Outlined"
-                           Color="Color.Success" OnClick="SendSavedWhatsAppAsync"
-                           Disabled="@_busy">@T.T("pos.send_whatsapp")</MudButton>
+                @if (_saved.VoucherId != Guid.Empty)
+                {
+                    <MudButton StartIcon="@Icons.Material.Filled.Send" Variant="Variant.Outlined"
+                               Color="Color.Success" OnClick="SendSavedWhatsAppAsync"
+                               Disabled="@_busy">@T.T("pos.send_whatsapp")</MudButton>
+                }
                 <MudButton Variant="Variant.Filled" Color="Color.Primary"
                            OnClick="CloseSaved">@T.T("common.close")</MudButton>
             </div>
@@ -124,6 +127,16 @@
                         @treasury.NameAr (@treasury.CollectionFeePercent.ToString("N2")%) <b>+</b>
                     </MudButton>
                 }
+                @if (_canUnallocatedAdvanceUse && _unallocatedAdvanceBalance > 0)
+                {
+                    <MudButton Variant="Variant.Filled" Color="Color.Secondary"
+                               Size="Size.Small" FullWidth="true" Disabled="@_busy"
+                               OnClick="AddUnallocatedAdvanceUse">
+                        @T.T("pos.unallocated_advance")
+                        (@T.T("pos.unallocated_advance_balance"):
+                        @_unallocatedAdvanceBalance.ToString("N2")) <b>+</b>
+                    </MudButton>
+                }
                 @if (_canChargeEmployee)
                 {
                     <MudButton Variant="Variant.Outlined" Color="Color.Primary"
@@ -163,6 +176,24 @@
                                            OnClick="@(() => _payments.Remove(payment))" />
                         </div>
                     }
+                </div>
+            }
+            @if (_showUnallocatedAdvanceUse && _unallocatedAdvanceBalance > 0)
+            {
+                <div class="pos-pay-line mt-2">
+                    <b class="pos-pay-name">@T.T("pos.unallocated_advance")</b>
+                    <MudNumericField T="decimal" Value="_unallocatedAdvanceUse"
+                                     ValueChanged="@(v => { _unallocatedAdvanceUse = Math.Clamp(v, 0, _unallocatedAdvanceBalance); _unallocatedAdvanceOverride = null; })"
+                                     Label="@T.T("pos.unallocated_advance_use_amount")"
+                                     Min="0m" Max="@_unallocatedAdvanceBalance"
+                                     Format="N2" Dense="true" HideSpinButtons="true"
+                                     Class="pos-pay-amount" />
+                    <span class="pos-pay-collected">
+                        @T.T("pos.unallocated_advance_balance"):
+                        @_unallocatedAdvanceBalance.ToString("N2")
+                    </span>
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                                   OnClick="@(() => { _unallocatedAdvanceUse = 0; _showUnallocatedAdvanceUse = false; _unallocatedAdvanceOverride = null; })" />
                 </div>
             }
             @if (_canUnallocatedAdvance && (ExcessAdvance > 0 || UnallocatedAdvance > 0))
