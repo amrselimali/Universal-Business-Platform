@@ -22,7 +22,7 @@ public sealed partial class TreasuryRepository
                    1::numeric AS ConsumedQty, -- لقطة مجمدة: تُعرض كما حُفظت
                    s.remaining_qty AS RemainingQty, s.unit_price AS UnitPrice,
                    s.remaining_value AS RemainingValue, s.due_amount AS DueAmount,
-                   s.is_paid AS IsPaid
+                   s.is_paid AS IsPaid, bl.operation_type AS OperationType
             FROM shift_service_status s
             -- ربط اللقطة بالموظف الحالي للتقنيع عند القراءة فقط (0326).
             LEFT JOIN booking_lines bl ON bl.id = s.booking_line_id
@@ -71,5 +71,77 @@ public sealed partial class TreasuryRepository
                 remainingValue = row.RemainingValue, dueAmount = row.DueAmount,
                 isPaid = row.IsPaid, userId
             }, tx, cancellationToken: ct));
+    }
+
+    /// <summary>
+    /// تصحيح حالة سداد حجز فيه سطر علاجي في لقطة شفت مغلق لم تُعتمد
+    /// مراجعته بعد (0367): اللقطة الملتقطة قبل الإصلاح تحمل الجلسة
+    /// العلاجية «غير مسددة» بمستحقها، وقيمتها محمَّلة على الموظف
+    /// المسؤول لا العميلة. تُعاد حالة سداد حجوزات السطور العلاجية
+    /// وحدها من الحساب الحي نفسه حتى لحظة الإغلاق، وباقي اللقطة كما
+    /// هو. الشفت المعتمد لا يمر هنا أصلاً فلا تُمس لقطته المجمدة،
+    /// ولقطة رصيد العميلة من زر الشفت زيادة تالية مستقلة لا تُمس هنا.
+    /// </summary>
+    private static async Task<Dictionary<Guid, ShiftServiceLineRow>>
+        LoadTreatmentStatusByLineAsync(NpgsqlConnection connection,
+            NpgsqlTransaction? tx, Shift shift, CancellationToken ct)
+    {
+        var live = await LoadShiftServiceLinesAsync(connection, tx, shift.Id,
+            shift.BranchId, shift.OpenedAt, shift.ClosedAt, ct);
+        var treatmentBookings = live
+            .Where(l => l.OperationType == ServiceOperationTypes.Treatment)
+            .Select(l => l.BookingId).ToHashSet();
+        return live.Where(l => treatmentBookings.Contains(l.BookingId))
+            .ToDictionary(l => l.BookingLineId);
+    }
+
+    /// <summary>نفس التصحيح على سطور خدمة مجمدة قبل بناء التقرير منها.</summary>
+    private static async Task CorrectTreatmentServiceStatusAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? tx, Shift shift,
+        List<ShiftServiceLineRow> rows, CancellationToken ct)
+    {
+        if (!rows.Any(l => l.OperationType == ServiceOperationTypes.Treatment))
+            return;
+        var byLine = await LoadTreatmentStatusByLineAsync(connection, tx, shift, ct);
+        foreach (var row in rows)
+            if (byLine.TryGetValue(row.BookingLineId, out var live))
+            {
+                row.IsPaid = live.IsPaid;
+                row.DueAmount = live.DueAmount;
+            }
+    }
+
+    /// <summary>
+    /// نفس التصحيح عرضاً على لقطة التقرير المحفوظة لشفت مغلق بانتظار
+    /// المراجعة: سطوره وقسم غير المسدد، دون كتابة اللقطة نفسها.
+    /// </summary>
+    private static async Task CorrectTreatmentSnapshotAsync(
+        NpgsqlConnection connection, Shift shift, ShiftReport snapshot,
+        CancellationToken ct)
+    {
+        if (!snapshot.Lines.Any(l => l.Source is not null &&
+                l.Source.Contains("خدمة علاجية")) &&
+            snapshot.UnpaidServices.Count == 0)
+            return;
+        var byLine = await LoadTreatmentStatusByLineAsync(connection, null, shift, ct);
+        if (byLine.Count == 0) return;
+        foreach (var line in snapshot.Lines)
+            if (line.BookingLineId is { } lineId &&
+                byLine.TryGetValue(lineId, out var live))
+            {
+                line.PaymentStatus = live.IsPaid
+                    ? ShiftPaymentStatuses.Paid : ShiftPaymentStatuses.Unpaid;
+                line.DueAmount = live.DueAmount;
+            }
+        snapshot.UnpaidServices = snapshot.UnpaidServices
+            .Where(u => !byLine.TryGetValue(u.BookingLineId, out var live) ||
+                        !live.IsPaid)
+            .Select(u =>
+            {
+                if (byLine.TryGetValue(u.BookingLineId, out var live))
+                    u.DueAmount = live.DueAmount;
+                return u;
+            })
+            .ToList();
     }
 }

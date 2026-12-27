@@ -35,6 +35,7 @@ public sealed partial class TreasuryRepository
         public decimal RemainingValue { get; set; }
         public decimal DueAmount { get; set; }
         public bool IsPaid { get; set; }
+        public string? OperationType { get; set; }
     }
 
     /// <summary>
@@ -140,7 +141,8 @@ public sealed partial class TreasuryRepository
                         ELSE 0 END AS DueAmount,
                    bt.executed_value <= bt.paid_amount + bt.settled_amount
                                         + bt.non_due_amount
-                                        + bt.treatment_executed_value AS IsPaid
+                                        + bt.treatment_executed_value AS IsPaid,
+                   l.operation_type AS OperationType
             FROM shift_bookings sb
             JOIN bookings b ON b.id = sb.id
             JOIN booking_totals bt ON bt.booking_id = b.id

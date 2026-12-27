@@ -43,6 +43,11 @@ public sealed partial class TreasuryRepository
                     line.TreasuryCode = null;
                     line.TreasuryType = null;
                 }
+            // لقطة ملتقطة قبل 0367 لشفت لم تُعتمد مراجعته: الجلسة
+            // العلاجية فيها «غير مسددة» رغم تحميلها على الموظف، فيُصحح
+            // عرضها وحده؛ المعتمد لا يُمسّ لا هو ولا لقطته.
+            if (shift.ReviewStatus != ShiftReviewStatuses.Reviewed)
+                await CorrectTreatmentSnapshotAsync(connection, shift, snapshot, ct);
             await MaskSeniorNamesInSnapshotAsync(connection, null, snapshot, ct);
             await ApplyShiftAuditMarksAsync(snapshot, ct);
             return snapshot;
@@ -478,6 +483,13 @@ public sealed partial class TreasuryRepository
         if (!shift.IsOpen && serviceLines.Count == 0)
             serviceLines = await LoadShiftServiceLinesAsync(connection, tx, shiftId,
                 shift.BranchId, shift.OpenedAt, shift.ClosedAt, ct);
+        // سطور مجمدة قبل 0367 لشفت لم تُعتمد مراجعته: تصحيح حالة سداد
+        // الحجز العلاجي وحده حتى لا تُبنى لقطة جديدة على «غير مسددة»
+        // قديمة؛ المعتمد يبقى على لقطته المجمدة كما هي.
+        if (!shift.IsOpen &&
+            shift.ReviewStatus != ShiftReviewStatuses.Reviewed)
+            await CorrectTreatmentServiceStatusAsync(connection, tx, shift,
+                serviceLines, ct);
 
         var serviceByLine = serviceLines.ToDictionary(l => l.BookingLineId);
         foreach (var row in report.Lines)
