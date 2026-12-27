@@ -275,6 +275,7 @@ public sealed partial class PayrollNetCalculationService
             SubjectToHealthInsurance = appSettings.SubjectToHealthInsurance,
             Items = basis.ActivatedItems, Versions = effectiveVersions,
             Formulas = formulas, Inputs = inputs,
+            ItemAdjustments = built.ItemAdjustments,
             NonTaxableAdjustments = built.NonTaxableAdjustments,
             NonInsurableAdjustments = built.NonInsurableAdjustments,
             TaxPolicy = taxPolicy, TaxExemptions = exemptions,

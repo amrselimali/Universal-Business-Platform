@@ -52,7 +52,8 @@ public sealed partial class PayrollEmployeeCalculator
             {
                 EmployeeId = input.EmployeeId, CurrencyCode = input.CurrencyCode,
                 Items = input.Items, Versions = input.Versions, Formulas = input.Formulas,
-                Inputs = itemInputs, AsOfDate = input.AsOfDate,
+                Inputs = itemInputs, ItemAdjustments = input.ItemAdjustments,
+                AsOfDate = input.AsOfDate,
                 CalculationVersion = input.CalculationVersion
             });
             var byCode = input.Items.ToDictionary(x => x.Code, StringComparer.OrdinalIgnoreCase);

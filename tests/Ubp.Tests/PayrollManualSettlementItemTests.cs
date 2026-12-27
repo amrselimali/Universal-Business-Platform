@@ -1,0 +1,111 @@
+using Ubp.Application.Services;
+using Ubp.Core.Models;
+using Xunit;
+
+namespace Ubp.Tests;
+
+/// <summary>
+/// التسوية اليدوية المعتمدة تؤثر في البند المحمّلة عليه أياً كان نوع حسابه:
+/// تُجمع فوق نتيجة المعادلة/النسبة، واليدوي فيه التسوية بمدخله أصلاً،
+/// وبلا ازدواج إن قرأتها المعادلة من مدخلها (إشارة ذاتية/إضافي).
+/// حالة صاحب المشروع: ساعات عمل 17.68 × 30 = 530.40 وتسوية ‎-45 فالبند 485.40.
+/// </summary>
+public sealed class PayrollManualSettlementItemTests
+{
+    private static PayrollCalculationOrchestrator Orchestrator() => new(
+        new PayrollExpressionEvaluator(), new PayrollFormulaService());
+
+    private static PayrollItem Item(string code) => new()
+    {
+        Id = Guid.NewGuid(), Code = code, NameAr = code,
+        CategoryCode = "earning", AffectsNetSalary = true, AllowNegative = true
+    };
+
+    private static PayrollItemVersion Version(Guid itemId, string type,
+        string? formulaCode = null, decimal? percentage = null) => new()
+    {
+        PayrollItemId = itemId, EffectiveFrom = new DateOnly(2020, 1, 1),
+        CalculationType = type, FormulaCode = formulaCode, Percentage = percentage
+    };
+
+    private static decimal Amount(PayrollItem item, PayrollItemVersion version,
+        Dictionary<string, decimal> inputs, Dictionary<string, decimal> adjustments,
+        params PayrollFormula[] formulas) =>
+        Orchestrator().Calculate(new PayrollCalculationRequest
+        {
+            EmployeeId = Guid.NewGuid(), CurrencyCode = "EGP",
+            AsOfDate = new DateOnly(2026, 12, 31),
+            Items = new[] { item }, Versions = new[] { version }, Formulas = formulas,
+            Inputs = inputs, ItemAdjustments = adjustments
+        }).Lines.Single().Amount;
+
+    [Fact]
+    public void NegativeSettlementReducesFormulaItem()
+    {
+        var item = Item("WORKED_HOURS_ITEM");
+        var amount = Amount(item, Version(item.Id, "formula", "F_WH"),
+            new() { ["WORKED_HOURS"] = 17.68m, ["HOURLY_RATE"] = 30m,
+                    ["WORKED_HOURS_ITEM"] = -45m },
+            new() { ["WORKED_HOURS_ITEM"] = -45m },
+            new PayrollFormula { Code = "F_WH", Expression = "WORKED_HOURS * HOURLY_RATE" });
+        Assert.Equal(485.40m, amount);
+    }
+
+    [Fact]
+    public void PositiveSettlementIncreasesFormulaItem()
+    {
+        var item = Item("BONUS");
+        var amount = Amount(item, Version(item.Id, "formula", "F_BONUS"),
+            new() { ["BASE"] = 1000m, ["BONUS"] = 75m },
+            new() { ["BONUS"] = 75m },
+            new PayrollFormula { Code = "F_BONUS", Expression = "BASE * 0.1" });
+        Assert.Equal(175m, amount);
+    }
+
+    [Fact]
+    public void SettlementAppliesOnPercentageItem()
+    {
+        var item = Item("ALLOWANCE");
+        var amount = Amount(item, Version(item.Id, "percentage", percentage: 10m),
+            new() { ["CONTRACT_GROSS"] = 10000m, ["ALLOWANCE"] = -45m },
+            new() { ["ALLOWANCE"] = -45m });
+        Assert.Equal(955m, amount);
+    }
+
+    [Fact]
+    public void ManualItemKeepsSettlementOnce()
+    {
+        var item = Item("FIXED");
+        var amount = Amount(item, Version(item.Id, "manual"),
+            new() { ["FIXED"] = 500m - 45m },
+            new() { ["FIXED"] = -45m });
+        Assert.Equal(455m, amount);
+    }
+
+    [Fact]
+    public void SelfReferencingFormulaDoesNotDoubleSettlement()
+    {
+        var item = Item("WORKED_HOURS_ITEM");
+        var amount = Amount(item, Version(item.Id, "formula", "F_WH"),
+            new() { ["WORKED_HOURS"] = 17.68m, ["HOURLY_RATE"] = 30m,
+                    ["WORKED_HOURS_ITEM"] = -45m },
+            new() { ["WORKED_HOURS_ITEM"] = -45m },
+            new PayrollFormula
+            {
+                Code = "F_WH",
+                Expression = "WORKED_HOURS * HOURLY_RATE + WORKED_HOURS_ITEM"
+            });
+        Assert.Equal(485.40m, amount);
+    }
+
+    [Fact]
+    public void OvertimeManualValueDoesNotDoubleSettlement()
+    {
+        var item = Item("OVERTIME");
+        var amount = Amount(item, Version(item.Id, "formula", "OVERTIME_F"),
+            new() { ["OVERTIME_AMOUNT"] = 500m, ["OVERTIME"] = 500m },
+            new() { ["OVERTIME"] = 500m },
+            new PayrollFormula { Code = "OVERTIME_F", Expression = "OVERTIME_AMOUNT" });
+        Assert.Equal(500m, amount);
+    }
+}

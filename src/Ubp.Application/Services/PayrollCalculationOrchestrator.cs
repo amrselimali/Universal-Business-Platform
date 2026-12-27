@@ -10,6 +10,9 @@ public sealed class PayrollCalculationRequest
     public IReadOnlyCollection<PayrollItemVersion> Versions { get; init; } = Array.Empty<PayrollItemVersion>();
     public IReadOnlyCollection<PayrollFormula> Formulas { get; init; } = Array.Empty<PayrollFormula>();
     public IReadOnlyDictionary<string, decimal> Inputs { get; init; } = new Dictionary<string, decimal>();
+    /// <summary>مجموع التسويات اليدوية المعتمدة لكل بند بإشارتها (بكود البند).</summary>
+    public IReadOnlyDictionary<string, decimal> ItemAdjustments { get; init; } =
+        new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
     public DateOnly AsOfDate { get; set; }
     public string CalculationVersion { get; set; } = "";
 }
@@ -112,6 +115,21 @@ public sealed class PayrollCalculationOrchestrator
                         .Where(v => values.ContainsKey(v))
                         .Select(v => $"{v}={values[v]:0.00}"));
             }
+            // التسوية اليدوية المعتمدة تؤثر في البند المحمّلة عليه أياً كان نوع
+            // حسابه: البند اليدوي قيمته مدخله وفيه التسوية أصلاً، وبند
+            // المعادلة/النسبة تُجمع تسويته فوق نتيجة حسابه. استثناء الازدواج:
+            // معادلة تشير إلى كود بندها أو كودها نفسه تقرأ التسوية من المدخل
+            // أصلاً، ومعادلة الإضافي تقرأ OVERTIME_AMOUNT الذي غلبته القيمة
+            // اليدوية (تسويته) على المحسوب — فلا تُجمع مرة ثانية في الحالتين.
+            var itemAdjustment = request.ItemAdjustments.GetValueOrDefault(item.Code);
+            if (itemAdjustment != 0m
+                && (version.CalculationType.Equals("percentage", StringComparison.OrdinalIgnoreCase)
+                    || version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
+                && !AdjustmentAlreadyInFormula(item, version, formulas))
+            {
+                amount += itemAdjustment;
+                explanation += $";adjustment:{itemAdjustment:0.00}";
+            }
             if (!item.AllowNegative && amount < 0) amount = 0;
             if (version.MinimumValue is not null) amount = Math.Max(amount, version.MinimumValue.Value);
             if (version.MaximumValue is not null) amount = Math.Min(amount, version.MaximumValue.Value);
@@ -145,6 +163,24 @@ public sealed class PayrollCalculationOrchestrator
             EmployeeId = request.EmployeeId, CurrencyCode = request.CurrencyCode,
             GrossAmount = gross, DeductionsAmount = deductions, NetAmount = gross - deductions, Lines = lines
         };
+    }
+
+    /// <summary>هل تسوية البند داخل نتيجة معادلته أصلاً فلا تُجمع فوقها؟
+    /// معادلة تشير إلى كود بندها (مدخله فيه التسوية) أو إلى كودها نفسه،
+    /// أو بند الإضافي بمعادلة تقرأ OVERTIME_AMOUNT الذي غلبته تسويته.</summary>
+    private static bool AdjustmentAlreadyInFormula(PayrollItem item, PayrollItemVersion version,
+        IReadOnlyDictionary<string, PayrollFormula> formulas)
+    {
+        if (!version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(version.FormulaCode)
+            || !formulas.TryGetValue(version.FormulaCode, out var formula))
+            return false;
+        var names = PayrollFormulaService.ReferencedNames(formula.Expression);
+        return names.Contains(item.Code, StringComparer.OrdinalIgnoreCase)
+            || names.Contains(version.FormulaCode, StringComparer.OrdinalIgnoreCase)
+            || (string.Equals(item.Code, PayrollInputsBuilder.OvertimeItemCode,
+                    StringComparison.OrdinalIgnoreCase)
+                && names.Contains("OVERTIME_AMOUNT", StringComparer.OrdinalIgnoreCase));
     }
 
     /// <summary>

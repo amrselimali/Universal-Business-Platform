@@ -3,11 +3,13 @@ using Ubp.Infrastructure.Repositories;
 
 namespace Ubp.Application.Services;
 
-/// <summary>نتيجة بناء مدخلات البنود: قاموس المتغيرات + مبالغ التسويات غير الخاضعة للضريبة/التأمين لكل بند.</summary>
+/// <summary>نتيجة بناء مدخلات البنود: قاموس المتغيرات + مجموع تسويات كل بند
+/// (بإشارتها) + مبالغ التسويات غير الخاضعة للضريبة/التأمين لكل بند.</summary>
 public sealed record PayrollCalculationInputs(
     Dictionary<string, decimal> Values,
     IReadOnlyDictionary<string, decimal> NonTaxableAdjustments,
-    IReadOnlyDictionary<string, decimal> NonInsurableAdjustments);
+    IReadOnlyDictionary<string, decimal> NonInsurableAdjustments,
+    IReadOnlyDictionary<string, decimal> ItemAdjustments);
 
 /// <summary>
 /// بناء مدخلات البنود — مسار واحد مشترك بين التشغيل والمحاكاة حتى لا يختلفا.
@@ -178,11 +180,17 @@ public static class PayrollInputsBuilder
         // في الحاسبة (PayrollAdjustment.IsTaxable/IsInsurable)؛ والسالبة خفّضت السطر والوعاء معاً أصلاً.
         var nonTaxable = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         var nonInsurable = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        // مجموع تسويات كل بند بإشارتها منفصلاً: بند المعادلة/النسبة يستبدل
+        // مدخله بنتيجة حسابه، فتُجمع تسويته فوق النتيجة في المنسّق من هنا
+        // صراحةً — التسوية تؤثر في البند المحمّلة عليه أياً كان نوع حسابه.
+        var itemAdjustments = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         foreach (var adjustment in adjustments.Where(x => x.PayrollItemId is not null))
         {
             var item = items.FirstOrDefault(x => x.Id == adjustment.PayrollItemId!.Value);
             if (item is null) continue;
             inputs[item.Code] = inputs.GetValueOrDefault(item.Code) + adjustment.Amount;
+            itemAdjustments[item.Code] =
+                itemAdjustments.GetValueOrDefault(item.Code) + adjustment.Amount;
             if (adjustment.Amount <= 0) continue;
             if (!adjustment.IsTaxable)
                 nonTaxable[item.Code] = nonTaxable.GetValueOrDefault(item.Code) + adjustment.Amount;
@@ -190,6 +198,6 @@ public static class PayrollInputsBuilder
                 nonInsurable[item.Code] = nonInsurable.GetValueOrDefault(item.Code) + adjustment.Amount;
         }
 
-        return new PayrollCalculationInputs(inputs, nonTaxable, nonInsurable);
+        return new PayrollCalculationInputs(inputs, nonTaxable, nonInsurable, itemAdjustments);
     }
 }

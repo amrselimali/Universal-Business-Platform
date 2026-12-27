@@ -272,6 +272,10 @@ public sealed class PayrollEmployeeCalculationInput
     public IReadOnlyCollection<PayrollItemVersion> Versions { get; init; } = Array.Empty<PayrollItemVersion>();
     public IReadOnlyCollection<PayrollFormula> Formulas { get; init; } = Array.Empty<PayrollFormula>();
     public IReadOnlyDictionary<string, decimal> Inputs { get; init; } = new Dictionary<string, decimal>();
+    /// <summary>مجموع التسويات اليدوية المعتمدة لكل بند بإشارتها (بكود البند) —
+    /// تُجمع فوق نتيجة بند المعادلة/النسبة فيؤثر التسجيل في البند المحمّل عليه.</summary>
+    public IReadOnlyDictionary<string, decimal> ItemAdjustments { get; init; } =
+        new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
     /// <summary>مبالغ تسويات موجبة غير خاضعة للضريبة لكل بند (بكود البند) — تُخصم من الوعاء الضريبي للسطر.</summary>
     public IReadOnlyDictionary<string, decimal> NonTaxableAdjustments { get; init; } =
         new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
