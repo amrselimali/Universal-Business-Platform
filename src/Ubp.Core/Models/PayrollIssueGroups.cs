@@ -69,6 +69,7 @@ public static class PayrollIssueGroups
         ["PAYROLL_COMMISSION_HELD_UNCOLLECTED"] = "عمولة غير محصلة",
         ["PAYROLL_COMMISSION_OLD_HELD"] = "معلقات قديمة",
         ["PAYROLL_DUE_DEDUCTION_NOT_CALCULATED"] = "خصم مستحق",
+        ["PAYROLL_RUN_SETTLEMENT_NOT_ENTERED"] = "تسوية ضمن المرتب",
         ["PAYROLL_SESSION_FEE_WITH_SALARY"] = "أجر جلسة وراتب",
         ["PAYROLL_INCOMPLETE_PUNCH"] = "بصمة ناقصة",
         ["PAYROLL_TAX_POLICY_MISSING"] = "سياسة ضريبة ناقصة",

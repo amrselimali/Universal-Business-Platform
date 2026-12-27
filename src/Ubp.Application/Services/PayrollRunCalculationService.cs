@@ -288,6 +288,10 @@ public sealed partial class PayrollRunCalculationService
             await RecordDueDeductionsOfNotCalculatedAsync(
                 run, notCalculated, calculatedIds, cutoffDate, ct);
 
+        // فحص تسويات «ضمن المرتب» المرتبطة بالدورة: ما لم يدخل احتسابها
+        // يُسمّى في ملاحظاتها بالاسم والمبلغ والبند والسبب — بلا منع اعتماد.
+        await RecordRunSettlementsNotEnteredAsync(run, ct);
+
         // الصافي السالب (0313): سلفة مصدرها الدورة + تنبيه غير مانع، وتُرحَّل للدورة
         // القادمة — قبل الفحوصات كي تظهر ملاحظتها مع بقية ملاحظات الدورة.
         await ApplyNegativeNetAdvancesAsync(run, ct);

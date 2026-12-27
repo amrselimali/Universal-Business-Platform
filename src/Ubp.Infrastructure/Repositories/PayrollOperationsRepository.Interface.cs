@@ -88,6 +88,11 @@ public interface IPayrollOperationsRepository
     /// تُجمع فوق مبلغ بندها في احتساب الدورة؛ استهلاك المحرك مستبعد.</summary>
     Task<IReadOnlyList<RunPayrollSettlementRow>> ListRunPayrollSettlementsAsync(
         Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
+    /// <summary>كل تسويات «ضمن المرتب» المرتبطة بالدورة مع دليل دخولها
+    /// احتسابها — لفحص ملاحظات الدورة المسمّي لما لم يدخل وسببه.</summary>
+    Task<IReadOnlyList<RunPayrollSettlementCheckRow>>
+        ListRunPayrollSettlementChecksAsync(Guid payrollRunId,
+            CancellationToken ct = default);
     /// <summary>كل الموظفين الذين عليهم مستحق خصم في الفترة (سلفة/جلسة/
     /// علاج/جزاء) بلا قيد ملف مرتبات أو فرع أو نشاط — لفحص غير المحسوبين.</summary>
     Task<IReadOnlyList<Employee>> ListEmployeesWithDueDeductionsAsync(
