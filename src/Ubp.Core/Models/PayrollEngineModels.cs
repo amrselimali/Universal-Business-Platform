@@ -220,6 +220,9 @@ public sealed class PayrollCalculationLine
     public string NameAr { get; init; } = "";
     public string Kind { get; init; } = PayrollLineKinds.Earning;
     public decimal Amount { get; init; }
+    /// <summary>ما دخل مبلغ البند فعلاً من تسوياته اليدوية (بعد الحدود) —
+    /// صفر مع تسوية موجودة يعني لم تدخل فلا تُعلَّم محسوبة.</summary>
+    public decimal AdjustmentApplied { get; init; }
     public decimal TaxableAmount { get; init; }
     public decimal InsurableAmount { get; init; }
     public decimal CostAmount { get; init; }

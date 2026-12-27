@@ -281,7 +281,7 @@ public sealed partial class PayrollRunCalculationService
         }
         await PersistResultAsync(run, employee, breakdown, calculationVersion, ct);
         // (0303) تعليم التسويات التي دخلت سطره بـ calculated + رقم الدورة (منع التكرار).
-        await MarkAppliedAdjustmentsAsync(run, adjustments, basis, ct);
+        await MarkAppliedAdjustmentsAsync(run, adjustments, basis, breakdown, ct);
         await ConsumeDeductionsAsync(run, employee, items, breakdown,
             dueAdvanceInstallments, duePenalties, dueEmployeeSessions, actor, ct);
         await PersistStatutoryAsync(run, employee, companyId, period, scopeType, taxBranchId,

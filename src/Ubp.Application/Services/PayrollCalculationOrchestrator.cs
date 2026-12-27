@@ -21,6 +21,9 @@ public sealed class PayrollCalculatedLine
 {
     public string ItemCode { get; init; } = "";
     public decimal Amount { get; init; }
+    /// <summary>ما دخل مبلغ البند فعلاً من تسوياته اليدوية بعد الحدود والتقريب:
+    /// مبلغ البند بها ناقص مبلغه بدونها — صفر يعني ابتلعتها الحدود فلم تدخل.</summary>
+    public decimal AdjustmentApplied { get; init; }
     public string? FormulaCode { get; init; }
     /// <summary>تفاصيل حساب القيمة بمدخلاتها الفعلية للعرض عند الضغط على الرقم.</summary>
     public string? Explanation { get; init; }
@@ -82,6 +85,7 @@ public sealed class PayrollCalculationOrchestrator
         var effective = effectivePreview;
 
         var amounts = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var adjustmentApplied = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         var explanations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (item, version) in OrderForEvaluation(effective, formulas, orderIndex))
         {
@@ -122,18 +126,30 @@ public sealed class PayrollCalculationOrchestrator
             // أصلاً، ومعادلة الإضافي تقرأ OVERTIME_AMOUNT الذي غلبته القيمة
             // اليدوية (تسويته) على المحسوب — فلا تُجمع مرة ثانية في الحالتين.
             var itemAdjustment = request.ItemAdjustments.GetValueOrDefault(item.Code);
-            if (itemAdjustment != 0m
-                && (version.CalculationType.Equals("percentage", StringComparison.OrdinalIgnoreCase)
-                    || version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
-                && !AdjustmentAlreadyInFormula(item, version, formulas))
+            // مبلغ البند بدون تسويته (لقياس ما دخل فعلاً): اليدوي مدخله فيه
+            // التسوية فيُطرح منه، والمعادلة/النسبة نتيجتهما قبل جمعها، ومعادلة
+            // تقرأ التسوية من مدخلها تُعاد بمدخل منقوص منها.
+            var amountWithoutAdjustment = amount;
+            if (itemAdjustment != 0m)
             {
-                amount += itemAdjustment;
-                explanation += $";adjustment:{itemAdjustment:0.00}";
+                if (version.CalculationType.Equals("percentage", StringComparison.OrdinalIgnoreCase)
+                    || version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!AdjustmentAlreadyInFormula(item, version, formulas))
+                    {
+                        amount += itemAdjustment;
+                        explanation += $";adjustment:{itemAdjustment:0.00}";
+                    }
+                    else
+                        amountWithoutAdjustment = FormulaAmountWithoutAdjustment(
+                            item, version, formulas, values, itemAdjustment, _evaluator);
+                }
+                else
+                    amountWithoutAdjustment = amount - itemAdjustment;
             }
-            if (!item.AllowNegative && amount < 0) amount = 0;
-            if (version.MinimumValue is not null) amount = Math.Max(amount, version.MinimumValue.Value);
-            if (version.MaximumValue is not null) amount = Math.Min(amount, version.MaximumValue.Value);
-            amount = ApplyRounding(amount, version.RoundingMode);
+            amount = ClampAndRound(amount, item, version);
+            adjustmentApplied[item.Code] = itemAdjustment == 0m ? 0m
+                : amount - ClampAndRound(amountWithoutAdjustment, item, version);
             values[item.Code] = amount;
             // تُنشر النتيجة باسم كود المعادلة أيضاً فتُحلّ إشارات أكواد المعادلات في صيغ لاحقة.
             if (version.CalculationType.Equals("formula", StringComparison.OrdinalIgnoreCase)
@@ -149,6 +165,7 @@ public sealed class PayrollCalculationOrchestrator
         var lines = effective.Select(x => new PayrollCalculatedLine
         {
             ItemCode = x.Item.Code, Amount = amounts[x.Item.Code], FormulaCode = x.Version.FormulaCode,
+            AdjustmentApplied = adjustmentApplied.GetValueOrDefault(x.Item.Code),
             Explanation = explanations.GetValueOrDefault(x.Item.Code)
         }).ToList();
 
@@ -163,6 +180,34 @@ public sealed class PayrollCalculationOrchestrator
             EmployeeId = request.EmployeeId, CurrencyCode = request.CurrencyCode,
             GrossAmount = gross, DeductionsAmount = deductions, NetAmount = gross - deductions, Lines = lines
         };
+    }
+
+    private static decimal ClampAndRound(decimal amount, PayrollItem item, PayrollItemVersion version)
+    {
+        if (!item.AllowNegative && amount < 0) amount = 0;
+        if (version.MinimumValue is not null) amount = Math.Max(amount, version.MinimumValue.Value);
+        if (version.MaximumValue is not null) amount = Math.Min(amount, version.MaximumValue.Value);
+        return ApplyRounding(amount, version.RoundingMode);
+    }
+
+    /// <summary>نتيجة معادلة تقرأ تسوية بندها من مدخلها، بعد إنقاص التسوية من
+    /// ذلك المدخل (كود البند وكود المعادلة وقيمة الإضافي) — أساس قياس الدخول.</summary>
+    private static decimal FormulaAmountWithoutAdjustment(PayrollItem item,
+        PayrollItemVersion version, IReadOnlyDictionary<string, PayrollFormula> formulas,
+        Dictionary<string, decimal> values, decimal itemAdjustment,
+        PayrollExpressionEvaluator evaluator)
+    {
+        if (string.IsNullOrWhiteSpace(version.FormulaCode)
+            || !formulas.TryGetValue(version.FormulaCode, out var formula))
+            return 0m;
+        var reduced = new Dictionary<string, decimal>(values, StringComparer.OrdinalIgnoreCase);
+        var names = PayrollFormulaService.ReferencedNames(formula.Expression);
+        foreach (var key in new[] { item.Code, version.FormulaCode, "OVERTIME_AMOUNT" }
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+            if (names.Contains(key, StringComparer.OrdinalIgnoreCase)
+                && reduced.ContainsKey(key))
+                reduced[key] -= itemAdjustment;
+        return evaluator.Evaluate(formula.Expression, reduced);
     }
 
     /// <summary>هل تسوية البند داخل نتيجة معادلته أصلاً فلا تُجمع فوقها؟

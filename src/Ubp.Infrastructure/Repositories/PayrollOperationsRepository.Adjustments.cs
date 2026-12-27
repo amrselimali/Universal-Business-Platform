@@ -29,7 +29,9 @@ public sealed partial class PayrollOperationsRepository
         LEFT JOIN payroll_runs pr ON pr.id = a.calculated_in_run_id
         """;
 
-    /// <summary>تسويات فترة الحساب: المعتمدة، ومعها المحسوبة في الدورة الممرَّرة نفسها.</summary>
+    /// <summary>تسويات الحساب حتى نهاية الفترة: المعتمدة ولو سريانها قبل بدايتها
+    /// (معلّقة لم تدخل دورة سابقة فتدخل أول دورة تقدر تؤثر فيها ولا تضيع)،
+    /// ومعها المحسوبة في الدورة الممرَّرة نفسها. السارية بعد النهاية تنتظر دورتها.</summary>
     public async Task<IReadOnlyList<PayrollAdjustment>> ListAdjustmentsAsync(DateOnly from, DateOnly to,
         Guid? employeeId = null, Guid? includeCalculatedRunId = null, CancellationToken ct = default)
     {
@@ -41,7 +43,7 @@ public sealed partial class PayrollOperationsRepository
                 is_insurable AS IsInsurable, status AS Status, reason AS Reason,
                 calculated_in_run_id AS CalculatedInRunId
             FROM payroll_adjustments
-            WHERE effective_date BETWEEN @from AND @to
+            WHERE effective_date <= @to
               AND (@employeeId::uuid IS NULL OR employee_id = @employeeId::uuid)
               AND (lower(status) = 'approved'
                    OR (lower(status) = 'calculated'

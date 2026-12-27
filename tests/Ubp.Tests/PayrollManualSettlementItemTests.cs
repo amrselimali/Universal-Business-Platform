@@ -28,6 +28,17 @@ public sealed class PayrollManualSettlementItemTests
         CalculationType = type, FormulaCode = formulaCode, Percentage = percentage
     };
 
+    private static PayrollCalculatedLine Line(PayrollItem item, PayrollItemVersion version,
+        Dictionary<string, decimal> inputs, Dictionary<string, decimal> adjustments,
+        params PayrollFormula[] formulas) =>
+        Orchestrator().Calculate(new PayrollCalculationRequest
+        {
+            EmployeeId = Guid.NewGuid(), CurrencyCode = "EGP",
+            AsOfDate = new DateOnly(2026, 12, 31),
+            Items = new[] { item }, Versions = new[] { version }, Formulas = formulas,
+            Inputs = inputs, ItemAdjustments = adjustments
+        }).Lines.Single();
+
     private static decimal Amount(PayrollItem item, PayrollItemVersion version,
         Dictionary<string, decimal> inputs, Dictionary<string, decimal> adjustments,
         params PayrollFormula[] formulas) =>
@@ -107,5 +118,32 @@ public sealed class PayrollManualSettlementItemTests
             new() { ["OVERTIME"] = 500m },
             new PayrollFormula { Code = "OVERTIME_F", Expression = "OVERTIME_AMOUNT" });
         Assert.Equal(500m, amount);
+    }
+
+    [Fact]
+    public void AppliedAmountIsWhatActuallyEnteredTheItem()
+    {
+        var item = Item("WORKED_HOURS_ITEM");
+        var line = Line(item, Version(item.Id, "formula", "F_WH"),
+            new() { ["WORKED_HOURS"] = 17.68m, ["HOURLY_RATE"] = 30m,
+                    ["WORKED_HOURS_ITEM"] = -45m },
+            new() { ["WORKED_HOURS_ITEM"] = -45m },
+            new PayrollFormula { Code = "F_WH", Expression = "WORKED_HOURS * HOURLY_RATE" });
+        Assert.Equal(485.40m, line.Amount);
+        Assert.Equal(-45m, line.AdjustmentApplied);
+    }
+
+    [Fact]
+    public void SettlementSwallowedByItemCapAppliedNothing()
+    {
+        // حد أقصى 1000 وقيمة 1000 وتسوية +200: ابتلعها الحد فلم يدخل منها شيء،
+        // فلا تُعلَّم محسوبة وتبقى معتمدة لدورة تقدر تؤثر فيها.
+        var item = Item("CAPPED");
+        var version = Version(item.Id, "manual");
+        version.MaximumValue = 1000m;
+        var line = Line(item, version,
+            new() { ["CAPPED"] = 1200m }, new() { ["CAPPED"] = 200m });
+        Assert.Equal(1000m, line.Amount);
+        Assert.Equal(0m, line.AdjustmentApplied);
     }
 }

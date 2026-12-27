@@ -261,4 +261,57 @@ public sealed class PayrollAdjustmentWorkflowDbTests : IClassFixture<TestDb>
             }, actor));
         Assert.Equal("validation.payroll_adjustment_employee_mismatch", error.Code);
     }
+
+    [Fact]
+    public async Task Adjustment_on_inactive_item_stays_approved_then_enters_next_run()
+    {
+        var seed = await SeedAsync("ADJ8");
+        // البند غير مفعّل للموظف في الدورة الأولى: لا تدخل ولا تُستهلك.
+        await ExecAsync("""
+            UPDATE payroll_employee_items SET is_active = false
+            WHERE employee_id = @employeeId AND payroll_item_id = @itemId
+            """, new { employeeId = seed.EmployeeId, itemId = seed.ItemId });
+        var adjustmentId = await ApprovedAdjustmentAsync(seed, 200m, new DateOnly(2026, 12, 10));
+        var actor = await _db.AdminActorAsync();
+        var service = RunService();
+        var firstRun = await RunAsync(seed.BranchId, SalaryFrom, SalaryTo);
+        await service.CalculateRunAsync(firstRun, "test-adjustment", actor, new[] { seed.BranchId });
+        Assert.Equal(0m, await ItemAmountAsync(firstRun, seed.EmployeeId, seed.ItemCode));
+        var held = await ReloadAsync(adjustmentId);
+        Assert.Equal(PayrollAdjustmentStatuses.Approved, held.Status);
+        Assert.Null(held.CalculatedInRunId);
+
+        // فُعّل البند، والدورة التالية في يناير: التسوية المعلّقة (سريانها
+        // ديسمبر قبل فترة متغيرات يناير) تدخلها وتُعلَّم عليها.
+        await ExecAsync("""
+            UPDATE payroll_employee_items SET is_active = true
+            WHERE employee_id = @employeeId AND payroll_item_id = @itemId
+            """, new { employeeId = seed.EmployeeId, itemId = seed.ItemId });
+        var secondRun = await RunAsync(seed.BranchId, new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 31));
+        await service.CalculateRunAsync(secondRun, "test-adjustment", actor, new[] { seed.BranchId });
+        Assert.Equal(1200m, await ItemAmountAsync(secondRun, seed.EmployeeId, seed.ItemCode));
+        var after = await ReloadAsync(adjustmentId);
+        Assert.Equal(PayrollAdjustmentStatuses.Calculated, after.Status);
+        Assert.Equal(secondRun, after.CalculatedInRunId);
+    }
+
+    [Fact]
+    public async Task Future_adjustment_waits_for_its_run()
+    {
+        var seed = await SeedAsync("ADJ9");
+        var adjustmentId = await ApprovedAdjustmentAsync(seed, 200m, new DateOnly(2027, 1, 10));
+        var actor = await _db.AdminActorAsync();
+        var service = RunService();
+        var december = await RunAsync(seed.BranchId, SalaryFrom, SalaryTo);
+        await service.CalculateRunAsync(december, "test-adjustment", actor, new[] { seed.BranchId });
+        Assert.Equal(1000m, await ItemAmountAsync(december, seed.EmployeeId, seed.ItemCode));
+        Assert.Equal(PayrollAdjustmentStatuses.Approved, (await ReloadAsync(adjustmentId)).Status);
+
+        var january = await RunAsync(seed.BranchId, new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 31));
+        await service.CalculateRunAsync(january, "test-adjustment", actor, new[] { seed.BranchId });
+        Assert.Equal(1200m, await ItemAmountAsync(january, seed.EmployeeId, seed.ItemCode));
+        var after = await ReloadAsync(adjustmentId);
+        Assert.Equal(PayrollAdjustmentStatuses.Calculated, after.Status);
+        Assert.Equal(january, after.CalculatedInRunId);
+    }
 }

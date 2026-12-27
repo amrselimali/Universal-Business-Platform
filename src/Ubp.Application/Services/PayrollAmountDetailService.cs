@@ -222,7 +222,8 @@ public sealed partial class PayrollAmountDetailService
         return lines;
     }
 
-    /// <summary>تسويات يدوية معتمدة مرتبطة بالبند في فترة المتغيرات.</summary>
+    /// <summary>تسويات البند التي دخلت هذه الدورة (ولو سريانها قبل فترة متغيراتها
+    /// معلّقة من دورة سابقة)، والمعتمدة في الفترة قبل إعادة الحساب.</summary>
     private static async Task<List<PayrollAmountDetailLine>> AdjustmentLinesAsync(
         System.Data.Common.DbConnection connection, Context context, CancellationToken ct)
     {
@@ -232,8 +233,9 @@ public sealed partial class PayrollAmountDetailService
                 FROM payroll_adjustments a
                 JOIN payroll_items pi ON pi.id = a.payroll_item_id
                 WHERE a.employee_id = @EmployeeId AND upper(pi.code) = upper(@ItemCode)
-                  AND lower(a.status) IN ('approved', 'calculated')
-                  AND a.effective_date BETWEEN @VariablesFrom AND @VariablesTo
+                  AND ((lower(a.status) = 'calculated' AND a.calculated_in_run_id = @RunId)
+                       OR (lower(a.status) = 'approved'
+                           AND a.effective_date BETWEEN @VariablesFrom AND @VariablesTo))
                 ORDER BY a.effective_date, a.id
                 """, context, cancellationToken: ct));
         return rows.Select(r => new PayrollAmountDetailLine

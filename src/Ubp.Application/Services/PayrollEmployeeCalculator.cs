@@ -109,6 +109,7 @@ public sealed partial class PayrollEmployeeCalculator
                 lines.Add(new PayrollCalculationLine
                 {
                     Code = item.Code, NameAr = item.NameAr, Kind = kind, Amount = line.Amount,
+                    AdjustmentApplied = line.AdjustmentApplied,
                     TaxableAmount = taxableAmount, InsurableAmount = insurableAmount,
                     CostAmount = isEmployerCost ? line.Amount : 0m,
                     FormulaCode = line.FormulaCode,
