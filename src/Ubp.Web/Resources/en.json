@@ -4025,5 +4025,7 @@
   "expenses.from_treasury": "From treasury",
   "expenses.transfer_amount": "Transfer amount",
   "expenses.employee_deduction": "Deduct from employee",
+  "expenses.employee_deduction_notes": "Expense explanation notes (required)",
+  "validation.employee_deduction_account_missing": "Link the deduct-from-employee expense account in posting account settings first",
   "validation.employee_deduction_linked": "The expense is linked to an employee advance and cannot be edited or deleted alone"
 }

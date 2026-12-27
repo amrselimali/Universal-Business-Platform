@@ -77,6 +77,8 @@ public static class PostingKeys
     public const string EmployeeSessions = "employee_sessions";
     /// <summary>حساب **التحميل العلاجي على الموظف** (مدين) — 0283 (يرجع إلى employee_penalties إن لم يُضبط).</summary>
     public const string EmployeeTreatment = "employee_treatment";
+    /// <summary>حساب مصروف زر «يخصم من موظف» — 0369: يأتي من ربط الترحيل لا اختيارًا في السطر.</summary>
+    public const string EmployeeDeductionExpense = "employee_deduction_expense";
     public const string PaymentFees = "payment_fees";
     public const string CashOverShort = "cash_over_short";
     public const string InterBranchClearing = "inter_branch_clearing";
@@ -113,6 +115,7 @@ public static class PostingKeys
         VatOutput, VatInput, CustomerReceivable,
         SupplierPayable, PurchaseVariance, RoundingDifference, CustomerAdvances,
         SupplierAdvances, EmployeeAdvances, EmployeePenalties, EmployeeSessions, EmployeeTreatment,
+        EmployeeDeductionExpense,
         PaymentFees,
         CashOverShort, InterBranchClearing,
         BookingForfeitIncome, CashClearing, CashHandoverCommission, OperatingExpense,

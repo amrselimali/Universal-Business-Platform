@@ -145,14 +145,14 @@ public static class BuiltinExpenseButtons
             new("amount", "expenses.transfer_amount", "decimal"),
             new("notes", "common.notes", "text")
         },
+        // الحساب من ربط حسابات الترحيل (0369) لا خلية في السطر،
+        // والملاحظات شرح إجباري للمصروف فليست خلية قابلة للإخفاء.
         _ => new BuiltinCellCatalog[]
         {
             new("branch", "common.branch", "branch"),
             new("supplier", "expenses.supplier", "supplier"),
             new("employee", "payroll.loans.employee", "employee"),
-            new("account", "expenses.account", "account"),
-            new("amount", "expenses.amount", "decimal"),
-            new("notes", "common.notes", "text")
+            new("amount", "expenses.amount", "decimal")
         }
     };
 }

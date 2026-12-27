@@ -19,14 +19,17 @@ public sealed partial class OperatingExpenseService
     private readonly AuditService _audit;
     private readonly BuiltinExpenseButtonService? _builtin;
     private readonly EmployeeAdvanceService? _advances;
+    private readonly IAccountingSettingsRepository? _postingDefaults;
 
     public OperatingExpenseService(IOperatingExpenseRepository expenses, ISettingsService settings,
         PermissionService permissions, AuditService audit,
         BuiltinExpenseButtonService? builtin = null,
-        EmployeeAdvanceService? advances = null)
+        EmployeeAdvanceService? advances = null,
+        IAccountingSettingsRepository? postingDefaults = null)
     {
         _builtin = builtin;
         _advances = advances;
+        _postingDefaults = postingDefaults;
         _expenses = expenses;
         _settings = settings;
         _permissions = permissions;

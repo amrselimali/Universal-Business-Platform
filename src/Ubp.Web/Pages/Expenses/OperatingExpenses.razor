@@ -511,28 +511,13 @@ else
                                          Variant="Variant.Outlined" Margin="Margin.Dense" DebounceInterval="250"
                                          MinCharacters="0" ResetValueOnEmptyText="true" CoerceValue="true" />
                     }
-                    @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "account"))
-                    {
-                        <MudSelect T="Guid?" @bind-Value="_edAccountId" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "account")"
-                                   Variant="Variant.Outlined" Margin="Margin.Dense" Searchable="true">
-                            @foreach (var account in _inAccounts)
-                            {
-                                <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
-                                    @account.Code — @(T.IsRtl ? account.NameAr : account.NameEn ?? account.NameAr)
-                                </MudSelectItem>
-                            }
-                        </MudSelect>
-                    }
                     @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "amount"))
                     {
                         <MudNumericField T="decimal" @bind-Value="_edAmount" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "amount")"
                                          Variant="Variant.Outlined" Margin="Margin.Dense" Min="0.01m" Format="N2" />
                     }
-                    @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "notes"))
-                    {
-                        <MudTextField @bind-Value="_edNotes" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "notes")"
-                                      Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="500" />
-                    }
+                    <MudTextField @bind-Value="_edNotes" Label="@T.T("expenses.employee_deduction_notes")"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="500" Required="true" />
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
                                StartIcon="@Icons.Material.Filled.Add"
                                OnClick="AddEmployeeDeductionInlineAsync">@T.T("common.add")</MudButton>

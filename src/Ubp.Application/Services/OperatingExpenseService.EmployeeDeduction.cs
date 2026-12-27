@@ -21,15 +21,40 @@ public sealed partial class OperatingExpenseService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
             ActionCodes.Create, ct: ct);
-        BranchScope.Ensure(actor, input.BranchId);
         if (_builtin is not null)
+        {
             await _builtin.EnsureShownAsync(actor,
                 BuiltinExpenseButtons.EmployeeDeduction, ct);
+            // خلايا الزر غير المعلّمة في الإعدادات تعمل بقيمها الافتراضية
+            // لمن بلا صلاحية إظهار الافتراضيات، كباقي الأزرار.
+            var key = BuiltinExpenseButtons.EmployeeDeduction;
+            input.BranchId = await _builtin.ResolveGuidAsync(actor, key,
+                "branch", input.BranchId, ct) ?? input.BranchId;
+            input.SupplierId = await _builtin.ResolveGuidAsync(actor, key,
+                "supplier", input.SupplierId, ct) ?? input.SupplierId;
+            input.EmployeeId = await _builtin.ResolveGuidAsync(actor, key,
+                "employee", input.EmployeeId, ct) ?? input.EmployeeId;
+            input.Amount = await _builtin.ResolveDecimalAsync(actor, key,
+                "amount", input.Amount, ct);
+        }
+        BranchScope.Ensure(actor, input.BranchId);
         if (_advances is null)
             throw new ValidationAppException("validation.required_fields");
+        // شرح المصروف إجباري، والحساب من ربط حسابات الترحيل في
+        // الإعدادات (0369) لا اختيارًا حرًا في السطر.
+        input.Notes = input.Notes?.Trim();
         if (input.SupplierId == Guid.Empty || input.EmployeeId == Guid.Empty
-            || input.AccountId == Guid.Empty || input.Amount <= 0)
+            || input.Amount <= 0 || string.IsNullOrWhiteSpace(input.Notes))
             throw new ValidationAppException("validation.required_fields");
+        var defaults = _postingDefaults is null
+            ? Array.Empty<PostingDefault>()
+            : await _postingDefaults.ListDefaultsAsync(ct);
+        input.AccountId = defaults.FirstOrDefault(d => string.Equals(
+            d.SettingKey, PostingKeys.EmployeeDeductionExpense,
+            StringComparison.OrdinalIgnoreCase))?.AccountId ?? Guid.Empty;
+        if (input.AccountId == Guid.Empty)
+            throw new ValidationAppException(
+                "validation.employee_deduction_account_missing");
 
         var amount = Math.Round(input.Amount, 2, MidpointRounding.AwayFromZero);
         var expenseInput = new OperatingExpenseInput

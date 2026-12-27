@@ -119,8 +119,12 @@ public partial class OperatingExpenses
             await LoadTtTreasuriesAsync(_ttBranchId);
         if (kind == InlineKind.Deferred) await LoadDeferredOptionsAsync();
         if (kind == InlineKind.EmployeeDeduction)
+        {
             _edEmployees = await MasterData.EmployeeBranchOptionsAsync(Actor!,
                 _edBranchId, timeManagedOnly: true);
+            _edEmployee ??= _edEmployees.FirstOrDefault(x =>
+                x.Id == CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "employee"));
+        }
     });
 
     private void CloseInline()
@@ -205,9 +209,8 @@ public partial class OperatingExpenses
             x.Id == CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "supplier"));
         _edEmployee = _edEmployees.FirstOrDefault(x =>
             x.Id == CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "employee"));
-        _edAccountId = CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "account");
         _edAmount = CellDefaultDecimal(BuiltinExpenseButtons.EmployeeDeduction, "amount") ?? 0;
-        _edNotes = CellDefault(BuiltinExpenseButtons.EmployeeDeduction, "notes");
+        _edNotes = null;
         _ = kind;
     }
 
@@ -474,7 +477,6 @@ public partial class OperatingExpenses
     private Guid? _edBranchId;
     private Partner? _edSupplier;
     private Employee? _edEmployee;
-    private Guid? _edAccountId;
     private decimal _edAmount;
     private string? _edNotes;
     private IReadOnlyList<Employee> _edEmployees = Array.Empty<Employee>();
@@ -502,8 +504,13 @@ public partial class OperatingExpenses
 
     private Task AddEmployeeDeductionInlineAsync() => SaveInlineAsync(async () =>
     {
-        if (_edBranchId is null || _edSupplier is null || _edEmployee is null
-            || _edAccountId is null || _edAmount <= 0)
+        // الخلية المخفية من الإعدادات تعمل بقيمتها الافتراضية خادميًا،
+        // وشرح المصروف في الملاحظات إجباري دائمًا.
+        if (_edBranchId is null
+            || (_edSupplier is null && CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "supplier"))
+            || (_edEmployee is null && CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "employee"))
+            || (_edAmount <= 0 && CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "amount"))
+            || string.IsNullOrWhiteSpace(_edNotes))
         {
             InlineError("validation.required_fields");
             return;
@@ -511,8 +518,8 @@ public partial class OperatingExpenses
         await Expenses.CreateEmployeeDeductionAsync(Actor!,
             new EmployeeDeductionExpenseInput
             {
-                BranchId = _edBranchId.Value, SupplierId = _edSupplier.Id,
-                EmployeeId = _edEmployee.Id, AccountId = _edAccountId.Value,
+                BranchId = _edBranchId.Value, SupplierId = _edSupplier?.Id ?? Guid.Empty,
+                EmployeeId = _edEmployee?.Id ?? Guid.Empty, AccountId = Guid.Empty,
                 Amount = _edAmount, Notes = _edNotes
             });
     });
