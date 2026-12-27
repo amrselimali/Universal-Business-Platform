@@ -246,8 +246,38 @@ public sealed partial class TreasuryRepository
                   AND bk.source <> 'appointment' AND bk.starts_at IS NULL
                 ORDER BY l.item_name, l.item_code, l.booking_date, l.booking_no
                 """, new { shiftId, customerId }, cancellationToken: ct));
-        head.Rows = CustomerBalanceSql.Aggregate(lines);
+        var lineList = lines.ToList();
+        // لقطة ملتقطة قبل 0367 لشفت لم تُعتمد مراجعته: الجلسة العلاجية
+        // فيها غير مسددة رغم تحميلها على الموظف، فيُصحح عرض حجوزاتها
+        // وحدها من الحساب الحي؛ المعتمد لا تُمس لقطته المجمدة.
+        if (shift.ReviewStatus != ShiftReviewStatuses.Reviewed)
+            lineList = await CorrectTreatmentBalanceLinesAsync(
+                connection, shift.BranchId, customerId, lineList, ct);
+        head.Rows = CustomerBalanceSql.Aggregate(lineList);
         return head;
+    }
+
+    private static async Task<List<CustomerServiceBalanceLine>>
+        CorrectTreatmentBalanceLinesAsync(NpgsqlConnection connection,
+            Guid branchId, Guid customerId,
+            List<CustomerServiceBalanceLine> lines, CancellationToken ct)
+    {
+        if (lines.Count == 0) return lines;
+        var treatmentBookings = (await connection.QueryAsync<Guid>(
+            new CommandDefinition("""
+                SELECT DISTINCT booking_id FROM booking_lines
+                WHERE booking_id = ANY(@bookingIds)
+                  AND operation_type = 'treatment'
+                """, new { bookingIds = lines.Select(l => l.BookingId).Distinct().ToArray() },
+                cancellationToken: ct))).ToHashSet();
+        if (treatmentBookings.Count == 0) return lines;
+        var live = await connection.QueryAsync<CustomerServiceBalanceLine>(
+            new CommandDefinition(CustomerBalanceSql.LinesSelect,
+                new { branchId, customerIds = new[] { customerId } },
+                cancellationToken: ct));
+        return lines.Where(l => !treatmentBookings.Contains(l.BookingId))
+            .Concat(live.Where(l => treatmentBookings.Contains(l.BookingId)))
+            .ToList();
     }
 
     private async Task<CustomerServiceBalance?> LiveCustomerBalanceAsync(

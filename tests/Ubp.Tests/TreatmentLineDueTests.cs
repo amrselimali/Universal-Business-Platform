@@ -275,4 +275,106 @@ public sealed class TreatmentLineDueTests : IClassFixture<TestDb>
         Assert.Equal(300m, reviewedLine.DueAmount);
         Assert.Single(reviewed.UnpaidServices);
     }
+
+    /// <summary>
+    /// رصيد العميل من زر الشفت: لقطة رصيد ملتقطة قبل الإصلاح لشفت مغلق
+    /// بانتظار المراجعة تحمل الجلسة العلاجية غير مسددة 300، فيُصحح
+    /// عرضها إلى صفر؛ وبعد اعتماد المراجعة تبقى اللقطة المجمدة كما هي.
+    /// </summary>
+    [Fact]
+    public async Task Pending_review_balance_snapshot_treatment_is_corrected_reviewed_is_not()
+    {
+        var suffix = Unique();
+        var actor = await _db.AdminActorAsync();
+        await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("TB-B-" + suffix, "فرع رصيد العلاجي " + suffix);
+        var warehouse = await _db.CreateWarehouseAsync("TB-W-" + suffix,
+            "مخزن رصيد العلاجي " + suffix, branch);
+        var item = await _db.CreateItemAsync("TB-IT-" + suffix, "خدمة رصيد العلاجي " + suffix);
+        await _db.PostReceiptAsync(item, branch, warehouse, 10, 50);
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer,
+            new PartnerInput
+            { Code = "TB-C-" + suffix, NameAr = "عميلة رصيد العلاجي " + suffix });
+
+        var employeeId = Guid.CreateVersion7();
+        await using var connection = new NpgsqlConnection(TestDb.AdminConnection);
+        await connection.OpenAsync();
+        await connection.ExecuteAsync(
+            "INSERT INTO employees (id, code, name_ar) VALUES (@id, @code, @name)",
+            new { id = employeeId, code = "TB-E-" + suffix, name = "موظف رصيد العلاجي " + suffix });
+
+        var booking = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = branch, BookingDate = DateTime.Today, CustomerId = customer.Id,
+            Lines =
+            {
+                new BookingLineInput
+                {
+                    ItemId = item.Id, UnitId = item.BaseUnitId, WarehouseId = warehouse,
+                    Quantity = 1, UnitPrice = 300,
+                    OperationType = ServiceOperationTypes.Treatment,
+                    EmployeeId = employeeId
+                }
+            }
+        });
+        await _db.BookingService().ConfirmAsync(actor, booking.Id);
+        var lineId = await connection.ExecuteScalarAsync<Guid>(
+            "SELECT id FROM booking_lines WHERE booking_id = @booking",
+            new { booking = booking.Id });
+        await connection.ExecuteAsync(
+            "UPDATE booking_lines SET delivered_qty = 1 WHERE id = @line",
+            new { line = lineId });
+
+        var shiftId = Guid.CreateVersion7();
+        await connection.ExecuteAsync("""
+            INSERT INTO cashier_shifts
+                (id, branch_id, user_id, code, opened_at, closed_at, status,
+                 review_status, closed_by)
+            VALUES (@id, @branch, @user, @code, now() - interval '1 hour', now(),
+                    'closed', 'pending', @user)
+            """, new
+        {
+            id = shiftId, branch, user = actor.UserId, code = "TB-S-" + suffix
+        });
+
+        // لقطة رصيد قديمة قبل الإصلاح: غير مسددة بمستحق 300.
+        var snapshotId = Guid.CreateVersion7();
+        await connection.ExecuteAsync("""
+            INSERT INTO shift_customer_balance_snapshots
+                (id, shift_id, customer_id, branch_id, customer_name, branch_name,
+                 generation, is_current, source, captured_by, total_unpaid)
+            VALUES (@id, @shift, @customer, @branch, @customerName, 'فرع',
+                    1, true, 'close', @user, 300)
+            """, new
+        {
+            id = snapshotId, shift = shiftId, customer = customer.Id, branch,
+            customerName = customer.NameAr, user = actor.UserId
+        });
+        await connection.ExecuteAsync("""
+            INSERT INTO shift_customer_balance_snapshot_lines
+                (id, snapshot_id, booking_id, booking_line_id, item_id,
+                 item_code, item_name, unit_price, remaining_qty,
+                 uncollected_amount, unpaid_amount)
+            VALUES (@id, @snapshot, @booking, @line, @item, @itemCode,
+                    @itemName, 300, 0, 300, 300)
+            """, new
+        {
+            id = Guid.CreateVersion7(), snapshot = snapshotId,
+            booking = booking.Id, line = lineId, item = item.Id,
+            itemCode = item.Code, itemName = item.NameAr
+        });
+
+        var pending = await _db.TreasuryRepo.GetShiftCustomerBalanceAsync(
+            shiftId, customer.Id, actor.UserId);
+        Assert.NotNull(pending);
+        Assert.Equal(0m, pending!.TotalUnpaidAmount);
+
+        await connection.ExecuteAsync(
+            "UPDATE cashier_shifts SET review_status = 'reviewed' WHERE id = @id",
+            new { id = shiftId });
+        var reviewed = await _db.TreasuryRepo.GetShiftCustomerBalanceAsync(
+            shiftId, customer.Id, actor.UserId);
+        Assert.NotNull(reviewed);
+        Assert.Equal(300m, reviewed!.TotalUnpaidAmount);
+    }
 }

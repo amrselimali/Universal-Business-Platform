@@ -79,8 +79,7 @@ public sealed partial class TreasuryRepository
     /// العلاجية «غير مسددة» بمستحقها، وقيمتها محمَّلة على الموظف
     /// المسؤول لا العميلة. تُعاد حالة سداد حجوزات السطور العلاجية
     /// وحدها من الحساب الحي نفسه حتى لحظة الإغلاق، وباقي اللقطة كما
-    /// هو. الشفت المعتمد لا يمر هنا أصلاً فلا تُمس لقطته المجمدة،
-    /// ولقطة رصيد العميلة من زر الشفت زيادة تالية مستقلة لا تُمس هنا.
+    /// هو. الشفت المعتمد لا يمر هنا أصلاً فلا تُمس لقطته المجمدة.
     /// </summary>
     private static async Task<Dictionary<Guid, ShiftServiceLineRow>>
         LoadTreatmentStatusByLineAsync(NpgsqlConnection connection,
