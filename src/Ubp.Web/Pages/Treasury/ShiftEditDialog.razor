@@ -43,7 +43,22 @@
                             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">مسودة</MudChip>
                         }
                     </MudTd>
-                    <MudTd>@context.L.PartyName</MudTd>
+                    <MudTd>
+                        @if (context.Editing && context.Can("customer"))
+                        {
+                            <MudAutocomplete T="Partner" @bind-Value="context.Customer"
+                                             SearchFunc="SearchCustomersAsync"
+                                             ToStringFunc="CustomerLabel"
+                                             Label="@T.T("shift_edit.customer")"
+                                             Placeholder="@T.T("pos.search_customer")"
+                                             Adornment="Adornment.Start"
+                                             AdornmentIcon="@Icons.Material.Filled.Search"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense"
+                                             DebounceInterval="350" MinCharacters="1"
+                                             ResetValueOnEmptyText="true" CoerceValue="true" />
+                        }
+                        else { @context.L.PartyName }
+                    </MudTd>
                     <MudTd>@context.L.ItemName</MudTd>
                     <MudTd>
                         @if (context.Editing && context.Can("employee"))

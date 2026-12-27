@@ -13,6 +13,10 @@ public sealed class ShiftEditableLine
     /// <summary>الشفت الذي سُجّل فيه المستند.</summary>
     public Guid? ShiftId { get; set; }
     public string? PartyName { get; set; }
+    /// <summary>عميلة الحجز لخدمة منفذة — خلية تغيير العميلة في تعديل بيانات الشفت.</summary>
+    public Guid? PartyId { get; set; }
+    /// <summary>الصنف مكوّد «تنفيذ مباشر» — وحده يقبل تغيير عميلة العملية.</summary>
+    public bool IsDirectExecution { get; set; }
     public string? ItemName { get; set; }
     public string? EmployeeName { get; set; }
     public string? TreasuryName { get; set; }
@@ -50,7 +54,7 @@ public sealed class ShiftLineEditInput
     public string EntityType { get; set; } = "";
     public Guid DocId { get; set; }
     public Guid? LineId { get; set; }
-    /// <summary>account / treasury / item / employee / quantity / unit_price / amount / description.</summary>
+    /// <summary>customer / account / treasury / item / employee / quantity / unit_price / amount / description.</summary>
     public string Field { get; set; } = "";
     public string? NewValue { get; set; }
     public string? Note { get; set; }

@@ -16,6 +16,8 @@ public sealed partial class ShiftEditRepository
         public Guid? ShiftId { get; set; }
         public Guid BranchId { get; set; }
         public Guid BookingId { get; set; }
+        public Guid CustomerId { get; set; }
+        public string ExecutionMode { get; set; } = ItemExecutionModes.Reserved;
         public DateOnly ExecutionDate { get; set; }
         public Guid LineId { get; set; }
         public Guid BookingLineId { get; set; }
@@ -47,7 +49,8 @@ public sealed partial class ShiftEditRepository
         var e = await connection.QuerySingleOrDefaultAsync<EditExecutionRow>(new CommandDefinition("""
             SELECT be.id AS Id, be.status AS Status, be.execution_type AS ExecutionType,
                    be.is_reversed AS IsReversed, be.shift_id AS ShiftId, be.branch_id AS BranchId,
-                   be.booking_id AS BookingId, be.execution_date AS ExecutionDate,
+                   be.booking_id AS BookingId, b.customer_id AS CustomerId,
+                   i.execution_mode AS ExecutionMode, be.execution_date AS ExecutionDate,
                    el.id AS LineId,
                    el.booking_line_id AS BookingLineId,
                    el.quantity AS Quantity, el.unit_price AS UnitPrice,
@@ -63,6 +66,7 @@ public sealed partial class ShiftEditRepository
             FROM booking_executions be
             JOIN booking_execution_lines el ON el.execution_id = be.id
             JOIN booking_lines bl ON bl.id = el.booking_line_id
+            JOIN bookings b ON b.id = be.booking_id
             JOIN items i ON i.id = el.item_id
             WHERE be.id = @docId AND el.id = @lineId
             FOR UPDATE OF be, el, bl
@@ -72,6 +76,9 @@ public sealed partial class ShiftEditRepository
         // تعديل الحقول تباعًا: بعد إنشاء العكسي/المعدّل نحول الحقول التالية إلى المعدّل المسودة.
         if (e.IsReversed)
             return await RedirectToAdjustedAsync(connection, tx, input, userId, ct);
+
+        if (input.Field == "customer")
+            return await ChangeExecutionCustomerAsync(connection, tx, input, e, ct);
 
         if (e.Status is not (ExecutionStatuses.Draft or ExecutionStatuses.Posted) ||
             e.IsReversed || e.ExecutionType == ExecutionTypes.Reversal)

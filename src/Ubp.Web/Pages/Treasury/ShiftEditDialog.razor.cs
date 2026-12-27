@@ -32,6 +32,8 @@ public partial class ShiftEditDialog
         public Guid? Acc { get; set; }
         public decimal MeterUnits { get; set; }
         public Guid? MeterAssetId { get; set; }
+        /// <summary>العميلة المختارة في خلية تغيير عميلة عملية التنفيذ المباشر.</summary>
+        public Partner? Customer { get; set; }
 
         public Row(ShiftEditableLine l)
         {
@@ -45,6 +47,8 @@ public partial class ShiftEditDialog
             Qty = L.Quantity; Price = L.UnitPrice; Amount = L.Amount; Desc = L.Description;
             Emp = L.EmployeeId; Tre = L.TreasuryId; Acc = L.AccountId;
             MeterUnits = L.MeterUnits; MeterAssetId = L.MeteredAssetId;
+            Customer = L.PartyId is { } partyId
+                ? new Partner { Id = partyId, NameAr = L.PartyName ?? "" } : null;
         }
 
         public bool Can(string f) => _fields.Contains(f);
@@ -61,6 +65,7 @@ public partial class ShiftEditDialog
     private IReadOnlyList<Opt> _meterAssets = Array.Empty<Opt>();
     private readonly Dictionary<Guid, string> _accountNames = new();
     private bool _busy;
+    private ActorContext? _actor;
 
     private static string EntityLabel(string t) => t switch
     {
@@ -84,6 +89,7 @@ public partial class ShiftEditDialog
         try
         {
             var actor = await UserContext.RequireAsync();
+            _actor = actor;
             var accounts = await Lookup.PostableAccountsAsync(actor);
             _accounts = accounts.Select(a => new Opt(a.Id, $"{a.Code} — {a.NameAr}")).ToList();
             foreach (var a in accounts) _accountNames[a.Id] = $"{a.Code} — {a.NameAr}";
@@ -96,6 +102,24 @@ public partial class ShiftEditDialog
             await ReloadAsync(actor);
         }
         catch (AppException ex) { Snackbar.Add(ErrorText(ex), Severity.Error); }
+    }
+
+    /// <summary>نص عرض العميلة في خلية التغيير — نفس نص خلية عميل نقطة البيع.</summary>
+    private static string CustomerLabel(Partner? customer)
+    {
+        if (customer is null) return "";
+        var label = string.IsNullOrWhiteSpace(customer.Code)
+            ? customer.NameAr : $"{customer.Code} — {customer.NameAr}";
+        if (!string.IsNullOrWhiteSpace(customer.Phone)) label += $" — {customer.Phone}";
+        return label;
+    }
+
+    /// <summary>بحث العميلة الصحيحة بنفس بحث نقطة البيع داخل فرع الشفت.</summary>
+    private async Task<IEnumerable<Partner>> SearchCustomersAsync(string? search,
+        CancellationToken ct)
+    {
+        if (_actor is null) return Array.Empty<Partner>();
+        return await Lookup.PartnersAsync(_actor, PartnerKind.Customer, search, ct, BranchId);
     }
 
     private async Task ReloadAsync(ActorContext actor)
@@ -113,6 +137,10 @@ public partial class ShiftEditDialog
     private async Task SaveRowAsync(Row row)
     {
         var changes = new List<(string Field, string? Value)>();
+        // تغيير العميلة أولًا: ينقل العملية كلها، ثم تطبق باقي تعديلات السطر عليها.
+        if (row.Can("customer") && row.Customer?.Id is { } customerId
+            && customerId != row.L.PartyId)
+            changes.Add(("customer", customerId.ToString()));
         if (row.Can("quantity") && row.Qty != row.L.Quantity)
             changes.Add(("quantity", Num(row.Qty)));
         if (row.Can("unit_price") && row.Price != row.L.UnitPrice)

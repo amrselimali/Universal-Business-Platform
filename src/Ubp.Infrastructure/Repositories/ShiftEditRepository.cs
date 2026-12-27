@@ -173,12 +173,15 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
         rows.AddRange(await connection.QueryAsync<ShiftEditableLine>(new CommandDefinition("""
             SELECT 'booking_execution' AS EntityType, be.id AS DocId, be.doc_no AS DocNo,
                    be.execution_date AS DocDate, el.id AS LineId, c.name_ar AS PartyName,
+                   b.customer_id AS PartyId,
+                   (lower(trim(i.execution_mode)) = 'direct') AS IsDirectExecution,
                    i.name_ar AS ItemName, CASE WHEN exe.is_senior_management AND NOT @canViewSenior THEN 'موظف إدارة عليا' ELSE exe.name_ar END AS EmployeeName,
                    NULL::text AS TreasuryName, el.quantity AS Quantity,
                    el.unit_price AS UnitPrice, el.total_amount AS Amount,
                    NULL::text AS Description,
-                   CASE WHEN el.metered_asset_id IS NULL THEN 'quantity,unit_price,employee'
-                        ELSE 'quantity,unit_price,employee,meter_asset,meter_units' END AS FieldsCsv,
+                   (CASE WHEN lower(trim(i.execution_mode)) = 'direct' THEN 'customer,' ELSE '' END ||
+                    CASE WHEN el.metered_asset_id IS NULL THEN 'quantity,unit_price,employee'
+                         ELSE 'quantity,unit_price,employee,meter_asset,meter_units' END) AS FieldsCsv,
                    NULL::uuid AS TreasuryId, NULL::uuid AS AccountId, el.employee_id AS EmployeeId,
                    be.status AS DocStatus, bl.id AS BookingLineId, be.shift_id AS ShiftId,
                    el.meter_units AS MeterUnits, el.metered_asset_id AS MeteredAssetId,
