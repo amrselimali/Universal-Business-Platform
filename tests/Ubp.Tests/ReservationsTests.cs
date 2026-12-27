@@ -166,6 +166,36 @@ public sealed class ReservationsTests : IClassFixture<TestDb>
     }
 
     [Fact]
+    public async Task Booking_date_filter_limits_to_the_registration_day()
+    {
+        var f = await SetupAsync("8", quantity: 1);
+        var today = DateTime.Today;
+
+        // فارغ افتراضيًا: العرض الحالي كما هو.
+        var unfiltered = await Repo().ListAsync(new PageRequest(), [f.Branch], null, false);
+        Assert.Contains(unfiltered.Items, r => r.BookingId == f.Booking.Id);
+
+        // يوم التسجيل نفسه، مع إطفاء المتبقي والمفتوحة: يظهر منفذًا أو غير منفذ.
+        var sameDay = await Repo().ListAsync(new PageRequest(), [f.Branch], null, false,
+            null, default, false, today, today);
+        Assert.Contains(sameDay.Items, r => r.BookingId == f.Booking.Id);
+
+        // يوم قبل التسجيل: لا يظهر، والعدّ متفق مع السطور.
+        var dayBefore = await Repo().ListAsync(new PageRequest(), [f.Branch], null, false,
+            null, default, false, today.AddDays(-1), today.AddDays(-1));
+        Assert.DoesNotContain(dayBefore.Items, r => r.BookingId == f.Booking.Id);
+        Assert.Equal(dayBefore.Items.Count, dayBefore.Total);
+
+        // طرف واحد فقط: من اليوم فصاعدًا يظهر، وإلى أمس لا يظهر.
+        var fromToday = await Repo().ListAsync(new PageRequest(), [f.Branch], null, false,
+            null, default, false, today, null);
+        Assert.Contains(fromToday.Items, r => r.BookingId == f.Booking.Id);
+        var toYesterday = await Repo().ListAsync(new PageRequest(), [f.Branch], null, false,
+            null, default, false, null, today.AddDays(-1));
+        Assert.DoesNotContain(toYesterday.Items, r => r.BookingId == f.Booking.Id);
+    }
+
+    [Fact]
     public async Task Listing_respects_the_branch_scope_of_the_caller()
     {
         var f = await SetupAsync("5", quantity: 1);

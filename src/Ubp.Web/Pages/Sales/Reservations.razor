@@ -43,6 +43,12 @@ else
                     }
                 </MudSelect>
             }
+            <MudDatePicker Date="_bookingDateFrom" Label="@T.T("reservations.booking_date_from")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                           DateChanged="OnBookingDateFromChanged" Class="ubp-date" />
+            <MudDatePicker Date="_bookingDateTo" Label="@T.T("reservations.booking_date_to")"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true"
+                           DateChanged="OnBookingDateToChanged" Class="ubp-date" />
             @if (Can(ActionCodes.ExtendReservation))
             {
                 <MudDatePicker @bind-Date="_extendTo" Label="@T.T("reservations.extend_to")"

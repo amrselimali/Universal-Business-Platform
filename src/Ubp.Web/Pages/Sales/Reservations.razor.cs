@@ -18,6 +18,9 @@ public partial class Reservations
     private bool _openOnly = true;
     private bool _busy;
     private string? _customerSearch;
+    /// <summary>فلتر تاريخ الحجز من/إلى — فارغ افتراضيًا فلا يتغير العرض الحالي.</summary>
+    private DateTime? _bookingDateFrom;
+    private DateTime? _bookingDateTo;
     private DateTime? _extendTo = DateTime.Today.AddDays(30);
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     /// <summary>الفروع المختارة (الافتراضي: كل الفروع المربوطة بالمستخدم).</summary>
@@ -53,7 +56,8 @@ public partial class Reservations
         {
             Page = state.Page + 1,
             PageSize = state.PageSize <= 25 ? 25 : 50
-        }, null, _onlyRemaining, _customerSearch, ct, _selectedBranchIds, _openOnly);
+        }, null, _onlyRemaining, _customerSearch, ct, _selectedBranchIds, _openOnly,
+            _bookingDateFrom, _bookingDateTo);
         return new TableData<ReservationRow> { Items = page.Items, TotalItems = page.Total };
     }
 
@@ -62,6 +66,18 @@ public partial class Reservations
     private async Task OnOpenOnlyChanged(bool value)
     {
         _openOnly = value;
+        await RefreshAsync();
+    }
+
+    private async Task OnBookingDateFromChanged(DateTime? value)
+    {
+        _bookingDateFrom = value;
+        await RefreshAsync();
+    }
+
+    private async Task OnBookingDateToChanged(DateTime? value)
+    {
+        _bookingDateTo = value;
         await RefreshAsync();
     }
 

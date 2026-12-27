@@ -1162,6 +1162,8 @@
   "reports.value": "قيمة المخزون",
   "reports.warehouse": "المخزن",
   "reservations.booking": "الحجز",
+  "reservations.booking_date_from": "تاريخ الحجز من",
+  "reservations.booking_date_to": "تاريخ الحجز إلى",
   "reservations.consumed": "مستهلك",
   "reservations.customer": "العميل",
   "reservations.customer_search": "بحث بالعميل",

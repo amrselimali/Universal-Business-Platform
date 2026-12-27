@@ -1162,6 +1162,8 @@
   "reports.value": "Inventory value",
   "reports.warehouse": "Warehouse",
   "reservations.booking": "Booking",
+  "reservations.booking_date_from": "Booking date from",
+  "reservations.booking_date_to": "Booking date to",
   "reservations.consumed": "Consumed",
   "reservations.customer": "Customer",
   "reservations.customer_search": "Customer search",

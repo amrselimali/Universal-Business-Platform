@@ -25,7 +25,8 @@ public sealed partial class ReservationService
     public async Task<PagedResult<ReservationRow>> ListAsync(ActorContext actor, PageRequest request,
         Guid? customerId = null, bool onlyRemaining = false, string? customerSearch = null,
         CancellationToken ct = default,
-        IReadOnlyCollection<Guid>? branchFilterIds = null, bool openOnly = false)
+        IReadOnlyCollection<Guid>? branchFilterIds = null, bool openOnly = false,
+        DateTime? bookingDateFrom = null, DateTime? bookingDateTo = null)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.Reservations, ActionCodes.View, ct: ct);
         // المدير العام يرى الكل، وغيره يرى فروعه فقط (القص في الخدمة لا في الواجهة).
@@ -45,7 +46,7 @@ public sealed partial class ReservationService
             branchIds = selected;
         }
         return await _reservations.ListAsync(request, branchIds, customerId, onlyRemaining,
-            customerSearch, ct, openOnly);
+            customerSearch, ct, openOnly, bookingDateFrom, bookingDateTo);
     }
 
     /// <summary>تفاصيل سداد خدمة: الإيصالات والتسويات التي سددت جزءًا من قيمتها.</summary>

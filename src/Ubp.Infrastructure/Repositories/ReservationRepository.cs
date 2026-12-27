@@ -10,7 +10,8 @@ public interface IReservationRepository
 {
     Task<PagedResult<ReservationRow>> ListAsync(PageRequest request, IReadOnlyCollection<Guid> branchIds,
         Guid? customerId, bool onlyRemaining, string? customerSearch = null,
-        CancellationToken ct = default, bool openOnly = false);
+        CancellationToken ct = default, bool openOnly = false,
+        DateTime? bookingDateFrom = null, DateTime? bookingDateTo = null);
     /// <summary>تفاصيل سداد خدمة (إيصالات/تسويات) — نافذة تفاصيل المسدد.</summary>
     Task<PaymentDetail?> GetPaymentDetailAsync(Guid bookingLineId, CancellationToken ct = default);
     /// <summary>تفاصيل الكمية المستهلكة موزعة على المصادر التشغيلية.</summary>
@@ -74,6 +75,9 @@ public sealed partial class ReservationRepository : IReservationRepository
         AND (NOT @onlyRemaining OR r.remaining_qty > 0)
         -- خدمات ما زالت مفتوحة: كمية متبقية أو مبلغ مستحق على العميل.
         AND (NOT @openOnly OR r.remaining_qty <> 0 OR COALESCE(u.uncollected_value, 0) <> 0)
+        -- فلتر تاريخ الحجز (تسجيل الجلسة) من/إلى شاملاً الطرفين؛ فارغ = بلا قيد.
+        AND (@bookingDateFrom::date IS NULL OR r.booking_date >= @bookingDateFrom::date)
+        AND (@bookingDateTo::date IS NULL OR r.booking_date <= @bookingDateTo::date)
         """;
     }
 
@@ -90,7 +94,8 @@ public sealed partial class ReservationRepository : IReservationRepository
 
     public async Task<PagedResult<ReservationRow>> ListAsync(PageRequest request,
         IReadOnlyCollection<Guid> branchIds, Guid? customerId, bool onlyRemaining,
-        string? customerSearch = null, CancellationToken ct = default, bool openOnly = false)
+        string? customerSearch = null, CancellationToken ct = default, bool openOnly = false,
+        DateTime? bookingDateFrom = null, DateTime? bookingDateTo = null)
     {
         var sql = $"""
             SELECT {Columns},
@@ -117,6 +122,8 @@ public sealed partial class ReservationRepository : IReservationRepository
             customerSearch,
             onlyRemaining,
             openOnly,
+            bookingDateFrom = bookingDateFrom?.Date,
+            bookingDateTo = bookingDateTo?.Date,
             take = request.SafePageSize,
             offset = request.Offset
         }, cancellationToken: ct));
