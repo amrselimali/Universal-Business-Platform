@@ -32,6 +32,12 @@ internal static class CustomerBalanceSql
                        * r.unit_price AS executed_value,
                    GREATEST(r.booked_qty * r.unit_price
                             - COALESCE(t.value, 0), 0) AS retained_value,
+                   -- قيمة السطر العلاجي محمَّلة على الموظف المسؤول لا العميلة،
+                   -- فلا تدخل قيمة الحجز عند حساب الزيادة المدفوعة — 0367.
+                   CASE WHEN l.operation_type = 'treatment'
+                        THEN GREATEST(r.booked_qty * r.unit_price
+                                      - COALESCE(t.value, 0), 0)
+                        ELSE 0 END AS treatment_value,
                    bb.paid_amount AS booking_paid,
                    bb.settled_amount AS booking_settled,
                    bb.non_due_amount AS booking_non_due,
@@ -52,7 +58,8 @@ internal static class CustomerBalanceSql
               AND bk.source <> 'appointment' AND bk.starts_at IS NULL
         ), booking_excess AS (
             SELECT booking_id,
-                   GREATEST(MAX(booking_paid) - SUM(retained_value)
+                   GREATEST(MAX(booking_paid)
+                            - (SUM(retained_value) - SUM(treatment_value))
                             - MAX(booking_executed_due)
                             - MAX(booking_settled) - MAX(booking_non_due), 0) AS excess,
                    SUM(retained_value) AS retained_total,

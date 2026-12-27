@@ -63,6 +63,8 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         public decimal TransferOutValue { get; set; }
         public decimal ExecutedValue { get; set; }
         public decimal ExecutedDueAmount { get; set; }
+        /// <summary>قيمة السطور العلاجية المحملة على الموظف المسؤول — 0367.</summary>
+        public decimal TreatmentAmount { get; set; }
     }
 
     private sealed record ResolvedDebit(Guid AccountId, string? AccountName,
@@ -135,6 +137,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         var remaining = Math.Round(booking.TotalAmount + booking.ExecutedDueAmount
                                    - booking.DepositAmount
                                    - booking.PaidLines - booking.SettledAmount
+                                   - booking.TreatmentAmount
                                    - booking.TransferOutValue, 2,
             MidpointRounding.AwayFromZero);
         var cap = Math.Max(remaining, 0);
@@ -180,7 +183,14 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
                                                * l.unit_price, 2))
                              FROM booking_lines l
                              WHERE l.booking_id = b.id), 0)
-                       AS ExecutedValue
+                       AS ExecutedValue,
+                   -- العلاجي محمَّل على الموظف المسؤول أصلاً فلا يدخل سقف
+                   -- تحميل آخر على نفس الحجز — 0367.
+                   COALESCE((SELECT SUM(total_amount)
+                             FROM booking_lines
+                             WHERE booking_id = b.id
+                               AND operation_type = 'treatment'), 0)
+                       AS TreatmentAmount
             FROM bookings b
             JOIN customers c ON c.id = b.customer_id
             WHERE b.id = @bookingId AND b.branch_id = @branchId

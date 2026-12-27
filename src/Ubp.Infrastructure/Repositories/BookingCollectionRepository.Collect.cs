@@ -123,7 +123,13 @@ public sealed partial class BookingCollectionRepository
                    COALESCE((SELECT SUM(transfer_value)
                              FROM service_transfer_paid_allocations
                              WHERE source_booking_id = b.id AND status = 'active'), 0)
-                       AS TransferOutValue
+                       AS TransferOutValue,
+                   -- العلاجي محمَّل على الموظف المسؤول فلا يُحصَّل من العميلة — 0367.
+                   COALESCE((SELECT SUM(total_amount)
+                             FROM booking_lines
+                             WHERE booking_id = b.id
+                               AND operation_type = 'treatment'), 0)
+                       AS TreatmentAmount
             FROM bookings b
             WHERE b.id = ANY(@ids) AND b.customer_id = @customerId
               AND b.branch_id = @branchId
@@ -142,6 +148,7 @@ public sealed partial class BookingCollectionRepository
             var remaining = Math.Max(booking.TotalAmount + booking.ExecutedDueAmount
                                      - booking.DepositAmount -
                                      booking.PaidAmount - booking.SettledAmount -
+                                     booking.TreatmentAmount -
                                      booking.TransferOutValue, 0);
             if (line.Amount > remaining)
                 throw new ValidationAppException("validation.collection_exceeds_remaining",

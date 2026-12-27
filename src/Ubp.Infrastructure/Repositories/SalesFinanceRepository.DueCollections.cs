@@ -40,7 +40,14 @@ public sealed partial class SalesFinanceRepository
                    b.opening_executed_due_amount AS executed_due_amount,
                    COALESCE((SELECT SUM(amount)
                              FROM external_doctor_booking_closures
-                             WHERE booking_id = b.id), 0) AS non_due_amount
+                             WHERE booking_id = b.id), 0) AS non_due_amount,
+                   -- قيمة السطور العلاجية محمَّلة على الموظف المسؤول لا
+                   -- العميلة، فتُخصم من مستحقها — 0367.
+                   COALESCE((SELECT SUM(total_amount)
+                             FROM booking_lines
+                             WHERE booking_id = b.id
+                               AND operation_type = 'treatment'), 0)
+                       AS treatment_amount
             FROM bookings b
         ),
         booking_consumed AS (
@@ -49,7 +56,12 @@ public sealed partial class SalesFinanceRepository
                    LEAST(GREATEST(SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
                                              + l.settled_qty)
                                             * l.unit_price, 2)), 0),
-                         MAX(b.total_amount)) AS executed_value
+                         MAX(b.total_amount)) AS executed_value,
+                   COALESCE(SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
+                                        + l.settled_qty)
+                                       * l.unit_price, 2))
+                            FILTER (WHERE l.operation_type = 'treatment'), 0)
+                       AS treatment_executed_value
             FROM booking_lines l
             JOIN bookings b ON b.id = l.booking_id
             GROUP BY l.booking_id
@@ -107,9 +119,10 @@ public sealed partial class SalesFinanceRepository
         WHERE CASE WHEN @anyRemaining
                    THEN GREATEST(b.total_amount + paid.executed_due_amount - paid.paid_amount
                                  - paid.settled_amount - paid.non_due_amount
+                                 - paid.treatment_amount
                                  - paid.transfer_out_value, 0) > 0
                    ELSE bc.executed_value > paid.paid_amount + paid.settled_amount
-                        + paid.non_due_amount END
+                        + paid.non_due_amount + bc.treatment_executed_value END
         """;
 
     private const string DueCollectionsAmounts = """
@@ -118,9 +131,11 @@ public sealed partial class SalesFinanceRepository
                b.total_amount AS BookingTotal,
                paid.paid_amount AS PaidAmount,
                GREATEST(bc.executed_value + paid.executed_due_amount - paid.paid_amount
-                        - paid.settled_amount - paid.non_due_amount, 0) AS DueForExecuted,
+                        - paid.settled_amount - paid.non_due_amount
+                        - bc.treatment_executed_value, 0) AS DueForExecuted,
                GREATEST(b.total_amount + paid.executed_due_amount - paid.paid_amount
                         - paid.settled_amount - paid.non_due_amount
+                        - paid.treatment_amount
                         - paid.transfer_out_value, 0) AS RemainingDue
         """;
 
@@ -153,6 +168,7 @@ public sealed partial class SalesFinanceRepository
                      c.name_ar, i.name_ar, b.booking_date, l.unit_price,
                      bc.executed_value, cum.sessions_since_purchase,
                      b.total_amount, paid.paid_amount, paid.settled_amount, paid.non_due_amount,
+                     paid.treatment_amount, bc.treatment_executed_value,
                      paid.transfer_out_value, paid.executed_due_amount
             ORDER BY ExecutionDate, CustomerName, BookingNo
             LIMIT 501
