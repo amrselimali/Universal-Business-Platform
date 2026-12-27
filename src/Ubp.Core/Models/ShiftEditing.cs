@@ -65,6 +65,9 @@ public sealed class ShiftEditOutcome
     public bool Applied { get; set; }
     public Guid? DifferenceEntryId { get; set; }
     public string? Message { get; set; }
+    /// <summary>توثيق سجل الأنشطة: العميلة قبل التغيير وبعده.</summary>
+    public string? AuditOldCustomer { get; set; }
+    public string? AuditNewCustomer { get; set; }
 }
 
 /// <summary>

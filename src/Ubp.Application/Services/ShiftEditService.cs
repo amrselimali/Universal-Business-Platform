@@ -80,8 +80,14 @@ public sealed class ShiftEditService
         }
 
         var outcome = await _repo.ApplyAsync(input, actor.UserId, ct);
-        await _audit.WriteAsync(actor, "shift_edits", input.DocId.ToString(), "UPDATE", null,
-            new { input.EntityType, input.LineId, input.Field, input.NewValue, input.Note }, ct);
+        await _audit.WriteAsync(actor, "shift_edits", input.DocId.ToString(), "UPDATE",
+            outcome.AuditOldCustomer is null ? null
+                : new { Customer = outcome.AuditOldCustomer },
+            new
+            {
+                input.EntityType, input.LineId, input.Field, input.NewValue, input.Note,
+                Customer = outcome.AuditNewCustomer
+            }, ct);
         return outcome;
     }
 

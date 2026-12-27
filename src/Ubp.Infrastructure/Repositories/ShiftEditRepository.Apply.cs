@@ -34,6 +34,22 @@ public sealed partial class ShiftEditRepository
             throw new ValidationAppException("validation.shift_edit_locked");
 
 
+        string? auditOldCustomer = null, auditNewCustomer = null;
+        if (input.EntityType == "booking_execution" && input.Field == "customer")
+        {
+            auditOldCustomer = await connection.ExecuteScalarAsync<string?>(
+                new CommandDefinition("""
+                SELECT c.name_ar FROM booking_executions be
+                JOIN bookings b ON b.id = be.booking_id
+                JOIN customers c ON c.id = b.customer_id WHERE be.id = @id
+                """, new { id = input.DocId }, tx, cancellationToken: ct));
+            auditNewCustomer = Guid.TryParse(input.NewValue, out var newCustomerId)
+                ? await connection.ExecuteScalarAsync<string?>(new CommandDefinition(
+                    "SELECT name_ar FROM customers WHERE id = @id",
+                    new { id = newCustomerId }, tx, cancellationToken: ct))
+                : null;
+        }
+
         var applied = input.EntityType switch
         {
             "voucher" => await ApplyVoucherAsync(connection, tx, input, userId,
@@ -61,7 +77,12 @@ public sealed partial class ShiftEditRepository
                 input.EntityType, $"تعديل ({input.Field})", userId, ct);
         }
         await tx.CommitAsync(ct);
-        return new ShiftEditOutcome { Applied = applied };
+        return new ShiftEditOutcome
+        {
+            Applied = applied,
+            AuditOldCustomer = auditOldCustomer,
+            AuditNewCustomer = auditNewCustomer
+        };
     }
 
     private async Task<bool> ApplyVoucherAsync(NpgsqlConnection connection,

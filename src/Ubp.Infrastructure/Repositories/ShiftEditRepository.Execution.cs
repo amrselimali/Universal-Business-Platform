@@ -78,7 +78,7 @@ public sealed partial class ShiftEditRepository
             return await RedirectToAdjustedAsync(connection, tx, input, userId, ct);
 
         if (input.Field == "customer")
-            return await ChangeExecutionCustomerAsync(connection, tx, input, e, ct);
+            return await ChangeExecutionCustomerAsync(connection, tx, input, e, userId, ct);
 
         if (e.Status is not (ExecutionStatuses.Draft or ExecutionStatuses.Posted) ||
             e.IsReversed || e.ExecutionType == ExecutionTypes.Reversal)
