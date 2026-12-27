@@ -18,6 +18,7 @@ public partial class BookingSettlementDialog
     [Parameter, EditorRequired] public Guid BranchId { get; set; }
     [Parameter, EditorRequired] public Guid CustomerId { get; set; }
     [Inject] private BookingSettlementService Settlements { get; set; } = default!;
+    [Inject] private LookupService Lookup { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
@@ -26,6 +27,8 @@ public partial class BookingSettlementDialog
     private BookingSettlementSheet? _sheet;
     private IReadOnlyList<TreasuryModel> _treasuries = Array.Empty<TreasuryModel>();
     private IReadOnlyList<ItemOption> _services = Array.Empty<ItemOption>();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+    private Account? _account;
     private List<SettlementRow> _rows = new();
     private Guid _treasuryId;
     private Guid _cashTreasuryId;
@@ -42,8 +45,11 @@ public partial class BookingSettlementDialog
     private bool CannotSettle => _busy || _loading ||
                                  (SelectedCount == 0 && _advanceUseAmount <= 0) ||
                                  (SelectedTotal == 0 && _advanceUseAmount <= 0) ||
-            (_settlementType == BookingSettlementTypes.UnallocatedAdvance &&
+            ((_settlementType == BookingSettlementTypes.UnallocatedAdvance ||
+              _settlementType == BookingSettlementTypes.Account) &&
              SelectedTotal <= 0) ||
+                                 (_settlementType == BookingSettlementTypes.Account &&
+                                  _account is null) ||
                                  _advanceUseAmount < 0 || _advanceUseAmount > AdvanceUseMax ||
                                  (_settlementType == BookingSettlementTypes.Refund &&
                                   _treasuryId == Guid.Empty) ||
@@ -80,6 +86,7 @@ public partial class BookingSettlementDialog
             {
                 _treasuries = await Settlements.ListTreasuriesAsync(actor, BranchId);
                 _services = await Settlements.ListServicesAsync(actor);
+                _accounts = await Lookup.PostableAccountsAsync(actor);
                 _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
                 _cashTreasuryId = _treasuryId;
                 _advanceRefundTreasuryId = _treasuryId;
@@ -110,6 +117,8 @@ public partial class BookingSettlementDialog
             ? BookingSettlementTypes.NewBooking
             : value == BookingSettlementTypes.UnallocatedAdvance
             ? BookingSettlementTypes.UnallocatedAdvance
+            : value == BookingSettlementTypes.Account
+            ? BookingSettlementTypes.Account
             : BookingSettlementTypes.Refund;
         StateHasChanged();
     }
@@ -127,6 +136,19 @@ public partial class BookingSettlementDialog
             string.IsNullOrWhiteSpace(search) ||
             s.Code.Contains(search, StringComparison.OrdinalIgnoreCase) ||
             s.NameAr.Contains(search, StringComparison.OrdinalIgnoreCase)));
+
+    private Task<IEnumerable<Account>> SearchAccounts(string? search,
+        CancellationToken ct) =>
+        Task.FromResult(_accounts.Where(a =>
+            a.AccountType != AccountTypes.LiabilityPayable &&
+            a.CostCenterPolicy != CostCenterPolicies.Required &&
+            (string.IsNullOrWhiteSpace(search) ||
+            a.Code.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+            a.NameAr.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+            (a.NameEn?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false))));
+
+    private static string AccountLabel(Account? account) =>
+        account is null ? "" : $"{account.Code} — {account.NameAr}";
 
     private string TreasuryLabel(Guid id)
     {
@@ -173,6 +195,11 @@ public partial class BookingSettlementDialog
             Snackbar.Add(T.T("validation.treasury_not_found"), Severity.Warning);
             return;
         }
+        if (_settlementType == BookingSettlementTypes.Account && _account is null)
+        {
+            Snackbar.Add(T.T("validation.account_required"), Severity.Warning);
+            return;
+        }
         if (_settlementType == BookingSettlementTypes.NewBooking &&
             (_newOffers.Count == 0 || _newOffers.Any(o => o.Service is null ||
                                                           o.Quantity <= 0 || o.UnitPrice < 0)))
@@ -193,7 +220,9 @@ public partial class BookingSettlementDialog
             T.T(_settlementType == BookingSettlementTypes.NewBooking
                 ? "settlement.new_booking_confirm"
                 : _settlementType == BookingSettlementTypes.UnallocatedAdvance
-                ? "settlement.unallocated_advance_confirm" : "settlement.confirm"),
+                ? "settlement.unallocated_advance_confirm"
+                : _settlementType == BookingSettlementTypes.Account
+                ? "settlement.account_confirm" : "settlement.confirm"),
             yesText: T.T("settlement.settle"), cancelText: T.T("common.cancel"));
         if (confirmed != true) return;
 
@@ -207,7 +236,10 @@ public partial class BookingSettlementDialog
                 TreasuryId = _settlementType == BookingSettlementTypes.Refund
                     ? _treasuryId
                     : _settlementType == BookingSettlementTypes.UnallocatedAdvance
+                    || _settlementType == BookingSettlementTypes.Account
                     || DeferActive ? Guid.Empty : _cashTreasuryId,
+                AccountId = _settlementType == BookingSettlementTypes.Account
+                    ? _account?.Id ?? Guid.Empty : Guid.Empty,
                 DeferDifference = DeferActive,
                 UnallocatedAdvanceUseAmount = _settlementType ==
                     BookingSettlementTypes.NewBooking ? _advanceUseAmount : 0,
@@ -231,7 +263,9 @@ public partial class BookingSettlementDialog
             Snackbar.Add(T.T(_settlementType == BookingSettlementTypes.NewBooking
                 ? "settlement.new_booking_created"
                 : _settlementType == BookingSettlementTypes.UnallocatedAdvance
-                ? "settlement.unallocated_advance_created" : "settlement.created"),
+                ? "settlement.unallocated_advance_created"
+                : _settlementType == BookingSettlementTypes.Account
+                ? "settlement.account_created" : "settlement.created"),
                 Severity.Success);
             MudDialog.Close(DialogResult.Ok(result));
         }

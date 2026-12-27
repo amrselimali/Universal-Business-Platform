@@ -104,7 +104,7 @@ public sealed class BookingSettlementService
             await _audit.WriteAsync(actor, "booking_settlements", settlementId.ToString(),
                 "INSERT", null, new
                 {
-                    input.CustomerId, input.TreasuryId, input.SettlementType,
+                    input.CustomerId, input.TreasuryId, input.AccountId, input.SettlementType,
                     input.DeferDifference, result.TotalRefund,
                     result.UnallocatedAdvanceUseAmount,
                     result.TotalSettledQty, result.LinesCount, result.VoucherId,

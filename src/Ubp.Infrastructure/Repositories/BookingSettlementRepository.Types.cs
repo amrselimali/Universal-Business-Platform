@@ -5,6 +5,13 @@ public sealed partial class BookingSettlementRepository
     private sealed record JournalLeg(Guid AccountId, decimal Debit, decimal Credit,
         Guid? CustomerId);
 
+    private sealed class SettlementAccountRow
+    {
+        public Guid Id { get; set; }
+        public string AccountType { get; set; } = "";
+        public short CostCenterPolicy { get; set; }
+    }
+
     private sealed class TreasuryRow
     {
         public Guid Id { get; set; }

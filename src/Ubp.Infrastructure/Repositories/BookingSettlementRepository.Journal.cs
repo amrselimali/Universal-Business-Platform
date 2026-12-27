@@ -8,18 +8,20 @@ namespace Ubp.Infrastructure.Repositories;
 public sealed partial class BookingSettlementRepository
 {
     /// <summary>
-    /// قيد تسوية حساب العميل (مسودة فقط): فرق السعر إلى الإيرادات، والمبلغ المسترد من العميل
-    /// إلى حساب الخزينة المختارة. لا يُرحّل إلى الأستاذ إلا مع ترحيل السند/الشفت.
+    /// قيد تسوية حساب العميل: فرق السعر إلى الإيرادات، والمبلغ المسترد من العميل
+    /// إلى حساب الخزينة المختارة، أو قيمة التسوية على حساب مختار مقابل مقدمات
+    /// العميلة — 0366. يبقى مسودة إلا تسوية الحساب فيُرحَّل فورًا بلا سند/شفت.
     /// </summary>
     private static async Task<Guid?> CreateDraftJournalAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid settlementId, Guid sourceId, string sourceType,
         BookingSettlementInput input, string customerName, TreasuryRow? treasury,
         IReadOnlyList<SettlementCalc> calcs, decimal cashAmount, Guid userId,
-        CancellationToken ct)
+        CancellationToken ct, SettlementAccountRow? settlementAccount = null,
+        decimal accountAmount = 0)
     {
         var revenueAdjustment = Math.Round(calcs.Sum(c => c.RevenueAdjustment), 2,
             MidpointRounding.AwayFromZero);
-        if (cashAmount == 0 && revenueAdjustment == 0) return null;
+        if (cashAmount == 0 && accountAmount == 0 && revenueAdjustment == 0) return null;
 
         var defaults = (await connection.QueryAsync<(string Key, Guid? AccountId)>(
             new CommandDefinition("SELECT setting_key, account_id FROM posting_defaults",
@@ -64,6 +66,19 @@ public sealed partial class BookingSettlementRepository
                 gl.Add(new JournalLeg(treasury.AccountId, amount, 0, null));
                 gl.Add(new JournalLeg(advances, 0, amount, input.CustomerId));
             }
+        }
+
+        if (accountAmount != 0)
+        {
+            if (settlementAccount is null || settlementAccount.Id == Guid.Empty)
+                throw new ValidationAppException("validation.account_required");
+            // الرصيد المدفوع التزام على الشركة في مقدمات العميلة؛ التسوية على
+            // حساب تطفئه مدينًا وتقابله دائنًا في الحساب المختار — 0366.
+            var advances = Need(PostingKeys.CustomerAdvances);
+            gl.Add(new JournalLeg(advances, accountAmount, 0, input.CustomerId));
+            gl.Add(new JournalLeg(settlementAccount.Id, 0, accountAmount,
+                settlementAccount.AccountType == AccountTypes.AssetReceivable
+                    ? input.CustomerId : null));
         }
 
         gl = gl.Where(l => l.Debit != 0 || l.Credit != 0).ToList();

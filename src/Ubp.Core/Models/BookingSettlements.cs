@@ -74,9 +74,11 @@ public sealed class BookingSettlementInput
     public Guid CustomerId { get; set; }
     public Guid TreasuryId { get; set; }
     /// <summary>refund = استرداد من خزينة، new_booking = حجز عرض جديد بالقيمة
-    /// المستحقة، unallocated_advance = تحويل إلى دفعة مقدمة غير مخصصة — 0365.
-    /// التسوية على حساب يختاره صاحب المشروع زيادة تالية على نفس النوع.</summary>
+    /// المستحقة، unallocated_advance = تحويل إلى دفعة مقدمة غير مخصصة — 0365،
+    /// account = تسوية على حساب محاسبي يختاره صاحب المشروع — 0366.</summary>
     public string SettlementType { get; set; } = BookingSettlementTypes.Refund;
+    /// <summary>الحساب المحاسبي المقابل لمقدمات العميلة في تسوية «على حساب» — 0366.</summary>
+    public Guid AccountId { get; set; }
     public Guid NewBookingItemId { get; set; }
     public Guid NewBookingUnitId { get; set; }
     public decimal NewBookingQuantity { get; set; }
@@ -109,6 +111,7 @@ public static class BookingSettlementTypes
     public const string Refund = "refund";
     public const string NewBooking = "new_booking";
     public const string UnallocatedAdvance = "unallocated_advance";
+    public const string Account = "account";
 }
 
 public sealed class BookingSettlementResult

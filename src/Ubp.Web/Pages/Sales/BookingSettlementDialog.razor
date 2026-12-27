@@ -69,7 +69,25 @@
                             @T.T("settlement.type_unallocated_advance")
                         </MudSelectItem>
                     }
+                    <MudSelectItem T="string" Value="@BookingSettlementTypes.Account">
+                        @T.T("settlement.type_account")
+                    </MudSelectItem>
                 </MudSelect>
+                @if (_settlementType == BookingSettlementTypes.Account)
+                {
+                    <MudAutocomplete T="Account" Value="_account"
+                                     ValueChanged="@((Account? a) => _account = a)"
+                                     SearchFunc="SearchAccounts" ToStringFunc="AccountLabel"
+                                     Label="@T.T("accounting.account")"
+                                     Placeholder="@T.T("common.search")"
+                                     Adornment="Adornment.Start"
+                                     AdornmentIcon="@Icons.Material.Filled.Search"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     DebounceInterval="250" MinCharacters="0"
+                                     ResetValueOnEmptyText="true" CoerceValue="true"
+                                     Clearable="true" Disabled="_busy"
+                                     Style="min-width:300px" />
+                }
                 @if (_settlementType == BookingSettlementTypes.Refund)
                 {
                     <MudSelect T="Guid" Value="_treasuryId" ValueChanged="OnTreasuryChanged"
