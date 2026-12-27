@@ -238,7 +238,7 @@ public sealed partial class PayrollAmountDetailService
                            AND a.effective_date BETWEEN @VariablesFrom AND @VariablesTo))
                 ORDER BY a.effective_date, a.id
                 """, context, cancellationToken: ct));
-        return rows.Select(r => new PayrollAmountDetailLine
+        var lines = rows.Select(r => new PayrollAmountDetailLine
         {
             Date = r.EffectiveDate,
             TitleAr = "تسوية يدوية معتمدة", TitleEn = "Approved manual adjustment",
@@ -246,6 +246,27 @@ public sealed partial class PayrollAmountDetailService
             InfoEn = "Entered on the item in the variables period",
             Amount = r.Amount
         }).ToList();
+        // تسوية يدوية «ضمن المرتب» مرتبطة بهذه الدورة وبندها: دخلت مبلغه
+        // في الاحتساب، فتظهر سطراً في تفاصيله لا سطر فرق.
+        var settlements = await connection.QueryAsync<(DateOnly SettleDate, decimal Amount)>(
+            new CommandDefinition("""
+                SELECT s.settle_date AS SettleDate, s.amount AS Amount
+                FROM employee_advance_settlements s
+                JOIN payroll_items pi ON pi.id = s.payroll_item_id
+                WHERE s.employee_id = @EmployeeId AND upper(pi.code) = upper(@ItemCode)
+                  AND s.payroll_run_id = @RunId
+                  AND s.method = 'payroll' AND s.origin = 'manual'
+                ORDER BY s.settle_date, s.id
+                """, context, cancellationToken: ct));
+        lines.AddRange(settlements.Select(r => new PayrollAmountDetailLine
+        {
+            Date = r.SettleDate,
+            TitleAr = "تسوية ضمن المرتب", TitleEn = "Payroll settlement",
+            InfoAr = "محمّلة على البند في هذه الدورة",
+            InfoEn = "Charged to the item in this run",
+            Amount = r.Amount
+        }));
+        return lines;
     }
 
     /// <summary>أجور جلسات مصروفة للموظف في الفترة — معلوماتية خارج المرتب.</summary>

@@ -63,7 +63,8 @@ public static class PayrollInputsBuilder
         decimal? explicitHourlyRate = null,
         bool latenessDeductionEnabled = true,
         decimal meterUnitsTotal = 0m,
-        IReadOnlyList<DueEmployeeSessionRow>? dueEmployeeSessions = null)
+        IReadOnlyList<DueEmployeeSessionRow>? dueEmployeeSessions = null,
+        IReadOnlyList<RunPayrollSettlementRow>? runSettlements = null)
     {
         // التسويات اليدوية المعتمدة فقط تدخل الحساب (المرحلة 1) — المسودة
         // تبقى ظاهرة في شاشتها لكنها لا تؤثر في الدورة ولا المحاكاة.
@@ -196,6 +197,21 @@ public static class PayrollInputsBuilder
                 nonTaxable[item.Code] = nonTaxable.GetValueOrDefault(item.Code) + adjustment.Amount;
             if (!adjustment.IsInsurable)
                 nonInsurable[item.Code] = nonInsurable.GetValueOrDefault(item.Code) + adjustment.Amount;
+        }
+
+        // تسوية يدوية «ضمن المرتب» مرتبطة بالدورة وبندها: تُجمع فوق مبلغ
+        // البند كتسوية البند اليدوية تماماً (مدخلاً ومجموع تسويات)، فيدخلها
+        // اليدوي بمدخله وتُجمع فوق نتيجة المعادلة/النسبة في المنسّق.
+        // المتبقي المستحق من قسط/جزاء طرحها أصلاً فلا ازدواج مع خصمهما،
+        // واستهلاك المحرك لا يصل هنا. بند غير مفعّل للموظف: لا تدخل —
+        // وفحصها المسمّي هو الزيادة التالية.
+        foreach (var settlement in runSettlements ?? Array.Empty<RunPayrollSettlementRow>())
+        {
+            var item = items.FirstOrDefault(x => x.Id == settlement.PayrollItemId);
+            if (item is null) continue;
+            inputs[item.Code] = inputs.GetValueOrDefault(item.Code) + settlement.Amount;
+            itemAdjustments[item.Code] =
+                itemAdjustments.GetValueOrDefault(item.Code) + settlement.Amount;
         }
 
         return new PayrollCalculationInputs(inputs, nonTaxable, nonInsurable, itemAdjustments);

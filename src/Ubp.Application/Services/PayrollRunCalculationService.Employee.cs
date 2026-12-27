@@ -44,6 +44,9 @@ public sealed partial class PayrollRunCalculationService
         // جلسات الموظفين المرحّلة غير المسوّاة حتى نهاية الفترة (0301).
         var dueEmployeeSessions = await _operations.ListDueEmployeeSessionsAsync(
             employee.Id, variablesTo, run.Id, ct);
+        // تسويات يدوية «ضمن المرتب» مرتبطة بهذه الدورة: تدخل احتسابها فوق بندها.
+        var runSettlements = await _operations.ListRunPayrollSettlementsAsync(
+            run.Id, employee.Id, ct);
 
         // سياسة الحضور الفعالة لهذا الموظف من **ورديته السارية** (0276)، ثم سياسات
         // البنود (سياستا الإضافي/الغياب تغلبانها)، ثم التنسيب بها، ثم أساس البنود اليدوية.
@@ -174,7 +177,7 @@ public sealed partial class PayrollRunCalculationService
         var built = PayrollInputsBuilder.BuildInputs(proratedGross, proratedInsurable, periodDays,
             effectiveAttendance, basis.ActivatedItems, attendance, adjustments,
             dueAdvanceInstallments, duePenalties, missingAbsenceHours, profile?.HourlyRate,
-            latenessEnabled, meterUnits, dueEmployeeSessions);
+            latenessEnabled, meterUnits, dueEmployeeSessions, runSettlements);
         var policyInputs = PayrollPolicyInputs.Resolve(_policyResolver, policies,
             new PayrollPolicyResolutionContext
             {

@@ -1,5 +1,6 @@
 using Ubp.Application.Services;
 using Ubp.Core.Models;
+using Ubp.Infrastructure.Repositories;
 using Xunit;
 
 namespace Ubp.Tests;
@@ -131,6 +132,25 @@ public sealed class PayrollManualSettlementItemTests
             new PayrollFormula { Code = "F_WH", Expression = "WORKED_HOURS * HOURLY_RATE" });
         Assert.Equal(485.40m, line.Amount);
         Assert.Equal(-45m, line.AdjustmentApplied);
+    }
+
+    [Fact]
+    public void RunPayrollSettlementEntersItemInputsAndAdjustments()
+    {
+        // تسوية عداد 68.27 «ضمن المرتب» على بند جزاءات خلية صفر.
+        var item = Item("PENALTIES_X");
+        var built = PayrollInputsBuilder.BuildInputs(1000m, null, 31,
+            new PayrollAttendanceSettings { HoursPerDay = 8m },
+            new[] { item }, Array.Empty<PayrollAttendanceDaily>(),
+            Array.Empty<PayrollAdjustment>(), Array.Empty<DueAdvanceInstallmentRow>(),
+            Array.Empty<DuePenaltyRow>(),
+            runSettlements: new[]
+            {
+                new RunPayrollSettlementRow(Guid.NewGuid(), item.Id, 68.27m,
+                    new DateOnly(2026, 12, 23))
+            });
+        Assert.Equal(68.27m, built.Values["PENALTIES_X"]);
+        Assert.Equal(68.27m, built.ItemAdjustments["PENALTIES_X"]);
     }
 
     [Fact]

@@ -84,6 +84,10 @@ public interface IPayrollOperationsRepository
     Task<IReadOnlyList<DueEmployeeSessionRow>> ListDueEmployeeSessionsAsync(
         Guid employeeId, DateOnly to, Guid? payrollRunId = null,
         CancellationToken ct = default);
+    /// <summary>التسويات اليدوية «ضمن المرتب» المرتبطة بالدورة والموظف وبند:
+    /// تُجمع فوق مبلغ بندها في احتساب الدورة؛ استهلاك المحرك مستبعد.</summary>
+    Task<IReadOnlyList<RunPayrollSettlementRow>> ListRunPayrollSettlementsAsync(
+        Guid payrollRunId, Guid employeeId, CancellationToken ct = default);
     /// <summary>كل الموظفين الذين عليهم مستحق خصم في الفترة (سلفة/جلسة/
     /// علاج/جزاء) بلا قيد ملف مرتبات أو فرع أو نشاط — لفحص غير المحسوبين.</summary>
     Task<IReadOnlyList<Employee>> ListEmployeesWithDueDeductionsAsync(
