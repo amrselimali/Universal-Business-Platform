@@ -16,6 +16,8 @@ public sealed class BookingSettlementSheet
     public decimal UnallocatedAdvanceAmount { get; set; }
     public bool CanUseUnallocatedAdvance { get; set; }
     public bool CanRefundUnallocatedAdvance { get; set; }
+    /// <summary>تحويل رصيد الخدمات المسوّاة إلى دفعة مقدمة غير مخصصة — 0365.</summary>
+    public bool CanDepositUnallocatedAdvance { get; set; }
     public List<BookingSettlementSheetRow> Lines { get; set; } = new();
 }
 
@@ -71,7 +73,9 @@ public sealed class BookingSettlementInput
     public Guid BranchId { get; set; }
     public Guid CustomerId { get; set; }
     public Guid TreasuryId { get; set; }
-    /// <summary>refund = استرداد من خزينة، new_booking = حجز عرض جديد بالقيمة المستحقة.</summary>
+    /// <summary>refund = استرداد من خزينة، new_booking = حجز عرض جديد بالقيمة
+    /// المستحقة، unallocated_advance = تحويل إلى دفعة مقدمة غير مخصصة — 0365.
+    /// التسوية على حساب يختاره صاحب المشروع زيادة تالية على نفس النوع.</summary>
     public string SettlementType { get; set; } = BookingSettlementTypes.Refund;
     public Guid NewBookingItemId { get; set; }
     public Guid NewBookingUnitId { get; set; }
@@ -104,6 +108,7 @@ public static class BookingSettlementTypes
 {
     public const string Refund = "refund";
     public const string NewBooking = "new_booking";
+    public const string UnallocatedAdvance = "unallocated_advance";
 }
 
 public sealed class BookingSettlementResult

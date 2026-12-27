@@ -52,6 +52,11 @@ public sealed class BookingSettlementService
             sheet.CanRefundUnallocatedAdvance =
                 await _permissions.HasAsync(actor, ScreenCodes.Reservations,
                     ActionCodes.UnallocatedAdvanceRefund, ct);
+            sheet.CanDepositUnallocatedAdvance =
+                await _permissions.HasAsync(actor, ScreenCodes.Reservations,
+                    ActionCodes.UnallocatedAdvanceDeposit, ct)
+                || await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
+                    ActionCodes.UnallocatedAdvanceDeposit, ct);
         }
         return sheet;
     }
@@ -72,6 +77,16 @@ public sealed class BookingSettlementService
         await _permissions.RequireAsync(actor, ScreenCodes.Reservations,
             ActionCodes.SettleAccount, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        // تحويل التسوية إلى دفعة مقدمة غير مخصصة بصلاحية الإيداع الحالية — 0365.
+        if (string.Equals(input.SettlementType,
+                BookingSettlementTypes.UnallocatedAdvance,
+                StringComparison.OrdinalIgnoreCase) &&
+            !await _permissions.HasAsync(actor, ScreenCodes.Reservations,
+                ActionCodes.UnallocatedAdvanceDeposit, ct) &&
+            !await _permissions.HasAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.UnallocatedAdvanceDeposit, ct))
+            await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.UnallocatedAdvanceDeposit, ct: ct);
         if (input.UnallocatedAdvanceUseAmount > 0 &&
             !await _permissions.HasAsync(actor, ScreenCodes.Reservations,
                 ActionCodes.UnallocatedAdvanceUse, ct) &&
@@ -89,7 +104,8 @@ public sealed class BookingSettlementService
             await _audit.WriteAsync(actor, "booking_settlements", settlementId.ToString(),
                 "INSERT", null, new
                 {
-                    input.CustomerId, input.TreasuryId, input.DeferDifference, result.TotalRefund,
+                    input.CustomerId, input.TreasuryId, input.SettlementType,
+                    input.DeferDifference, result.TotalRefund,
                     result.UnallocatedAdvanceUseAmount,
                     result.TotalSettledQty, result.LinesCount, result.VoucherId,
                     result.NewBookingId, result.NewBookingNo

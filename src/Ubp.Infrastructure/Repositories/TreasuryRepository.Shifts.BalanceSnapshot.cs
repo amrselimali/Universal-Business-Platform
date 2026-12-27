@@ -105,11 +105,11 @@ public sealed partial class TreasuryRepository
                    now(), @userId,
                    COALESCE((SELECT SUM(m.amount)
                              FROM customer_unallocated_advance_movements m
-                             JOIN vouchers v ON v.id = m.voucher_id
+                             LEFT JOIN vouchers v ON v.id = m.voucher_id
                              WHERE m.branch_id = @branchId AND m.customer_id = c.id
                                AND m.status = 'active'
-                               AND v.status IN ('draft', 'posted')
-                               AND NOT v.is_reversed), 0)
+                               AND (v.id IS NULL OR (v.status IN ('draft', 'posted')
+                                    AND NOT v.is_reversed))), 0)
             FROM customers c CROSS JOIN branches b
             WHERE c.id = ANY(@customerIds) AND b.id = @branchId
             """, new

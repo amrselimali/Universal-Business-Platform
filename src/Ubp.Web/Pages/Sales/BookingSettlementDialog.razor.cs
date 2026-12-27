@@ -42,6 +42,8 @@ public partial class BookingSettlementDialog
     private bool CannotSettle => _busy || _loading ||
                                  (SelectedCount == 0 && _advanceUseAmount <= 0) ||
                                  (SelectedTotal == 0 && _advanceUseAmount <= 0) ||
+            (_settlementType == BookingSettlementTypes.UnallocatedAdvance &&
+             SelectedTotal <= 0) ||
                                  _advanceUseAmount < 0 || _advanceUseAmount > AdvanceUseMax ||
                                  (_settlementType == BookingSettlementTypes.Refund &&
                                   _treasuryId == Guid.Empty) ||
@@ -105,7 +107,10 @@ public partial class BookingSettlementDialog
     private void OnSettlementTypeChanged(string value)
     {
         _settlementType = value == BookingSettlementTypes.NewBooking
-            ? BookingSettlementTypes.NewBooking : BookingSettlementTypes.Refund;
+            ? BookingSettlementTypes.NewBooking
+            : value == BookingSettlementTypes.UnallocatedAdvance
+            ? BookingSettlementTypes.UnallocatedAdvance
+            : BookingSettlementTypes.Refund;
         StateHasChanged();
     }
 
@@ -177,7 +182,7 @@ public partial class BookingSettlementDialog
         }
         var selected = _rows.Where(r => r.Selected).ToList();
         if ((selected.Count == 0 && _advanceUseAmount <= 0) ||
-            (_settlementType == BookingSettlementTypes.Refund &&
+            (_settlementType != BookingSettlementTypes.NewBooking &&
              selected.Sum(r => r.Due) <= 0))
         {
             Snackbar.Add(T.T("validation.settlement_total_required"), Severity.Warning);
@@ -186,7 +191,9 @@ public partial class BookingSettlementDialog
 
         var confirmed = await DialogService.ShowMessageBoxAsync(T.T("settlement.settle"),
             T.T(_settlementType == BookingSettlementTypes.NewBooking
-                ? "settlement.new_booking_confirm" : "settlement.confirm"),
+                ? "settlement.new_booking_confirm"
+                : _settlementType == BookingSettlementTypes.UnallocatedAdvance
+                ? "settlement.unallocated_advance_confirm" : "settlement.confirm"),
             yesText: T.T("settlement.settle"), cancelText: T.T("common.cancel"));
         if (confirmed != true) return;
 
@@ -199,7 +206,8 @@ public partial class BookingSettlementDialog
                 BranchId = BranchId, CustomerId = CustomerId,
                 TreasuryId = _settlementType == BookingSettlementTypes.Refund
                     ? _treasuryId
-                    : DeferActive ? Guid.Empty : _cashTreasuryId,
+                    : _settlementType == BookingSettlementTypes.UnallocatedAdvance
+                    || DeferActive ? Guid.Empty : _cashTreasuryId,
                 DeferDifference = DeferActive,
                 UnallocatedAdvanceUseAmount = _settlementType ==
                     BookingSettlementTypes.NewBooking ? _advanceUseAmount : 0,
@@ -221,7 +229,10 @@ public partial class BookingSettlementDialog
                 }).ToList()
             });
             Snackbar.Add(T.T(_settlementType == BookingSettlementTypes.NewBooking
-                ? "settlement.new_booking_created" : "settlement.created"), Severity.Success);
+                ? "settlement.new_booking_created"
+                : _settlementType == BookingSettlementTypes.UnallocatedAdvance
+                ? "settlement.unallocated_advance_created" : "settlement.created"),
+                Severity.Success);
             MudDialog.Close(DialogResult.Ok(result));
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }

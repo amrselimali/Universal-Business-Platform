@@ -62,6 +62,13 @@
                     <MudSelectItem T="string" Value="@BookingSettlementTypes.NewBooking">
                         @T.T("settlement.type_new_booking")
                     </MudSelectItem>
+                    @if (_sheet.CanDepositUnallocatedAdvance)
+                    {
+                        <MudSelectItem T="string"
+                                       Value="@BookingSettlementTypes.UnallocatedAdvance">
+                            @T.T("settlement.type_unallocated_advance")
+                        </MudSelectItem>
+                    }
                 </MudSelect>
                 @if (_settlementType == BookingSettlementTypes.Refund)
                 {

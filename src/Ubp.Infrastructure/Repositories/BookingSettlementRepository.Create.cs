@@ -12,6 +12,10 @@ public sealed partial class BookingSettlementRepository
     {
         var isNewBooking = string.Equals(input.SettlementType,
             BookingSettlementTypes.NewBooking, StringComparison.OrdinalIgnoreCase);
+        // تحويل إلى دفعة مقدمة غير مخصصة — 0365: بلا خزينة وبلا نقد.
+        var isAdvance = string.Equals(input.SettlementType,
+            BookingSettlementTypes.UnallocatedAdvance,
+            StringComparison.OrdinalIgnoreCase);
         var newBookingLines = input.NewBookingLines
             .Where(l => l.ItemId != Guid.Empty).ToList();
         if (isNewBooking && newBookingLines.Count == 0 && input.NewBookingItemId != Guid.Empty)
@@ -22,7 +26,7 @@ public sealed partial class BookingSettlementRepository
             });
         if (input.BranchId == Guid.Empty || input.CustomerId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
-        if (!isNewBooking && input.TreasuryId == Guid.Empty)
+        if (!isNewBooking && !isAdvance && input.TreasuryId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         if (isNewBooking && (newBookingLines.Count == 0 ||
                              newBookingLines.Any(l => l.Quantity <= 0 || l.UnitPrice < 0)))
@@ -165,7 +169,8 @@ public sealed partial class BookingSettlementRepository
 
         // سطر تسوية الخزينة: العروض الجديدة = المستحق للعميل + المستخدم
         // من الدفعة غير المخصصة + سطر الخزينة (تحصيلاً أو استرداداً).
-        var cashAmount = isNewBooking
+        var cashAmount = isAdvance ? 0
+            : isNewBooking
             ? Math.Round(totalRefund + advanceUse - newBookingTotal, 2,
                 MidpointRounding.AwayFromZero)
             : totalRefund;
@@ -223,13 +228,20 @@ public sealed partial class BookingSettlementRepository
             """, new
         {
             settlementId, branchId = input.BranchId, customerId = input.CustomerId,
-            treasuryId = deferredAmount > 0 || input.TreasuryId == Guid.Empty
+            treasuryId = isAdvance || deferredAmount > 0 ||
+                    input.TreasuryId == Guid.Empty
                     ? (Guid?)null : input.TreasuryId,
             voucherId = settlementVoucherId, newBookingId, docDate = input.DocDate.Date,
-            settlementType = isNewBooking ? BookingSettlementTypes.NewBooking
+            settlementType = isAdvance ? BookingSettlementTypes.UnallocatedAdvance
+                : isNewBooking ? BookingSettlementTypes.NewBooking
                 : BookingSettlementTypes.Refund,
             total = totalRefund, totalQty, notes = settlementNotes, userId
         }, tx, cancellationToken: ct));
+
+        if (isAdvance)
+            await UnallocatedAdvanceLedger.InsertSettlementDepositAsync(connection,
+                tx, input.BranchId, input.CustomerId, settlementId, totalRefund,
+                userId, ct);
 
         if (cashAmount != 0)
         {
