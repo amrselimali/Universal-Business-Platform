@@ -77,13 +77,17 @@ public sealed partial class EmployeeAdvanceService
     /// السلف) هي الاعتماد، كما كان الإنشاء قبل البند 8 بلا اعتماد أصلاً.
     /// </summary>
     private async Task<EmployeeAdvance> CreateDraftAndMaybeDisburseAsync(ActorContext actor,
-        EmployeeAdvanceInput input, string screenCode, CancellationToken ct)
+        EmployeeAdvanceInput input, string screenCode, CancellationToken ct,
+        bool normalizeControlled = true)
     {
         // صلاحية التحكم في المصدر/التاريخ/الأقساط: بلا الصلاحية تُثبَّت القيم الافتراضية
         // (خزينة الفرع + تاريخ يوم التسجيل + قسط واحد) قبل أي تحقق أو كتابة — 0280.
-        NormalizeControlledFields(input,
-            await _permissions.HasAsync(actor, screenCode,
-                ActionCodes.AdvanceSourceControl, ct));
+        // زر «يخصم من موظف» مصدره حساب المصروف حتماً وتاريخه اليوم وقسطه
+        // واحد من الخدمة نفسها، فلا تطبيع يقلب مصدره إلى خزينة (0368).
+        if (normalizeControlled)
+            NormalizeControlledFields(input,
+                await _permissions.HasAsync(actor, screenCode,
+                    ActionCodes.AdvanceSourceControl, ct));
 
         // حارس دخول (مسارا المسودة والفوري معاً — كلاهما يحسم حساب الصرف عند
         // الإنشاء): بلا حساب صرف صريح في الطلب يلزم الافتراضي employee_advances

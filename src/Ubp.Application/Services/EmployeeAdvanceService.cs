@@ -17,15 +17,18 @@ public sealed partial class EmployeeAdvanceService
     private readonly BranchLinkGuard? _branchLinks;
     private readonly ISettingsService? _appSettings;
     private readonly BuiltinExpenseButtonService? _builtin;
+    private readonly IPayrollFoundationRepository? _foundation;
 
     public EmployeeAdvanceService(IEmployeeAdvanceRepository repo, PermissionService permissions,
         AuditService audit, IAccountingSettingsRepository settings,
         IPayrollConfigurationRepository configuration,
         SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null,
-        ISettingsService? appSettings = null, BuiltinExpenseButtonService? builtin = null)
+        ISettingsService? appSettings = null, BuiltinExpenseButtonService? builtin = null,
+        IPayrollFoundationRepository? foundation = null)
     {
         _repo = repo; _permissions = permissions; _audit = audit;
         _settings = settings; _configuration = configuration; _seniorGuard = seniorGuard; _branchLinks = branchLinks; _appSettings = appSettings; _builtin = builtin;
+        _foundation = foundation;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -109,6 +112,38 @@ public sealed partial class EmployeeAdvanceService
             await _branchLinks.EnsureEmployeeLinkedAsync(input.EmployeeId, input.BranchId, ct);
         return await CreateDraftAndMaybeDisburseAsync(actor, input,
             ScreenCodes.OperatingExpenses, ct);
+    }
+
+    /// <summary>
+    /// سلفة زر «يخصم من موظف» (0368): مصدرها حساب المصروف نفسه لا خزينة،
+    /// فلا أثر في أرصدة الخزائن، وتاريخها اليوم وقسطها واحد. الموظف مفعّل
+    /// وخاضع لإدارة الوقت ومرتبط بالفرع، كقائمة الاختيار في الشاشة.
+    /// </summary>
+    public async Task<EmployeeAdvance> CreateForEmployeeDeductionAsync(
+        ActorContext actor, EmployeeAdvanceInput input, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
+            ActionCodes.Create, ct: ct);
+        BranchScope.Ensure(actor, input.BranchId);
+        if (_builtin is not null)
+            await _builtin.EnsureShownAsync(actor,
+                BuiltinExpenseButtons.EmployeeDeduction, ct);
+        await EnsureEmployeeVisibleAsync(actor, input.EmployeeId, ct);
+        if (_branchLinks is not null)
+            await _branchLinks.EnsureEmployeeLinkedAsync(input.EmployeeId,
+                input.BranchId, ct);
+        if (_foundation is not null)
+        {
+            var profile = await _foundation.GetProfileAsync(input.EmployeeId, ct);
+            if (profile is not { TimeManagementEnabled: true })
+                throw new ValidationAppException("validation.required_fields");
+        }
+        input.TreasuryId = Guid.Empty;
+        input.DocDate = DateTime.Today;
+        input.RequestedInstallments = 1;
+        input.PostImmediately = false;
+        return await CreateDraftAndMaybeDisburseAsync(actor, input,
+            ScreenCodes.OperatingExpenses, ct, normalizeControlled: false);
     }
 
     /// <summary>

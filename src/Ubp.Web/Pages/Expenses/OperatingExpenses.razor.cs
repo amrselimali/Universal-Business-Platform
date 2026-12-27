@@ -107,7 +107,9 @@ public partial class OperatingExpenses
         public DateTimeOffset CreatedAt => Expense?.CreatedAt ?? Return!.CreatedAt;
         /// <summary>نوع الصف للفلتر: مصروف أو مرتجع أو زر مخصص باسمه.</summary>
         public string TypeKey => IsReturn ? BuiltinExpenseButtons.PurchaseReturn
-            : Expense!.CustomButtonId is { } id ? $"custom:{id}"
+            : Expense!.EmployeeAdvanceId is not null
+                ? BuiltinExpenseButtons.EmployeeDeduction
+            : Expense.CustomButtonId is { } id ? $"custom:{id}"
             : BuiltinExpenseButtons.Expense;
 
         /// <summary>مطابقة نوع فلتر من أزرار الصفحة (0342): سداد مصروف آجل

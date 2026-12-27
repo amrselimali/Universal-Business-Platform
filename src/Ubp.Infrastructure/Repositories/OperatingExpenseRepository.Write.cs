@@ -60,6 +60,15 @@ public sealed partial class OperatingExpenseRepository
         return id;
     }
 
+    public async Task LinkEmployeeAdvanceAsync(Guid expenseId, Guid advanceId,
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await connection.ExecuteAsync(new CommandDefinition(
+            "UPDATE operating_expenses SET employee_advance_id = @advanceId WHERE id = @expenseId",
+            new { expenseId, advanceId }, cancellationToken: ct));
+    }
+
     public async Task<bool> DeleteAsync(Guid id, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);

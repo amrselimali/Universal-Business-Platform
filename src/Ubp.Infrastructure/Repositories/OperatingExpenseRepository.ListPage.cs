@@ -24,6 +24,7 @@ public sealed partial class OperatingExpenseRepository
         var includeReturns = true;
         var customNullOnly = false;
         var deferredOnly = false;
+        var deductionOnly = false;
         switch (type)
         {
             case null or "":
@@ -38,6 +39,10 @@ public sealed partial class OperatingExpenseRepository
             case BuiltinExpenseButtons.Expense:
                 includeReturns = false;
                 customNullOnly = true;
+                break;
+            case BuiltinExpenseButtons.EmployeeDeduction:
+                includeReturns = false;
+                deductionOnly = true;
                 break;
             case BuiltinExpenseButtons.CashHandover:
             case BuiltinExpenseButtons.EmployeeAdvance:
@@ -60,7 +65,7 @@ public sealed partial class OperatingExpenseRepository
 
         const string capped = """
             WITH capped_expenses AS (
-                SELECT e.id, e.doc_date, e.created_at, e.custom_button_id,
+                SELECT e.id, e.doc_date, e.created_at, e.custom_button_id, e.employee_advance_id,
                        e.treasury_id, e.total_amount, e.notes,
                        (SELECT string_agg(NULLIF(TRIM(l.description), ''), ' — '
                                           ORDER BY l.line_no)
@@ -91,7 +96,9 @@ public sealed partial class OperatingExpenseRepository
                        END AS due_amount
                 FROM capped_expenses
                 WHERE rn <= 200 AND @includeExpenses
-                  AND (NOT @customNullOnly OR custom_button_id IS NULL)
+                  AND (NOT @customNullOnly
+                       OR (custom_button_id IS NULL AND employee_advance_id IS NULL))
+                  AND (NOT @deductionOnly OR employee_advance_id IS NOT NULL)
                   AND (@customButtonId::uuid IS NULL
                        OR custom_button_id = @customButtonId::uuid)
                   AND (NOT @deferredOnly OR paid_amount > 0)
@@ -118,7 +125,7 @@ public sealed partial class OperatingExpenseRepository
         var parameters = new
         {
             branchIds = branchIds.ToArray(), from = from?.Date, to = to?.Date,
-            includeExpenses, includeReturns, customNullOnly, deferredOnly,
+            includeExpenses, includeReturns, customNullOnly, deferredOnly, deductionOnly,
             customButtonId, search, dueMin, dueMax, take, offset
         };
         var counted = (await connection.QueryAsync<(Guid? Id, bool? IsReturn,

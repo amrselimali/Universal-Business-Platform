@@ -80,6 +80,8 @@ public sealed class OperatingExpense
     public string? EmployeeName { get; set; }
     public Guid? CustomButtonId { get; set; }
     public string? CustomButtonName { get; set; }
+    /// <summary>سلفة الموظف المرتبطة بمصروف زر «يخصم من موظف» (0368).</summary>
+    public Guid? EmployeeAdvanceId { get; set; }
     /// <summary>بيان سطور المصروف مجمعاً لعرضه مع الملاحظات.</summary>
     public string? Description { get; set; }
     public string? Notes { get; set; }
@@ -162,4 +164,20 @@ public sealed class OperatingExpensePayment
     public string? Notes { get; set; }
     public string Status { get; set; } = "posted";
     public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
+/// زر «يخصم من موظف»: مصروف (علاجي خارجي) آجل على المورد بلا خزينة،
+/// مربوط بسلفة بنفس المبلغ على الموظف مصدرها حساب المصروف نفسه، فتظهر
+/// في السلف والقروض وتخصم من مرتبه، ويظهر المصروف في مصروفات الشفت مرة
+/// واحدة بلا أثر في أرصدة الخزائن (0368).
+/// </summary>
+public sealed class EmployeeDeductionExpenseInput
+{
+    public Guid BranchId { get; set; }
+    public Guid SupplierId { get; set; }
+    public Guid EmployeeId { get; set; }
+    public Guid AccountId { get; set; }
+    public decimal Amount { get; set; }
+    public string? Notes { get; set; }
 }

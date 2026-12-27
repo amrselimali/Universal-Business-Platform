@@ -57,6 +57,12 @@ else
                                Color="Color.Info" StartIcon="@Icons.Material.Filled.SwapHoriz"
                                Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.TreasuryTransfer))">@ButtonTitle(BuiltinExpenseButtons.TreasuryTransfer)</MudButton>
                 }
+                @if (entry.Key == BuiltinExpenseButtons.EmployeeDeduction && Can(ActionCodes.Create) && Def(BuiltinExpenseButtons.EmployeeDeduction).ShowInScreen)
+                {
+                    <MudButton Variant="@(_inlineKind == InlineKind.EmployeeDeduction ? Variant.Filled : Variant.Outlined)"
+                               Color="Color.Error" StartIcon="@Icons.Material.Filled.MedicalServices"
+                               Disabled="@_busy" OnClick="@(() => ToggleInlineAsync(InlineKind.EmployeeDeduction))">@ButtonTitle(BuiltinExpenseButtons.EmployeeDeduction)</MudButton>
+                }
                 @if (entry.Custom is { } customButton && Can(ActionCodes.Create))
                 {
                     <MudButton Variant="@(_activeButton?.Id == customButton.Id
@@ -471,6 +477,65 @@ else
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
                                StartIcon="@Icons.Material.Filled.Add"
                                OnClick="AddAdvanceInlineAsync">@T.T("common.add")</MudButton>
+                    <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="CloseInline">@T.T("common.cancel")</MudButton>
+                </div>
+            }
+            else if (_inlineKind == InlineKind.EmployeeDeduction)
+            {
+                <div class="ubp-toolbar ubp-custom-expense-row">
+                    @if (_branches.Count > 1 && CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "branch"))
+                    {
+                        <MudSelect T="Guid?" Value="_edBranchId" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "branch")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   ToStringFunc="@BranchLabel" ValueChanged="OnEdBranchChanged">
+                            @foreach (var branch in _branches)
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "supplier"))
+                    {
+                        <MudAutocomplete T="Partner" @bind-Value="_edSupplier" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "supplier")"
+                                         SearchFunc="SearchCustomSuppliers" ToStringFunc="@CustomSupplierLabel"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true"
+                                         CoerceText="true" CoerceValue="true" />
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "employee"))
+                    {
+                        <MudAutocomplete T="Employee" @bind-Value="_edEmployee" SearchFunc="SearchEdEmployees"
+                                         ToStringFunc="@(e => e is null ? "" : $"{e.Code} — {e.NameAr}")"
+                                         Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "employee")"
+                                         Placeholder="@T.T("pos.search_employee")"
+                                         Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" DebounceInterval="250"
+                                         MinCharacters="0" ResetValueOnEmptyText="true" CoerceValue="true" />
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "account"))
+                    {
+                        <MudSelect T="Guid?" @bind-Value="_edAccountId" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "account")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Searchable="true">
+                            @foreach (var account in _inAccounts)
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+                                    @account.Code — @(T.IsRtl ? account.NameAr : account.NameEn ?? account.NameAr)
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "amount"))
+                    {
+                        <MudNumericField T="decimal" @bind-Value="_edAmount" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "amount")"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense" Min="0.01m" Format="N2" />
+                    }
+                    @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "notes"))
+                    {
+                        <MudTextField @bind-Value="_edNotes" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "notes")"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" MaxLength="500" />
+                    }
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@_busy"
+                               StartIcon="@Icons.Material.Filled.Add"
+                               OnClick="AddEmployeeDeductionInlineAsync">@T.T("common.add")</MudButton>
                     <MudButton Variant="Variant.Text" Disabled="@_busy" OnClick="CloseInline">@T.T("common.cancel")</MudButton>
                 </div>
             }

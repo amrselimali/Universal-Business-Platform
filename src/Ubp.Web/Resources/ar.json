@@ -4023,5 +4023,7 @@
   "action.treasury_transfer": "تحويل بين الخزائن",
   "expenses.treasury_transfer": "تحويل بين الخزائن",
   "expenses.from_treasury": "من خزينة",
-  "expenses.transfer_amount": "مبلغ التحويل"
+  "expenses.transfer_amount": "مبلغ التحويل",
+  "expenses.employee_deduction": "يخصم من موظف",
+  "validation.employee_deduction_linked": "المصروف مربوط بسلفة موظف ولا يُعدَّل أو يُحذف وحده"
 }

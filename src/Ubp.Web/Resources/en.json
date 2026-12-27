@@ -4023,5 +4023,7 @@
   "action.treasury_transfer": "Transfer between treasuries",
   "expenses.treasury_transfer": "Transfer between treasuries",
   "expenses.from_treasury": "From treasury",
-  "expenses.transfer_amount": "Transfer amount"
+  "expenses.transfer_amount": "Transfer amount",
+  "expenses.employee_deduction": "Deduct from employee",
+  "validation.employee_deduction_linked": "The expense is linked to an employee advance and cannot be edited or deleted alone"
 }

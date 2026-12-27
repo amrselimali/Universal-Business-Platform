@@ -25,7 +25,7 @@ public partial class OperatingExpenses
     [Inject] private PermissionService PermissionsApi { get; set; } = default!;
     [Inject] private BuiltinExpenseButtonService BuiltinButtons { get; set; } = default!;
 
-    private enum InlineKind { None, Expense, Handover, Advance, Transfer, Return, Deferred, TreasuryTransfer }
+    private enum InlineKind { None, Expense, Handover, Advance, Transfer, Return, Deferred, TreasuryTransfer, EmployeeDeduction }
 
     private InlineKind _inlineKind = InlineKind.None;
     private AppSettings _screenSettings = new();
@@ -118,6 +118,9 @@ public partial class OperatingExpenses
         if (kind == InlineKind.TreasuryTransfer)
             await LoadTtTreasuriesAsync(_ttBranchId);
         if (kind == InlineKind.Deferred) await LoadDeferredOptionsAsync();
+        if (kind == InlineKind.EmployeeDeduction)
+            _edEmployees = await MasterData.EmployeeBranchOptionsAsync(Actor!,
+                _edBranchId, timeManagedOnly: true);
     });
 
     private void CloseInline()
@@ -197,6 +200,14 @@ public partial class OperatingExpenses
                   ?? Guid.Empty;
         _ttAmount = CellDefaultDecimal(BuiltinExpenseButtons.TreasuryTransfer, "amount") ?? 0;
         _ttNotes = CellDefault(BuiltinExpenseButtons.TreasuryTransfer, "notes");
+        _edBranchId = CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "branch") ?? branchId;
+        _edSupplier = _inSuppliers.FirstOrDefault(x =>
+            x.Id == CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "supplier"));
+        _edEmployee = _edEmployees.FirstOrDefault(x =>
+            x.Id == CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "employee"));
+        _edAccountId = CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "account");
+        _edAmount = CellDefaultDecimal(BuiltinExpenseButtons.EmployeeDeduction, "amount") ?? 0;
+        _edNotes = CellDefault(BuiltinExpenseButtons.EmployeeDeduction, "notes");
         _ = kind;
     }
 
@@ -457,6 +468,53 @@ public partial class OperatingExpenses
             RequestedInstallments = _inCanControl ? _adInstallments : 1,
             PostImmediately = false
         });
+    });
+
+    // ---------- يخصم من موظف ----------
+    private Guid? _edBranchId;
+    private Partner? _edSupplier;
+    private Employee? _edEmployee;
+    private Guid? _edAccountId;
+    private decimal _edAmount;
+    private string? _edNotes;
+    private IReadOnlyList<Employee> _edEmployees = Array.Empty<Employee>();
+
+    private async Task OnEdBranchChanged(Guid? branchId)
+    {
+        _edBranchId = branchId;
+        _edEmployees = await MasterData.EmployeeBranchOptionsAsync(Actor!,
+            branchId, timeManagedOnly: true);
+        _edEmployee = null;
+    }
+
+    private Task<IEnumerable<Employee>> SearchEdEmployees(string? search,
+        CancellationToken ct)
+    {
+        var text = search?.Trim() ?? "";
+        var items = string.IsNullOrEmpty(text)
+            ? _edEmployees
+            : _edEmployees.Where(e =>
+                    e.NameAr.Contains(text, StringComparison.OrdinalIgnoreCase)
+                    || (e.NameEn?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || e.Code.Contains(text, StringComparison.OrdinalIgnoreCase)).ToList();
+        return Task.FromResult<IEnumerable<Employee>>(items.Take(50).ToList());
+    }
+
+    private Task AddEmployeeDeductionInlineAsync() => SaveInlineAsync(async () =>
+    {
+        if (_edBranchId is null || _edSupplier is null || _edEmployee is null
+            || _edAccountId is null || _edAmount <= 0)
+        {
+            InlineError("validation.required_fields");
+            return;
+        }
+        await Expenses.CreateEmployeeDeductionAsync(Actor!,
+            new EmployeeDeductionExpenseInput
+            {
+                BranchId = _edBranchId.Value, SupplierId = _edSupplier.Id,
+                EmployeeId = _edEmployee.Id, AccountId = _edAccountId.Value,
+                Amount = _edAmount, Notes = _edNotes
+            });
     });
 
     // ---------- تحويل صنف إلى فرع آخر ----------

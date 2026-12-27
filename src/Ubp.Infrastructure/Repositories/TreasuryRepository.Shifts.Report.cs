@@ -727,6 +727,10 @@ public sealed partial class TreasuryRepository
                    -- وبعده اسم البند + الكمية + سعر الوحدة + اسم المورد.
                    concat_ws(' — ',
                        button_name.name,
+                       CASE WHEN o.employee_advance_id IS NOT NULL
+                            THEN CASE WHEN emp.is_senior_management AND NOT @canViewSenior
+                                      THEN 'موظف إدارة عليا' ELSE emp.name_ar END
+                            END,
                        NULLIF(NULLIF(TRIM(el.description), ''), button_name.name),
                        CASE WHEN NULLIF(TRIM(o.notes), '') IS NULL
                                  OR TRIM(o.notes) = button_name.name
@@ -742,15 +746,21 @@ public sealed partial class TreasuryRepository
             JOIN operating_expense_lines el ON el.expense_id = o.id
             LEFT JOIN expense_button_definitions btn ON btn.id = o.custom_button_id
             LEFT JOIN LATERAL (
-                SELECT COALESCE(NULLIF(TRIM(btn.name), ''),
+                SELECT CASE WHEN o.employee_advance_id IS NOT NULL
+                            THEN COALESCE(NULLIF(TRIM((SELECT custom_name
+                                             FROM builtin_expense_button_definitions
+                                             WHERE button_key = 'employee_deduction')), ''),
+                                          'يخصم من موظف')
+                            ELSE COALESCE(NULLIF(TRIM(btn.name), ''),
                                 NULLIF(TRIM((SELECT custom_name
                                              FROM builtin_expense_button_definitions
                                              WHERE button_key = 'expense')), ''),
-                                'مصروف تشغيلي جديد') AS name
+                                'مصروف تشغيلي جديد') END AS name
             ) button_name ON true
             LEFT JOIN treasuries t ON t.id = o.treasury_id
             LEFT JOIN items i ON i.id = el.item_id
             LEFT JOIN suppliers s ON s.id = o.supplier_id
+            LEFT JOIN employees emp ON emp.id = o.employee_id
             WHERE o.branch_id = @branchId AND o.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR o.created_at <= @until::timestamptz)
             ORDER BY o.doc_date, o.doc_no, el.line_no

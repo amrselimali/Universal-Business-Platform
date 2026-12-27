@@ -44,16 +44,17 @@ public static class BuiltinExpenseButtons
     public const string PurchaseReturn = "purchase_return";
     public const string DeferredPayment = "deferred_payment";
     public const string TreasuryTransfer = "treasury_transfer";
+    public const string EmployeeDeduction = "employee_deduction";
 
     public static readonly string[] Keys =
         { Expense, CashHandover, EmployeeAdvance, ItemTransfer, PurchaseReturn,
-          DeferredPayment, TreasuryTransfer };
+          DeferredPayment, TreasuryTransfer, EmployeeDeduction };
 
     /// <summary>الترتيب الحالي افتراضياً: الحالية أولاً ثم المخصصة من 100.</summary>
     public static int DefaultSortOrder(string button) => button switch
     {
         Expense => 10, CashHandover => 20, EmployeeAdvance => 30,
-        ItemTransfer => 40, PurchaseReturn => 50, DeferredPayment => 60, _ => 70
+        ItemTransfer => 40, PurchaseReturn => 50, DeferredPayment => 60, TreasuryTransfer => 70, _ => 80
     };
 
     public static string NameKey(string button) => button switch
@@ -64,7 +65,8 @@ public static class BuiltinExpenseButtons
         ItemTransfer => "expenses.item_transfer",
         PurchaseReturn => "expenses.purchase_return",
         DeferredPayment => "expenses.deferred_payment",
-        _ => "expenses.treasury_transfer"
+        TreasuryTransfer => "expenses.treasury_transfer",
+        _ => "expenses.employee_deduction"
     };
 
     public static IReadOnlyList<BuiltinCellCatalog> Cells(string button) => button switch
@@ -135,12 +137,21 @@ public static class BuiltinExpenseButtons
             new("notes", "common.notes", "text"),
             new("register", "expenses.register_payment", "button")
         },
-        _ => new BuiltinCellCatalog[]
+        TreasuryTransfer => new BuiltinCellCatalog[]
         {
             new("branch", "common.branch", "branch"),
             new("from_treasury", "expenses.from_treasury", "treasury"),
             new("to_treasury", "treasury.to_treasury", "treasury"),
             new("amount", "expenses.transfer_amount", "decimal"),
+            new("notes", "common.notes", "text")
+        },
+        _ => new BuiltinCellCatalog[]
+        {
+            new("branch", "common.branch", "branch"),
+            new("supplier", "expenses.supplier", "supplier"),
+            new("employee", "payroll.loans.employee", "employee"),
+            new("account", "expenses.account", "account"),
+            new("amount", "expenses.amount", "decimal"),
             new("notes", "common.notes", "text")
         }
     };

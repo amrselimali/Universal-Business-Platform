@@ -104,7 +104,8 @@ public sealed partial class TestDb
     public OperatingExpenseRepository OperatingExpensesRepo => new(Factory);
 
     public OperatingExpenseService OperatingExpenses() => new(
-        OperatingExpensesRepo, Settings(), Permissions(), new AuditService(AuditRepo), BuiltinButtons());
+        OperatingExpensesRepo, Settings(), Permissions(), new AuditService(AuditRepo), BuiltinButtons(),
+        AdvanceService());
 
     public ExpenseButtonService ExpenseButtons() => new(
         new ExpenseButtonRepository(Factory), OperatingExpenses(), Permissions(),
@@ -118,7 +119,8 @@ public sealed partial class TestDb
         new EmployeeAdvanceRepository(Factory), Permissions(),
         new AuditService(AuditRepo), new AccountingSettingsRepository(Factory),
         new PayrollConfigurationRepository(Factory),
-        appSettings: Settings(), builtin: BuiltinButtons());
+        appSettings: Settings(), builtin: BuiltinButtons(),
+        foundation: new PayrollFoundationRepository(Factory));
 
     public async Task<Guid> CreateTreasuryAsync(Guid userId, Guid branchId,
         string code, Guid accountId)

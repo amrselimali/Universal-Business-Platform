@@ -18,12 +18,15 @@ public sealed partial class OperatingExpenseService
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
     private readonly BuiltinExpenseButtonService? _builtin;
+    private readonly EmployeeAdvanceService? _advances;
 
     public OperatingExpenseService(IOperatingExpenseRepository expenses, ISettingsService settings,
         PermissionService permissions, AuditService audit,
-        BuiltinExpenseButtonService? builtin = null)
+        BuiltinExpenseButtonService? builtin = null,
+        EmployeeAdvanceService? advances = null)
     {
         _builtin = builtin;
+        _advances = advances;
         _expenses = expenses;
         _settings = settings;
         _permissions = permissions;
@@ -194,6 +197,8 @@ public sealed partial class OperatingExpenseService
 
         if (!existing.IsDraft)
             throw new ValidationAppException("validation.expense_not_draft");
+        if (existing.EmployeeAdvanceId is not null)
+            throw new ValidationAppException("validation.employee_deduction_linked");
 
         // مسودة زر مصروف مخصص تُعدَّل من حوار إضافة مصروف الذي لا يرسل
         // حساب الزر ولا الملاحظات: يبقيان كما هما، ولا يعود الحساب إلى
@@ -260,6 +265,8 @@ public sealed partial class OperatingExpenseService
         BranchScope.Ensure(actor, existing.BranchId);
         if (!existing.IsDraft)
             throw new ValidationAppException("validation.expense_not_draft");
+        if (existing.EmployeeAdvanceId is not null)
+            throw new ValidationAppException("validation.employee_deduction_linked");
 
         if (!await _expenses.DeleteAsync(id, ct)) throw new NotFoundAppException();
         await _audit.WriteAsync(actor, "operating_expenses", id.ToString(), "DELETE", existing,
