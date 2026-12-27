@@ -4,6 +4,7 @@
 @inject PayrollRunService PayrollRuns
 @inject IPayrollDraftPaymentsQuery PayrollPaymentPosting
 @inject PayrollRunCalculationService PayrollCalculation
+@inject PayrollCalculationAlertService PayrollAlerts
 @inject PayrollPostingService PayrollPosting
 @inject BranchService Branching
 @inject IPayrollConfigurationRepository PayrollConfiguration
@@ -221,7 +222,7 @@ else
 			}
 
 
-			@if (_issues.Count > 0)
+			@if (_issues.Count > 0 || _alerts.Count > 0)
 			{
 				<div class="d-flex align-center gap-2 mt-4">
 					<MudText Typo="Typo.subtitle2">ملاحظات الدورة (@_issues.Count)</MudText>
@@ -229,7 +230,7 @@ else
 					              Variant="Variant.Outlined" Margin="Margin.Dense"
 					              Label="سبب التجاوز" Style="max-width:220px" />
 				</div>
-				<PayrollRunIssuesTable Issues="_issues" OnComment="CommentIssueAsync"
+				<PayrollRunIssuesTable Issues="_issues" Alerts="_alerts" OnComment="CommentIssueAsync"
 				                      OnApprove="ApproveIssueAsync" OnOverride="OverrideIssueAsync" />
 			}
 			@if (_stats is { Total: > 0 })

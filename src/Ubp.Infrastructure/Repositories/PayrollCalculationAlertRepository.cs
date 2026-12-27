@@ -21,6 +21,14 @@ public interface IPayrollCalculationAlertRepository
     Task<IReadOnlyList<PayrollCalculationAlert>> ListEnabledForBranchesAsync(
         IReadOnlyCollection<Guid> branchIds, CancellationToken ct = default);
 
+    /// <summary>
+    /// المفعّلة الظاهرة لدورة بعينها — لتاب «تنبيهاتي»: فروع الدورة هي
+    /// فرعها المحدد وفروع موظفيها المسجلين فيها، فتنبيه الشركة يظهر
+    /// دائماً وتنبيه الفرع فقط لو فرعه ضمنها، بترتيب العرض.
+    /// </summary>
+    Task<IReadOnlyList<PayrollCalculationAlert>> ListEnabledForRunAsync(
+        Guid runId, CancellationToken ct = default);
+
     Task<Guid> SaveAsync(PayrollCalculationAlert alert, Guid? userId,
         CancellationToken ct = default);
     Task DeleteAsync(Guid id, CancellationToken ct = default);
@@ -64,6 +72,26 @@ public sealed class PayrollCalculationAlertRepository
                  ORDER BY a.sort_order, a.created_at
                 """,
                 new { branchIds = branchIds.ToArray() },
+                cancellationToken: ct))).ToList();
+    }
+
+    public async Task<IReadOnlyList<PayrollCalculationAlert>>
+        ListEnabledForRunAsync(Guid runId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        return (await connection.QueryAsync<PayrollCalculationAlert>(
+            new CommandDefinition(
+                SelectSql + """
+                 WHERE a.is_enabled
+                   AND (a.branch_id IS NULL OR a.branch_id IN (
+                       SELECT branch_id FROM payroll_runs
+                        WHERE id = @runId AND branch_id IS NOT NULL
+                       UNION
+                       SELECT branch_id FROM payroll_run_employees
+                        WHERE run_id = @runId AND branch_id IS NOT NULL))
+                 ORDER BY a.sort_order, a.created_at
+                """,
+                new { runId },
                 cancellationToken: ct))).ToList();
     }
 

@@ -38,6 +38,8 @@ public partial class Runs
 	private string? _overrideReason;
 	private IReadOnlyList<PayrollPayment> _payments = Array.Empty<PayrollPayment>();
 	private IReadOnlyList<PayrollRunIssue> _issues = Array.Empty<PayrollRunIssue>();
+	/// <summary>تنبيهات «تنبيهاتي» المفعّلة الظاهرة للدورة المختارة بفروعها (0364).</summary>
+	private IReadOnlyList<PayrollCalculationAlert> _alerts = Array.Empty<PayrollCalculationAlert>();
 	private PayrollRunEmployeeStats? _stats;
 	private IReadOnlyList<PayrollRunEmployeeState> _runEmployees = Array.Empty<PayrollRunEmployeeState>();
 	private bool _calculating;
@@ -223,6 +225,7 @@ public partial class Runs
 		_results = await PayrollRuns.ListResultsAsync(run.Id);
 		_hiddenTotals = await PayrollRuns.GetRegisterHiddenTotalsAsync(run.Id);
 		_issues = await PayrollRuns.ListIssuesAsync(run.Id);
+		_alerts = await PayrollAlerts.ListEnabledForRunAsync(run.Id);
 		_stats = await PayrollRuns.GetRunEmployeeStatsAsync(run.Id);
 		_runEmployees = await PayrollRuns.ListRunEmployeesAsync(run.Id);
 		_payments = await PayrollRuns.ListPaymentsAsync(run.Id);

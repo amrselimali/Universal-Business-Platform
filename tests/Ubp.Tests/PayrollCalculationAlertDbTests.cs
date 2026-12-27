@@ -83,4 +83,65 @@ public sealed class PayrollCalculationAlertDbTests : IClassFixture<TestDb>
         Assert.DoesNotContain(await service.ListAsync(),
             a => a.Id == disabledId);
     }
+
+    /// <summary>
+    /// تاب «تنبيهاتي»: دورة بفرعين (فرعها وفرع موظف فيها) ترى تنبيه
+    /// الشركة وتنبيهي الفرعين بالترتيب، ولا ترى فرعاً خارجها ولا
+    /// المعطّل؛ وبعد تعطيل تنبيه وإعادة القراءة كما عند إعادة
+    /// الاحتساب يختفي وحده.
+    /// </summary>
+    [Fact]
+    public async Task Run_alerts_cover_run_branches_only()
+    {
+        var actor = await _db.AdminActorAsync();
+        var service = Service();
+        await using var connection = await _db.Factory.OpenAsync();
+        var branches = (await connection.QueryAsync<Guid>(
+            "SELECT id FROM branches ORDER BY code LIMIT 3")).ToList();
+        while (branches.Count < 3)
+            branches.Add(await connection.ExecuteScalarAsync<Guid>(
+                "INSERT INTO branches (code, name_ar) VALUES " +
+                $"('ALERT-{branches.Count}', 'فرع تنبيهات') RETURNING id"));
+        var (branchA, branchB, branchC) = (branches[0], branches[1], branches[2]);
+
+        var companyId = await service.SaveAsync(new PayrollCalculationAlert
+        { Message = "شركة الدورة", IsEnabled = true, SortOrder = 3 }, actor);
+        var aId = await service.SaveAsync(new PayrollCalculationAlert
+        { Message = "فرع الدورة", BranchId = branchA, IsEnabled = true, SortOrder = 1 }, actor);
+        var bId = await service.SaveAsync(new PayrollCalculationAlert
+        { Message = "فرع موظف الدورة", BranchId = branchB, IsEnabled = true, SortOrder = 2 }, actor);
+        await service.SaveAsync(new PayrollCalculationAlert
+        { Message = "فرع خارج الدورة", BranchId = branchC, IsEnabled = true, SortOrder = 0 }, actor);
+        await service.SaveAsync(new PayrollCalculationAlert
+        { Message = "معطّل الدورة", BranchId = branchA, IsEnabled = false, SortOrder = 0 }, actor);
+
+        var runId = Guid.CreateVersion7();
+        var employeeId = Guid.CreateVersion7();
+        var day = new DateOnly(2026, 12, 1);
+        await connection.ExecuteAsync(
+            "INSERT INTO employees (id, code, name_ar) " +
+            "VALUES (@employeeId, 'ALERT-E-1', 'موظف تنبيهات')",
+            new { employeeId });
+        await connection.ExecuteAsync("""
+            INSERT INTO payroll_runs (id, status, branch_id, salary_from,
+                salary_to, variables_from, variables_to)
+            VALUES (@runId, 'calculated', @branchA, @day, @day, @day, @day)
+            """, new { runId, branchA, day });
+        await connection.ExecuteAsync("""
+            INSERT INTO payroll_run_employees (run_id, employee_id, branch_id)
+            VALUES (@runId, @employeeId, @branchB)
+            """, new { runId, employeeId, branchB });
+
+        var shown = await service.ListEnabledForRunAsync(runId);
+        Assert.Equal(new[] { aId, bId, companyId },
+            shown.Select(a => a.Id).ToArray());
+
+        // تعطيل ثم إعادة قراءة (إعادة احتساب): يختفي المعطّل وحده.
+        var bAlert = (await service.ListAsync()).Single(a => a.Id == bId);
+        bAlert.IsEnabled = false;
+        await service.SaveAsync(bAlert, actor);
+        var afterRecalc = await service.ListEnabledForRunAsync(runId);
+        Assert.Equal(new[] { aId, companyId },
+            afterRecalc.Select(a => a.Id).ToArray());
+    }
 }

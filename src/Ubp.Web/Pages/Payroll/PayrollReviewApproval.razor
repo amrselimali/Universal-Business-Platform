@@ -3,6 +3,7 @@
 @inherits SecurePageBase
 @inject PayrollRunService PayrollRuns
 @inject PayrollRunCalculationService PayrollCalculation
+@inject PayrollCalculationAlertService PayrollAlerts
 
 <PageTitle>مراجعة واعتماد المرتبات</PageTitle>
 @if (Denied) { <ForbiddenView /> }
@@ -64,7 +65,7 @@ else
 			<MudTextField @bind-Value="_overrideReason" Label="سبب التجاوز (إلزامي)" Variant="Variant.Outlined"
 						  Class="mb-3" />
 
-			<PayrollRunIssuesTable Issues="_issues" OnOverride="OverrideAsync" />
+			<PayrollRunIssuesTable Issues="_issues" Alerts="_alerts" OnOverride="OverrideAsync" />
 		</MudPaper>
 	}
 }
@@ -73,6 +74,7 @@ else
 	private sealed record Row(PayrollRun Run, PayrollRunTotals Totals);
 	private IReadOnlyList<Row> _rows = Array.Empty<Row>();
 	private IReadOnlyList<PayrollRunIssue> _issues = Array.Empty<PayrollRunIssue>();
+	private IReadOnlyList<PayrollCalculationAlert> _alerts = Array.Empty<PayrollCalculationAlert>();
 	private string _overrideReason = "";
 	private PayrollRun? _selected;
 	private bool _recalculating;
@@ -99,6 +101,7 @@ else
 	{
 		_selected = run;
 		_issues = await PayrollRuns.ListIssuesAsync(run.Id);
+		_alerts = await PayrollAlerts.ListEnabledForRunAsync(run.Id);
 	}
 
 	private async Task TransitionAsync(string target)
@@ -129,6 +132,7 @@ else
 				$"ui-{DateTime.UtcNow:yyyyMMddHHmmss}", Actor);
 			_selected = await PayrollRuns.GetAsync(_selected.Id);
 			_issues = await PayrollRuns.ListIssuesAsync(_selected!.Id);
+			_alerts = await PayrollAlerts.ListEnabledForRunAsync(_selected.Id);
 			await OnLoadAsync();
 			Snackbar.Add($"تمت إعادة حساب الدورة لـ {summary.CalculatedCount} موظف " +
 				$"({summary.Status}).", Severity.Success);

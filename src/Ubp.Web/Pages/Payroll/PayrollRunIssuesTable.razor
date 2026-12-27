@@ -3,8 +3,9 @@
 
 @* ملاحظات دورة المرتبات (0311): تاب لكل نوع نشاط باسم عربي مقروء، وإحصاء
    (إجمالي/مفتوح/مغلق) في عنوان كل تاب وفي سطر التاب النشط. الملاحظة مغلقة
-   بموافقة أو تجاوز، ولكل ملاحظة تعليق حر. *@
-@if (Issues.Count == 0)
+   بموافقة أو تجاوز، ولكل ملاحظة تعليق حر. وتاب «تنبيهاتي» مستقل للتنبيهات
+   النصية المفعّلة (0364): للعرض فقط، لا يمنع الاحتساب ولا يغيّر أرقامه. *@
+@if (Issues.Count == 0 && Alerts.Count == 0)
 {
 	<MudText Class="pa-4">@T.T("payroll.issue.none")</MudText>
 }
@@ -59,12 +60,33 @@ else
 				</MudTable>
 			</MudTabPanel>
 		}
+		@if (Alerts.Count > 0)
+		{
+			<MudTabPanel Text="@($"{T.T("payroll.alerts.my_alerts")} ({Alerts.Count})")">
+				<MudTable Items="Alerts" Dense="true" Hover="true">
+					<HeaderContent>
+						<MudTh>@T.T("payroll.alerts.message")</MudTh>
+						<MudTh Style="width:220px">@T.T("payroll.alerts.branch")</MudTh>
+					</HeaderContent>
+					<RowTemplate>
+						<MudTd>@context.Message</MudTd>
+						<MudTd>@(context.BranchId is null
+							? T.T("payroll.alerts.whole_company")
+							: T.Language == "en" ? context.BranchNameEn : context.BranchNameAr)</MudTd>
+					</RowTemplate>
+				</MudTable>
+			</MudTabPanel>
+		}
 	</MudTabs>
 }
 
 @code {
 	[Parameter] public IReadOnlyList<PayrollRunIssue> Issues { get; set; } =
 		Array.Empty<PayrollRunIssue>();
+	/// <summary>تنبيهات «تنبيهاتي» النصية المفعّلة الظاهرة لهذه الدورة
+	/// بفروعها (0364) — عرض فقط بلا تعليق أو موافقة أو تجاوز.</summary>
+	[Parameter] public IReadOnlyList<PayrollCalculationAlert> Alerts { get; set; } =
+		Array.Empty<PayrollCalculationAlert>();
 	/// <summary>تعليق حر على الملاحظة (يُحفظ عند الخروج من الخانة).</summary>
 	[Parameter] public EventCallback<(Guid IssueId, string? Comment)> OnComment { get; set; }
 	/// <summary>موافقة على الملاحظة أو إلغاؤها.</summary>

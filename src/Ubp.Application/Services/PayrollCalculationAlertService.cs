@@ -44,6 +44,14 @@ public sealed class PayrollCalculationAlertService
             CancellationToken ct = default) =>
         _repo.ListEnabledForBranchesAsync(branchIds, ct);
 
+    /// <summary>
+    /// المفعّلة الظاهرة لدورة بعينها بفروعها — تاب «تنبيهاتي» في
+    /// ملاحظات الدورة عند كل احتساب وإعادة احتساب.
+    /// </summary>
+    public Task<IReadOnlyList<PayrollCalculationAlert>>
+        ListEnabledForRunAsync(Guid runId, CancellationToken ct = default) =>
+        _repo.ListEnabledForRunAsync(runId, ct);
+
     public async Task<Guid> SaveAsync(PayrollCalculationAlert alert,
         ActorContext actor, CancellationToken ct = default)
     {
