@@ -66,6 +66,32 @@ public partial class Loans
         if (!(await dialog.Result).Canceled) await SearchAsync();
     }
 
+    /// <summary>فك ربط تسوية «ضمن المرتب» بسطر تسجيل مربوط بلا سلفة (تسوية
+    /// عدّاد مثلًا): يعود المبلغ متبقيًا على السطر لتسويته نقدًا أو على حساب،
+    /// ويلزم إعادة حساب الدورة حتى يخرج الخصم منها.</summary>
+    private async Task CancelPostingPayrollSettlementAsync(EmployeeAdvancePosting posting)
+    {
+        if (posting.PendingPayrollSettlementId is not { } settlementId) return;
+        var confirmed = await Dialogs.ShowMessageBoxAsync(
+            T.T("payroll.loans.cancel_payroll_settlement"),
+            T.T("payroll.loans.cancel_posting_payroll_settlement_confirm"),
+            yesText: T.T("payroll.loans.cancel_payroll_settlement"),
+            cancelText: T.T("common.cancel"));
+        if (confirmed != true) return;
+        await RunAsync(async () =>
+        {
+            _busy = true;
+            try
+            {
+                await AdvancesService.CancelPayrollSettlementAsync(Actor!, settlementId);
+                Snackbar.Add(T.T("payroll.loans.cancel_posting_payroll_settlement_done"),
+                    Severity.Success);
+                await SearchAsync();
+            }
+            finally { _busy = false; }
+        });
+    }
+
     private async Task PlanAsync(EmployeeAdvanceRow row)
     {
         var dialog = await Dialogs.ShowAsync<AdvancePlanDialog>(T.T("payroll.loans.plan"),

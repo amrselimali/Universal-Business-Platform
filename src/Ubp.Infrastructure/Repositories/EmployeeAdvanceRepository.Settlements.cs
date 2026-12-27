@@ -205,7 +205,16 @@ public sealed partial class EmployeeAdvanceRepository
                            LEFT JOIN journal_entries je2 ON je2.id = s2.journal_entry_id
                            WHERE s2.source_line_id = l.id AND s2.method = 'payroll'
                              AND (s2.journal_entry_id IS NULL OR je2.status = 'draft'))
-                       AS PendingPayroll
+                       AS PendingPayroll,
+                   (SELECT s3.id FROM employee_advance_settlements s3
+                    LEFT JOIN payroll_runs pr3 ON pr3.id = s3.payroll_run_id
+                    WHERE s3.source_line_id = l.id AND s3.method = 'payroll'
+                      AND s3.payroll_run_id IS NOT NULL
+                      AND s3.journal_entry_id IS NULL
+                      AND COALESCE(pr3.status, '') NOT IN
+                          ('posted', 'partially_paid', 'paid', 'closed')
+                    ORDER BY s3.created_at, s3.id LIMIT 1)
+                       AS PendingPayrollSettlementId
             FROM journal_entry_lines l
             JOIN journal_entries je ON je.id = l.entry_id
             JOIN branches b ON b.id = je.branch_id

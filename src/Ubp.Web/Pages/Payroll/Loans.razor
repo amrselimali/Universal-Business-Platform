@@ -284,6 +284,14 @@ else
                         </MudChip>
                     </MudTd>
                     <MudTd>
+                        @if (Can(ActionCodes.Create)
+                             && context.PendingPayrollSettlementId is not null)
+                        {
+                            <MudButton Size="Size.Small" Color="Color.Error" Variant="Variant.Text"
+                                       Disabled="_busy"
+                                       OnClick="@(() => CancelPostingPayrollSettlementAsync(context))">
+                                @T.T("payroll.loans.cancel_payroll_settlement")</MudButton>
+                        }
                         @if (Can(ActionCodes.Create) && Remaining(context) > 0)
                         {
                             <MudButton Size="Size.Small" Color="Color.Primary" Variant="Variant.Text"

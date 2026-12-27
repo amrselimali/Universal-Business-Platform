@@ -149,6 +149,9 @@ public sealed class EmployeeAdvancePosting
     public decimal SettledAmount { get; set; }
     /// <summary>تسوية «ضمن المرتب» مرتبطة بدورة مرتبات وقيدها لم يُرحَّل بعد — 0235.</summary>
     public bool PendingPayroll { get; set; }
+    /// <summary>أقدم تسوية «ضمن المرتب» على السطر قابلة للإلغاء: دورتها غير
+    /// مرحّلة وبلا قيد مرتبط — لزر «إلغاء تسوية المرتب» على السطر نفسه.</summary>
+    public Guid? PendingPayrollSettlementId { get; set; }
 }
 
 /// <summary>ط·ظ„ط¨ طھط³ظˆظٹط© ط³ظ„ظپط© ط£ظˆ طھط³ط¬ظٹظ„ ظ…ظˆط¸ظپ (ظ†ظ‚ط¯ظ‹ط§/ط¹ظ„ظ‰ ط­ط³ط§ط¨/ط¶ظ…ظ† ط§ظ„ظ…ط±طھط¨) â€” 0226.</summary>

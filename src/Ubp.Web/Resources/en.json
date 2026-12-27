@@ -2798,6 +2798,8 @@
   "payroll.loans.cancel_payroll_settlement": "Cancel payroll settlement",
   "payroll.loans.cancel_payroll_settlement_confirm": "This settlement deduction will be removed from the unposted payroll run and the amount becomes outstanding on the advance again, to settle in cash or to an account. Recalculate the run after the replacement settlement so the deduction leaves it. Confirm?",
   "payroll.loans.cancel_payroll_settlement_done": "Payroll settlement cancelled; the amount is outstanding on the advance again",
+  "payroll.loans.cancel_posting_payroll_settlement_confirm": "This settlement deduction will be removed from the unposted payroll run and the amount becomes outstanding on the line again, to settle in cash or to an account. Recalculate the run after the replacement settlement so the deduction leaves it. Confirm?",
+  "payroll.loans.cancel_posting_payroll_settlement_done": "Payroll settlement cancelled; the amount is outstanding on the line again",
   "payroll.loans.plan": "Installments plan",
   "payroll.loans.movements": "Movements",
   "payroll.loans.status_open": "Not settled",

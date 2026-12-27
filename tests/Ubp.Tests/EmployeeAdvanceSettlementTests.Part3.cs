@@ -1,6 +1,7 @@
 using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
+using Ubp.Core.Security;
 using Ubp.Infrastructure.Repositories;
 using Xunit;
 
@@ -157,5 +158,77 @@ public sealed partial class EmployeeAdvanceSettlementTests
         }
         await Assert.ThrowsAsync<Ubp.Core.Results.ValidationAppException>(
             () => repo.CancelPayrollSettlementAsync(postedSettlementId, actor.UserId));
+    }
+
+    /// <summary>
+    /// حالة صاحب المشروع: سطر تسجيل مربوط بلا سلفة (تسوية عدّاد 68.27 على
+    /// حساب جزاءات العاملين) سُوّي «ضمن المرتب» فصار المتبقي صفرًا بانتظار
+    /// ترحيل المرتب؛ السطر يعرض تسويته القابلة للإلغاء، وإلغاؤها يعيد
+    /// المبلغ متبقيًا على السطر نفسه.
+    /// </summary>
+    [Fact]
+    public async Task Linked_posting_payroll_settlement_can_be_cancelled_from_the_line()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor,
+            PostingKeys.EmployeePenaltyRevenue, chart["4100"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor,
+            PostingKeys.EmployeePenalties, chart["5200"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor,
+            PostingKeys.PayrollDeductionsPayable, chart["2210"].Id);
+        var branch = await _db.CreateBranchAsync("ADS-S11", "فرع تسوية العداد");
+        var employeeId = await CreateEmployeeAsync(actor.UserId, branch, "ADS-E11",
+            "هبة فرجينيا", chart["5410"].Id);
+        var repo = new EmployeeAdvanceRepository(_db.Factory);
+
+        var penalty = await repo.CreatePenaltyAsync(new EmployeePenaltyInput
+        {
+            BranchId = branch, EmployeeId = employeeId, Amount = 68.27m,
+            DocDate = new DateTime(2026, 12, 23), Notes = "تسوية عداد 2"
+        }, actor.UserId);
+        var filter = new EmployeeAdvanceFilter { BranchId = branch, EmployeeId = employeeId };
+        var posting = Assert.Single(await repo.ListLinkedPostingsAsync(filter));
+        Assert.Equal(68.27m, posting.Debit - posting.Credit);
+        Assert.Null(posting.PendingPayrollSettlementId);
+
+        var runId = Guid.CreateVersion7();
+        var itemId = Guid.CreateVersion7();
+        await using (var c = new NpgsqlConnection(TestDb.AdminConnection))
+        {
+            await c.OpenAsync();
+            await c.ExecuteAsync("""
+                INSERT INTO payroll_runs
+                    (id, status, salary_from, salary_to, variables_from, variables_to)
+                VALUES (@id, 'calculated', '2026-12-01', '2026-12-31',
+                        '2026-11-24', '2026-12-23')
+                """, new { id = runId });
+            await c.ExecuteAsync("""
+                INSERT INTO payroll_items (id, code, name_ar, category_code, nature, account_id)
+                VALUES (@id, 'ADS-DED-11', 'جزاءات العاملين', 'deduction', 'deduction', @account)
+                """, new { id = itemId, account = chart["2210"].Id });
+        }
+
+        var settlement = await repo.SettleAsync(new EmployeeAdvanceSettlementInput
+        {
+            SourceLineId = posting.LineId, EmployeeId = employeeId, Amount = 68.27m,
+            Method = EmployeeAdvanceSettlementMethods.Payroll,
+            PayrollRunId = runId, PayrollItemId = itemId,
+            SettleDate = new DateTime(2026, 12, 23)
+        }, actor.UserId);
+        Assert.Null(settlement.JournalEntryId);
+
+        var pending = Assert.Single(await repo.ListLinkedPostingsAsync(filter));
+        Assert.True(pending.PendingPayroll);
+        Assert.Equal(68.27m, pending.SettledAmount);
+        Assert.Equal(settlement.Id, pending.PendingPayrollSettlementId);
+
+        await repo.CancelPayrollSettlementAsync(pending.PendingPayrollSettlementId!.Value,
+            actor.UserId);
+        var reopened = Assert.Single(await repo.ListLinkedPostingsAsync(filter));
+        Assert.False(reopened.PendingPayroll);
+        Assert.Equal(0m, reopened.SettledAmount);
+        Assert.Equal(68.27m, reopened.Debit - reopened.Credit - reopened.SettledAmount);
+        Assert.Null(reopened.PendingPayrollSettlementId);
     }
 }
