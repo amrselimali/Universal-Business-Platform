@@ -80,6 +80,11 @@
                         @foreach (var run in _payrollRuns)
                         {
                             <MudSelectItem T="Guid?" Value="@((Guid?)run.Id)">
+                                @if (!string.IsNullOrWhiteSpace(run.BranchName))
+                                {
+                                    @run.BranchName
+                                    @: —
+                                }
                                 @run.SalaryFrom.ToString("yyyy-MM-dd") —
                                 @run.SalaryTo.ToString("yyyy-MM-dd") — @run.Status
                             </MudSelectItem>
