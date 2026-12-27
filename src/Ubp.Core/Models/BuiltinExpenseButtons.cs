@@ -137,6 +137,7 @@ public static class BuiltinExpenseButtons
         },
         _ => new BuiltinCellCatalog[]
         {
+            new("branch", "common.branch", "branch"),
             new("from_treasury", "expenses.from_treasury", "treasury"),
             new("to_treasury", "treasury.to_treasury", "treasury"),
             new("amount", "expenses.transfer_amount", "decimal"),

@@ -267,6 +267,10 @@ public sealed partial class TreasuryService
         {
             await _builtin.EnsureShownAsync(actor,
                 BuiltinExpenseButtons.TreasuryTransfer, ct);
+            input.BranchId = await _builtin.ResolveGuidAsync(actor,
+                BuiltinExpenseButtons.TreasuryTransfer, "branch",
+                input.BranchId, ct) ?? input.BranchId;
+            BranchScope.Ensure(actor, input.BranchId);
             input.FromTreasuryId = await _builtin.ResolveGuidAsync(actor,
                 BuiltinExpenseButtons.TreasuryTransfer, "from_treasury",
                 input.FromTreasuryId, ct) ?? input.FromTreasuryId;

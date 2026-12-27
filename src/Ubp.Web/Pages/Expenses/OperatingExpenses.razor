@@ -342,6 +342,17 @@ else
             else if (_inlineKind == InlineKind.TreasuryTransfer)
             {
                 <div class="ubp-toolbar ubp-custom-expense-row">
+                    @if (CellVisible(BuiltinExpenseButtons.TreasuryTransfer, "branch"))
+                    {
+                        <MudSelect T="Guid?" Value="_ttBranchId" Label="@CellTitle(BuiltinExpenseButtons.TreasuryTransfer, "branch")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense"
+                                   ToStringFunc="@BranchLabel" ValueChanged="OnTtBranchChanged">
+                            @foreach (var branch in _branches)
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
                     @if (CellVisible(BuiltinExpenseButtons.TreasuryTransfer, "from_treasury"))
                     {
                         <MudSelect T="Guid" @bind-Value="_ttFromId" Label="@CellTitle(BuiltinExpenseButtons.TreasuryTransfer, "from_treasury")"

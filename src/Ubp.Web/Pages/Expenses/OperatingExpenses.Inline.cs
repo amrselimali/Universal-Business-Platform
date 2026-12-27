@@ -115,6 +115,8 @@ public partial class OperatingExpenses
         _inCanControl = await PermissionsApi.HasAsync(Actor!,
             ScreenCodes.OperatingExpenses, ActionCodes.AdvanceSourceControl);
         ResetInline(kind);
+        if (kind == InlineKind.TreasuryTransfer)
+            await LoadTtTreasuriesAsync(_ttBranchId);
         if (kind == InlineKind.Deferred) await LoadDeferredOptionsAsync();
     });
 
@@ -183,6 +185,11 @@ public partial class OperatingExpenses
                             "treasury")
                         ?? _inTreasuries.FirstOrDefault()?.Id;
         _dpNotes = CellDefault(BuiltinExpenseButtons.DeferredPayment, "notes");
+        var ttDefaultBranch = CellDefaultGuid(
+            BuiltinExpenseButtons.TreasuryTransfer, "branch");
+        _ttBranchId = ttDefaultBranch is { } ttBranch
+                      && _branches.Any(b => b.Id == ttBranch)
+            ? ttBranch : branchId;
         _ttFromId = CellDefaultGuid(BuiltinExpenseButtons.TreasuryTransfer, "from_treasury")
                     ?? _inTreasuries.FirstOrDefault()?.Id ?? Guid.Empty;
         _ttToId = CellDefaultGuid(BuiltinExpenseButtons.TreasuryTransfer, "to_treasury")
@@ -203,6 +210,8 @@ public partial class OperatingExpenses
             await save();
             await LoadRowsAsync();
             ResetInline(_inlineKind);
+            if (_inlineKind == InlineKind.TreasuryTransfer)
+                await LoadTtTreasuriesAsync(_ttBranchId);
             ShowSuccess("expenses.saved");
         }
         catch (AppException ex)
@@ -335,14 +344,41 @@ public partial class OperatingExpenses
     });
 
     // ---------- تحويل بين الخزائن ----------
+    private Guid? _ttBranchId;
     private Guid _ttFromId;
     private Guid _ttToId;
     private decimal _ttAmount;
     private string? _ttNotes;
 
+    /// <summary>خزائن فرع خلية التحويل: تغيير الفرع يعيد تحميل قائمتي
+    /// المصدر والمستلمة من فرعه، ويبقي الاختيار إن ظل ضمنها.</summary>
+    private async Task LoadTtTreasuriesAsync(Guid? branchId)
+    {
+        _inTreasuries = await Lookup.TreasuriesAsync(Actor!, branchId);
+        if (_inTreasuries.All(t => t.Id != _ttFromId))
+            _ttFromId = _inTreasuries.FirstOrDefault(t => t.Id ==
+                            CellDefaultGuid(BuiltinExpenseButtons.TreasuryTransfer,
+                                "from_treasury"))?.Id
+                        ?? _inTreasuries.FirstOrDefault()?.Id ?? Guid.Empty;
+        if (_inTreasuries.All(t => t.Id != _ttToId) || _ttToId == _ttFromId)
+            _ttToId = _inTreasuries.FirstOrDefault(t => t.Id != _ttFromId && t.Id ==
+                            CellDefaultGuid(BuiltinExpenseButtons.TreasuryTransfer,
+                                "to_treasury"))?.Id
+                      ?? _inTreasuries.FirstOrDefault(t => t.Id != _ttFromId)?.Id
+                      ?? Guid.Empty;
+    }
+
+    private async Task OnTtBranchChanged(Guid? branchId)
+    {
+        _ttBranchId = branchId;
+        await LoadTtTreasuriesAsync(branchId);
+    }
+
     private Task AddTreasuryTransferInlineAsync() => SaveInlineAsync(async () =>
     {
-        if (ScreenBranchId is not { } branchId || _ttFromId == Guid.Empty
+        if ((_ttBranchId ?? ScreenBranchId) is not { } branchId
+            || _branches.All(b => b.Id != branchId)
+            || _ttFromId == Guid.Empty
             || _ttToId == Guid.Empty || _ttFromId == _ttToId || _ttAmount <= 0)
         {
             InlineError("validation.required_fields");
