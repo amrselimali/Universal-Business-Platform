@@ -1,0 +1,93 @@
+@inject PayrollCalculationAlertService Alerts
+@inject BranchService Branching
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mb-4">
+	<MudText Typo="Typo.h6" Class="mb-2">@T.T("payroll.alerts.title")</MudText>
+	<MudText Typo="Typo.body2" Class="mb-3">@T.T("payroll.alerts.hint")</MudText>
+
+	@if (CanEdit)
+	{
+		<div class="d-flex gap-2 mb-3 flex-wrap">
+			<MudTextField T="string" @bind-Value="_new.Message" Immediate="true"
+			              Label="@T.T("payroll.alerts.message")"
+			              Variant="Variant.Outlined" Margin="Margin.Dense"
+			              Style="flex:1 1 320px" />
+			<MudSelect T="Guid?" @bind-Value="_new.BranchId" Clearable="true"
+			           Label="@T.T("payroll.alerts.branch")"
+			           Variant="Variant.Outlined" Margin="Margin.Dense"
+			           Style="flex:0 1 220px">
+				<MudSelectItem T="Guid?" Value="@((Guid?)null)">
+					@T.T("payroll.alerts.whole_company")</MudSelectItem>
+				@foreach (var branch in _branches)
+				{
+					<MudSelectItem T="Guid?" Value="@branch.Id">
+						@(T.IsRtl ? branch.NameAr : branch.NameEn ?? branch.NameAr)
+					</MudSelectItem>
+				}
+			</MudSelect>
+			<MudNumericField T="int" @bind-Value="_new.SortOrder"
+			                 Label="@T.T("payroll.alerts.sort_order")"
+			                 Variant="Variant.Outlined" Margin="Margin.Dense"
+			                 Style="flex:0 1 110px" />
+			<MudCheckBox @bind-Value="_new.IsEnabled"
+			             Label="@T.T("payroll.alerts.enabled")" />
+			<MudButton Color="Color.Primary" Variant="Variant.Filled"
+			           Disabled="_busy" OnClick="AddAsync">
+				@T.T("common.add")</MudButton>
+		</div>
+	}
+
+	<MudTable Items="_alerts" Dense="true" Hover="true">
+		<HeaderContent>
+			<MudTh>@T.T("payroll.alerts.message")</MudTh>
+			<MudTh>@T.T("payroll.alerts.branch")</MudTh>
+			<MudTh>@T.T("payroll.alerts.enabled")</MudTh>
+			<MudTh>@T.T("payroll.alerts.sort_order")</MudTh>
+			<MudTh></MudTh>
+		</HeaderContent>
+		<RowTemplate>
+			<MudTd>
+				<MudTextField T="string" @bind-Value="context.Message"
+				              Immediate="true" Disabled="!CanEdit"
+				              Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudTd>
+			<MudTd>
+				<MudSelect T="Guid?" @bind-Value="context.BranchId" Clearable="true"
+				           Disabled="!CanEdit"
+				           Variant="Variant.Outlined" Margin="Margin.Dense">
+					<MudSelectItem T="Guid?" Value="@((Guid?)null)">
+						@T.T("payroll.alerts.whole_company")</MudSelectItem>
+					@foreach (var branch in _branches)
+					{
+						<MudSelectItem T="Guid?" Value="@branch.Id">
+							@(T.IsRtl ? branch.NameAr : branch.NameEn ?? branch.NameAr)
+						</MudSelectItem>
+					}
+				</MudSelect>
+			</MudTd>
+			<MudTd><MudCheckBox @bind-Value="context.IsEnabled" Disabled="!CanEdit" /></MudTd>
+			<MudTd>
+				<MudNumericField T="int" @bind-Value="context.SortOrder"
+				                 Disabled="!CanEdit"
+				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudTd>
+			<MudTd>
+				@if (CanEdit)
+				{
+					<MudButton Size="Size.Small" Color="Color.Primary"
+					           Variant="Variant.Outlined" Disabled="_busy"
+					           OnClick="@(() => SaveAsync(context))">
+						@T.T("common.save")</MudButton>
+					<MudButton Size="Size.Small" Color="Color.Error"
+					           Variant="Variant.Outlined" Disabled="_busy"
+					           OnClick="@(() => DeleteAsync(context))">
+						@T.T("common.delete")</MudButton>
+				}
+			</MudTd>
+		</RowTemplate>
+		<NoRecordsContent>
+			<MudText Typo="Typo.body2">@T.T("payroll.alerts.empty")</MudText>
+		</NoRecordsContent>
+	</MudTable>
+</MudPaper>

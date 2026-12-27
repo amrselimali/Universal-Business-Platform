@@ -81,6 +81,7 @@ public static partial class AuditLabels
             ["payment_terms"] = ("شروط الدفع", "Payment Terms"),
             ["payroll_annual_tax_settlement"] = ("التسوية الضريبية السنوية للمرتبات", "Payroll Annual Tax Settlement"),
             ["payroll_branch_admin_rates"] = ("نسب إدارة الفروع بالمرتبات", "Payroll Branch Admin Rates"),
+            ["payroll_calculation_alerts"] = ("تنبيهات احتساب المرتبات", "Payroll Calculation Alerts"),
             ["payroll_cash_denominations"] = ("فئات نقدية المرتبات", "Payroll Cash Denominations"),
             ["payroll_check_rules"] = ("فحوصات المرتبات", "Payroll Check Rules"),
             ["payroll_commission_category_rules"] = ("قواعد عمولات التصنيفات", "Payroll Commission Category Rules"),

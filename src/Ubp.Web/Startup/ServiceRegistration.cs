@@ -183,6 +183,7 @@ public static partial class ServiceRegistration
         services.AddScoped<IPayrollCommissionRepository, PayrollCommissionRepository>();
         services.AddScoped<IPayrollValidationRepository, PayrollValidationRepository>();
         services.AddScoped<IPayrollSetupRepository, PayrollSetupRepository>();
+        services.AddScoped<IPayrollCalculationAlertRepository, PayrollCalculationAlertRepository>();
         services.AddScoped<ITaxRepository, TaxRepository>();
         services.AddScoped<IPaymentTermRepository, PaymentTermRepository>();
         services.AddScoped<IPriceListRepository, PriceListRepository>();
