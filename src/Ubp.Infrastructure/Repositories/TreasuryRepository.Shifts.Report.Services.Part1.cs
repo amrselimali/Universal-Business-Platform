@@ -125,6 +125,12 @@ public sealed partial class TreasuryRepository
         var byLine = await LoadTreatmentStatusByLineAsync(connection, null, shift, ct);
         if (byLine.Count == 0) return;
         foreach (var line in snapshot.Lines)
+        {
+            // لقطة قبل عرض تحصيل العلاجية من الموظف: سطرها وحده بمحصل
+            // صفر، فيُعرض تحميلها محصلاً منه؛ لقطة جديدة محصلها قائم
+            // أصلاً فلا يتكرر، والمعتمد لا يمر هنا.
+            if (line.Source == "خدمة علاجية" && line.Collected == 0)
+                line.Collected = line.Revenue;
             if (line.BookingLineId is { } lineId &&
                 byLine.TryGetValue(lineId, out var live))
             {
@@ -132,6 +138,7 @@ public sealed partial class TreasuryRepository
                     ? ShiftPaymentStatuses.Paid : ShiftPaymentStatuses.Unpaid;
                 line.DueAmount = live.DueAmount;
             }
+        }
         snapshot.UnpaidServices = snapshot.UnpaidServices
             .Where(u => !byLine.TryGetValue(u.BookingLineId, out var live) ||
                         !live.IsPaid)

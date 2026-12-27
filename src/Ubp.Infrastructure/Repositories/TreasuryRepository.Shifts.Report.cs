@@ -156,7 +156,11 @@ public sealed partial class TreasuryRepository
             ), executions AS (
                 SELECT c.name_ar AS CustomerName, NULL::varchar AS TreasuryType,
                        NULL::varchar AS TreasuryCode, NULL::varchar AS TreasuryName,
-                       0::numeric AS Collected,
+                       -- العلاجية محمَّلة على الموظف المسؤول: تحصيل منه لا من
+                       -- العميلة، فيظهر في المحصل وإجماليه عرضاً فقط بلا خزينة
+                       -- ولا أثر في متاحها أو متوقعها.
+                       CASE WHEN bl.operation_type = 'treatment'
+                            THEN el.net_amount ELSE 0::numeric END AS Collected,
                        -- إيراد التنفيذ المحفوظ على السطر (سالب للعكس)، والهدية بلا إيراد.
                        CASE WHEN bl.operation_type = 'gift' THEN 0::numeric
                             ELSE el.net_amount END AS Revenue,

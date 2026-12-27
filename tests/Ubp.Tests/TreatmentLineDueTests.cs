@@ -263,6 +263,9 @@ public sealed class TreatmentLineDueTests : IClassFixture<TestDb>
         var pendingLine = Assert.Single(pending.Lines);
         Assert.Equal(ShiftPaymentStatuses.Paid, pendingLine.PaymentStatus);
         Assert.Equal(0m, pendingLine.DueAmount);
+        // تحميل العلاجية تحصيل من الموظف: في محصل سطرها وإجمالي الشفت.
+        Assert.Equal(300m, pendingLine.Collected);
+        Assert.Equal(300m, pending.CollectionsTotal);
         Assert.Empty(pending.UnpaidServices);
 
         // بعد الاعتماد: اللقطة المجمدة كما هي، لا تصحيح عرض.
@@ -273,6 +276,7 @@ public sealed class TreatmentLineDueTests : IClassFixture<TestDb>
         var reviewedLine = Assert.Single(reviewed.Lines);
         Assert.Equal(ShiftPaymentStatuses.Unpaid, reviewedLine.PaymentStatus);
         Assert.Equal(300m, reviewedLine.DueAmount);
+        Assert.Equal(0m, reviewedLine.Collected);
         Assert.Single(reviewed.UnpaidServices);
     }
 
