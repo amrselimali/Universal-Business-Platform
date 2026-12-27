@@ -201,11 +201,14 @@ public partial class ShiftEditDialog
     private async Task DeleteRowAsync(Row row)
     {
         if (_busy || !row.L.CanDelete) return;
+        var isOperation = row.L.EntityType == "booking_execution" && row.L.IsDirectExecution;
         var confirmed = await Dialogs.ShowMessageBoxAsync(
-            T.T("shift_edit.delete"),
+            T.T(isOperation ? "shift_edit.delete_operation" : "shift_edit.delete"),
             $"{EntityLabel(row.L.EntityType)} {row.L.DocNo} — {row.L.ItemName ?? row.L.PartyName}: " +
-            T.T("shift_edit.delete_confirm"),
-            yesText: T.T("shift_edit.delete"), cancelText: T.T("common.cancel"));
+            T.T(isOperation ? "shift_edit.delete_operation_confirm"
+                            : "shift_edit.delete_confirm"),
+            yesText: T.T(isOperation ? "shift_edit.delete_operation" : "shift_edit.delete"),
+            cancelText: T.T("common.cancel"));
         if (confirmed != true) return;
 
         _busy = true;

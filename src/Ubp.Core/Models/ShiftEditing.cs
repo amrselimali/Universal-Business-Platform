@@ -39,7 +39,7 @@ public sealed class ShiftEditableLine
     public string? MeteredAssetName { get; set; }
     /// <summary>
     /// هل يجوز حذف السطر؟ بند الحجز: بلا تنفيذ ولا حركة على الكمية. المستندات: مسودة فقط.
-    /// الخدمات المنفذة لا تُحذف (تُعدّل بعكس + تنفيذ معدّل).
+    /// التنفيذ المباشر وحده يُحذف كعملية كاملة بتحصيلها.
     /// </summary>
     public bool CanDelete { get; set; }
 
@@ -89,4 +89,6 @@ public sealed class ShiftLineDeleteResult
     public bool Deleted { get; set; }
     /// <summary>حُذف المستند نفسه لخلوّه من السطور (مسودة بلا مراجع).</summary>
     public bool DocumentDeleted { get; set; }
+    /// <summary>إيصالات عكسية تُرحَّل فورًا لعدم وجود شفت مفتوح.</summary>
+    public IReadOnlyList<Guid> ImmediatePostVoucherIds { get; set; } = [];
 }

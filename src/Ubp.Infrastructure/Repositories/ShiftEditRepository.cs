@@ -185,7 +185,8 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
                    NULL::uuid AS TreasuryId, NULL::uuid AS AccountId, el.employee_id AS EmployeeId,
                    be.status AS DocStatus, bl.id AS BookingLineId, be.shift_id AS ShiftId,
                    el.meter_units AS MeterUnits, el.metered_asset_id AS MeteredAssetId,
-                   fa.name_ar AS MeteredAssetName, false AS CanDelete
+                   fa.name_ar AS MeteredAssetName,
+                   (lower(trim(i.execution_mode)) = 'direct') AS CanDelete
             FROM booking_executions be
             JOIN booking_execution_lines el ON el.execution_id = be.id
             JOIN booking_lines bl ON bl.id = el.booking_line_id

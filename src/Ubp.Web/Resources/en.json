@@ -2572,6 +2572,8 @@
   "treasury.edit_shift_data": "Edit shift data",
   "shift_edit.delete": "Delete line",
   "shift_edit.delete_confirm": "Delete this line permanently from the shift and from all screens and reports? This cannot be undone.",
+  "shift_edit.delete_operation": "Delete operation with its collection",
+  "shift_edit.delete_operation_confirm": "Delete the whole operation with its collection? Execution, collection and stock are reversed and the duplicate booking due is cancelled. This cannot be undone.",
   "shift_edit.delete_blocked": "Cannot delete: it has executions/movements, or the document is posted",
   "shift_edit.deleted": "Line deleted.",
   "shift_edit.deleted_with_document": "Line deleted, and the document was deleted because it had no lines left.",

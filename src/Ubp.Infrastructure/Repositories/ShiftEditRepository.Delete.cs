@@ -26,7 +26,9 @@ public sealed partial class ShiftEditRepository
             "SELECT set_config('app.shift_edit', 'on', true)", transaction: tx,
             cancellationToken: ct));
         var s = await LoadShiftAsync(connection, input.ShiftId, tx, ct, forUpdate: true);
-        if (s.Status != ShiftStatuses.Open && s.ReviewStatus != ShiftReviewStatuses.Pending)
+        // حذف عملية تنفيذ مباشر يعمل بصلاحية مستقلة ولا يشترط شفتًا مفتوحًا.
+        if (input.EntityType != "booking_execution" &&
+            s.Status != ShiftStatuses.Open && s.ReviewStatus != ShiftReviewStatuses.Pending)
             throw new ValidationAppException("validation.shift_edit_locked");
 
         var result = input.EntityType switch
@@ -42,8 +44,8 @@ public sealed partial class ShiftEditRepository
             "cash_handover" => await DeleteCashHandoverAsync(connection, tx, input, userId, ct),
             "clearing_settlement" => await DeleteClearingSettlementAsync(connection, tx, input,
                 userId, ct),
-            "booking_execution" => throw new ValidationAppException(
-                "validation.shift_delete_execution_line"),
+            "booking_execution" => await DeleteOperationAsync(connection, tx, input,
+                userId, ct),
             "employee_session" => await DeleteEmployeeSessionAsync(connection, tx, input, ct),
             _ => throw new ValidationAppException("validation.review_field_not_editable")
         };

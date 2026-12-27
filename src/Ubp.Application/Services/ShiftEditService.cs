@@ -98,13 +98,18 @@ public sealed class ShiftEditService
     public async Task<ShiftLineDeleteResult> DeleteAsync(ActorContext actor,
         ShiftLineDeleteInput input, CancellationToken ct = default)
     {
-        await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Edit,
-            ct: ct);
+        var isExecution = input.EntityType == "booking_execution";
+        if (isExecution)
+            await _permissions.RequireAsync(actor, ScreenCodes.Reservations,
+                ActionCodes.EditExecuted, ct: ct);
+        else
+            await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.Edit, ct: ct);
         var shift = await _treasury.GetShiftAsync(input.ShiftId, ct)
                     ?? throw new NotFoundAppException();
         BranchScope.Ensure(actor, shift.BranchId);
 
-        if (!shift.IsOpen)
+        if (!isExecution && !shift.IsOpen)
         {
             await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Approve,
                 ct: ct);
@@ -113,6 +118,8 @@ public sealed class ShiftEditService
         }
 
         var result = await _repo.DeleteLineAsync(input, actor.UserId, ct);
+        foreach (var voucherId in result.ImmediatePostVoucherIds)
+            await _treasury.PostVoucherAsync(voucherId, actor.UserId, ct);
         await _audit.WriteAsync(actor, "shift_edits", input.DocId.ToString(), "DELETE",
             new { input.EntityType, input.LineId, input.Note },
             new { result.DocumentDeleted }, ct);
