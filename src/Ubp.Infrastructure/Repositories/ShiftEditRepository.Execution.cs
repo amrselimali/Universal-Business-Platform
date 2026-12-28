@@ -18,6 +18,7 @@ public sealed partial class ShiftEditRepository
         public Guid BookingId { get; set; }
         public Guid CustomerId { get; set; }
         public string ExecutionMode { get; set; } = ItemExecutionModes.Reserved;
+        public bool RequiresDirectExecutor { get; set; }
         public DateOnly ExecutionDate { get; set; }
         public Guid LineId { get; set; }
         public Guid BookingLineId { get; set; }
@@ -50,7 +51,9 @@ public sealed partial class ShiftEditRepository
             SELECT be.id AS Id, be.status AS Status, be.execution_type AS ExecutionType,
                    be.is_reversed AS IsReversed, be.shift_id AS ShiftId, be.branch_id AS BranchId,
                    be.booking_id AS BookingId, b.customer_id AS CustomerId,
-                   i.execution_mode AS ExecutionMode, be.execution_date AS ExecutionDate,
+                   i.execution_mode AS ExecutionMode,
+                   i.requires_direct_executor AS RequiresDirectExecutor,
+                   be.execution_date AS ExecutionDate,
                    el.id AS LineId,
                    el.booking_line_id AS BookingLineId,
                    el.quantity AS Quantity, el.unit_price AS UnitPrice,
@@ -125,6 +128,36 @@ public sealed partial class ShiftEditRepository
                     throw new ValidationAppException("validation.asset_not_metered");
             }
         }
+        if (input.Field == "employee" && ItemExecutionModes.IsDirect(e.ExecutionMode))
+        {
+            // الدكتور المنفذ لتنفيذ مباشر من تعديل بيانات الشفت (0372): نشط ومنفذ
+            // خدمة ومرتبط بفرع الشفت، وإفراغه ممنوع إن كان الصنف يشترطه.
+            if (newEmployee is null)
+            {
+                if (e.RequiresDirectExecutor)
+                    throw new ValidationAppException("validation.direct_executor_required");
+            }
+            else
+            {
+                var executorOk = await connection.ExecuteScalarAsync<bool>(
+                    new CommandDefinition("""
+                    SELECT EXISTS (
+                        SELECT 1 FROM employees emp
+                        WHERE emp.id = @employeeId AND emp.is_active
+                          AND emp.is_service_executor
+                          AND ((emp.branch_id IS NULL AND NOT EXISTS (
+                                    SELECT 1 FROM employee_branches eb
+                                    WHERE eb.employee_id = emp.id))
+                               OR emp.branch_id = @branchId
+                               OR EXISTS (SELECT 1 FROM employee_branches eb
+                                          WHERE eb.employee_id = emp.id
+                                            AND eb.branch_id = @branchId)))
+                    """, new { employeeId = newEmployee.Value, branchId = e.BranchId },
+                    tx, cancellationToken: ct));
+                if (!executorOk)
+                    throw new ValidationAppException("validation.direct_executor_branch");
+            }
+        }
         var delta = newQty - e.Quantity;
         if (delta > 0 && newQty > e.BookedQty - e.DeliveredQty + e.Quantity)
             throw new ValidationAppException("validation.booking_quantity_exceeds_remaining");
@@ -147,9 +180,11 @@ public sealed partial class ShiftEditRepository
 
         var reversalStatus = e.Status == ExecutionStatuses.Posted
             ? ExecutionStatuses.Draft : ExecutionStatuses.Cancelled;
-        // تصحيح الجهاز وحده يبقى بتاريخ التنفيذ الأصلي، فلا تنتقل عمولة
-        // الجلسة لفترة مرتبات أخرى لمجرد تغيير الجهاز.
-        DateOnly? pairDate = input.Field == "meter_asset" ? e.ExecutionDate : null;
+        // تصحيح الجهاز وحده، وتعيين الدكتور المنفذ وحده لتنفيذ مباشر (0372)،
+        // يبقيان بتاريخ التنفيذ الأصلي فلا تنتقل عمولة الجلسة لفترة أخرى.
+        DateOnly? pairDate = input.Field == "meter_asset"
+            || (input.Field == "employee" && ItemExecutionModes.IsDirect(e.ExecutionMode))
+            ? e.ExecutionDate : null;
         var reversalId = await InsertExecutionAsync(connection, tx, e, ExecutionTypes.Reversal,
             e.Id, targetShiftId, reversalStatus, pairDate, userId, ct);
         // العكسي على الجهاز القديم والمعدّل على الجديد، فينتقل المستهلك

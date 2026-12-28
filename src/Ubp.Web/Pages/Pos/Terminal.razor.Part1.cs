@@ -151,6 +151,7 @@ public partial class Terminal
             {
                 ItemId = product.Id, UnitId = product.BaseUnitId, Name = product.NameAr,
                 ItemType = product.ItemType, ExecutionMode = product.ExecutionMode,
+                RequiresDirectExecutor = product.RequiresDirectExecutor,
                 UnitPrice = product.DefaultPrice,
                 TaxRate = product.TaxRate, PriceIncludesTax = product.PriceIncludesTax
             });
@@ -174,7 +175,9 @@ public partial class Terminal
     {
         line.OperationType = ServiceOperationTypes.Normalize(value);
         if (line.OperationType == ServiceOperationTypes.Gift) line.UnitPrice = 0;
-        if (line.OperationType != ServiceOperationTypes.Treatment) line.EmployeeId = null;
+        // العلاجي وصنف التنفيذ المباشر المشترط منفذًا يحتفظان بالموظف المختار — 0372.
+        if (line.OperationType != ServiceOperationTypes.Treatment
+            && !line.NeedsDirectExecutor) line.EmployeeId = null;
         StateHasChanged();
     }
 

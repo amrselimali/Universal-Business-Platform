@@ -64,6 +64,7 @@
                         @if (context.Editing && context.Can("employee"))
                         {
                             <MudSelect T="Guid?" @bind-Value="context.Emp" Dense="true"
+                                       Label="@(context.L.IsDirectExecution ? T.T("pos.direct_executor") : null)"
                                        Variant="Variant.Outlined" Clearable="true">
                                 @foreach (var o in _employees)
                                 {

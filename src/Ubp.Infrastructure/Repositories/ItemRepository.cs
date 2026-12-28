@@ -51,6 +51,7 @@ public sealed partial class ItemRepository : IItemRepository
         i.price_includes_tax AS PriceIncludesTax, i.track_expiry AS TrackExpiry,
         i.is_consumable AS IsConsumable, i.is_metered AS IsMetered,
         i.execution_mode AS ExecutionMode,
+        i.requires_direct_executor AS RequiresDirectExecutor,
         i.metered_asset_id AS MeteredAssetId,
         (SELECT a.name_ar FROM fixed_assets a WHERE a.id = i.metered_asset_id) AS MeteredAssetName,
         i.default_price AS DefaultPrice,
@@ -115,7 +116,8 @@ public sealed partial class ItemRepository : IItemRepository
                    (SELECT c.name_ar FROM item_categories c WHERE c.id = i.category_id) AS CategoryName,
                    (SELECT u.name_ar FROM units u WHERE u.id = i.base_unit_id) AS BaseUnitName,
                    COALESCE((SELECT sum(b.on_hand) FROM stock_balances b WHERE b.item_id = i.id), 0) AS OnHand,
-                   i.item_type AS ItemType, i.execution_mode AS ExecutionMode, i.tax_id AS TaxId,
+                   i.item_type AS ItemType, i.execution_mode AS ExecutionMode,
+                   i.requires_direct_executor AS RequiresDirectExecutor, i.tax_id AS TaxId,
                    COALESCE((SELECT t.rate FROM taxes t WHERE t.id = i.tax_id), 0) AS TaxRate,
                    COALESCE(i.default_price,
                             (SELECT iu.sale_price FROM item_units iu
@@ -165,7 +167,8 @@ public sealed partial class ItemRepository : IItemRepository
                    (SELECT u.name_ar FROM units u WHERE u.id = i.base_unit_id) AS BaseUnitName,
                    i.category_id AS CategoryId,
                    (SELECT c.name_ar FROM item_categories c WHERE c.id = i.category_id) AS CategoryName,
-                   i.item_type AS ItemType, i.execution_mode AS ExecutionMode, i.tax_id AS TaxId,
+                   i.item_type AS ItemType, i.execution_mode AS ExecutionMode,
+                   i.requires_direct_executor AS RequiresDirectExecutor, i.tax_id AS TaxId,
                    COALESCE((SELECT t.rate FROM taxes t WHERE t.id = i.tax_id), 0) AS TaxRate,
                    COALESCE(i.default_price,
                             (SELECT iu.sale_price FROM item_units iu
@@ -203,7 +206,7 @@ public sealed partial class ItemRepository : IItemRepository
         CategoryId = row.CategoryId, CategoryName = row.CategoryName,
         BaseUnitId = row.BaseUnitId, BaseUnitName = row.BaseUnitName,
         ItemType = row.ItemType, Notes = row.Notes, IsActive = row.IsActive,
-        ShowInPos = row.ShowInPos,
+        ShowInPos = row.ShowInPos, RequiresDirectExecutor = row.RequiresDirectExecutor,
         IsMetered = row.IsMetered, MeteredAssetId = row.MeteredAssetId,
         MeteredAssetName = row.MeteredAssetName, ExecutionMode = row.ExecutionMode,
         TaxId = row.TaxId, TaxName = row.TaxName, PriceIncludesTax = row.PriceIncludesTax,
@@ -236,6 +239,7 @@ public sealed partial class ItemRepository : IItemRepository
         public string? Notes { get; set; }
         public bool IsActive { get; set; }
         public bool ShowInPos { get; set; } = true;
+        public bool RequiresDirectExecutor { get; set; }
         public bool IsMetered { get; set; }
         public string ExecutionMode { get; set; } = ItemExecutionModes.Reserved;
         public Guid? MeteredAssetId { get; set; }

@@ -32,11 +32,13 @@ public sealed partial class ItemRepository
             INSERT INTO items (branch_id, code, name_ar, name_en, category_id, base_unit_id,
                                item_type, notes, is_active, custom_fields, tax_id,
                                price_includes_tax, track_expiry, is_consumable, is_metered,
-                               metered_asset_id, default_price, execution_mode, show_in_pos)
+                               metered_asset_id, default_price, execution_mode, show_in_pos,
+                               requires_direct_executor)
             VALUES (@BranchId, @Code, @NameAr, @NameEn, @CategoryId, @BaseUnitId,
                     @ItemType, @Notes, @IsActive, CAST(@CustomFields AS jsonb), @TaxId,
                     @PriceIncludesTax, @TrackExpiry, @IsConsumable, @IsMetered,
-                    @MeteredAssetId, @DefaultPrice, @ExecutionMode, @ShowInPos)
+                    @MeteredAssetId, @DefaultPrice, @ExecutionMode, @ShowInPos,
+                    @RequiresDirectExecutor)
             RETURNING id
             """;
         await using var connection = await _factory.OpenAsync(ct);
@@ -57,6 +59,7 @@ public sealed partial class ItemRepository
             input.PriceIncludesTax,
             input.TrackExpiry, input.IsConsumable, input.IsMetered, input.MeteredAssetId,
             input.DefaultPrice, input.ExecutionMode, input.ShowInPos,
+            input.RequiresDirectExecutor,
             CustomFields = JsonSerializer.Serialize(input.CustomFields)
         }, tx, cancellationToken: ct));
 
@@ -77,7 +80,8 @@ public sealed partial class ItemRepository
                              price_includes_tax = @PriceIncludesTax, track_expiry = @TrackExpiry,
                              is_consumable = @IsConsumable, is_metered = @IsMetered,
                              metered_asset_id = @MeteredAssetId, default_price = @DefaultPrice,
-                             execution_mode = @ExecutionMode, show_in_pos = @ShowInPos
+                             execution_mode = @ExecutionMode, show_in_pos = @ShowInPos,
+                             requires_direct_executor = @RequiresDirectExecutor
             WHERE id = @id AND version = @version
             RETURNING id
             """;
@@ -90,6 +94,7 @@ public sealed partial class ItemRepository
             input.TaxId,
             input.PriceIncludesTax, input.TrackExpiry, input.IsConsumable, input.IsMetered,
             input.MeteredAssetId, input.DefaultPrice, input.ExecutionMode, input.ShowInPos,
+            input.RequiresDirectExecutor,
             CustomFields = JsonSerializer.Serialize(input.CustomFields)
         }, tx, cancellationToken: ct));
 

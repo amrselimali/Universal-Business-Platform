@@ -21,6 +21,9 @@ public partial class Terminal : SecurePageBase
         public string ItemType { get; set; } = "GOODS";
         public string ExecutionMode { get; set; } = ItemExecutionModes.Reserved;
         public bool IsDirect => ItemExecutionModes.IsDirect(ExecutionMode);
+        /// <summary>الصنف يشترط دكتور منفذ عند التنفيذ المباشر — 0372.</summary>
+        public bool RequiresDirectExecutor { get; set; }
+        public bool NeedsDirectExecutor => IsDirect && RequiresDirectExecutor;
         public decimal Quantity { get; set; } = 1;
         public decimal UnitPrice { get; set; }
         /// <summary>الكمية مقرّبة لمنزلتين، وسعر الوحدة يُستخدم بدقة تصل إلى 9 منازل.</summary>
@@ -134,6 +137,11 @@ public partial class Terminal : SecurePageBase
     private Partner? _selectedCustomer;
     private bool _detailsExpanded;
     private IReadOnlyList<Employee> _employees = Array.Empty<Employee>();
+
+    /// <summary>موظفو فرع البيع المرتبطون به (أساسي أو إضافي أو شركة) لخلية الدكتور المنفذ — 0372.</summary>
+    private IEnumerable<Employee> BranchEmployees => _employees.Where(e =>
+        (e.BranchId is null && e.BranchIds.Length == 0)
+        || e.BranchId == _branchId || e.BranchIds.Contains(_branchId));
     private List<CartLine> _cart = new();
     private List<PaymentModel> _payments = new();
     private List<CartLine> _lastLines = new();

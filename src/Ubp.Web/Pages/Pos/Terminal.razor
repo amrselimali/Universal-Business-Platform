@@ -193,11 +193,12 @@ else
                                         <MudSelectItem T="string" Value="@ServiceOperationTypes.Normal">عادي</MudSelectItem>
                                         <MudSelectItem T="string" Value="@ServiceOperationTypes.Treatment">علاجي</MudSelectItem>
                                     </MudSelect>
-                                    @if (line.IsTreatment)
+                                    @if (line.IsTreatment || line.NeedsDirectExecutor)
                                     {
                                         <MudSelect T="Guid?" @bind-Value="line.EmployeeId" Dense="true"
+                                                   Label="@(line.IsTreatment ? null : T.T("pos.direct_executor"))"
                                                    Variant="Variant.Outlined" Class="pos-op-select">
-                                            @foreach (var employee in _employees)
+                                            @foreach (var employee in line.IsTreatment ? _employees : BranchEmployees)
                                             {
                                                 <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
                                                     @employee.NameAr

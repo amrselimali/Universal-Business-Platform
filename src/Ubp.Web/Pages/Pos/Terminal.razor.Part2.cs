@@ -23,6 +23,11 @@ public partial class Terminal
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
             return;
         }
+        if (_cart.Any(l => l.NeedsDirectExecutor && l.EmployeeId is null))
+        {
+            Snackbar.Add(T.T("validation.direct_executor_required"), Severity.Warning);
+            return;
+        }
         if (_payments.Sum(p => p.Collected) + _unallocatedAdvanceUse
             > Total + UnallocatedAdvance)
         {

@@ -86,6 +86,8 @@ public sealed class Item
     public Guid? MeteredAssetId { get; set; }
     public string? MeteredAssetName { get; set; }
     public string ExecutionMode { get; set; } = ItemExecutionModes.Reserved;
+    /// <summary>يشترط دكتور منفذ عند التنفيذ المباشر من نقطة البيع — 0372، الافتراضي مطفأ.</summary>
+    public bool RequiresDirectExecutor { get; set; }
     public decimal? DefaultPrice { get; set; }
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
@@ -114,6 +116,8 @@ public sealed class ItemInput
     public bool IsMetered { get; set; }
     public Guid? MeteredAssetId { get; set; }
     public string ExecutionMode { get; set; } = ItemExecutionModes.Reserved;
+    /// <summary>يشترط دكتور منفذ عند التنفيذ المباشر من نقطة البيع — 0372، الافتراضي مطفأ.</summary>
+    public bool RequiresDirectExecutor { get; set; }
     public decimal? DefaultPrice { get; set; }
     public string? Notes { get; set; }
     public bool IsActive { get; set; } = true;
@@ -176,6 +180,8 @@ public sealed class ItemOption
     public decimal OnHand { get; set; }
     public string ItemType { get; set; } = "GOODS";
     public string ExecutionMode { get; set; } = ItemExecutionModes.Reserved;
+    /// <summary>يشترط دكتور منفذ عند التنفيذ المباشر — 0372.</summary>
+    public bool RequiresDirectExecutor { get; set; }
     public Guid? TaxId { get; set; }
     public decimal TaxRate { get; set; }
     public decimal DefaultPrice { get; set; }

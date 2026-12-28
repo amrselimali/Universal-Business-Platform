@@ -51,6 +51,12 @@
                         <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
                             @T.T("items.execution_mode_hint")
                         </MudText>
+                        <MudSwitch @bind-Value="_input.RequiresDirectExecutor"
+                                   Label="@T.T("items.requires_direct_executor")" Color="Color.Primary"
+                                   Disabled="@(!ItemExecutionModes.IsDirect(_input.ExecutionMode))" />
+                        <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
+                            @T.T("items.requires_direct_executor_hint")
+                        </MudText>
                         <MudTextField @bind-Value="_input.Notes" Label="@T.T("common.notes")" Variant="Variant.Outlined" Lines="2" Class="ubp-span-2" />
                         <MudSwitch @bind-Value="_input.IsActive" Label="@T.T("common.active")" Color="Color.Success" />
                         <MudSwitch @bind-Value="_input.ShowInPos" Label="@T.T("items.show_in_pos")" Color="Color.Primary" />

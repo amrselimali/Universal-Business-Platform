@@ -103,6 +103,7 @@ public sealed partial class PosRepository : IPosRepository
         var items = await LoadItemInfoAsync(connection, tx, input, ct);
         var rates = await LoadTaxRatesAsync(connection, tx, input, items, ct);
         var lines = BuildLines(input, rates, items);
+        await ValidateDirectExecutorsAsync(connection, tx, input, items, ct);
         var total = lines.Sum(l => l.TotalAmount);
 
         var payments = await ValidatePaymentsAsync(connection, tx, input, total, ct);

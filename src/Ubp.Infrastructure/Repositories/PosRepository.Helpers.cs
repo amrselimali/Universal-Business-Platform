@@ -16,6 +16,7 @@ public sealed partial class PosRepository
         public bool PriceIncludesTax { get; set; }
         public decimal DefaultPrice { get; set; }
         public bool ShowInPos { get; set; } = true;
+        public bool RequiresDirectExecutor { get; set; }
     }
 
     private static async Task<Dictionary<Guid, ItemInfo>> LoadItemInfoAsync(
@@ -27,6 +28,7 @@ public sealed partial class PosRepository
             SELECT i.id AS Id, i.item_type AS ItemType, i.execution_mode AS ExecutionMode,
                    i.tax_id AS TaxId,
                    i.price_includes_tax AS PriceIncludesTax, i.show_in_pos AS ShowInPos,
+                   i.requires_direct_executor AS RequiresDirectExecutor,
                    COALESCE(i.default_price,
                             (SELECT iu.sale_price FROM item_units iu
                              WHERE iu.item_id = i.id AND iu.unit_id = i.base_unit_id), 0)
@@ -112,6 +114,40 @@ public sealed partial class PosRepository
             });
         }
         return result;
+    }
+
+    /// <summary>
+    /// صنف «تنفيذ مباشر» مفعّل عليه «يشترط دكتور منفذ» (0372): لا حفظ بلا منفذ،
+    /// والمنفذ موظف نشط مرتبط بفرع البيع (أساسي أو إضافي أو على مستوى الشركة).
+    /// العلاجي يبقى بشرطه القائم، وغير المفعّل لا يتغير سلوكه.
+    /// </summary>
+    private static async Task ValidateDirectExecutorsAsync(NpgsqlConnection connection,
+        NpgsqlTransaction tx, PosCheckoutInput input, Dictionary<Guid, ItemInfo> items,
+        CancellationToken ct)
+    {
+        foreach (var line in input.Lines)
+        {
+            if (!items.TryGetValue(line.ItemId, out var item) || !item.RequiresDirectExecutor
+                || !ItemExecutionModes.IsDirect(item.ExecutionMode))
+                continue;
+            if (line.EmployeeId is null)
+                throw new ValidationAppException("validation.direct_executor_required");
+            var linked = await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS (
+                    SELECT 1 FROM employees e
+                    WHERE e.id = @employeeId AND e.is_active
+                      AND ((e.branch_id IS NULL AND NOT EXISTS (
+                                SELECT 1 FROM employee_branches eb
+                                WHERE eb.employee_id = e.id))
+                           OR e.branch_id = @branchId
+                           OR EXISTS (SELECT 1 FROM employee_branches eb
+                                      WHERE eb.employee_id = e.id
+                                        AND eb.branch_id = @branchId)))
+                """, new { employeeId = line.EmployeeId.Value, branchId = input.BranchId },
+                tx, cancellationToken: ct));
+            if (!linked)
+                throw new ValidationAppException("validation.direct_executor_branch");
+        }
     }
 
     /// <summary>
