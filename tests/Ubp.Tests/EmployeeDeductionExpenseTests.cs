@@ -60,7 +60,7 @@ public sealed class EmployeeDeductionExpenseTests : IClassFixture<TestDb>
         // الزر في إعدادات الأزرار بخلاياه، بلا خلية حساب أو ملاحظات.
         var definition = (await _db.BuiltinButtons().ListAsync(admin))
             .Single(d => d.ButtonKey == BuiltinExpenseButtons.EmployeeDeduction);
-        Assert.Equal(new[] { "branch", "supplier", "employee", "amount" },
+        Assert.Equal(new[] { "branch", "supplier", "employee", "treasury", "amount" },
             definition.Cells.Select(c => c.CellKey).ToArray());
         definition.Cells.Single(c => c.CellKey == "supplier").Show = false;
         definition.Cells.Single(c => c.CellKey == "supplier").DefaultValue =
@@ -117,5 +117,106 @@ public sealed class EmployeeDeductionExpenseTests : IClassFixture<TestDb>
         Assert.Contains("يخصم من موظف", row.Description);
         Assert.Contains("موظفة العلاج الخارجي", row.Description);
         Assert.Null(row.TreasuryName);
+    }
+
+    [Fact]
+    public async Task Deduction_expense_paid_from_treasury_moves_it_once_and_guard_refuses_over_available()
+    {
+        var admin = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("ED-B-70", "فرع يخصم من خزينة");
+        var employee = await _db.CreateEmployeeAsync("ED-E-70", "موظفة صرف خزينة", branch);
+        await using var connection = await _db.Factory.OpenAsync();
+        var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "ED-S-70", NameAr = "مورد علاج نقدي" });
+        await _db.AccountingSettings().SetDefaultAsync(admin,
+            PostingKeys.EmployeeDeductionExpense, chart["5200"].Id);
+        var treasuryId = await _db.CreateTreasuryAsync(admin.UserId, branch,
+            "ED-T-70", chart["1101"].Id);
+        await _db.TreasuryRepo.CreateMethodAsync(Guid.CreateVersion7(),
+            new TreasuryMethodInput
+            {
+                TreasuryId = treasuryId, Code = "CASH", NameAr = "نقدي",
+                MethodType = PaymentMethodTypes.Cash
+            }, admin.UserId);
+
+        // عدّ سابق 1000 ثم شفت جديد: متاح الخزينة 1000.
+        var shifts = _db.TreasuryService();
+        var first = await shifts.OpenShiftAsync(admin,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        await shifts.CloseShiftAsync(admin, first.Id,
+            new List<ShiftCashCountInput>
+            { new() { TreasuryId = treasuryId, CountedCash = 1000 } });
+        var shift = await shifts.OpenShiftAsync(admin,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        // إدارة الوقت بعد إقفال الشفت الأول حتى لا يمنع جدول دوام الغد الإقفال.
+        await connection.ExecuteAsync("""
+            INSERT INTO payroll_employee_profiles
+                (employee_id, status, time_management_enabled)
+            VALUES (@employee, 'approved', true)
+            ON CONFLICT (employee_id) DO UPDATE
+                SET status = 'approved', time_management_enabled = true
+            """, new { employee });
+
+        // فوق المتاح يُرفض ولا ينشئ مصروفاً ولا سلفة.
+        await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.OperatingExpenses().CreateEmployeeDeductionAsync(admin,
+                new EmployeeDeductionExpenseInput
+                {
+                    BranchId = branch, SupplierId = supplier.Id,
+                    EmployeeId = employee, TreasuryId = treasuryId,
+                    Amount = 1001, Notes = "علاج فوق المتاح"
+                }));
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+            "SELECT count(*)::int FROM operating_expenses WHERE branch_id = @branch",
+            new { branch }));
+
+        // بخزينة: صرف فوري منها وسلفة واحدة بنفس المبلغ على الموظف.
+        var expense = await _db.OperatingExpenses().CreateEmployeeDeductionAsync(admin,
+            new EmployeeDeductionExpenseInput
+            {
+                BranchId = branch, SupplierId = supplier.Id,
+                EmployeeId = employee, TreasuryId = treasuryId,
+                Amount = 300, Notes = "علاج خارجي نقدي"
+            });
+        Assert.Equal(treasuryId, expense.TreasuryId);
+        Assert.NotNull(expense.EmployeeAdvanceId);
+        Assert.Equal(1, await connection.ExecuteScalarAsync<int>("""
+            SELECT count(*)::int FROM employee_advances
+            WHERE employee_id = @employee AND amount = 300
+            """, new { employee }));
+
+        // يظهر فوراً أول صف في جدول مصروفات التشغيل (الكل ونوع الزر).
+        foreach (var type in new string?[]
+                 { null, BuiltinExpenseButtons.EmployeeDeduction })
+        {
+            var page = await _db.OperatingExpenses().ListPageAsync(admin,
+                new[] { branch }, null, null, type, null, null, null, 1, 25);
+            Assert.Equal(expense.Id, page.Items[0].Expense!.Id);
+        }
+
+        // تقرير الشفت: مرة واحدة باسمه والموظف والخزينة، والمتوقع نقص
+        // 300 مرة واحدة (1000 - 300) بلا خصم ثانٍ من السلفة.
+        var report = await shifts.GetShiftReportAsync(admin, shift.Id);
+        var row = Assert.Single(report.Expenses, r => r.Amount == 300m);
+        Assert.Contains("يخصم من موظف", row.Description);
+        Assert.Contains("موظفة صرف خزينة", row.Description);
+        Assert.Equal("خزينة ED-T-70", row.TreasuryName);
+        var count = report.CashCounts.Single(c => c.TreasuryId == treasuryId);
+        Assert.Equal(1000m, count.OpeningCash);
+        Assert.Equal(700m, count.ExpectedCash);
+
+        // بلا خزينة يبقى آجلاً على المورد كما كان، ولا يحرّك المتوقع.
+        var deferred = await _db.OperatingExpenses().CreateEmployeeDeductionAsync(admin,
+            new EmployeeDeductionExpenseInput
+            {
+                BranchId = branch, SupplierId = supplier.Id,
+                EmployeeId = employee, Amount = 100, Notes = "علاج خارجي آجل"
+            });
+        Assert.Null(deferred.TreasuryId);
+        Assert.NotNull(deferred.EmployeeAdvanceId);
+        var after = await shifts.GetShiftReportAsync(admin, shift.Id);
+        Assert.Equal(700m, after.CashCounts
+            .Single(c => c.TreasuryId == treasuryId).ExpectedCash);
     }
 }

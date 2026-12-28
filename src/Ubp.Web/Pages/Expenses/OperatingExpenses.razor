@@ -511,6 +511,16 @@ else
                                          Variant="Variant.Outlined" Margin="Margin.Dense" DebounceInterval="250"
                                          MinCharacters="0" ResetValueOnEmptyText="true" CoerceValue="true" />
                     }
+                    @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "treasury"))
+                    {
+                        <MudSelect T="Guid?" @bind-Value="_edTreasuryId" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "treasury")"
+                                   Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                            @foreach (var treasury in _edTreasuries)
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)treasury.Id)">@treasury.NameAr</MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
                     @if (CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "amount"))
                     {
                         <MudNumericField T="decimal" @bind-Value="_edAmount" Label="@CellTitle(BuiltinExpenseButtons.EmployeeDeduction, "amount")"

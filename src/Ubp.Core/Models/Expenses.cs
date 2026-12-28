@@ -167,16 +167,19 @@ public sealed class OperatingExpensePayment
 }
 
 /// <summary>
-/// زر «يخصم من موظف»: مصروف (علاجي خارجي) آجل على المورد بلا خزينة،
-/// مربوط بسلفة بنفس المبلغ على الموظف مصدرها حساب المصروف نفسه، فتظهر
-/// في السلف والقروض وتخصم من مرتبه، ويظهر المصروف في مصروفات الشفت مرة
-/// واحدة بلا أثر في أرصدة الخزائن (0368).
+/// زر «يخصم من موظف»: مصروف (علاجي خارجي) مربوط بسلفة بنفس المبلغ على
+/// الموظف مصدرها حساب المصروف نفسه، فتظهر في السلف والقروض وتخصم من
+/// مرتبه، ويظهر المصروف في مصروفات الشفت مرة واحدة (0368). بخزينة
+/// مختارة يُصرف منها فوراً وقت التسجيل كباقي المصروفات المسددة، وبلا
+/// خزينة يبقى آجلاً على المورد بلا أثر في أرصدة الخزائن.
 /// </summary>
 public sealed class EmployeeDeductionExpenseInput
 {
     public Guid BranchId { get; set; }
     public Guid SupplierId { get; set; }
     public Guid EmployeeId { get; set; }
+    /// <summary>اختيارية: خزينة الصرف الفوري، وفراغها = آجل على المورد.</summary>
+    public Guid? TreasuryId { get; set; }
     public Guid AccountId { get; set; }
     public decimal Amount { get; set; }
     public string? Notes { get; set; }

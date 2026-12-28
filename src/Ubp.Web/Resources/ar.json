@@ -4027,5 +4027,6 @@
   "expenses.employee_deduction": "يخصم من موظف",
   "expenses.employee_deduction_notes": "ملاحظات شرح المصروف (إجباري)",
   "validation.employee_deduction_account_missing": "اربط «حساب مصروف يخصم من موظف» في إعدادات حسابات الترحيل أولًا",
-  "validation.employee_deduction_linked": "المصروف مربوط بسلفة موظف ولا يُعدَّل أو يُحذف وحده"
+  "validation.employee_deduction_linked": "المصروف مربوط بسلفة موظف ولا يُعدَّل أو يُحذف وحده",
+  "validation.field_required_named": "الحقل الناقص: {field} — أكمله ثم اضغط إضافة"
 }

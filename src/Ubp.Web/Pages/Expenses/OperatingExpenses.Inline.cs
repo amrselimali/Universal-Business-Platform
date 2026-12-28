@@ -120,6 +120,7 @@ public partial class OperatingExpenses
         if (kind == InlineKind.Deferred) await LoadDeferredOptionsAsync();
         if (kind == InlineKind.EmployeeDeduction)
         {
+            await LoadEdTreasuriesAsync(_edBranchId);
             _edEmployees = await MasterData.EmployeeBranchOptionsAsync(Actor!,
                 _edBranchId, timeManagedOnly: true);
             _edEmployee ??= _edEmployees.FirstOrDefault(x =>
@@ -209,6 +210,7 @@ public partial class OperatingExpenses
             x.Id == CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "supplier"));
         _edEmployee = _edEmployees.FirstOrDefault(x =>
             x.Id == CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "employee"));
+        _edTreasuryId = CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction, "treasury");
         _edAmount = CellDefaultDecimal(BuiltinExpenseButtons.EmployeeDeduction, "amount") ?? 0;
         _edNotes = null;
         _ = kind;
@@ -226,6 +228,8 @@ public partial class OperatingExpenses
             ResetInline(_inlineKind);
             if (_inlineKind == InlineKind.TreasuryTransfer)
                 await LoadTtTreasuriesAsync(_ttBranchId);
+            if (_inlineKind == InlineKind.EmployeeDeduction)
+                await LoadEdTreasuriesAsync(_edBranchId);
             ShowSuccess("expenses.saved");
         }
         catch (AppException ex)
@@ -298,8 +302,7 @@ public partial class OperatingExpenses
         if (_exDate is null || _exBranchId is null || _exSupplier is null
             || (!_exOnCredit && _exTreasuryId is null) || lines.Count == 0)
         {
-            InlineError("validation.required_fields");
-            return;
+            throw new ValidationAppException("validation.required_fields");
         }
         var saved = await Expenses.CreateAsync(Actor!, new OperatingExpenseInput
         {
@@ -345,8 +348,7 @@ public partial class OperatingExpenses
         if (ScreenBranchId is not { } branchId || _hoTreasuryId == Guid.Empty
             || _hoAmount <= 0)
         {
-            InlineError("validation.required_fields");
-            return;
+            throw new ValidationAppException("validation.required_fields");
         }
         await TreasuryApi.CreateCashHandoverAsync(Actor!, new CashHandoverInput
         {
@@ -395,8 +397,7 @@ public partial class OperatingExpenses
             || _ttFromId == Guid.Empty
             || _ttToId == Guid.Empty || _ttFromId == _ttToId || _ttAmount <= 0)
         {
-            InlineError("validation.required_fields");
-            return;
+            throw new ValidationAppException("validation.required_fields");
         }
         await TreasuryApi.CreateTreasuryTransferAsync(Actor!, new TreasuryTransferInput
         {
@@ -457,8 +458,7 @@ public partial class OperatingExpenses
             : _adAccountId is not null;
         if (_adBranchId is null || _adEmployee is null || _adAmount <= 0 || !sourceReady)
         {
-            InlineError("validation.required_fields");
-            return;
+            throw new ValidationAppException("validation.required_fields");
         }
         await AdvancesApi.CreateAsync(Actor!, new EmployeeAdvanceInput
         {
@@ -477,13 +477,29 @@ public partial class OperatingExpenses
     private Guid? _edBranchId;
     private Partner? _edSupplier;
     private Employee? _edEmployee;
+    private Guid? _edTreasuryId;
     private decimal _edAmount;
     private string? _edNotes;
     private IReadOnlyList<Employee> _edEmployees = Array.Empty<Employee>();
+    private IReadOnlyList<TreasuryModel> _edTreasuries = Array.Empty<TreasuryModel>();
+
+    /// <summary>خزائن فرع سطر «يخصم من موظف» (الفرع/العامة المرتبطة به):
+    /// الاختيار يبقى إن ظل ضمنها، وإلا افتراضي الإعدادات إن كان ضمنها،
+    /// وإلا فارغاً فيبقى المصروف آجلاً على المورد.</summary>
+    private async Task LoadEdTreasuriesAsync(Guid? branchId)
+    {
+        _edTreasuries = await Lookup.TreasuriesAsync(Actor!, branchId);
+        if (_edTreasuryId is { } selected
+            && _edTreasuries.All(t => t.Id != selected))
+            _edTreasuryId = _edTreasuries.FirstOrDefault(t => t.Id ==
+                                CellDefaultGuid(BuiltinExpenseButtons.EmployeeDeduction,
+                                    "treasury"))?.Id;
+    }
 
     private async Task OnEdBranchChanged(Guid? branchId)
     {
         _edBranchId = branchId;
+        await LoadEdTreasuriesAsync(branchId);
         _edEmployees = await MasterData.EmployeeBranchOptionsAsync(Actor!,
             branchId, timeManagedOnly: true);
         _edEmployee = null;
@@ -505,22 +521,31 @@ public partial class OperatingExpenses
     private Task AddEmployeeDeductionInlineAsync() => SaveInlineAsync(async () =>
     {
         // الخلية المخفية من الإعدادات تعمل بقيمتها الافتراضية خادميًا،
-        // وشرح المصروف في الملاحظات إجباري دائمًا.
-        if (_edBranchId is null
-            || (_edSupplier is null && CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "supplier"))
-            || (_edEmployee is null && CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "employee"))
-            || (_edAmount <= 0 && CellVisible(BuiltinExpenseButtons.EmployeeDeduction, "amount"))
-            || string.IsNullOrWhiteSpace(_edNotes))
-        {
-            InlineError("validation.required_fields");
-            return;
-        }
+        // وشرح المصروف في الملاحظات إجباري دائمًا. فشل التحقق يُرمى
+        // استثناءً يسمي الحقل الناقص باسمه الظاهر في السطر، لا رسالة
+        // عامة وعودة، وإلا صفّر SaveInlineAsync النموذج (فتمسح
+        // الملاحظات المدخلة) وأظهر نجاحاً مع الخطأ رغم عدم الحفظ.
+        var key = BuiltinExpenseButtons.EmployeeDeduction;
+        string? missing =
+            _edBranchId is null ? CellTitle(key, "branch")
+            : _edSupplier is null && CellVisible(key, "supplier")
+                ? CellTitle(key, "supplier")
+            : _edEmployee is null && CellVisible(key, "employee")
+                ? CellTitle(key, "employee")
+            : _edAmount <= 0 && CellVisible(key, "amount")
+                ? CellTitle(key, "amount")
+            : string.IsNullOrWhiteSpace(_edNotes)
+                ? T.T("expenses.employee_deduction_notes")
+            : null;
+        if (missing is not null)
+            throw new ValidationAppException("validation.field_required_named",
+                new Dictionary<string, string> { ["field"] = missing });
         await Expenses.CreateEmployeeDeductionAsync(Actor!,
             new EmployeeDeductionExpenseInput
             {
                 BranchId = _edBranchId.Value, SupplierId = _edSupplier?.Id ?? Guid.Empty,
-                EmployeeId = _edEmployee?.Id ?? Guid.Empty, AccountId = Guid.Empty,
-                Amount = _edAmount, Notes = _edNotes
+                EmployeeId = _edEmployee?.Id ?? Guid.Empty, TreasuryId = _edTreasuryId,
+                AccountId = Guid.Empty, Amount = _edAmount, Notes = _edNotes
             });
     });
 
@@ -540,8 +565,7 @@ public partial class OperatingExpenses
         if (ScreenBranchId is not { } branchId || _trItem is null || _trQuantity <= 0
             || _trToBranchId == Guid.Empty)
         {
-            InlineError("validation.required_fields");
-            return;
+            throw new ValidationAppException("validation.required_fields");
         }
         await StockDocuments.CreateBranchTransferDraftAsync(Actor!,
             new StockDocumentInput
@@ -709,13 +733,11 @@ public partial class OperatingExpenses
             || _rtDate is null || lines.Count == 0
             || (_rtMethod == PurchaseReturnMethods.Cash && _rtTreasuryId is null))
         {
-            InlineError("validation.required_fields");
-            return;
+            throw new ValidationAppException("validation.required_fields");
         }
         if (lines.Any(l => l.Quantity > l.ReturnableQty))
         {
-            InlineError("validation.return_quantity_exceeds");
-            return;
+            throw new ValidationAppException("validation.return_quantity_exceeds");
         }
         await PurchaseReturns.CreateAsync(Actor!, new PurchaseReturnInput
         {

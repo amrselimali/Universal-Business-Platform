@@ -6,12 +6,14 @@ using Ubp.Core.Security;
 namespace Ubp.Application.Services;
 
 /// <summary>
-/// زر «يخصم من موظف» (0368): مصروف علاجي خارجي آجل على المورد بلا خزينة
-/// — فلا أثر في أرصدة الخزائن — مربوط بسلفة بنفس المبلغ على الموظف
-/// مصدرها حساب المصروف نفسه، فتظهر في السلف والقروض وتخصم من مرتبه،
-/// ويظهر المصروف في مصروفات الشفت مرة واحدة بسطره (السلفة بلا خزينة فلا
-/// سطر ثانٍ لها في الشفت). عند فشل إنشاء السلفة تُحذف مسودة المصروف
-/// فلا يبقى مصروف بلا تحميل.
+/// زر «يخصم من موظف» (0368): مصروف علاجي خارجي مربوط بسلفة بنفس المبلغ
+/// على الموظف مصدرها حساب المصروف نفسه، فتظهر في السلف والقروض وتخصم
+/// من مرتبه، ويظهر المصروف في مصروفات الشفت مرة واحدة بسطره (السلفة
+/// بلا خزينة فلا سطر ثانٍ لها في الشفت). بخزينة مختارة يُصرف منها
+/// فوراً وقت التسجيل كباقي المصروفات المسددة: حارس النقدية يرفض ما فوق
+/// متاحها ومسودته تحجز وترحيله دائن الخزينة، وبلا خزينة يبقى آجلاً على
+/// المورد بلا أثر في أرصدة الخزائن. عند فشل إنشاء السلفة تُحذف مسودة
+/// المصروف فلا يبقى مصروف بلا تحميل.
 /// </summary>
 public sealed partial class OperatingExpenseService
 {
@@ -36,6 +38,14 @@ public sealed partial class OperatingExpenseService
                 "employee", input.EmployeeId, ct) ?? input.EmployeeId;
             input.Amount = await _builtin.ResolveDecimalAsync(actor, key,
                 "amount", input.Amount, ct);
+            // الخزينة اختيارية: مخفية بلا افتراضي = آجل على المورد،
+            // ومخفية بافتراضي = صرف منه، ولا يُقبل مرسَل مكانها.
+            var (treasuryHidden, treasuryDefault) =
+                await _builtin.HiddenDefaultAsync(actor, key, "treasury", ct);
+            if (treasuryHidden)
+                input.TreasuryId =
+                    Guid.TryParse(treasuryDefault, out var treasuryId)
+                        ? treasuryId : null;
         }
         BranchScope.Ensure(actor, input.BranchId);
         if (_advances is null)
@@ -62,7 +72,8 @@ public sealed partial class OperatingExpenseService
             BranchId = input.BranchId,
             DocDate = DateTime.Today,
             SupplierId = input.SupplierId,
-            TreasuryId = null,
+            TreasuryId = input.TreasuryId == Guid.Empty
+                ? null : input.TreasuryId,
             EmployeeId = input.EmployeeId,
             Notes = input.Notes,
             Lines =

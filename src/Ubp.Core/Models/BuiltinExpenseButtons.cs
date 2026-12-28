@@ -147,11 +147,13 @@ public static class BuiltinExpenseButtons
         },
         // الحساب من ربط حسابات الترحيل (0369) لا خلية في السطر،
         // والملاحظات شرح إجباري للمصروف فليست خلية قابلة للإخفاء.
+        // الخزينة اختيارية: مختارة = صرف فوري منها، فارغة = آجل على المورد.
         _ => new BuiltinCellCatalog[]
         {
             new("branch", "common.branch", "branch"),
             new("supplier", "expenses.supplier", "supplier"),
             new("employee", "payroll.loans.employee", "employee"),
+            new("treasury", "treasury.treasury", "treasury"),
             new("amount", "expenses.amount", "decimal")
         }
     };
