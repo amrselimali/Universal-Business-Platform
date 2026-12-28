@@ -190,8 +190,13 @@ public sealed partial class PayrollRunCalculationService
         foreach (var pair in policyInputs) mergedInputs[pair.Key] = pair.Value;
         foreach (var (code, cell) in basis.CellInputs)
             mergedInputs[code] = cell + built.Values.GetValueOrDefault(code);
+        // مدخل بند الإضافي = المحسوب من الحضور + تسوياته (يدوية و«ضمن
+        // المرتب»)؛ بند المعادلة يقرأ OVERTIME_AMOUNT المحسوب وحده ويجمع
+        // التسوية فوقه في المنسّق، واليدوي يقرأ هذا المدخل كما هو.
         mergedInputs[PayrollInputsBuilder.OvertimeItemCode] =
-            built.Values.GetValueOrDefault("OVERTIME_AMOUNT");
+            built.Values.GetValueOrDefault("OVERTIME_AMOUNT")
+            + built.ItemAdjustments.GetValueOrDefault(
+                PayrollInputsBuilder.OvertimeItemCode);
         // قيم مزودي بيانات المرتبات (حجوزات/تنفيذ/سطور/عدّاد) كمتغيرات معادلات
         // بنفس آلية POLICY_* — تُقرأ داخل نافذة المتغيرات المقصوصة عند القطع.
         if (providerContext is not null)

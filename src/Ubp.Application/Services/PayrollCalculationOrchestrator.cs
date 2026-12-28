@@ -123,8 +123,8 @@ public sealed class PayrollCalculationOrchestrator
             // حسابه: البند اليدوي قيمته مدخله وفيه التسوية أصلاً، وبند
             // المعادلة/النسبة تُجمع تسويته فوق نتيجة حسابه. استثناء الازدواج:
             // معادلة تشير إلى كود بندها أو كودها نفسه تقرأ التسوية من المدخل
-            // أصلاً، ومعادلة الإضافي تقرأ OVERTIME_AMOUNT الذي غلبته القيمة
-            // اليدوية (تسويته) على المحسوب — فلا تُجمع مرة ثانية في الحالتين.
+            // أصلاً فلا تُجمع مرة ثانية. معادلة الإضافي تقرأ OVERTIME_AMOUNT
+            // وهو المحسوب من الحضور وحده، فتسويته تُجمع فوقه هنا مرة واحدة.
             var itemAdjustment = request.ItemAdjustments.GetValueOrDefault(item.Code);
             // مبلغ البند بدون تسويته (لقياس ما دخل فعلاً): اليدوي مدخله فيه
             // التسوية فيُطرح منه، والمعادلة/النسبة نتيجتهما قبل جمعها، ومعادلة
@@ -191,7 +191,8 @@ public sealed class PayrollCalculationOrchestrator
     }
 
     /// <summary>نتيجة معادلة تقرأ تسوية بندها من مدخلها، بعد إنقاص التسوية من
-    /// ذلك المدخل (كود البند وكود المعادلة وقيمة الإضافي) — أساس قياس الدخول.</summary>
+    /// ذلك المدخل (كود البند وكود المعادلة) — أساس قياس الدخول. قيمة
+    /// الإضافي المحسوبة لا تحمل التسوية فلا تُنقص منها.</summary>
     private static decimal FormulaAmountWithoutAdjustment(PayrollItem item,
         PayrollItemVersion version, IReadOnlyDictionary<string, PayrollFormula> formulas,
         Dictionary<string, decimal> values, decimal itemAdjustment,
@@ -202,7 +203,7 @@ public sealed class PayrollCalculationOrchestrator
             return 0m;
         var reduced = new Dictionary<string, decimal>(values, StringComparer.OrdinalIgnoreCase);
         var names = PayrollFormulaService.ReferencedNames(formula.Expression);
-        foreach (var key in new[] { item.Code, version.FormulaCode, "OVERTIME_AMOUNT" }
+        foreach (var key in new[] { item.Code, version.FormulaCode }
                      .Distinct(StringComparer.OrdinalIgnoreCase))
             if (names.Contains(key, StringComparer.OrdinalIgnoreCase)
                 && reduced.ContainsKey(key))
@@ -211,8 +212,8 @@ public sealed class PayrollCalculationOrchestrator
     }
 
     /// <summary>هل تسوية البند داخل نتيجة معادلته أصلاً فلا تُجمع فوقها؟
-    /// معادلة تشير إلى كود بندها (مدخله فيه التسوية) أو إلى كودها نفسه،
-    /// أو بند الإضافي بمعادلة تقرأ OVERTIME_AMOUNT الذي غلبته تسويته.</summary>
+    /// معادلة تشير إلى كود بندها (مدخله فيه التسوية) أو إلى كودها نفسه.
+    /// معادلة الإضافي تقرأ OVERTIME_AMOUNT المحسوب وحده فليست منها.</summary>
     private static bool AdjustmentAlreadyInFormula(PayrollItem item, PayrollItemVersion version,
         IReadOnlyDictionary<string, PayrollFormula> formulas)
     {
@@ -222,10 +223,7 @@ public sealed class PayrollCalculationOrchestrator
             return false;
         var names = PayrollFormulaService.ReferencedNames(formula.Expression);
         return names.Contains(item.Code, StringComparer.OrdinalIgnoreCase)
-            || names.Contains(version.FormulaCode, StringComparer.OrdinalIgnoreCase)
-            || (string.Equals(item.Code, PayrollInputsBuilder.OvertimeItemCode,
-                    StringComparison.OrdinalIgnoreCase)
-                && names.Contains("OVERTIME_AMOUNT", StringComparer.OrdinalIgnoreCase));
+            || names.Contains(version.FormulaCode, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>

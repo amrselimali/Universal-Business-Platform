@@ -236,8 +236,13 @@ public sealed partial class PayrollNetCalculationService
         // وتجاوزات البنود في طلب المحاكاة تغلب الخلايا (تُطبَّق بعدها أدناه).
         foreach (var (code, cell) in basis.CellInputs)
             inputs[code] = cell + built.Values.GetValueOrDefault(code);
+        // مدخل بند الإضافي = المحسوب من الحضور + تسوياته (يدوية و«ضمن
+        // المرتب»)؛ بند المعادلة يقرأ OVERTIME_AMOUNT المحسوب وحده ويجمع
+        // التسوية فوقه في المنسّق، واليدوي يقرأ هذا المدخل كما هو.
         inputs[PayrollInputsBuilder.OvertimeItemCode] =
-            built.Values.GetValueOrDefault("OVERTIME_AMOUNT");
+            built.Values.GetValueOrDefault("OVERTIME_AMOUNT")
+            + built.ItemAdjustments.GetValueOrDefault(
+                PayrollInputsBuilder.OvertimeItemCode);
         await ApplyCommissionPreviewAsync(employee, commissionSettings, commissionItem,
             commissionActivated, built, inputs, from, to, items, ct);
         if (request.DeductionOverride is { } extraDeduction && extraDeduction > 0)

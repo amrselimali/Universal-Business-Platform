@@ -8,7 +8,8 @@ namespace Ubp.Tests;
 /// <summary>
 /// التسوية اليدوية المعتمدة تؤثر في البند المحمّلة عليه أياً كان نوع حسابه:
 /// تُجمع فوق نتيجة المعادلة/النسبة، واليدوي فيه التسوية بمدخله أصلاً،
-/// وبلا ازدواج إن قرأتها المعادلة من مدخلها (إشارة ذاتية/إضافي).
+/// وبلا ازدواج إن قرأتها المعادلة من مدخلها (إشارة ذاتية)، وتسوية
+/// الإضافي تُجمع فوق المحسوب من الحضور كسائر بنود المعادلة.
 /// حالة صاحب المشروع: ساعات عمل 17.68 × 30 = 530.40 وتسوية ‎-45 فالبند 485.40.
 /// </summary>
 public sealed class PayrollManualSettlementItemTests
@@ -111,14 +112,17 @@ public sealed class PayrollManualSettlementItemTests
     }
 
     [Fact]
-    public void OvertimeManualValueDoesNotDoubleSettlement()
+    public void OvertimeSettlementAddsAboveComputedWithoutDoubling()
     {
+        // حالة حبيبة: محسوب حضور 434.25 + تسوية يدوية 200 = 634.25،
+        // والتسوية تدخل مرة واحدة رغم وجودها في مدخل البند أيضاً.
         var item = Item("OVERTIME");
-        var amount = Amount(item, Version(item.Id, "formula", "OVERTIME_F"),
-            new() { ["OVERTIME_AMOUNT"] = 500m, ["OVERTIME"] = 500m },
-            new() { ["OVERTIME"] = 500m },
+        var line = Line(item, Version(item.Id, "formula", "OVERTIME_F"),
+            new() { ["OVERTIME_AMOUNT"] = 434.25m, ["OVERTIME"] = 634.25m },
+            new() { ["OVERTIME"] = 200m },
             new PayrollFormula { Code = "OVERTIME_F", Expression = "OVERTIME_AMOUNT" });
-        Assert.Equal(500m, amount);
+        Assert.Equal(634.25m, line.Amount);
+        Assert.Equal(200m, line.AdjustmentApplied);
     }
 
     [Fact]

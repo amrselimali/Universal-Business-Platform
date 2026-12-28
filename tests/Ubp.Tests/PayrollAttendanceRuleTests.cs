@@ -210,7 +210,7 @@ public sealed class PayrollAttendanceRuleTests
     }
 
     [Fact]
-    public void Manual_overtime_entry_overrides_the_computed_amount()
+    public void Manual_overtime_settlement_adds_above_the_computed_amount()
     {
         var overtimeItem = new PayrollItem { Id = Guid.NewGuid(), Code = "OVERTIME" };
         var manual = new[]
@@ -226,6 +226,9 @@ public sealed class PayrollAttendanceRuleTests
             new[] { Day(Friday, 8m, weekendHours: 8m, weekendMultiplier: 2m) },
             new[] { overtimeItem }, manual);
 
-        Assert.Equal(500m, inputs["OVERTIME_AMOUNT"]);
+        // OVERTIME_AMOUNT هو المحسوب من الحضور وحده (8 س عطلة × 2 × الأجر
+        // الساعي)، والتسوية 500 في مدخل البند لتُجمع فوقه في المنسّق.
+        Assert.Equal(decimal.Round(8m * 2m * Hourly, 2), inputs["OVERTIME_AMOUNT"]);
+        Assert.Equal(500m, inputs["OVERTIME"]);
     }
 }

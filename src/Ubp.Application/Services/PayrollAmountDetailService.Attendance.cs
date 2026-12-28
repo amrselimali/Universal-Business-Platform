@@ -43,15 +43,9 @@ public sealed partial class PayrollAmountDetailService
                 Amount = basis.HourlyRate
             }
         };
+        // تسوية بند الإضافي تُجمع فوق المحسوب من الحضور، فالتفصيل يعرض
+        // أيام الحضور المحسوبة ثم سطور التسويات، ومجموعهما رقم البند.
         var adjustments = await AdjustmentLinesAsync(connection, context, ct);
-        if (overtime && adjustments.Count > 0 && adjustments.Sum(l => l.Amount) != 0m)
-        {
-            lines.Add(Info(
-                "قيمة يدوية مدخلة لبند الإضافي غلبت المحسوب من الحضور في الحساب، فالمكونات هي التسويات التالية فقط.",
-                "A manual overtime value overrode the attendance-computed amount; components are the adjustments below only."));
-            lines.AddRange(adjustments);
-            return lines;
-        }
 
         var attendance = (await connection.QueryAsync<PayrollAttendanceDaily>(
             new CommandDefinition("""

@@ -31,7 +31,9 @@ public static class PayrollInputsBuilder
     /// الأجر اليومي = راتب الأساس المنسَّب ÷ أيام الفترة؛ الأجر الساعي = اليومي ÷ ساعات يوم العمل؛
     /// خصم الغياب = ساعات الغياب × الأجر الساعي مقفولاً بالراتب الإجمالي المنسَّب،
     /// ومبلغ الإضافي = ساعات الإضافي × الأجر الساعي × معامل الإضافي.
-    /// قيمة يدوية مدخلة لبند الإضافي (تسوية مرتبطة بالبند) تغلب على المحسوب.
+    /// تسوية يدوية معتمدة على بند الإضافي تُجمع فوق المحسوب من الحضور
+    /// كسائر بنود المعادلة (قرار 2026-12-28) — OVERTIME_AMOUNT هو المحسوب
+    /// وحده، والتسوية تدخل من ItemAdjustments في المنسّق مرة واحدة.
     /// (0275) أفعال الوردية — حضور العطلة إضافي، ومعامل العطلة، ومفتاحا «لا إضافي»/«لا خصم
     /// تأخيرات» — تُطبَّق في <see cref="PayrollShiftService"/> الذي يكتب **لقطة** ساعات
     /// العطلة ومعاملها على صف اليومية؛ وهنا تُسعَّر تلك الساعات بمعاملها المسجَّل، وتُقرأ
@@ -120,18 +122,14 @@ public static class PayrollInputsBuilder
                 : 0m;
         }
 
-        // الإضافي — قيمة يدوية مدخلة لبند الإضافي تغلب على المحسوب (لا تُكسر سلوك الإدخال اليدوي).
-        // «لا يوجد إضافي» (0274) يصفّر المبلغ كلياً بما فيه المدخل يدوياً.
+        // الإضافي — المحسوب من الحضور وحده هنا؛ تسوية البند اليدوية أو
+        // «ضمن المرتب» تُجمع فوقه في المنسّق من ItemAdjustments مرة واحدة،
+        // فلا تستبدله ولا تتضاعف.
         var overtimeAmount = 0m;
         var overtimeHours = attendance.Sum(x => x.OvertimeHours);
         var weekendOvertimeHours = attendance.Sum(x => x.WeekendOvertimeHours);
         var weekendWeightedHours = attendance.Sum(x =>
             x.WeekendOvertimeHours * Math.Max(0, x.WeekendOvertimeMultiplier));
-        var overtimeItem = items.FirstOrDefault(x =>
-            string.Equals(x.Code, OvertimeItemCode, StringComparison.OrdinalIgnoreCase));
-        var manualOvertime = overtimeItem is null
-            ? 0m
-            : adjustments.Where(x => x.PayrollItemId == overtimeItem.Id).Sum(x => x.Amount);
         // شريحة إضافي ثانية (0286): ساعات الإضافي العادية حتى الحدّ بالمعامل
         // الأول وما زاد بمعامل الشريحة الثانية — بلا حدّ/معامل مضبوطين يبقى
         // الحساب القائم كما هو. ساعات العطلة الموزونة بمعاملها المسجَّل كما قبل.
@@ -144,10 +142,8 @@ public static class PayrollInputsBuilder
             weightedOvertimeHours = firstTier * overtimeMultiplier
                 + secondTier * Math.Max(0, tier2Multiplier);
         }
-        overtimeAmount = manualOvertime != 0m
-            ? manualOvertime
-            : decimal.Round(
-                (weightedOvertimeHours + weekendWeightedHours) * hourlyRate, 2);
+        overtimeAmount = decimal.Round(
+            (weightedOvertimeHours + weekendWeightedHours) * hourlyRate, 2);
 
         var inputs = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase)
         {
