@@ -9,6 +9,10 @@
 			             Label="@T.T("payroll.validation.register_totals")" />
 		</MudItem>
 		<MudItem xs="12" md="4">
+			<MudCheckBox @bind-Value="_settings.HideZeroEmployees" Disabled="!CanEdit"
+			             Label="@T.T("payroll.validation.hide_zero_employees")" />
+		</MudItem>
+		<MudItem xs="12" md="4">
 			<MudCheckBox @bind-Value="_settings.GroupAttendanceItems" Disabled="!CanEdit"
 			             Label="@T.T("payroll.validation.group_attendance")" />
 		</MudItem>

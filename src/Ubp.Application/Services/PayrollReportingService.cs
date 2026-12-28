@@ -123,6 +123,26 @@ public sealed partial class PayrollReportingService
         return rows;
     }
 
+    /// <summary>
+    /// ترشيح عرض/تصدير السجل (0370): عند تفعيل الخيار يختفي من
+    /// إجمالي استحقاقه وخصوماته وصافيه وكل سطور بنوده صفر. الإجماليات
+    /// وعدد الموظفين من النتائج المخزنة كما هي، والقسيمة لا تتأثر.
+    /// </summary>
+    private async Task<IReadOnlyList<PayrollRegisterRow>> VisibleRegisterAsync(
+        Guid runId, IReadOnlyList<PayrollRegisterRow> rows,
+        PayrollOutputSettings settings, CancellationToken ct)
+    {
+        if (!settings.HideZeroEmployees || rows.Count == 0) return rows;
+        var results = await _runs.ListResultsAsync(runId, ct);
+        var nonzeroResults = (await _runs.ListRunResultDetailsAsync(runId, ct))
+            .Where(d => d.Amount != 0m).Select(d => d.PayrollResultId).ToHashSet();
+        var zeroEmployees = results
+            .Where(r => r.GrossAmount == 0m && r.DeductionsAmount == 0m
+                && r.NetAmount == 0m && !nonzeroResults.Contains(r.Id))
+            .Select(r => r.EmployeeId).ToHashSet();
+        return rows.Where(r => !zeroEmployees.Contains(r.EmployeeId)).ToList();
+    }
+
     /// <summary>صف سجل موظف لقسيمته/إيصاله — ذاته المحجوب مسموح (0326).</summary>
     public async Task<PayrollRegisterRow?> PayslipRegisterRowAsync(Guid runId,
         Guid employeeId, ActorContext? actor = null, CancellationToken ct = default)
@@ -256,6 +276,7 @@ public sealed partial class PayrollReportingService
             ?? throw new KeyNotFoundException("Payroll run was not found.");
         var totals = await _runs.GetTotalsAsync(runId, ct);
         var register = await RegisterAsync(runId, ct);
+        var outputSettings = await OutputSettingsAsync(ct);
         // إجمالي السجل يشمل المحجوبين (0326) ولو غابت صفوفهم.
         var registerAll = await _reports.RegisterAsync(runId, ct,
             includeSeniorManagement: true);
@@ -284,8 +305,10 @@ public sealed partial class PayrollReportingService
             }),
             new("Register",
                 new[] { "Code", "Employee", "Branch", "Currency", "Gross", "Deductions", "Net", "Version" },
-                RegisterRowsWithTotals(register, registerAll,
-                    (await OutputSettingsAsync(ct)).ShowRegisterTotals)),
+                RegisterRowsWithTotals(
+                    await VisibleRegisterAsync(runId, register, outputSettings, ct),
+                    registerAll, outputSettings.ShowRegisterTotals,
+                    registerAll.Count > register.Count)),
             new("Insurance",
                 new[]
                 {
@@ -436,6 +459,9 @@ public sealed partial class PayrollReportingService
         var rows = await RegisterAsync(runId, ct);
         var all = await _reports.RegisterAsync(runId, ct,
             includeSeniorManagement: true);
+        var outputSettings = await OutputSettingsAsync(ct);
+        var includesHidden = all.Count > rows.Count;
+        rows = await VisibleRegisterAsync(runId, rows, outputSettings, ct);
         var builder = new StringBuilder();
         builder.AppendLine("Code,Employee,Branch,Currency,Gross,Deductions,Net,CalculationVersion");
         foreach (var row in rows)
@@ -444,9 +470,9 @@ public sealed partial class PayrollReportingService
                 row.GrossAmount.ToString("0.00"), row.DeductionsAmount.ToString("0.00"),
                 row.NetAmount.ToString("0.00"), Csv(row.CalculationVersion)));
         // الإجمالي يشمل المحجوبين مطابقة للصرف، مع تسمية صريحة (0326).
-        if ((await OutputSettingsAsync(ct)).ShowRegisterTotals && all.Count > 0)
+        if (outputSettings.ShowRegisterTotals && all.Count > 0)
             builder.AppendLine(string.Join(',', "",
-                Csv(all.Count > rows.Count
+                Csv(includesHidden
                     ? "الإجمالي (يشمل موظفين محجوبين)" : "الإجمالي"), "", "",
                 all.Sum(r => r.GrossAmount).ToString("0.00"),
                 all.Sum(r => r.DeductionsAmount).ToString("0.00"),
@@ -469,7 +495,8 @@ public sealed partial class PayrollReportingService
     /// <summary>صف إجماليات سجل المرتبات (0288) — يظهر/يختفي بإعداد الشاشة.</summary>
     private static List<IReadOnlyList<object?>> RegisterRowsWithTotals(
         IReadOnlyList<PayrollRegisterRow> register,
-        IReadOnlyList<PayrollRegisterRow> registerAll, bool showTotals)
+        IReadOnlyList<PayrollRegisterRow> registerAll, bool showTotals,
+        bool includesHidden)
     {
         var rows = register.Select(row => (IReadOnlyList<object?>)new object?[]
         {
@@ -480,7 +507,7 @@ public sealed partial class PayrollReportingService
         if (showTotals && registerAll.Count > 0)
             rows.Add(new object?[]
             {
-                "", registerAll.Count > register.Count
+                "", includesHidden
                     ? "الإجمالي (يشمل موظفين محجوبين)" : "الإجمالي", "", "",
                 registerAll.Sum(r => r.GrossAmount),
                 registerAll.Sum(r => r.DeductionsAmount),

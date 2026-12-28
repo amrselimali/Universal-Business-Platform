@@ -149,6 +149,8 @@ public sealed class PayrollItemPriceRange
 public sealed class PayrollOutputSettings
 {
     public bool ShowRegisterTotals { get; set; } = true;
+    /// <summary>إخفاء الموظف الذي كل أعمدته صفر من كشف الدورة وتصديره (0370) — عرض فقط، مطفأ افتراضياً.</summary>
+    public bool HideZeroEmployees { get; set; }
     public bool GroupAttendanceItems { get; set; }
     public string AttendanceGroupLabelAr { get; set; } = "بنود الحضور";
     public string AttendanceGroupLabelEn { get; set; } = "Attendance items";

@@ -3538,6 +3538,7 @@
   "payroll.validation.no_ranges": "No item ranges — only the general range applies if set.",
   "payroll.validation.output_settings": "Output settings",
   "payroll.validation.register_totals": "Totals row in the payroll register and its exports",
+  "payroll.validation.hide_zero_employees": "Hide employees whose columns are all zero from the cycle register and its exports",
   "payroll.validation.net_rounding_enabled": "Enable net pay rounding",
   "payroll.validation.net_rounding_step": "Net rounding step",
   "payroll.validation.group_attendance": "Group selected attendance items into one payslip line",

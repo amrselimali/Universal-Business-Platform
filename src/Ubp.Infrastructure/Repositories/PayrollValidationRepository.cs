@@ -230,7 +230,8 @@ public sealed partial class PayrollValidationRepository : IPayrollValidationRepo
                        attendance_group_label_en AS AttendanceGroupLabelEn,
                        transfer_fee_account_id AS TransferFeeAccountId,
                        net_rounding_enabled AS NetRoundingEnabled,
-                       net_rounding_step AS NetRoundingStep
+                       net_rounding_step AS NetRoundingStep,
+                       hide_zero_employees AS HideZeroEmployees
                 FROM payroll_output_settings WHERE id = 1
                 """, cancellationToken: ct)) ?? new PayrollOutputSettings();
     }
@@ -244,11 +245,11 @@ public sealed partial class PayrollValidationRepository : IPayrollValidationRepo
                 (id, show_register_totals, group_attendance_items,
                  attendance_group_label_ar, attendance_group_label_en,
                  transfer_fee_account_id, net_rounding_enabled,
-                 net_rounding_step, updated_by)
+                 net_rounding_step, hide_zero_employees, updated_by)
             VALUES (1, @ShowRegisterTotals, @GroupAttendanceItems,
                     @AttendanceGroupLabelAr, @AttendanceGroupLabelEn,
                     @TransferFeeAccountId, @NetRoundingEnabled,
-                    @NetRoundingStep, @userId)
+                    @NetRoundingStep, @HideZeroEmployees, @userId)
             ON CONFLICT (id) DO UPDATE SET
                 show_register_totals = EXCLUDED.show_register_totals,
                 group_attendance_items = EXCLUDED.group_attendance_items,
@@ -257,13 +258,14 @@ public sealed partial class PayrollValidationRepository : IPayrollValidationRepo
                 transfer_fee_account_id = EXCLUDED.transfer_fee_account_id,
                 net_rounding_enabled = EXCLUDED.net_rounding_enabled,
                 net_rounding_step = EXCLUDED.net_rounding_step,
+                hide_zero_employees = EXCLUDED.hide_zero_employees,
                 updated_by = EXCLUDED.updated_by, updated_at = now()
             """, new
         {
             settings.ShowRegisterTotals, settings.GroupAttendanceItems,
             settings.AttendanceGroupLabelAr, settings.AttendanceGroupLabelEn,
             settings.TransferFeeAccountId, settings.NetRoundingEnabled,
-            settings.NetRoundingStep, userId
+            settings.NetRoundingStep, settings.HideZeroEmployees, userId
         }, cancellationToken: ct));
     }
 

@@ -3538,6 +3538,7 @@
   "payroll.validation.no_ranges": "لا توجد نطاقات أصناف — يعمل النطاق العام وحده إن ضُبط.",
   "payroll.validation.output_settings": "إعدادات المخرجات",
   "payroll.validation.register_totals": "صف إجماليات في سجل المرتبات وتصديراته",
+  "payroll.validation.hide_zero_employees": "لا يظهر الموظف الذي كل أعمدته صفر في كشف الدورة وتصديره",
   "payroll.validation.net_rounding_enabled": "تفعيل تقريب صرف الصافي",
   "payroll.validation.net_rounding_step": "قيمة تقريب الصافي",
   "payroll.validation.group_attendance": "تجميع بنود الحضور المختارة في بند واحد بالقسيمة",

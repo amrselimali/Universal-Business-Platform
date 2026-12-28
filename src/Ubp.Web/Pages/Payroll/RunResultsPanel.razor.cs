@@ -18,6 +18,7 @@ public partial class RunResultsPanel
 {
 	[Inject] private ISnackbar Snackbar { get; set; } = default!;
 	[Inject] private PayrollAmountDetailService AmountDetails { get; set; } = default!;
+	[Inject] private PayrollValidationService Validation { get; set; } = default!;
 
 	[Parameter] public IReadOnlyList<PayrollResult> Results { get; set; } =
 		Array.Empty<PayrollResult>();
@@ -69,6 +70,23 @@ public partial class RunResultsPanel
 	private decimal _detailSign = 1m;
 	private bool _detailLoading;
 	private IReadOnlyList<PayrollResult>? _shownResults;
+	/// <summary>خيار إعدادات المخرجات (0370): إخفاء صفري الأعمدة عرضاً فقط.</summary>
+	private bool _hideZeroEmployees;
+	private bool _detailsLoaded;
+
+	/// <summary>
+	/// الصفوف المعروضة: عند تفعيل الخيار يختفي من إجمالي استحقاقه
+	/// وخصوماته وصافيه وكل سطور بنوده صفر — الإجماليات من كل النتائج
+	/// كما هي، والملاحظات والقسيمة لا تتأثر.
+	/// </summary>
+	private IReadOnlyList<PayrollResult> VisibleResults =>
+		!_hideZeroEmployees || !_detailsLoaded ? Results
+			: Results.Where(r => !IsAllZero(r)).ToList();
+
+	private bool IsAllZero(PayrollResult result) =>
+		result.GrossAmount == 0m && result.DeductionsAmount == 0m
+		&& result.NetAmount == 0m
+		&& _details.All(d => d.PayrollResultId != result.Id || d.Amount == 0m);
 	private bool _loading;
 	private int _loadSequence;
 
@@ -79,6 +97,7 @@ public partial class RunResultsPanel
 		_shownResults = Results;
 		var sequence = ++_loadSequence;
 		_columns = Array.Empty<PayrollResultColumns.Column>();
+		_detailsLoaded = false;
 		_amounts.Clear();
 		_details = Array.Empty<PayrollResultDetail>();
 		_detailTitle = null;
@@ -96,6 +115,9 @@ public partial class RunResultsPanel
 				_amounts[key] = _amounts.GetValueOrDefault(key) + detail.Amount;
 			}
 			_columns = PayrollResultColumns.BuildVisible(details, ItemLabel);
+			_hideZeroEmployees = (await Validation.GetOutputSettingsAsync())
+				.HideZeroEmployees;
+			_detailsLoaded = true;
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { if (sequence == _loadSequence) _loading = false; }
@@ -189,7 +211,7 @@ public partial class RunResultsPanel
 	{
 		_detailTitle = $"{T.T("payroll.runs.result_total")} — {DisplayLabel(column)}";
 		_detailSign = 1m;
-		var lines = Results
+		var lines = VisibleResults
 			.Where(r => DisplayAmount(r, column) is not null)
 			.Select(r => Line(EmployeeLabel(r), DisplayAmount(r, column)!.Value))
 			.ToList();
@@ -204,7 +226,7 @@ public partial class RunResultsPanel
 	{
 		_detailTitle = $"{T.T("payroll.runs.result_total")} — {T.T("payroll.runs.result_net")}";
 		_detailSign = 1m;
-		var lines = Results.Select(r => Line(EmployeeLabel(r), DisplayedNet(r))).ToList();
+		var lines = VisibleResults.Select(r => Line(EmployeeLabel(r), DisplayedNet(r))).ToList();
 		if (IncludesHidden)
 			lines.Add(Line(SeniorVisibilityGuard.MaskedNameAr, HiddenTotals!.NetAmount));
 		_detailLines = lines;
