@@ -136,8 +136,8 @@ else
                 }
                 @if (activeButton.ShowAmount || activeButton.CanShowDefaults)
                 {
-                    <MudNumericField T="decimal?" Value="_cbAmount" ValueChanged="OnCustomAmountChanged" Label="@CellLabel(activeButton.LabelAmount, "expenses.amount")"
-                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" />
+                    <MudNumericField T="decimal?" Value="@(CbAmountIsFormula ? CbFormulaAmount : _cbAmount)" ValueChanged="OnCustomAmountChanged" Label="@CellLabel(activeButton.LabelAmount, "expenses.amount")"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" Format="N2" ReadOnly="@CbAmountIsFormula" />
                 }
                 @if (activeButton.ShowOnCredit || activeButton.CanShowDefaults)
                 {

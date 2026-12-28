@@ -150,7 +150,9 @@ public partial class OperatingExpenses
                 BranchId = branchId.Value,
                 DocDate = _cbDate,
                 Description = _cbDescription,
-                Amount = _cbAmount,
+                // زر فيه كمية وسعر وحدة: القيمة معادلة كمية × سعر وحدة،
+                // لا خلية إدخال، والخادم يعيد حسابها من سعر الوحدة.
+                Amount = CbAmountIsFormula ? CbFormulaAmount : _cbAmount,
                 TreasuryId = _cbTreasuryId,
                 OnCredit = _cbOnCredit,
                 SupplierId = _cbSupplier?.Id,
@@ -182,10 +184,22 @@ public partial class OperatingExpenses
         }
     }
 
+    /// <summary>
+    /// زر فيه كمية وسعر وحدة معلّمتان (كالاستلام): القيمة معادلة
+    /// كمية × سعر وحدة للقراءة فقط تتحدث فوراً، لا خلية إدخال.
+    /// بغيرهما تبقى القيمة إدخالاً مباشراً كما هي.
+    /// </summary>
+    private bool CbAmountIsFormula =>
+        _activeButton is { ShowQuantity: true, ShowUnitPrice: true };
+
+    private decimal CbFormulaAmount => Math.Round(
+        (_cbQuantity ?? 0) * (_cbUnitPrice ?? 0), 2, MidpointRounding.AwayFromZero);
+
     // تعديل صاحب صلاحية الافتراضيات للمبلغ يلغي سعر الوحدة الافتراضي
     // والعكس، حتى تحكم القيمة التي غيّرها فعلاً.
     private void OnCustomAmountChanged(decimal? value)
     {
+        if (CbAmountIsFormula) return;
         _cbAmount = value;
         if (_activeButton is { CanShowDefaults: true, ShowUnitPrice: false })
             _cbUnitPrice = null;

@@ -399,4 +399,38 @@ public sealed class ExpenseButtonTests : IClassFixture<TestDb>
             new CustomExpenseInput { BranchId = branch, Amount = 40, OnCredit = true });
         Assert.Equal(treasuryId, e4.TreasuryId);
     }
+
+    [Fact]
+    public async Task Quantity_and_unit_price_button_value_is_quantity_times_unit_price()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("BTN-B-6", "فرع أزرار 6");
+        var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "BTN-S-6", NameAr = "مورد أزرار 6" });
+
+        // زر استلام: كمية وسعر وحدة وقيمة معلّمة، فالقيمة معادلة لا إدخال.
+        var button = await _db.ExpenseButtons().SaveAsync(actor,
+            new ExpenseButtonDefinition
+            {
+                Name = "استلام مع السداد",
+                AccountId = chart["5300"].Id,
+                ShowQuantity = true,
+                ShowUnitPrice = true,
+                ShowAmount = true,
+                DefaultSupplierId = supplier.Id,
+                DefaultOnCredit = true
+            });
+
+        // قيمة مرسلة مخالفة لا تدخل: الخادم يعيد حساب 2 × 10 = 20.
+        var expense = await _db.ExpenseButtons().CreateExpenseAsync(actor, button.Id,
+            new CustomExpenseInput
+            {
+                BranchId = branch, Quantity = 2, UnitPrice = 10, Amount = 999
+            });
+        Assert.Equal(20m, expense.TotalAmount);
+        var line = Assert.Single(expense.Lines);
+        Assert.Equal(2m, line.Quantity);
+        Assert.Equal(10m, line.UnitPrice);
+    }
 }
