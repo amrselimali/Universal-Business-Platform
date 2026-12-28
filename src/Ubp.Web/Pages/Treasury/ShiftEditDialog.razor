@@ -200,6 +200,15 @@
                                                Disabled="@(!context.L.CanDelete || _busy)"
                                                OnClick="@(() => DeleteRowAsync(context))" />
                             </MudTooltip>
+                            @if (context.L.EntityType == "booking_execution" && context.L.IsDirectExecution)
+                            {
+                                <MudTooltip Text="@T.T("shift_edit.delete_operation")">
+                                    <MudIconButton Icon="@Icons.Material.Filled.DeleteSweep" Size="Size.Small"
+                                                   Color="Color.Error"
+                                                   Disabled="@(!context.L.CanDelete || _busy)"
+                                                   OnClick="@(() => DeleteRowAsync(context, fullOperation: true))" />
+                                </MudTooltip>
+                            }
                         }
                         else
                         {

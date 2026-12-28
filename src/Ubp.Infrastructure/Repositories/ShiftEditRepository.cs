@@ -186,7 +186,7 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
                    be.status AS DocStatus, bl.id AS BookingLineId, be.shift_id AS ShiftId,
                    el.meter_units AS MeterUnits, el.metered_asset_id AS MeteredAssetId,
                    fa.name_ar AS MeteredAssetName,
-                   (lower(trim(i.execution_mode)) = 'direct') AS CanDelete
+                   true AS CanDelete
             FROM booking_executions be
             JOIN booking_execution_lines el ON el.execution_id = be.id
             JOIN booking_lines bl ON bl.id = el.booking_line_id
@@ -327,7 +327,7 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
                    es.meter_units AS MeterUnits, es.metered_asset_id AS MeteredAssetId,
                    fa.name_ar AS MeteredAssetName,
                    CASE WHEN je.status = 'posted' THEN 'posted' ELSE 'draft' END AS DocStatus,
-                   (je.status IS NULL OR je.status = 'draft') AS CanDelete
+                   true AS CanDelete
             FROM employee_sessions es
             LEFT JOIN customers c ON c.id = es.customer_id
             LEFT JOIN journal_entries je ON je.id = es.journal_entry_id

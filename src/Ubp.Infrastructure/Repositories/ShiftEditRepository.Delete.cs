@@ -27,7 +27,7 @@ public sealed partial class ShiftEditRepository
             cancellationToken: ct));
         var s = await LoadShiftAsync(connection, input.ShiftId, tx, ct, forUpdate: true);
         // حذف عملية تنفيذ مباشر يعمل بصلاحية مستقلة ولا يشترط شفتًا مفتوحًا.
-        if (input.EntityType != "booking_execution" &&
+        if (input.EntityType is not ("booking_execution" or "employee_session") &&
             s.Status != ShiftStatuses.Open && s.ReviewStatus != ShiftReviewStatuses.Pending)
             throw new ValidationAppException("validation.shift_edit_locked");
 
@@ -46,7 +46,7 @@ public sealed partial class ShiftEditRepository
                 userId, ct),
             "booking_execution" => await DeleteOperationAsync(connection, tx, input,
                 userId, ct),
-            "employee_session" => await DeleteEmployeeSessionAsync(connection, tx, input, ct),
+            "employee_session" => await DeleteEmployeeSessionAsync(connection, tx, input, userId, ct),
             _ => throw new ValidationAppException("validation.review_field_not_editable")
         };
         if (result.Deleted)

@@ -39,7 +39,7 @@ public sealed class ShiftEditableLine
     public string? MeteredAssetName { get; set; }
     /// <summary>
     /// هل يجوز حذف السطر؟ بند الحجز: بلا تنفيذ ولا حركة على الكمية. المستندات: مسودة فقط.
-    /// التنفيذ المباشر وحده يُحذف كعملية كاملة بتحصيلها.
+    /// التنفيذ يُحذف سطرًا بلا سداد، والمباشر أيضًا كعملية كاملة بتحصيلها.
     /// </summary>
     public bool CanDelete { get; set; }
 
@@ -81,6 +81,8 @@ public sealed class ShiftLineDeleteInput
     public Guid DocId { get; set; }
     public Guid? LineId { get; set; }
     public string? Note { get; set; }
+    /// <summary>حذف سطر التنفيذ فقط مع بقاء السداد (لا حذف العملية بتحصيلها).</summary>
+    public bool KeepPayment { get; set; }
 }
 
 /// <summary>نتيجة حذف سطر من الشفت.</summary>

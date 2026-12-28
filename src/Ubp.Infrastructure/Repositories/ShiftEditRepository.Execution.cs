@@ -39,6 +39,8 @@ public sealed partial class ShiftEditRepository
         public Guid? WarehouseId { get; set; }
         public decimal BookedQty { get; set; }
         public decimal DeliveredQty { get; set; }
+        public string BookingStatus { get; set; } = "";
+        public decimal CancelledQty { get; set; }
     }
 
     /// <summary>تعديل خدمة منفذة: الأصل للأثر + عكسي سالب + معدّل مسودة يُرحَّل مع الشفت.</summary>

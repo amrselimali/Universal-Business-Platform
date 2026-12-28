@@ -59,7 +59,7 @@ public sealed class ShiftEditService
                     ?? throw new NotFoundAppException();
         BranchScope.Ensure(actor, shift.BranchId);
 
-        if (!isExecution && !shift.IsOpen)
+        if (!isExecution && input.EntityType != "employee_session" && !shift.IsOpen)
         {
             // بعد الإغلاق: فقط المحاسب (اعتماد المراجعة) وقبل الترحيل.
             await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Approve,
@@ -109,7 +109,7 @@ public sealed class ShiftEditService
                     ?? throw new NotFoundAppException();
         BranchScope.Ensure(actor, shift.BranchId);
 
-        if (!isExecution && !shift.IsOpen)
+        if (!isExecution && input.EntityType != "employee_session" && !shift.IsOpen)
         {
             await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts, ActionCodes.Approve,
                 ct: ct);

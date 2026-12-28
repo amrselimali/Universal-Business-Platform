@@ -40,7 +40,8 @@ public sealed partial class ShiftEditRepository
                    el.metered_asset_id AS MeteredAssetId, i.is_metered AS ItemIsMetered,
                    i.metered_asset_id AS ItemMeteredAssetId, el.item_id AS ItemId,
                    el.unit_id AS UnitId, el.warehouse_id AS WarehouseId,
-                   bl.quantity AS BookedQty, bl.delivered_qty AS DeliveredQty
+                   bl.quantity AS BookedQty, bl.delivered_qty AS DeliveredQty,
+                   b.status AS BookingStatus, bl.cancelled_qty AS CancelledQty
             FROM booking_executions be
             JOIN booking_execution_lines el ON el.execution_id = be.id
             JOIN booking_lines bl ON bl.id = el.booking_line_id
@@ -51,7 +52,7 @@ public sealed partial class ShiftEditRepository
             """, new { docId = input.DocId, lineId }, tx, cancellationToken: ct))
             ?? throw new NotFoundAppException();
 
-        if (!ItemExecutionModes.IsDirect(e.ExecutionMode) || e.IsReversed ||
+        if ((!input.KeepPayment && !ItemExecutionModes.IsDirect(e.ExecutionMode)) || e.IsReversed ||
             e.ExecutionType == ExecutionTypes.Reversal ||
             e.Status is not (ExecutionStatuses.Draft or ExecutionStatuses.Posted))
             throw new ValidationAppException("validation.shift_delete_execution_line");
@@ -100,6 +101,49 @@ public sealed partial class ShiftEditRepository
             WHERE id = @id
             """, new { id = e.Id }, tx, cancellationToken: ct));
 
+        if (input.KeepPayment)
+        {
+            // حذف السطر فقط: الكمية تعود متبقية على بند الحجز القائم،
+            // والسداد وتخصيصه لا يُمسان. الحجز الملغي وحده يحوّل سداده
+            // لدفعة مقدمة غير مخصصة أدناه.
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE booking_lines
+                SET delivered_qty = GREATEST(delivered_qty - @qty, 0),
+                    reserved_qty = CASE WHEN warehouse_id IS NULL THEN reserved_qty
+                        ELSE LEAST(quantity - cancelled_qty, reserved_qty + @qty) END
+                WHERE id = @id
+                """, new { qty = e.Quantity, id = e.BookingLineId }, tx,
+                cancellationToken: ct));
+            if (e.WarehouseId is { } keepWarehouseId && e.BookingStatus != "cancelled")
+                await connection.ExecuteAsync(new CommandDefinition("""
+                    UPDATE stock_balances
+                    SET reserved_qty = reserved_qty + @qty, updated_at = now()
+                    WHERE item_id = @itemId AND warehouse_id = @warehouseId
+                    """, new { qty = e.Quantity, itemId = e.ItemId,
+                        warehouseId = keepWarehouseId }, tx, cancellationToken: ct));
+            if (e.BookingStatus != "cancelled")
+                await connection.ExecuteAsync(new CommandDefinition("""
+                    UPDATE bookings b
+                    SET status = CASE
+                            WHEN NOT EXISTS (SELECT 1 FROM booking_lines l
+                                             WHERE l.booking_id = b.id
+                                               AND (l.quantity - l.delivered_qty
+                                                    - l.cancelled_qty) > 0)
+                                THEN 'completed'
+                            WHEN NOT EXISTS (SELECT 1 FROM booking_lines l
+                                             WHERE l.booking_id = b.id
+                                               AND l.delivered_qty > 0)
+                                THEN 'confirmed'
+                            ELSE 'partially_delivered' END,
+                        updated_by = @userId
+                    WHERE b.id = @bookingId
+                    """, new { bookingId = e.BookingId, userId }, tx,
+                    cancellationToken: ct));
+            else
+                await ConvertBookingPaymentToUnallocatedAsync(connection, tx, e, userId, ct);
+        }
+        else
+        {
         // إلغاء بند الحجز المكرر ومستحقه: المنفذ يعود والمتبقي يُلغى.
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE booking_lines
@@ -132,9 +176,10 @@ public sealed partial class ShiftEditRepository
                 updated_by = @userId
             WHERE b.id = @bookingId
             """, new { bookingId = e.BookingId, userId }, tx, cancellationToken: ct));
+        }
 
         // عكس إيصالات التحصيل المخصصة على الحجز المكرر وحده.
-        var vouchers = (await connection.QueryAsync<(Guid Id, string Status,
+        var vouchers = input.KeepPayment ? new List<(Guid Id, string Status, Guid TreasuryId, decimal Total, decimal ProviderFee)>() : (await connection.QueryAsync<(Guid Id, string Status,
             Guid TreasuryId, decimal Total, decimal ProviderFee)>(new CommandDefinition("""
             SELECT v.id AS Id, v.status AS Status, v.treasury_id AS TreasuryId,
                    v.total_amount AS Total, v.provider_fee_total AS ProviderFee
@@ -217,5 +262,45 @@ public sealed partial class ShiftEditRepository
                 reversalId, userId, allowNegative, ct);
         }
         return new ShiftLineDeleteResult { Deleted = true, ImmediatePostVoucherIds = immediatePost };
+    }
+
+    /// <summary>
+    /// حجز ملغي لا يبقى عليه سداد: تخصيصاته تتحول لدفعة مقدمة غير
+    /// مخصصة باسم العميلة في فرع الحجز بلا حركة خزينة. السداد العادي
+    /// ينشئ حركة إيداع بسنده نفسه، وسداد كان أصلًا من رصيد غير مخصص
+    /// تُعكس حركة تخصيصه فيعود رصيده، ثم يُحذف التخصيص على الحجز
+    /// فلا ازدواج.
+    /// </summary>
+    private static async Task ConvertBookingPaymentToUnallocatedAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, EditExecutionRow e,
+        Guid userId, CancellationToken ct)
+    {
+        var payments = (await connection.QueryAsync<(Guid VoucherId, decimal Amount,
+            string? Kind)>(new CommandDefinition("""
+            SELECT voucher_id AS VoucherId, amount AS Amount,
+                   allocation_kind AS Kind
+            FROM booking_payments WHERE booking_id = @bookingId AND amount > 0
+            FOR UPDATE
+            """, new { bookingId = e.BookingId }, tx, cancellationToken: ct))).ToList();
+        foreach (var pay in payments)
+        {
+            await connection.ExecuteAsync(new CommandDefinition("""
+                DELETE FROM booking_payments
+                WHERE booking_id = @bookingId AND voucher_id = @voucherId
+                """, new { bookingId = e.BookingId, voucherId = pay.VoucherId }, tx,
+                cancellationToken: ct));
+            if (pay.Kind == "unallocated_advance")
+                await connection.ExecuteAsync(new CommandDefinition("""
+                    UPDATE customer_unallocated_advance_movements
+                    SET status = 'reversed', updated_at = now()
+                    WHERE booking_id = @bookingId AND voucher_id = @voucherId
+                      AND movement_type = 'allocation' AND status = 'active'
+                    """, new { bookingId = e.BookingId, voucherId = pay.VoucherId }, tx,
+                    cancellationToken: ct));
+            else
+                await UnallocatedAdvanceLedger.InsertDepositAsync(connection, tx,
+                    e.BranchId, e.CustomerId, pay.VoucherId, pay.Amount,
+                    UnallocatedAdvanceLedger.Standalone, userId, ct);
+        }
     }
 }

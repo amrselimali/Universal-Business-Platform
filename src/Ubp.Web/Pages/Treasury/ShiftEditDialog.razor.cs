@@ -189,6 +189,8 @@ public partial class ShiftEditDialog
     private string DeleteHint(Row row)
     {
         if (!row.L.CanDelete) return T.T("shift_edit.delete_blocked");
+        if (row.L.EntityType == "booking_execution")
+            return T.T("shift_edit.delete_execution_line");
         if (!string.IsNullOrWhiteSpace(row.L.ItemName) || !string.IsNullOrWhiteSpace(row.L.DocNo))
             return $"{T.T("shift_edit.delete")} — {row.L.ItemName ?? row.L.PartyName}";
         return T.T("shift_edit.delete");
@@ -198,16 +200,20 @@ public partial class ShiftEditDialog
     /// حذف السطر نهائيًا من المصدر: يمنعه الخادم إذا كان على السطر تنفيذ أو حركة،
     /// ويُحذف السطر من كل الشاشات والتقارير لأن الحذف على المصدر لا على العرض.
     /// </summary>
-    private async Task DeleteRowAsync(Row row)
+    private async Task DeleteRowAsync(Row row, bool fullOperation = false)
     {
         if (_busy || !row.L.CanDelete) return;
-        var isOperation = row.L.EntityType == "booking_execution" && row.L.IsDirectExecution;
+        var isOperation = fullOperation;
+        var isExecutionLine = row.L.EntityType == "booking_execution" && !fullOperation;
         var confirmed = await Dialogs.ShowMessageBoxAsync(
-            T.T(isOperation ? "shift_edit.delete_operation" : "shift_edit.delete"),
+            T.T(isOperation ? "shift_edit.delete_operation"
+                : isExecutionLine ? "shift_edit.delete_execution_line" : "shift_edit.delete"),
             $"{EntityLabel(row.L.EntityType)} {row.L.DocNo} — {row.L.ItemName ?? row.L.PartyName}: " +
             T.T(isOperation ? "shift_edit.delete_operation_confirm"
+                : isExecutionLine ? "shift_edit.delete_execution_line_confirm"
                             : "shift_edit.delete_confirm"),
-            yesText: T.T(isOperation ? "shift_edit.delete_operation" : "shift_edit.delete"),
+            yesText: T.T(isOperation ? "shift_edit.delete_operation"
+                : isExecutionLine ? "shift_edit.delete_execution_line" : "shift_edit.delete"),
             cancelText: T.T("common.cancel"));
         if (confirmed != true) return;
 
@@ -218,7 +224,7 @@ public partial class ShiftEditDialog
             var result = await ShiftEdit.DeleteAsync(actor, new ShiftLineDeleteInput
             {
                 ShiftId = ShiftId, EntityType = row.L.EntityType, DocId = row.L.DocId,
-                LineId = row.L.LineId
+                LineId = row.L.LineId, KeepPayment = isExecutionLine
             });
             await ReloadAsync(actor);
             Snackbar.Add(T.T(result.DocumentDeleted
