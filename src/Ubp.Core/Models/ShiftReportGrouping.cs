@@ -88,6 +88,7 @@ public static class ShiftReportGrouping
             ItemName = first.ItemName, ItemId = first.ItemId,
             UnitPrice = first.UnitPrice,
             ComplaintEmployeeName = first.ComplaintEmployeeName,
+            ComplaintEmployeeId = first.ComplaintEmployeeId,
             BookingLineId = first.BookingLineId, BookingId = first.BookingId,
             PaymentStatus = first.PaymentStatus, DueAmount = first.DueAmount,
             PurchaseDate = first.PurchaseDate,

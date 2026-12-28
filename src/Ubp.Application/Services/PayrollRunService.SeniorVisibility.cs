@@ -20,16 +20,23 @@ public sealed partial class PayrollRunService
             .Select(e => e.Id).ToHashSet();
     }
 
-    /// <summary>تقنيع أسماء/أكواد المحجوبين في نص ملاحظة محفوظة عند العرض فقط.</summary>
-    internal static string MaskSeniorText(string? text, IReadOnlyList<Employee> senior)
+    /// <summary>
+    /// تقنيع أسماء/أكواد المحجوبين في نص ملاحظة محفوظة عند العرض فقط.
+    /// الاسم المشترك مع موظف غير محجوب لا يُستبدل لاستحالة تمييز
+    /// صاحبه في النص الحر؛ الكود الفريد يُقنَّع كما هو.
+    /// </summary>
+    internal static string MaskSeniorText(string? text, IReadOnlyList<Employee> senior,
+        IReadOnlyCollection<string>? sharedNames = null)
     {
         if (string.IsNullOrEmpty(text)) return text ?? "";
         foreach (var employee in senior)
         {
-            if (!string.IsNullOrWhiteSpace(employee.NameAr))
+            if (!string.IsNullOrWhiteSpace(employee.NameAr)
+                && sharedNames?.Contains(employee.NameAr) != true)
                 text = text.Replace(employee.NameAr, SeniorVisibilityGuard.MaskedNameAr,
                     StringComparison.Ordinal);
-            if (!string.IsNullOrWhiteSpace(employee.NameEn))
+            if (!string.IsNullOrWhiteSpace(employee.NameEn)
+                && sharedNames?.Contains(employee.NameEn) != true)
                 text = text.Replace(employee.NameEn, SeniorVisibilityGuard.MaskedNameEn,
                     StringComparison.Ordinal);
             if (!string.IsNullOrWhiteSpace(employee.Code))
@@ -45,15 +52,16 @@ public sealed partial class PayrollRunService
         if (_seniorContext.CanViewSeniorManagement || issues.Count == 0) return issues;
         var senior = await _employees.ListSeniorManagementAsync(ct);
         if (senior.Count == 0) return issues;
+        var shared = await PayrollSeniorVisibility.SharedNamesAsync(_employees, ct);
         foreach (var issue in issues)
         {
-            issue.Message = MaskSeniorText(issue.Message, senior);
+            issue.Message = MaskSeniorText(issue.Message, senior, shared);
             issue.MessageEn = issue.MessageEn is null
-                ? null : MaskSeniorText(issue.MessageEn, senior);
+                ? null : MaskSeniorText(issue.MessageEn, senior, shared);
             issue.Comment = issue.Comment is null
-                ? null : MaskSeniorText(issue.Comment, senior);
+                ? null : MaskSeniorText(issue.Comment, senior, shared);
             issue.OverrideReason = issue.OverrideReason is null
-                ? null : MaskSeniorText(issue.OverrideReason, senior);
+                ? null : MaskSeniorText(issue.OverrideReason, senior, shared);
         }
         return issues;
     }

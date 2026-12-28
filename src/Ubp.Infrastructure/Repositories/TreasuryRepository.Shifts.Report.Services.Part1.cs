@@ -17,6 +17,7 @@ public sealed partial class TreasuryRepository
                    s.customer_name AS CustomerName, s.item_name AS ItemName,
                    s.employee_name AS EmployeeName,
                    COALESCE(emp.is_senior_management, false) AS EmployeeIsSenior,
+                   emp.id AS EmployeeId,
                    s.purchase_date AS PurchaseDate,
                    s.remaining_qty AS Quantity, 0::numeric AS DeliveredQty,
                    1::numeric AS ConsumedQty, -- لقطة مجمدة: تُعرض كما حُفظت

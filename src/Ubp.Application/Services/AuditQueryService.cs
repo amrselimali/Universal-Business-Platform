@@ -40,9 +40,16 @@ public sealed class AuditQueryService
         if (seniors.Count == 0) return page;
         var seniorIds = seniors.Select(e => e.Id.ToString()).ToHashSet(
             StringComparer.OrdinalIgnoreCase);
+        // الاسم المشترك مع غير محجوب لا يُستبدل في الحمولة النصية
+        // حتى لا يُقنَّع غير المحجوب؛ حذف صفوف ملف المحجوب بمعرفه كما هو.
+        var shared = (await _employees.ListNonSeniorManagementAsync(ct))
+            .SelectMany(e => new[] { e.NameAr, e.NameEn })
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!).ToHashSet(StringComparer.Ordinal);
         var names = seniors
             .SelectMany(e => new[] { e.NameAr, e.NameEn })
-            .Where(n => !string.IsNullOrWhiteSpace(n) && n!.Length > 2)
+            .Where(n => !string.IsNullOrWhiteSpace(n) && n!.Length > 2
+                        && !shared.Contains(n!))
             .Select(n => n!).Distinct().OrderByDescending(n => n.Length).ToList();
         string? Scrub(string? json)
         {

@@ -35,6 +35,8 @@ public interface IEmployeeRepository
     Task<Employee?> GetAsync(Guid id, CancellationToken ct = default);
     /// <summary>موظفو الإدارة العليا المحجوبون — لتقنيع الأسماء التاريخية — 0326.</summary>
     Task<IReadOnlyList<Employee>> ListSeniorManagementAsync(CancellationToken ct = default);
+    /// <summary>غير المحجوبين — لاستثناء الاسم المشترك مع محجوب من تقنيع النص الحر.</summary>
+    Task<IReadOnlyList<Employee>> ListNonSeniorManagementAsync(CancellationToken ct = default);
     Task<Employee?> GetByCodeAsync(string code, CancellationToken ct = default);
     /// <summary>الكود التسلسلي التالي على مستوى الشركة كلها (بدءًا من 1) — 0328.</summary>
     Task<string> NextCodeAsync(Guid? branchId, CancellationToken ct = default);
@@ -203,6 +205,16 @@ public sealed class EmployeeRepository : IEmployeeRepository, IEmployeeOptionsQu
         await using var connection = await _factory.OpenAsync(ct);
         var rows = await connection.QueryAsync<Employee>(new CommandDefinition(
             $"SELECT {Columns} FROM employees e WHERE e.is_senior_management ORDER BY e.name_ar",
+            cancellationToken: ct));
+        return rows.ToList();
+    }
+
+    public async Task<IReadOnlyList<Employee>> ListNonSeniorManagementAsync(
+        CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var rows = await connection.QueryAsync<Employee>(new CommandDefinition(
+            $"SELECT {Columns} FROM employees e WHERE NOT e.is_senior_management ORDER BY e.name_ar",
             cancellationToken: ct));
         return rows.ToList();
     }

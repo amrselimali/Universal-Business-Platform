@@ -201,6 +201,98 @@ public sealed class ShiftReportSnapshotTests : IClassFixture<TestDb>
         Assert.Contains(report.Lines, l => l.EmployeeName == "موظف إدارة عليا");
     }
 
+
+    [Fact]
+    public async Task Shared_name_non_senior_not_masked_in_snapshot()
+    {
+        var actor = await _db.AdminActorAsync();
+        var f = await SetupAsync("SHR");
+        var nonSeniorId = Guid.CreateVersion7();
+        var seniorId = Guid.CreateVersion7();
+        var uniqueSeniorId = Guid.CreateVersion7();
+        await SqlAsync("""
+            INSERT INTO employees (id, code, name_ar, is_senior_management, branch_id)
+            VALUES (@nonSeniorId, 'RS-SHR-1', 'سندس مشتركة لقطة', false, @branch),
+                   (@seniorId, 'RS-SHR-2', 'سندس مشتركة لقطة', true, NULL),
+                   (@uniqueSeniorId, 'RS-SHR-3', 'مدير فريد لقطة', true, NULL)
+            """, new { nonSeniorId, seniorId, uniqueSeniorId, branch = f.Branch });
+        await SqlAsync("""
+            INSERT INTO employee_branches (employee_id, branch_id)
+            VALUES (@nonSeniorId, @branch)
+            """, new { nonSeniorId, branch = f.Branch });
+        // تنفيذ وموعد غد لغير المحجوبة، وموعد غد للمحجوبة بنفس الاسم.
+        await ExecutedBookingAsync(f, "SHR", nonSeniorId);
+        await SqlAsync("""
+            INSERT INTO appointments (branch_id, employee_id, starts_at, ends_at)
+            VALUES (@branch, @nonSeniorId,
+                    (CURRENT_DATE + 1) + time '10:00',
+                    (CURRENT_DATE + 1) + time '16:00'),
+                   (@branch, @seniorId,
+                    (CURRENT_DATE + 1) + time '11:00',
+                    (CURRENT_DATE + 1) + time '17:00')
+            """, new { branch = f.Branch, nonSeniorId, seniorId });
+        // نص حر: الاسم المشترك لا يُقنَّع واسم المحجوب الفريد يُقنَّع.
+        var supplierId = await ScalarAsync<Guid>("""
+            INSERT INTO suppliers (code, name_ar)
+            VALUES ('RS-SHR-S', 'مورد اسم مشترك') RETURNING id
+            """, new { });
+        var accountId = await ScalarAsync<Guid>("""
+            INSERT INTO accounts (code, name_ar, path, account_type)
+            VALUES ('RS-SHR-A', 'حساب اسم مشترك', '/RS-SHR-A/', 'expense')
+            RETURNING id
+            """, new { });
+        var expenseId = await ScalarAsync<Guid>("""
+            INSERT INTO operating_expenses
+                (branch_id, doc_date, supplier_id, notes, total_amount, status)
+            VALUES (@branch, CURRENT_DATE, @supplierId,
+                    'سلمتها سندس مشتركة لقطة وراجعها مدير فريد لقطة', 10, 'DRAFT')
+            RETURNING id
+            """, new { branch = f.Branch, supplierId });
+        await SqlAsync("""
+            INSERT INTO operating_expense_lines
+                (expense_id, line_no, account_id, description, quantity,
+                 unit_price, amount)
+            VALUES (@expenseId, 1, @accountId, 'بيان', 1, 10, 10)
+            """, new { expenseId, accountId });
+
+        var treasury = _db.TreasuryService();
+        await treasury.CloseShiftAsync(actor, f.ShiftId);
+        var report = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+
+        Assert.Contains(report.Lines,
+            l => l.EmployeeId == nonSeniorId
+                 && l.EmployeeName == "سندس مشتركة لقطة");
+        Assert.Contains(report.TomorrowAppointments,
+            a => a.EmployeeId == nonSeniorId
+                 && a.EmployeeName == "سندس مشتركة لقطة");
+        Assert.Contains(report.TomorrowAppointments,
+            a => a.EmployeeId == seniorId
+                 && a.EmployeeName == "موظف إدارة عليا");
+        Assert.Single(report.Expenses);
+        var description = report.Expenses[0].Description!;
+        Assert.Contains("سندس مشتركة لقطة", description);
+        Assert.DoesNotContain("مدير فريد لقطة", description);
+        Assert.Contains("موظف إدارة عليا", description);
+
+        // لقطة قديمة بلا معرفات صريحة: يُستنتج الموظف من مصدر السطر
+        // فتتصحح عند العرض بلا مسّ لباقي المحفوظ.
+        await SqlAsync("""
+            UPDATE shift_report_snapshots
+            SET report_json = regexp_replace(
+                    regexp_replace(report_json::text,
+                        '"EmployeeId":"[^"]+",', '', 'g'),
+                    '"ComplaintEmployeeId":"[^"]+",', '', 'g')::jsonb
+            WHERE shift_id = @id AND is_current
+            """, new { id = f.ShiftId });
+        var legacy = await treasury.GetShiftReportAsync(actor, f.ShiftId);
+        Assert.Contains(legacy.TomorrowAppointments,
+            a => a.EmployeeName == "سندس مشتركة لقطة");
+        Assert.Contains(legacy.TomorrowAppointments,
+            a => a.EmployeeName == "موظف إدارة عليا");
+        Assert.Contains(legacy.Lines,
+            l => l.EmployeeName == "سندس مشتركة لقطة");
+    }
+
     private static async Task SqlAsync(string sql, object args)
     {
         await using var connection = new NpgsqlConnection(TestDb.AdminConnection);

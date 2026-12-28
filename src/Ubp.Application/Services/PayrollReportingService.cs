@@ -192,15 +192,16 @@ public sealed partial class PayrollReportingService
             || issues.Count == 0) return issues;
         var senior = await _employees.ListSeniorManagementAsync(ct);
         if (senior.Count == 0) return issues;
+        var shared = await PayrollSeniorVisibility.SharedNamesAsync(_employees, ct);
         foreach (var issue in issues)
         {
-            issue.Message = PayrollRunService.MaskSeniorText(issue.Message, senior);
+            issue.Message = PayrollRunService.MaskSeniorText(issue.Message, senior, shared);
             issue.MessageEn = issue.MessageEn is null ? null
-                : PayrollRunService.MaskSeniorText(issue.MessageEn, senior);
+                : PayrollRunService.MaskSeniorText(issue.MessageEn, senior, shared);
             issue.Comment = issue.Comment is null ? null
-                : PayrollRunService.MaskSeniorText(issue.Comment, senior);
+                : PayrollRunService.MaskSeniorText(issue.Comment, senior, shared);
             issue.OverrideReason = issue.OverrideReason is null ? null
-                : PayrollRunService.MaskSeniorText(issue.OverrideReason, senior);
+                : PayrollRunService.MaskSeniorText(issue.OverrideReason, senior, shared);
         }
         return issues;
     }
@@ -212,9 +213,10 @@ public sealed partial class PayrollReportingService
         if (_seniorContext.CanViewSeniorManagement || _employees is null) return;
         var senior = await _employees.ListSeniorManagementAsync(ct);
         if (senior.Count == 0) return;
+        var shared = await PayrollSeniorVisibility.SharedNamesAsync(_employees, ct);
         foreach (var row in rows)
             if (row.NewData is not null)
-                row.NewData = PayrollRunService.MaskSeniorText(row.NewData, senior);
+                row.NewData = PayrollRunService.MaskSeniorText(row.NewData, senior, shared);
     }
 
     public async Task<IReadOnlyList<PayrollAuditRow>> AuditAsync(DateTime fromUtc, DateTime toUtc,

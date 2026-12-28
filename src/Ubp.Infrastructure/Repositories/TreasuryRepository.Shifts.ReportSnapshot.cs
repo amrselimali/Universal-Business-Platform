@@ -294,35 +294,114 @@ public sealed partial class TreasuryRepository
 
     /// <summary>
     /// تقنيع أسماء موظفي الإدارة العليا عند عرض اللقطة حسب صلاحية
-    /// الناظر (0326): اللقطة تحفظ الأسماء الحقيقية كما وقت الإغلاق،
-    /// ومن لا صلاحية له لا يصله الاسم في أي حقل أو نص ملاحظات.
+    /// الناظر (0326): اللقطة تحفظ الأسماء الحقيقية كما وقت الإغلاق.
+    /// الحقول البنيوية تُقنَّع بمعرف الموظف وحده حتى لا يُقنَّع موظف
+    /// غير محجوب يشارك محجوباً الاسم نفسه؛ والنص الحر (وصف مصروف)
+    /// يُستبدل فيه اسم المحجوب الفريد فقط، والاسم المشترك مع غير
+    /// محجوب لا يُمسّ لاستحالة تمييز صاحبه في النص.
     /// </summary>
     private async Task MaskSeniorNamesInSnapshotAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, ShiftReport report, CancellationToken ct)
     {
         if (CanViewSenior) return;
-        var names = (await connection.QueryAsync<string>(new CommandDefinition("""
-            SELECT name_ar FROM employees
-            WHERE is_senior_management AND name_ar <> ''
+        var employees = (await connection.QueryAsync<(Guid Id, string NameAr,
+            bool IsSenior)>(new CommandDefinition("""
+            SELECT id AS Id, name_ar AS NameAr,
+                   is_senior_management AS IsSenior
+            FROM employees WHERE name_ar <> ''
             """, transaction: tx, cancellationToken: ct))).ToList();
-        if (names.Count == 0) return;
-        string? Mask(string? text)
+        var seniorIds = employees.Where(e => e.IsSenior).Select(e => e.Id)
+            .ToHashSet();
+        if (seniorIds.Count == 0) return;
+        var sharedNames = employees.Where(e => !e.IsSenior)
+            .Select(e => e.NameAr).ToHashSet(StringComparer.Ordinal);
+        var uniqueSeniorNames = employees.Where(e => e.IsSenior)
+            .Select(e => e.NameAr)
+            .Where(n => !sharedNames.Contains(n))
+            .Distinct().OrderByDescending(n => n.Length).ToList();
+
+        // لقطات قديمة بلا معرفات صريحة: يُستنتج الموظف من مصدر السطر.
+        var appointmentIds = report.TomorrowAppointments
+            .Where(a => a.EmployeeId is null).Select(a => a.Id).Distinct()
+            .ToArray();
+        var appointmentEmployees = appointmentIds.Length == 0
+            ? new Dictionary<Guid, Guid>()
+            : (await connection.QueryAsync<(Guid Id, Guid EmployeeId)>(
+                new CommandDefinition("""
+                    SELECT id AS Id, employee_id AS EmployeeId
+                    FROM appointments WHERE id = ANY(@ids::uuid[])
+                    """, new { ids = appointmentIds }, tx,
+                    cancellationToken: ct)))
+                .ToDictionary(r => r.Id, r => r.EmployeeId);
+        var lineIds = report.UnpaidServices
+                .Where(u => u.EmployeeId is null).Select(u => u.BookingLineId)
+            .Concat(report.Lines
+                .Where(l => l.ComplaintEmployeeId is null
+                            && l.ComplaintEmployeeName is not null
+                            && l.BookingLineId is not null)
+                .Select(l => l.BookingLineId!.Value))
+            .Distinct().ToArray();
+        var lineEmployees = lineIds.Length == 0
+            ? new Dictionary<Guid, (Guid? ExecutorId, Guid? ComplaintId)>()
+            : (await connection.QueryAsync<(Guid Id, Guid? ExecutorId,
+                Guid? ComplaintId)>(new CommandDefinition("""
+                    SELECT bl.id AS Id,
+                           COALESCE(bl.employee_id, b.assigned_employee_id)
+                               AS ExecutorId,
+                           bl.employee_id AS ComplaintId
+                    FROM booking_lines bl
+                    JOIN bookings b ON b.id = bl.booking_id
+                    WHERE bl.id = ANY(@ids::uuid[])
+                    """, new { ids = lineIds }, tx, cancellationToken: ct)))
+                .ToDictionary(r => r.Id, r => (r.ExecutorId, r.ComplaintId));
+
+        // اسم بنيوي بلا معرف مستنتج: لا يُقنَّع إلا إن كان اسم محجوب
+        // فريداً لا يشاركه غير محجوب.
+        string? MaskStructural(string? name, Guid? employeeId) =>
+            employeeId is { } id
+                ? seniorIds.Contains(id) ? "موظف إدارة عليا" : name
+                : name is not null && uniqueSeniorNames.Contains(name)
+                    ? "موظف إدارة عليا" : name;
+        string? MaskFreeText(string? text)
         {
             if (string.IsNullOrEmpty(text)) return text;
-            foreach (var name in names)
-                text = text.Replace(name, "موظف إدارة عليا", StringComparison.Ordinal);
+            foreach (var name in uniqueSeniorNames)
+                text = text.Replace(name, "موظف إدارة عليا",
+                    StringComparison.Ordinal);
             return text;
         }
+
         foreach (var line in report.Lines)
         {
-            line.EmployeeName = Mask(line.EmployeeName);
-            line.ComplaintEmployeeName = Mask(line.ComplaintEmployeeName);
+            // مصدر التحميل على موظف يحمل اسمه نصاً: يُقنَّع مع سطره
+            // بمعرفه حتى لا يبقى اسم المحجوب ظاهراً فيه.
+            if (line.EmployeeId is { } employeeId
+                && seniorIds.Contains(employeeId)
+                && !string.IsNullOrEmpty(line.EmployeeName)
+                && line.Source is not null)
+                line.Source = line.Source.Replace(line.EmployeeName,
+                    "موظف إدارة عليا", StringComparison.Ordinal);
+            line.EmployeeName = MaskStructural(line.EmployeeName,
+                line.EmployeeId);
+            var complaintId = line.ComplaintEmployeeId
+                ?? (line.BookingLineId is { } bookingLineId
+                    && lineEmployees.TryGetValue(bookingLineId, out var owner)
+                    ? owner.ComplaintId : null);
+            line.ComplaintEmployeeName = MaskStructural(
+                line.ComplaintEmployeeName, complaintId);
         }
         foreach (var expense in report.Expenses)
-            expense.Description = Mask(expense.Description);
+            expense.Description = MaskFreeText(expense.Description);
         foreach (var unpaid in report.UnpaidServices)
-            unpaid.EmployeeName = Mask(unpaid.EmployeeName);
+            unpaid.EmployeeName = MaskStructural(unpaid.EmployeeName,
+                unpaid.EmployeeId
+                ?? (lineEmployees.TryGetValue(unpaid.BookingLineId,
+                        out var owner) ? owner.ExecutorId : null));
         foreach (var appointment in report.TomorrowAppointments)
-            appointment.EmployeeName = Mask(appointment.EmployeeName);
+            appointment.EmployeeName = MaskStructural(
+                appointment.EmployeeName,
+                appointment.EmployeeId
+                ?? (appointmentEmployees.TryGetValue(appointment.Id,
+                        out var employeeId) ? employeeId : null));
     }
 }

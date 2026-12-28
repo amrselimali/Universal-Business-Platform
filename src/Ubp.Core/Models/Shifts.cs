@@ -442,6 +442,8 @@ public sealed class ShiftAppointmentRow
 {
     public Guid Id { get; set; }
     public string? EmployeeName { get; set; }
+    /// <summary>معرف الموظف — تقنيع اللقطة بمعرفه لا باسمه.</summary>
+    public Guid? EmployeeId { get; set; }
     public string? CustomerName { get; set; }
     public DateTimeOffset StartsAt { get; set; }
     public DateTimeOffset EndsAt { get; set; }

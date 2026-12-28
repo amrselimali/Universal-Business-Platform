@@ -124,7 +124,7 @@ public sealed partial class TreasuryRepository
                         FROM booking_payments bp
                         JOIN booking_lines bl ON bl.booking_id = bp.booking_id
                         WHERE bp.voucher_id = v.id) AS ItemId,
-                       NULL::uuid AS EmployeeId
+                       NULL::uuid AS EmployeeId, NULL::uuid AS ComplaintEmployeeId
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'receipt'
@@ -147,7 +147,7 @@ public sealed partial class TreasuryRepository
                        'فاتورة بيع'::varchar AS Source, NULL::text AS ComplaintEmployeeName,
                        NULL::uuid AS BookingLineId, d.customer_id AS CustomerId,
                        'sales_invoice:' || d.id AS AuditKey,
-                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId, NULL::uuid AS ComplaintEmployeeId
                 FROM commercial_documents d
                 LEFT JOIN customers c ON c.id = d.customer_id
                 WHERE d.branch_id = @branchId AND d.doc_type = 'sales_invoice'
@@ -183,7 +183,8 @@ public sealed partial class TreasuryRepository
                             THEN NULL::uuid ELSE bl.id END AS BookingLineId,
                        b.customer_id AS CustomerId,
                        'execution_line:' || el.id AS AuditKey,
-                       b.id AS BookingId, el.item_id AS ItemId, el.employee_id AS EmployeeId
+                       b.id AS BookingId, el.item_id AS ItemId, el.employee_id AS EmployeeId,
+                       CASE WHEN bl.operation_type = 'treatment' THEN bl.employee_id END AS ComplaintEmployeeId
                 FROM booking_executions be
                 JOIN booking_execution_lines el ON el.execution_id = be.id
                 JOIN booking_lines bl ON bl.id = el.booking_line_id
@@ -216,7 +217,7 @@ public sealed partial class TreasuryRepository
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        st.from_customer_id AS CustomerId,
                        'transfer_line:' || stl.id || ':from' AS AuditKey,
-                       NULL::uuid AS BookingId, stl.item_id AS ItemId, NULL::uuid AS EmployeeId
+                       NULL::uuid AS BookingId, stl.item_id AS ItemId, NULL::uuid AS EmployeeId, NULL::uuid AS ComplaintEmployeeId
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
@@ -245,7 +246,7 @@ public sealed partial class TreasuryRepository
                        stl.quantity, 0::numeric, NULL::text, NULL::text, i.name_ar, stl.unit_price,
                        'خدمات محولة'::varchar, NULL::text, NULL::uuid, st.to_customer_id,
                        'transfer_line:' || stl.id || ':to',
-                       NULL::uuid, stl.item_id, NULL::uuid
+                       NULL::uuid, stl.item_id, NULL::uuid, NULL::uuid
                 FROM service_transfers st
                 JOIN service_transfer_lines stl ON stl.transfer_id = st.id
                 JOIN items i ON i.id = stl.item_id
@@ -287,7 +288,7 @@ public sealed partial class TreasuryRepository
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        NULL::uuid AS CustomerId,
                        'transfer_correction:' || e.id AS AuditKey,
-                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId, NULL::uuid AS ComplaintEmployeeId
                 FROM journal_entries e
                 JOIN service_transfers st ON st.id = e.source_id
                 JOIN customers fc ON fc.id = st.from_customer_id
@@ -350,7 +351,7 @@ public sealed partial class TreasuryRepository
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        cash.customer_id AS CustomerId,
                        'settlement_customer:' || cash.customer_id AS AuditKey,
-                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId, NULL::uuid AS ComplaintEmployeeId
                 FROM settlement_cash cash
                 JOIN customers c ON c.id = cash.customer_id
                 LEFT JOIN settlement_totals tot ON tot.customer_id = cash.customer_id
@@ -371,7 +372,7 @@ public sealed partial class TreasuryRepository
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        CASE WHEN v.party_type = 'C' THEN v.party_id END AS CustomerId,
                        'doctor_refund:' || v.id AS AuditKey,
-                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId, NULL::uuid AS EmployeeId, NULL::uuid AS ComplaintEmployeeId
                 FROM vouchers v
                 JOIN treasuries t ON t.id = v.treasury_id
                 WHERE v.branch_id = @branchId AND v.voucher_type = 'payment'
@@ -396,7 +397,8 @@ public sealed partial class TreasuryRepository
                        NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
                        es.customer_id AS CustomerId,
                        'employee_session:' || es.id || ':revenue' AS AuditKey,
-                       NULL::uuid AS BookingId, es.item_id AS ItemId, es.employee_id AS EmployeeId
+                       NULL::uuid AS BookingId, es.item_id AS ItemId, es.employee_id AS EmployeeId,
+                       NULL::uuid AS ComplaintEmployeeId
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
                 LEFT JOIN employees emp ON emp.id = es.employee_id
@@ -414,7 +416,7 @@ public sealed partial class TreasuryRepository
                        es.item_name, es.unit_price,
                        'جلسة موظف — تحصيل'::varchar, NULL::text, NULL::uuid, es.customer_id,
                        'employee_session:' || es.id || ':collection',
-                       NULL::uuid, es.item_id, es.employee_id
+                       NULL::uuid, es.item_id, es.employee_id, NULL::uuid
                 FROM employee_sessions es
                 LEFT JOIN customers c ON c.id = es.customer_id
                 LEFT JOIN employees emp ON emp.id = es.employee_id
@@ -456,7 +458,8 @@ public sealed partial class TreasuryRepository
                        NULL::text AS ComplaintEmployeeName,
                        bc.booking_line_id AS BookingLineId, bc.customer_id AS CustomerId,
                        'booking_charge:' || bc.id AS AuditKey,
-                       bc.booking_id AS BookingId, bl.item_id AS ItemId, bc.employee_id AS EmployeeId
+                       bc.booking_id AS BookingId, bl.item_id AS ItemId, bc.employee_id AS EmployeeId,
+                       NULL::uuid AS ComplaintEmployeeId
                 FROM booking_charges bc
                 JOIN customers c ON c.id = bc.customer_id
                 LEFT JOIN booking_lines bl ON bl.id = bc.booking_line_id
@@ -519,6 +522,7 @@ public sealed partial class TreasuryRepository
                 CustomerName = l.CustomerName, ItemName = l.ItemName,
                 EmployeeName = l.EmployeeIsSenior && !canViewSenior
                     ? "موظف إدارة عليا" : l.EmployeeName,
+                EmployeeId = l.EmployeeId,
                 PurchaseDate = l.PurchaseDate,
                 RemainingQty = l.RemainingQty, UnitPrice = l.UnitPrice,
                 DueAmount = l.DueAmount
@@ -994,6 +998,7 @@ public sealed partial class TreasuryRepository
             SELECT a.id AS Id,
                    CASE WHEN e.is_senior_management AND NOT @canViewSenior
                         THEN 'موظف إدارة عليا' ELSE e.name_ar END AS EmployeeName,
+                   a.employee_id AS EmployeeId,
                    c.name_ar AS CustomerName,
                    a.starts_at AS StartsAt, a.ends_at AS EndsAt, a.status AS Status
             FROM appointments a

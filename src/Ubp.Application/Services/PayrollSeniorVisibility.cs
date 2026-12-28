@@ -43,6 +43,20 @@ internal static class PayrollSeniorVisibility
             await guard.EnsureVisibleAsync(actor, employeeId, allowSelf: false, ct);
     }
 
+    /// <summary>
+    /// أسماء غير المحجوبين (عربي/إنجليزي) — الاسم المشترك منها مع
+    /// محجوب يُستثنى من تقنيع النص الحر حتى لا يُقنَّع غير المحجوب.
+    /// </summary>
+    public static async Task<IReadOnlyCollection<string>> SharedNamesAsync(
+        IEmployeeRepository? employees, CancellationToken ct)
+    {
+        if (employees is null) return Array.Empty<string>();
+        return (await employees.ListNonSeniorManagementAsync(ct))
+            .SelectMany(e => new[] { e.NameAr, e.NameEn })
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!).ToHashSet(StringComparer.Ordinal);
+    }
+
     /// <summary>معرّفات المحجوبين عن العارض — فارغة لمن يراهم أو بلا مستودع.</summary>
     public static async Task<IReadOnlySet<Guid>> HiddenIdsAsync(
         IEmployeeRepository? employees, bool canView, CancellationToken ct)

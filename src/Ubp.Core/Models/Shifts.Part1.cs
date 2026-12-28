@@ -27,6 +27,8 @@ public sealed class ShiftCollectionRow
     public string? Source { get; set; }
     /// <summary>الموظف المتسبب في شكوى مرتبطة بالخدمة (يختلف عن منفّذ الخدمة).</summary>
     public string? ComplaintEmployeeName { get; set; }
+    /// <summary>معرف المتسبب — تقنيع اللقطة بمعرفه لا باسمه حتى لا يُقنَّع متشابه الاسم.</summary>
+    public Guid? ComplaintEmployeeId { get; set; }
 
     // ---- حالة سداد الخدمة المحجوزة (0281) ----
     /// <summary>بند الحجز المرتبط بالسطر (لربط سطر التنفيذ بحالة سداده).</summary>
@@ -71,6 +73,8 @@ public sealed class ShiftUnpaidServiceRow
     public string? CustomerName { get; set; }
     public string? ItemName { get; set; }
     public string? EmployeeName { get; set; }
+    /// <summary>معرف المنفّذ — تقنيع اللقطة بمعرفه لا باسمه.</summary>
+    public Guid? EmployeeId { get; set; }
     public DateTime? PurchaseDate { get; set; }
     public decimal RemainingQty { get; set; }
     public decimal UnitPrice { get; set; }
