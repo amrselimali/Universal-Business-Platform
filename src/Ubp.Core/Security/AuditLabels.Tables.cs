@@ -57,6 +57,7 @@ public static partial class AuditLabels
             ["employee_advance_linked_accounts"] = ("حسابات سلف الموظفين المرتبطة", "Employee Advance Linked Accounts"),
             ["employee_advance_settlements"] = ("تسويات سلف الموظفين", "Employee Advance Settlements"),
             ["employee_advances"] = ("سلف الموظفين", "Employee Advances"),
+            ["branch_distributions"] = ("توزيع على الفروع", "Branch Distributions"),
             ["employee_payment_settings"] = ("إعدادات دفع الموظفين", "Employee Payment Settings"),
             ["employee_penalties"] = ("جزاءات الموظفين", "Employee Penalties"),
             ["employee_penalty_installments"] = ("أقساط جزاءات الموظفين", "Employee Penalty Installments"),

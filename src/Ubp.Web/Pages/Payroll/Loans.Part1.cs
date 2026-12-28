@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using Ubp.Web.Components.Shared;
 using Ubp.Application.Services;
 using Ubp.Core.Models;
 using Ubp.Core.Security;
@@ -52,6 +53,31 @@ public partial class Loans
             {
                 ["BranchId"] = row.BranchId, ["Advance"] = row, ["Amount"] = row.RemainingAmount
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });
+        if (!(await dialog.Result).Canceled) await SearchAsync();
+    }
+
+    /// <summary>توزيع متبقي السلفة على فروع أخرى — صلاحية مستقلة (0371).</summary>
+    private async Task DistributeAdvanceAsync(EmployeeAdvanceRow row)
+    {
+        var dialog = await Dialogs.ShowAsync<BranchDistributionDialog>(
+            T.T("branch_distribution.title"),
+            new DialogParameters
+            {
+                ["SourceType"] = BranchDistributionSources.Advance, ["SourceId"] = row.Id
+            }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        if (!(await dialog.Result).Canceled) await SearchAsync();
+    }
+
+    /// <summary>توزيع متبقي جزاء (سطر قيد التحميل) على فروع أخرى — 0371.</summary>
+    private async Task DistributePenaltyAsync(EmployeeAdvancePosting posting)
+    {
+        var dialog = await Dialogs.ShowAsync<BranchDistributionDialog>(
+            T.T("branch_distribution.title"),
+            new DialogParameters
+            {
+                ["SourceType"] = BranchDistributionSources.Penalty,
+                ["SourceId"] = posting.LineId
+            }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
         if (!(await dialog.Result).Canceled) await SearchAsync();
     }
 

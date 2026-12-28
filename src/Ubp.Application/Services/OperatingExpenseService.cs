@@ -64,10 +64,14 @@ public sealed partial class OperatingExpenseService
             ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseStatusColumn, ct);
         var showActions = await _permissions.HasAsync(actor,
             ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseActionsColumn, ct);
+        // صاحب صلاحية التوزيع يحتاج معرفة المسودة لإخفاء زر التوزيع عنها،
+        // بلا كشف رابط القيد له (0371).
+        var canDistribute = await _permissions.HasAsync(actor,
+            ScreenCodes.OperatingExpenses, ActionCodes.BranchDistribution, ct);
         foreach (var row in rows)
         {
             if (!showActions) row.JournalEntryId = null;
-            if (!showStatus && !showActions) row.Status = "";
+            if (!showStatus && !showActions && !canDistribute) row.Status = "";
         }
         return rows;
     }
@@ -93,12 +97,16 @@ public sealed partial class OperatingExpenseService
             ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseStatusColumn, ct);
         var showActions = await _permissions.HasAsync(actor,
             ScreenCodes.OperatingExpenses, ActionCodes.ShowExpenseActionsColumn, ct);
+        // صاحب صلاحية التوزيع يحتاج معرفة المسودة لإخفاء زر التوزيع عنها،
+        // بلا كشف رابط القيد له (0371).
+        var canDistribute = await _permissions.HasAsync(actor,
+            ScreenCodes.OperatingExpenses, ActionCodes.BranchDistribution, ct);
         foreach (var row in result.Items)
         {
             if (row.Expense is { } expense)
             {
                 if (!showActions) expense.JournalEntryId = null;
-                if (!showStatus && !showActions) expense.Status = "";
+                if (!showStatus && !showActions && !canDistribute) expense.Status = "";
             }
             if (row.Return is { } purchaseReturn)
             {

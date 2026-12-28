@@ -157,6 +157,7 @@ public static partial class ServiceRegistration
         services.AddScoped<PurchaseReturnService>();
         services.AddScoped<ServiceTransferService>();
         services.AddScoped<EmployeeAdvanceService>();
+        services.AddScoped<BranchDistributionService>();
         services.AddScoped<ReviewAdjustmentService>();
         services.AddScoped<ShiftEditService>();
         services.AddScoped<UserFavoriteService>();

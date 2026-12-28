@@ -28,7 +28,8 @@ public static partial class AppRegistry
 
         new(ScreenCodes.PayrollLoans, "/payroll/loans", "AccountBalance", "screen.payroll_loans",
             GroupPayrollEntries, new[] { P(View), P(Create), P(Edit), P(Approve),
-                                         P(AdvanceSourceControl) }, "payroll.loans"),
+                                         P(AdvanceSourceControl), P(BranchDistribution) },
+            "payroll.loans"),
 
         new(ScreenCodes.PayrollAdjustments, "/payroll/adjustments", "Tune", "screen.payroll_adjustments",
             GroupPayrollEntries, new[] { P(View), P(Create), P(Edit), P(Approve), P(Delete) },

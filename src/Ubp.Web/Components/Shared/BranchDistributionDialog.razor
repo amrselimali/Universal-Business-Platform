@@ -1,0 +1,219 @@
+@inject BranchDistributionService Distributions
+@inject BranchService Branching
+@inject LookupService Lookup
+@inject MasterDataService MasterData
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("branch_distribution.title")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_preview is not null)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-3">
+                @_preview.SourceDocNo — @_preview.SourceBranchName —
+                @T.T("branch_distribution.available"): <b>@_preview.AvailableAmount.ToString("N2")</b>
+                @if (_preview.AlreadyDistributed > 0)
+                {
+                    <span> — @T.T("branch_distribution.already"): @_preview.AlreadyDistributed.ToString("N2")</span>
+                }
+                <br />
+                @T.T("branch_distribution.clearing"):
+                <b>@(_preview.ClearingAccountName ?? T.T("branch_distribution.clearing_missing"))</b>
+            </MudAlert>
+        }
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true" Class="mb-3">@_error</MudAlert>
+        }
+        <MudText Typo="Typo.caption" Class="ubp-muted mb-3">
+            @T.T("branch_distribution.preview_hint")
+        </MudText>
+
+        <div class="ubp-form-grid mb-3">
+            <MudDatePicker @bind-Date="_date" Label="@T.T("common.date")"
+                           Variant="Variant.Outlined" DateFormat="yyyy-MM-dd" Editable="true" />
+            <MudTextField @bind-Value="_notes" Label="@T.T("common.notes")"
+                          Variant="Variant.Outlined" MaxLength="500" />
+        </div>
+
+        @foreach (var line in _lines)
+        {
+            <div class="ubp-form-grid mb-2">
+                <MudSelect T="Guid?" Value="line.BranchId" Label="@T.T("common.branch")"
+                           Variant="Variant.Outlined" Required="true"
+                           ValueChanged="@(async (Guid? v) => await BranchChangedAsync(line, v))">
+                    @foreach (var branch in _branches)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.NameAr</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudNumericField @bind-Value="line.Amount" Label="@T.T("common.amount")"
+                                 Min="0.01m" Format="N2" Variant="Variant.Outlined" Required="true" />
+                <MudSelect T="string" @bind-Value="line.ChargeType"
+                           Label="@T.T("branch_distribution.charge_type")"
+                           Variant="Variant.Outlined" Required="true">
+                    <MudSelectItem T="string" Value="@BranchDistributionChargeTypes.Account">
+                        @T.T("branch_distribution.on_account")
+                    </MudSelectItem>
+                    <MudSelectItem T="string" Value="@BranchDistributionChargeTypes.Payroll">
+                        @T.T("branch_distribution.on_payroll")
+                    </MudSelectItem>
+                </MudSelect>
+                @if (line.ChargeType == BranchDistributionChargeTypes.Account)
+                {
+                    <MudSelect T="Guid?" @bind-Value="line.AccountId" Label="@T.T("payroll.loans.account")"
+                               Variant="Variant.Outlined" Required="true">
+                        @foreach (var account in _accounts)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+                                @account.Code — @account.DisplayName(IsEnglish)
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                else
+                {
+                    <MudSelect T="Guid?" @bind-Value="line.EmployeeId" Label="@T.T("common.employee")"
+                               Variant="Variant.Outlined" Required="true">
+                        @foreach (var employee in EmployeesFor(line.BranchId))
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                                @employee.Code — @employee.NameAr
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                               Disabled="@(_busy || _lines.Count == 1)"
+                               OnClick="@(() => _lines.Remove(line))" />
+            </div>
+        }
+        <MudButton Variant="Variant.Outlined" Size="Size.Small"
+                   StartIcon="@Icons.Material.Filled.Add" Disabled="_busy"
+                   OnClick="AddLine">@T.T("branch_distribution.add_line")</MudButton>
+
+        <div class="ubp-totals mt-3">
+            <span>@T.T("branch_distribution.total"): <b>@Total.ToString("N2")</b></span>
+            @if (_preview is not null)
+            {
+                <span>
+                    @T.T("branch_distribution.remaining_after"):
+                    <b>@((_preview.AvailableAmount - Total).ToString("N2"))</b>
+                </span>
+            }
+        </div>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="@(_busy || _preview is null || !_preview.ClearingAccountLinked
+                               || Total <= 0 || Total > _preview.AvailableAmount + 0.005m)">
+            @T.T("common.save")
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public string SourceType { get; set; } = BranchDistributionSources.Advance;
+    [Parameter] public Guid SourceId { get; set; }
+
+    private sealed class Line
+    {
+        public Guid? BranchId { get; set; }
+        public decimal Amount { get; set; }
+        public string ChargeType { get; set; } = BranchDistributionChargeTypes.Account;
+        public Guid? AccountId { get; set; }
+        public Guid? EmployeeId { get; set; }
+    }
+
+    private BranchDistributionPreview? _preview;
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
+    private readonly Dictionary<Guid, IReadOnlyList<Employee>> _employeesByBranch = new();
+    private readonly List<Line> _lines = new() { new Line() };
+    private DateTime? _date = DateTime.Today;
+    private string? _notes;
+    private string? _error;
+    private bool _busy;
+    private bool IsEnglish => T.Language == "en";
+    private decimal Total => _lines.Sum(l => l.Amount);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _preview = await Distributions.PreviewAsync(actor, SourceType, SourceId);
+            _branches = await Branching.OptionsAsync(actor);
+            _accounts = (await Lookup.PostableAccountsAsync(actor))
+                .Where(a => !a.RequiresParty && a.CostCenterPolicy != CostCenterPolicies.Required)
+                .ToList();
+        }
+        catch (AppException ex) { _error = T.T(ex.Code); }
+    }
+
+    private IReadOnlyList<Employee> EmployeesFor(Guid? branchId) =>
+        branchId is { } id && _employeesByBranch.TryGetValue(id, out var employees)
+            ? employees : Array.Empty<Employee>();
+
+    private async Task BranchChangedAsync(Line line, Guid? branchId)
+    {
+        line.BranchId = branchId;
+        line.EmployeeId = null;
+        if (branchId is not { } id || _employeesByBranch.ContainsKey(id)) return;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _employeesByBranch[id] =
+                await MasterData.EmployeeBranchOptionsAsync(actor, id);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
+
+    private void AddLine() => _lines.Add(new Line());
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (_lines.Any(l => l.BranchId is null || l.Amount <= 0
+                || (l.ChargeType == BranchDistributionChargeTypes.Account && l.AccountId is null)
+                || (l.ChargeType == BranchDistributionChargeTypes.Payroll && l.EmployeeId is null)))
+        {
+            Snackbar.Add(T.T("validation.branch_distribution_lines"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var result = await Distributions.ExecuteAsync(actor, new BranchDistributionInput
+            {
+                SourceType = SourceType,
+                SourceId = SourceId,
+                DistributionDate = _date ?? DateTime.Today,
+                Notes = _notes,
+                Lines = _lines.Select(l => new BranchDistributionLineInput
+                {
+                    BranchId = l.BranchId!.Value,
+                    Amount = l.Amount,
+                    ChargeType = l.ChargeType,
+                    AccountId = l.ChargeType == BranchDistributionChargeTypes.Account
+                        ? l.AccountId : null,
+                    EmployeeId = l.ChargeType == BranchDistributionChargeTypes.Payroll
+                        ? l.EmployeeId : null
+                }).ToList()
+            });
+            Snackbar.Add($"{result.DocNo} — {T.T("branch_distribution.done")}",
+                Severity.Success);
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

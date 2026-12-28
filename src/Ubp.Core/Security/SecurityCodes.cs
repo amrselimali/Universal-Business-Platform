@@ -245,6 +245,8 @@ public static class ActionCodes
     public const string MeterDifferenceSettlement = "METER_DIFFERENCE_SETTLEMENT";
     /// <summary>تحويل بين الخزائن من مصروفات التشغيل — صلاحية مستقلة — 0363.</summary>
     public const string TreasuryTransfer = "TREASURY_TRANSFER";
+    /// <summary>توزيع سلفة/جزاء/مصروف على الفروع — صلاحية مستقلة — 0371.</summary>
+    public const string BranchDistribution = "BRANCH_DISTRIBUTION";
     /// <summary>إدارة تصنيفات العملاء/الموردين من شاشة الأطراف.</summary>
     public const string ManageCategories = "MANAGE_CATEGORIES";
     /// <summary>حساب دورة مرتبات / حساب تجريبي.</summary>

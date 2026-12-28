@@ -881,7 +881,7 @@ else
                 {
                     <MudTh>@T.T("common.status")</MudTh>
                 }
-                @if (Can(ActionCodes.ShowExpenseActionsColumn))
+                @if (Can(ActionCodes.ShowExpenseActionsColumn) || Can(ActionCodes.BranchDistribution))
                 {
                     <MudTh Align="Right">@T.T("common.actions")</MudTh>
                 }
@@ -950,7 +950,7 @@ else
                         </MudChip>
                     </MudTd>
                 }
-                @if (Can(ActionCodes.ShowExpenseActionsColumn))
+                @if (Can(ActionCodes.ShowExpenseActionsColumn) || Can(ActionCodes.BranchDistribution))
                 {
                 <MudTd Align="Right">
                     @if (!context.IsReturn && context.IsDraft)
@@ -982,6 +982,15 @@ else
                         <MudLink Href="@($"/accounting/entries/{context.JournalEntryId}")">
                             @T.T("expenses.open_entry")
                         </MudLink>
+                    }
+                    @if (!context.IsReturn && !context.IsDraft
+                         && Can(ActionCodes.BranchDistribution))
+                    {
+                        <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Info"
+                                   Disabled="@_busy"
+                                   OnClick="@(() => DistributeAsync(context.Expense!))">
+                            @T.T("branch_distribution.title")
+                        </MudButton>
                     }
                 </MudTd>
                 }

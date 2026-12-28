@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
+using Ubp.Web.Components.Shared;
 using Ubp.Application.Services;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
@@ -290,6 +291,19 @@ public partial class OperatingExpenses
             await InvokeAsync(StateHasChanged);
         }
     });
+
+    /// <summary>توزيع مصروف مرحّل مدفوع على فروع أخرى — صلاحية مستقلة (0371).</summary>
+    private async Task DistributeAsync(OperatingExpense expense)
+    {
+        var dialog = await Dialogs.ShowAsync<BranchDistributionDialog>(
+            T.T("branch_distribution.title"),
+            new DialogParameters
+            {
+                ["SourceType"] = BranchDistributionSources.Expense,
+                ["SourceId"] = expense.Id
+            }, new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        if (!(await dialog.Result).Canceled) await ReloadAsync();
+    }
 
     private async Task DeleteAsync(OperatingExpense expense) => await RunAsync(async () =>
     {

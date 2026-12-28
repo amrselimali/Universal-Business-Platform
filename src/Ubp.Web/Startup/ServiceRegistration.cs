@@ -211,6 +211,7 @@ public static partial class ServiceRegistration
         services.AddScoped<IBuiltinExpenseButtonRepository, BuiltinExpenseButtonRepository>();
         services.AddScoped<IServiceTransferRepository, ServiceTransferRepository>();
         services.AddScoped<IEmployeeAdvanceRepository, EmployeeAdvanceRepository>();
+        services.AddScoped<IBranchDistributionRepository, BranchDistributionRepository>();
         services.AddScoped<IReviewAdjustmentRepository, ReviewAdjustmentRepository>();
         services.AddScoped<IShiftEditRepository, ShiftEditRepository>();
         services.AddScoped<IUserFavoriteScreenRepository, UserFavoriteScreenRepository>();

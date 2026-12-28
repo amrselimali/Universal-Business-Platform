@@ -211,6 +211,13 @@ else
                             <MudButton Size="Size.Small" Color="Color.Secondary" Variant="Variant.Text"
                                        OnClick="@(() => PlanAsync(context))">@T.T("payroll.loans.plan")</MudButton>
                         }
+                        @if (Can(ActionCodes.BranchDistribution) && context.Status == "posted"
+                             && context.RemainingAmount > 0.005m)
+                        {
+                            <MudButton Size="Size.Small" Color="Color.Info" Variant="Variant.Text"
+                                       OnClick="@(() => DistributeAdvanceAsync(context))">
+                                @T.T("branch_distribution.title")</MudButton>
+                        }
                         <MudButton Size="Size.Small" Variant="Variant.Text"
                                    OnClick="@(() => MovementsAsync(context))">@T.T("payroll.loans.movements")</MudButton>
                     </MudTd>
@@ -301,6 +308,13 @@ else
                                 <MudButton Size="Size.Small" Color="Color.Secondary" Variant="Variant.Text"
                                            OnClick="@(() => PenaltyPlanAsync(context))">@T.T("payroll.loans.penalty_plan")</MudButton>
                             }
+                        }
+                        @if (Can(ActionCodes.BranchDistribution) && Remaining(context) > 0
+                             && context.Kind == EmployeeAdvancePostingKinds.PenaltyAccount)
+                        {
+                            <MudButton Size="Size.Small" Color="Color.Info" Variant="Variant.Text"
+                                       OnClick="@(() => DistributePenaltyAsync(context))">
+                                @T.T("branch_distribution.title")</MudButton>
                         }
                     </MudTd>
                 </RowTemplate>
