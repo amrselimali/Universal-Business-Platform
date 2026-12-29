@@ -42,6 +42,14 @@ public sealed class BookingSettlementSheetRow
     /// <summary>الجزء المنسوب لهذا السطر من المدفوع/الدفعة المقدمة للحجز.</summary>
     public decimal PaidAmount { get; set; }
     public decimal RemainingValue { get; set; }
+    /// <summary>المنفَّذ/المفوتر + المحوَّل صادرًا فقط، بلا المسوّى سابقًا:
+    /// إعادة تسعيره بسعر خارج العرض تدخل مجمع التسوية مرة واحدة — 0373.</summary>
+    public decimal ExecutedTransferredQty { get; set; }
+    /// <summary>ما أُخذ فعلًا في تسويات سابقة على نفس السطر، حتى لا يُحسب
+    /// نصيب المسدد مرتين عند تسوية جزئية ثم تسوية الباقي — 0373.</summary>
+    public decimal PriorSettledRefundAmount { get; set; }
+    /// <summary>ما رُحّل من إعادة تسعير المنفذ في تسويات سابقة على نفس السطر.</summary>
+    public decimal PriorRevenueAdjustment { get; set; }
 }
 
 /// <summary>
@@ -58,6 +66,26 @@ public static class BookingSettlementMath
     public static decimal Refund(decimal paidAmount, decimal externalUnitPrice,
         decimal consumedQty) => Math.Round(paidAmount -
         externalUnitPrice * Math.Max(consumedQty, 0), 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>
+    /// مجمع مستحق السطر القابل للتسوية على كميته المتبقية كلها: نصيب السطر
+    /// من المسدد، ناقص المنفَّذ/المحوَّل صادرًا بسعر خارج العرض، ناقص ما
+    /// أُخذ فعلًا في تسويات سابقة على نفس السطر — 0373. تسوية الكمية
+    /// المتبقية كلها تأخذ المجمع كله كما قبل، والجزئية تأخذ نصيبها التناسبي.
+    /// </summary>
+    public static decimal Pool(decimal paidAmount, decimal externalUnitPrice,
+        decimal executedTransferredQty, decimal priorSettledRefundAmount) =>
+        Math.Round(paidAmount - externalUnitPrice * Math.Max(executedTransferredQty, 0)
+                   - priorSettledRefundAmount, 2, MidpointRounding.AwayFromZero);
+
+    /// <summary>نصيب كمية التسوية التناسبي من مبلغ على الكمية المتبقية كلها.
+    /// الكمية الكاملة (أو سطر بلا متبقٍ) تأخذ المبلغ كله بلا تقريب تناسبي.</summary>
+    public static decimal Share(decimal amount, decimal settlementQty,
+        decimal remainingQty) =>
+        remainingQty <= 0 || settlementQty >= remainingQty
+            ? Math.Round(amount, 2, MidpointRounding.AwayFromZero)
+            : Math.Round(amount * settlementQty / remainingQty, 2,
+                MidpointRounding.AwayFromZero);
 }
 
 public sealed class BookingSettlementLineInput
@@ -66,6 +94,9 @@ public sealed class BookingSettlementLineInput
     public Guid BookingLineId { get; set; }
     /// <summary>سعر الوحدة خارج العرض — يُدخل يدويًا في شاشة التسوية.</summary>
     public decimal ExternalUnitPrice { get; set; }
+    /// <summary>كمية التسوية لهذا السطر — 0373: أكبر من صفر وبحد أقصى
+    /// الكمية المتبقية، وبلا قيمة تعني المتبقية كلها كما قبل.</summary>
+    public decimal? SettlementQty { get; set; }
 }
 
 public sealed class BookingSettlementInput

@@ -222,6 +222,18 @@ public sealed partial class ShiftEditRepository
                   GROUP BY booking_line_id) x
             WHERE l.id = x.booking_line_id
             """, new { id = s.Id }, tx, cancellationToken: ct));
+        // إعادة حجز المخزون الذي حرّرته التسوية للبضاعة — 0373.
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE stock_balances sb
+            SET reserved_qty = sb.reserved_qty + x.qty, updated_at = now()
+            FROM (SELECT l.item_id, bl.warehouse_id, SUM(l.settled_qty) AS qty
+                  FROM customer_account_settlement_lines l
+                  JOIN booking_lines bl ON bl.id = l.booking_line_id
+                  JOIN items i ON i.id = l.item_id AND i.item_type = 'GOODS'
+                  WHERE l.settlement_id = @id
+                  GROUP BY l.item_id, bl.warehouse_id) x
+            WHERE sb.item_id = x.item_id AND sb.warehouse_id = x.warehouse_id
+            """, new { id = s.Id }, tx, cancellationToken: ct));
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE bookings b
             SET settled_amount = GREATEST(b.settled_amount - x.amount, 0)

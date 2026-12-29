@@ -265,6 +265,7 @@
                                 <th>@T.T("reservations.reserved")</th>
                                 <th>@T.T("reservations.consumed")</th>
                                 <th>@T.T("reservations.remaining")</th>
+                                <th>@T.T("settlement.settlement_qty")</th>
                                 <th>@T.T("settlement.service_value")</th>
                                 <th>@T.T("settlement.paid_value")</th>
                                 <th>@T.T("settlement.external_price")</th>
@@ -284,6 +285,12 @@
                                     <td>@row.ReservedQty.ToString("N2")</td>
                                     <td>@row.ConsumedQty.ToString("N2")</td>
                                     <td>@row.RemainingQty.ToString("N2")</td>
+                                    <td style="min-width:120px">
+                                        <MudNumericField T="decimal" Value="row.SettlementQty"
+                                                         ValueChanged="@(v => SetSettlementQty(row, v))"
+                                                         Dense="true" Variant="Variant.Outlined"
+                                                         Error="@(row.Selected && !row.QtyValid)" />
+                                    </td>
                                     <td>@row.ServiceValue.ToString("N2")</td>
                                     <td>@row.PaidAmount.ToString("N2")</td>
                                     <td style="min-width:140px">
@@ -297,6 +304,12 @@
                         </tbody>
                     </table>
                 </div>
+                @if (_rows.Any(r => r.Selected && !r.QtyValid))
+                {
+                    <MudAlert Severity="Severity.Error" Variant="Variant.Outlined" Class="mt-3">
+                        @T.T("validation.settlement_qty_invalid")
+                    </MudAlert>
+                }
                 <MudText Typo="Typo.body2" Class="mt-3">
                     @T.T("settlement.selected_total"): <b>@SelectedTotal.ToString("N2")</b>
                 </MudText>

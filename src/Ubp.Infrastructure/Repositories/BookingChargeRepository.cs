@@ -65,6 +65,8 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         public decimal ExecutedDueAmount { get; set; }
         /// <summary>قيمة السطور العلاجية المحملة على الموظف المسؤول — 0367.</summary>
         public decimal TreatmentAmount { get; set; }
+        /// <summary>أثر التسويات الفعلي (مسترد + إعادة تسعير) — 0373.</summary>
+        public decimal SettlementAdjustmentAmount { get; set; }
     }
 
     private sealed record ResolvedDebit(Guid AccountId, string? AccountName,
@@ -137,6 +139,7 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
         var remaining = Math.Round(booking.TotalAmount + booking.ExecutedDueAmount
                                    - booking.DepositAmount
                                    - booking.PaidLines - booking.SettledAmount
+                                   + booking.SettlementAdjustmentAmount
                                    - booking.TreatmentAmount
                                    - booking.TransferOutValue, 2,
             MidpointRounding.AwayFromZero);
@@ -161,6 +164,9 @@ public sealed partial class BookingChargeRepository : IBookingChargeRepository
             SELECT b.id AS Id, b.customer_id AS CustomerId, b.doc_no AS DocNo,
                    c.name_ar AS CustomerName, b.total_amount AS TotalAmount,
                    b.deposit_amount AS DepositAmount, b.settled_amount AS SettledAmount,
+                   COALESCE((SELECT SUM(refund_amount + revenue_adjustment)
+                             FROM customer_account_settlement_lines
+                             WHERE booking_id = b.id), 0) AS SettlementAdjustmentAmount,
                    b.opening_executed_due_amount AS ExecutedDueAmount,
                    COALESCE((SELECT SUM(bp.amount) FROM booking_payments bp
                              WHERE bp.booking_id = b.id

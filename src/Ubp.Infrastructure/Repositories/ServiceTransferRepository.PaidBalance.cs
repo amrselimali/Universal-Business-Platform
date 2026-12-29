@@ -56,18 +56,29 @@ public sealed partial class ServiceTransferRepository
                            AS executed_value,
                        COALESCE((SELECT SUM(GREATEST(refund_amount, 0))
                                  FROM customer_account_settlement_lines
-                                 WHERE booking_id = b.id), 0) AS refunded
+                                 WHERE booking_id = b.id), 0) AS refunded,
+                       COALESCE((SELECT SUM(refund_amount + revenue_adjustment)
+                                 FROM customer_account_settlement_lines
+                                 WHERE booking_id = b.id), 0)
+                           AS settlement_adjustment
                 FROM b
             )
+            -- يخرج من الرصيد المدفوع الأكبر من المسترد الفعلي وقيمة المسوّى
+            -- الصافية من أثر التسوية؛ قيمة المسوّى جزئيًا كلها لا تخرج
+            -- وإلا نقص رصيد الباقي — 0373.
             SELECT GREATEST(LEAST(
                        total_paid - executed_value
-                           - GREATEST(settled_amount, refunded),
+                           - GREATEST(refunded,
+                                      settled_amount - settlement_adjustment),
                        total_amount - executed_value - settled_amount
+                           + settlement_adjustment
                            - transfer_out_value), 0) AS Total,
                    GREATEST(LEAST(
                        cash_paid - executed_value
-                           - GREATEST(settled_amount, refunded),
+                           - GREATEST(refunded,
+                                      settled_amount - settlement_adjustment),
                        total_amount - executed_value - settled_amount
+                           + settlement_adjustment
                            - transfer_out_value), 0) AS Cash
             FROM paid
             """, new { bookingId }, tx, cancellationToken: ct));

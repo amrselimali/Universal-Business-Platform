@@ -86,12 +86,13 @@ public sealed partial class PosRepository
             voucher.SettlementLines = (await connection.QueryAsync<BookingSettlementReceiptLine>(
                 new CommandDefinition("""
                 SELECT i.name_ar AS ItemName, l.settled_qty AS SettledQty,
-                       l.settled_qty AS RemainingQty,
+                       COALESCE(bl.reserved_qty, 0) AS RemainingQty,
                        l.external_unit_price AS ExternalUnitPrice,
                        l.refund_amount AS RefundAmount
                 FROM customer_account_settlements bs
                 JOIN customer_account_settlement_lines l ON l.settlement_id = bs.id
                 JOIN items i ON i.id = l.item_id
+                LEFT JOIN booking_lines bl ON bl.id = l.booking_line_id
                 WHERE bs.voucher_id = @id ORDER BY l.line_no
                 """, new { id = voucherId }, cancellationToken: ct))).ToList();
             return voucher;
@@ -117,6 +118,7 @@ public sealed partial class PosRepository
                        - COALESCE(bal.transferred_in_amount, 0)
                        + COALESCE(bal.transferred_out_amount, 0)
                        - b.settled_amount - COALESCE(bal.transfer_out_value, 0)
+                       + COALESCE(bal.settlement_adjustment_amount, 0)
                        - COALESCE((
                        SELECT SUM(bp2.amount)
                        FROM booking_payments bp2

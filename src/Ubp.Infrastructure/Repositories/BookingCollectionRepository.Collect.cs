@@ -111,6 +111,9 @@ public sealed partial class BookingCollectionRepository
             SELECT b.id AS Id, b.total_amount AS TotalAmount, b.deposit_amount AS DepositAmount,
                    b.opening_executed_due_amount AS ExecutedDueAmount,
                    b.settled_amount AS SettledAmount,
+                   COALESCE((SELECT SUM(refund_amount + revenue_adjustment)
+                             FROM customer_account_settlement_lines
+                             WHERE booking_id = b.id), 0) AS SettlementAdjustmentAmount,
                    COALESCE((SELECT SUM(bp.amount) FROM booking_payments bp
                              WHERE bp.booking_id = b.id), 0)
                    + COALESCE((SELECT SUM(paid_amount)
@@ -147,7 +150,8 @@ public sealed partial class BookingCollectionRepository
             // معادلة المتبقي الموحدة — 0315 (PaidAmount هنا صافي شامل التحويلات).
             var remaining = Math.Max(booking.TotalAmount + booking.ExecutedDueAmount
                                      - booking.DepositAmount -
-                                     booking.PaidAmount - booking.SettledAmount -
+                                     booking.PaidAmount - booking.SettledAmount
+                                     + booking.SettlementAdjustmentAmount -
                                      booking.TreatmentAmount -
                                      booking.TransferOutValue, 0);
             if (line.Amount > remaining)

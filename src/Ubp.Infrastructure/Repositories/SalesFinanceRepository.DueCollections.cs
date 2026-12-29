@@ -37,6 +37,10 @@ public sealed partial class SalesFinanceRepository
                              WHERE source_booking_id = b.id AND status = 'active'), 0)
                        AS transfer_out_value,
                    b.settled_amount,
+                   COALESCE((SELECT SUM(refund_amount + revenue_adjustment)
+                               FROM customer_account_settlement_lines
+                               WHERE booking_id = b.id), 0)
+                       AS settlement_adjustment_amount,
                    b.opening_executed_due_amount AS executed_due_amount,
                    COALESCE((SELECT SUM(amount)
                              FROM external_doctor_booking_closures
@@ -118,10 +122,12 @@ public sealed partial class SalesFinanceRepository
     private const string DueCollectionsCriterion = """
         WHERE CASE WHEN @anyRemaining
                    THEN GREATEST(b.total_amount + paid.executed_due_amount - paid.paid_amount
-                                 - paid.settled_amount - paid.non_due_amount
+                                 - paid.settled_amount
+                                 + paid.settlement_adjustment_amount - paid.non_due_amount
                                  - paid.treatment_amount
                                  - paid.transfer_out_value, 0) > 0
                    ELSE bc.executed_value > paid.paid_amount + paid.settled_amount
+                        - paid.settlement_adjustment_amount
                         + paid.non_due_amount + bc.treatment_executed_value END
         """;
 
@@ -131,10 +137,12 @@ public sealed partial class SalesFinanceRepository
                b.total_amount AS BookingTotal,
                paid.paid_amount AS PaidAmount,
                GREATEST(bc.executed_value + paid.executed_due_amount - paid.paid_amount
-                        - paid.settled_amount - paid.non_due_amount
+                        - paid.settled_amount + paid.settlement_adjustment_amount
+                        - paid.non_due_amount
                         - bc.treatment_executed_value, 0) AS DueForExecuted,
                GREATEST(b.total_amount + paid.executed_due_amount - paid.paid_amount
-                        - paid.settled_amount - paid.non_due_amount
+                        - paid.settled_amount + paid.settlement_adjustment_amount
+                        - paid.non_due_amount
                         - paid.treatment_amount
                         - paid.transfer_out_value, 0) AS RemainingDue
         """;
@@ -167,7 +175,8 @@ public sealed partial class SalesFinanceRepository
             GROUP BY l.id, b.id, b.doc_no, p.branch_id, br.name_ar, b.customer_id,
                      c.name_ar, i.name_ar, b.booking_date, l.unit_price,
                      bc.executed_value, cum.sessions_since_purchase,
-                     b.total_amount, paid.paid_amount, paid.settled_amount, paid.non_due_amount,
+                     b.total_amount, paid.paid_amount, paid.settled_amount,
+                     paid.settlement_adjustment_amount, paid.non_due_amount,
                      paid.treatment_amount, bc.treatment_executed_value,
                      paid.transfer_out_value, paid.executed_due_amount
             ORDER BY ExecutionDate, CustomerName, BookingNo

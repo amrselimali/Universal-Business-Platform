@@ -51,7 +51,17 @@ public sealed partial class BookingSettlementRepository : IBookingSettlementRepo
                     GREATEST(bl.transferred_qty, 0) + bl.settled_qty) AS RefundableConsumedQty,
                    r.remaining_qty AS RemainingQty, r.unit_price AS UnitPrice,
                    COALESCE(u.uncollected_value, 0) AS RemainingValue,
-                   COALESCE(u.paid_amount, 0) AS PaidAmount
+                   COALESCE(u.paid_amount, 0) AS PaidAmount,
+                   (GREATEST(bl.delivered_qty, bl.invoiced_qty) +
+                    GREATEST(bl.transferred_qty, 0)) AS ExecutedTransferredQty,
+                   COALESCE((SELECT SUM(sl.refund_amount)
+                             FROM customer_account_settlement_lines sl
+                             WHERE sl.booking_line_id = bl.id), 0)
+                       AS PriorSettledRefundAmount,
+                   COALESCE((SELECT SUM(sl.revenue_adjustment)
+                             FROM customer_account_settlement_lines sl
+                             WHERE sl.booking_line_id = bl.id), 0)
+                       AS PriorRevenueAdjustment
             FROM v_customer_reservations r
             JOIN bookings bk ON bk.id = r.booking_id
             JOIN booking_lines bl ON bl.id = r.booking_line_id

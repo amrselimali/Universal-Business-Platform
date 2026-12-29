@@ -44,6 +44,8 @@ public sealed partial class BookingCollectionRepository : IBookingCollectionRepo
         public decimal ExecutedDueAmount { get; set; }
         /// <summary>قيمة السطور العلاجية المحملة على الموظف المسؤول — 0367.</summary>
         public decimal TreatmentAmount { get; set; }
+        /// <summary>أثر التسويات الفعلي (مسترد + إعادة تسعير) — 0373.</summary>
+        public decimal SettlementAdjustmentAmount { get; set; }
     }
 
     private readonly IDbConnectionFactory _factory;

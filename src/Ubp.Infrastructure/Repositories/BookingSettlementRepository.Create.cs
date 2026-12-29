@@ -96,6 +96,8 @@ public sealed partial class BookingSettlementRepository
         var ids = input.Lines.Select(l => l.BookingLineId).ToArray();
         var locked = (await connection.QueryAsync<LockedLine>(new CommandDefinition("""
             SELECT l.id AS BookingLineId, l.booking_id AS BookingId, l.item_id AS ItemId,
+                   l.warehouse_id AS WarehouseId,
+                   (SELECT i.item_type FROM items i WHERE i.id = l.item_id) AS ItemType,
                    l.quantity AS BookedQty, l.reserved_qty AS RemainingQty,
                    l.unit_price AS UnitPrice, l.delivered_qty AS DeliveredQty,
                    l.invoiced_qty AS InvoicedQty, l.transferred_qty AS TransferredQty,
@@ -117,6 +119,18 @@ public sealed partial class BookingSettlementRepository
                        AS PaidAmount,
                    (SELECT COALESCE(SUM(sl.paid_amount), 0) FROM customer_account_settlement_lines sl
                     WHERE sl.booking_id = b.id) AS SettledPaidAmount,
+                   -- مجاميع تسويات سابقة على نفس السطر: ما أُخذ فعلًا وما
+                   -- رُحّل من إعادة التسعير، حتى لا يتكرر أيٌّ منهما — 0373.
+                   COALESCE((SELECT SUM(sl.refund_amount)
+                             FROM customer_account_settlement_lines sl
+                             WHERE sl.booking_line_id = l.id), 0) AS PriorRefundAmount,
+                   COALESCE((SELECT SUM(sl.revenue_adjustment)
+                             FROM customer_account_settlement_lines sl
+                             WHERE sl.booking_line_id = l.id), 0)
+                       AS PriorRevenueAdjustment,
+                   COALESCE((SELECT SUM(sl.paid_amount)
+                             FROM customer_account_settlement_lines sl
+                             WHERE sl.booking_line_id = l.id), 0) AS PriorPaidAmount,
                    b.total_amount AS BookingTotal
             FROM booking_lines l
             JOIN bookings b ON b.id = l.booking_id
@@ -137,13 +151,21 @@ public sealed partial class BookingSettlementRepository
                 throw new ValidationAppException("validation.booking_not_found");
             if (line.ExternalUnitPrice < 0)
                 throw new ValidationAppException("validation.price_invalid");
+            // كمية التسوية — 0373: بلا قيمة = المتبقية كلها كما قبل، وبقيمة
+            // أكبر من صفر وبحد أقصى المتبقية، بلا قصّ صامت. سطر بلا متبقٍ
+            // (مستحق مبلغ فقط) كميته صفر كما كان.
+            var settlementQty = line.SettlementQty ?? row.RemainingQty;
+            if (settlementQty < 0 || settlementQty > row.RemainingQty ||
+                (settlementQty == 0 && row.RemainingQty > 0))
+                throw new ValidationAppException("validation.settlement_qty_invalid");
 
             var consumed = Math.Max(row.DeliveredQty, row.InvoicedQty) + row.TransferredQty
                            + row.SettledQty;
             // التحويل «واردًا» يخفض المستهلك (قيمة سالبة) لكنه لا يزيد المسترد؛
-            // المسترد يُحسب على الكمية المستهلكة فعليًا فقط مثل شاشة الخدمات المحجوزة.
-            var refundableConsumed = BookingSettlementMath.RefundableConsumed(
-                Math.Max(row.DeliveredQty, row.InvoicedQty), row.TransferredQty, row.SettledQty);
+            // وإعادة تسعير المنفذ/المحوَّل صادرًا وحدها تدخل المجمع، فالمسوّى
+            // سابقًا أُخذ نصيبه فعلًا ولا يُخصم ثانية بسعر اليوم — 0373.
+            var executedTransferred = BookingSettlementMath.RefundableConsumed(
+                Math.Max(row.DeliveredQty, row.InvoicedQty), row.TransferredQty, 0);
             var lineValue = row.BookedQty * row.UnitPrice;
             // نفس معادلة v_customer_line_paid: نصيب السطر من المسدد الفعلي.
             var paidTotal = Math.Max(row.DepositAmount + row.PaidAmount, 0);
@@ -151,16 +173,26 @@ public sealed partial class BookingSettlementRepository
                 ? Math.Min(lineValue, Math.Round(paidTotal * lineValue / row.BookingTotal, 2,
                     MidpointRounding.AwayFromZero))
                 : 0m;
+            // مجمع مستحق المتبقية كلها، والجزئية تأخذ نصيبها التناسبي منه
+            // ومن إعادة تسعير المنفذ ومن نصيب المسدد، والباقي يبقى كما هو.
+            var pool = BookingSettlementMath.Pool(paidAlloc, line.ExternalUnitPrice,
+                executedTransferred, row.PriorRefundAmount);
+            var adjustmentPool = Math.Round(executedTransferred *
+                    (line.ExternalUnitPrice - row.UnitPrice), 2,
+                    MidpointRounding.AwayFromZero) - row.PriorRevenueAdjustment;
             calcs.Add(new SettlementCalc
             {
                 BookingId = row.BookingId, BookingLineId = row.BookingLineId, ItemId = row.ItemId,
                 BookingDate = row.BookingDate, BookedQty = row.BookedQty, ConsumedQty = consumed,
-                SettledQty = row.RemainingQty, UnitPrice = row.UnitPrice,
-                ExternalUnitPrice = line.ExternalUnitPrice, PaidAmount = paidAlloc,
-                RefundAmount = BookingSettlementMath.Refund(paidAlloc,
-                    line.ExternalUnitPrice, refundableConsumed),
-                RevenueAdjustment = Math.Round(refundableConsumed *
-                    (line.ExternalUnitPrice - row.UnitPrice), 2, MidpointRounding.AwayFromZero)
+                SettledQty = settlementQty, UnitPrice = row.UnitPrice,
+                ExternalUnitPrice = line.ExternalUnitPrice,
+                PaidAmount = BookingSettlementMath.Share(
+                    paidAlloc - row.PriorPaidAmount, settlementQty, row.RemainingQty),
+                RefundAmount = BookingSettlementMath.Share(pool, settlementQty,
+                    row.RemainingQty),
+                RevenueAdjustment = BookingSettlementMath.Share(adjustmentPool,
+                    settlementQty, row.RemainingQty),
+                WarehouseId = row.WarehouseId, ItemType = row.ItemType
             });
         }
 
@@ -332,6 +364,16 @@ public sealed partial class BookingSettlementRepository
                 WHERE id = @id
                 """, new { qty = calc.SettledQty, id = calc.BookingLineId }, tx,
                 cancellationToken: ct));
+            // تحرير حجز المخزون بقدر كمية التسوية وحدها للبضاعة، فيبقى
+            // حجز الكمية الباقية كما هو — 0373.
+            if (calc.ItemType == "GOODS" && calc.SettledQty > 0)
+                await connection.ExecuteAsync(new CommandDefinition("""
+                    UPDATE stock_balances
+                    SET reserved_qty = GREATEST(reserved_qty - @qty, 0),
+                        updated_at = now()
+                    WHERE item_id = @itemId AND warehouse_id = @warehouseId
+                    """, new { qty = calc.SettledQty, itemId = calc.ItemId,
+                        warehouseId = calc.WarehouseId }, tx, cancellationToken: ct));
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO reservation_adjustments
                     (booking_id, booking_line_id, kind, quantity, amount, voucher_id, note,

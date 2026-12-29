@@ -43,6 +43,7 @@ public partial class BookingSettlementDialog
     private bool _busy;
 
     private bool CannotSettle => _busy || _loading ||
+                                 _rows.Any(r => r.Selected && !r.QtyValid) ||
                                  (SelectedCount == 0 && _advanceUseAmount <= 0) ||
                                  (SelectedTotal == 0 && _advanceUseAmount <= 0) ||
             ((_settlementType == BookingSettlementTypes.UnallocatedAdvance ||
@@ -99,6 +100,9 @@ public partial class BookingSettlementDialog
                     ReservedQty = line.ReservedQty,
                     RefundableConsumedQty = line.RefundableConsumedQty,
                     ConsumedQty = line.ConsumedQty, RemainingQty = line.RemainingQty,
+                    SettlementQty = line.RemainingQty,
+                    ExecutedTransferredQty = line.ExecutedTransferredQty,
+                    PriorSettledRefundAmount = line.PriorSettledRefundAmount,
                     ServiceValue = line.BookedQty * line.UnitPrice,
                     PaidAmount = line.PaidAmount, ExternalUnitPrice = line.UnitPrice
                 }).ToList();
@@ -185,6 +189,13 @@ public partial class BookingSettlementDialog
         StateHasChanged();
     }
 
+    // كمية التسوية كما كتبها المستخدم بلا قصّ صامت؛ الخطأ يظهر ويمنع الحفظ.
+    private void SetSettlementQty(SettlementRow row, decimal value)
+    {
+        row.SettlementQty = value;
+        StateHasChanged();
+    }
+
     private void Cancel() => MudDialog.Cancel();
 
     private async Task SettleAsync()
@@ -208,6 +219,11 @@ public partial class BookingSettlementDialog
             return;
         }
         var selected = _rows.Where(r => r.Selected).ToList();
+        if (selected.Any(r => !r.QtyValid))
+        {
+            Snackbar.Add(T.T("validation.settlement_qty_invalid"), Severity.Warning);
+            return;
+        }
         if ((selected.Count == 0 && _advanceUseAmount <= 0) ||
             (_settlementType != BookingSettlementTypes.NewBooking &&
              selected.Sum(r => r.Due) <= 0))
@@ -257,7 +273,8 @@ public partial class BookingSettlementDialog
                 Lines = selected.Select(row => new BookingSettlementLineInput
                 {
                     BookingId = row.BookingId, BookingLineId = row.BookingLineId,
-                    ExternalUnitPrice = row.ExternalUnitPrice
+                    ExternalUnitPrice = row.ExternalUnitPrice,
+                    SettlementQty = row.SettlementQty
                 }).ToList()
             });
             Snackbar.Add(T.T(_settlementType == BookingSettlementTypes.NewBooking
@@ -328,13 +345,20 @@ public partial class BookingSettlementDialog
         public decimal ConsumedQty { get; set; }
         public decimal RefundableConsumedQty { get; set; }
         public decimal RemainingQty { get; set; }
+        public decimal SettlementQty { get; set; }
+        public decimal ExecutedTransferredQty { get; set; }
+        public decimal PriorSettledRefundAmount { get; set; }
+        public bool QtyValid => SettlementQty >= 0 && SettlementQty <= RemainingQty &&
+                                (SettlementQty > 0 || RemainingQty == 0);
         public decimal ServiceValue { get; set; }
         public decimal PaidAmount { get; set; }
         public decimal ExternalUnitPrice { get; set; }
         public bool Selected { get; set; }
-        // لا تُخصم الكمية المحوَّلة «واردًا» (سالب) من المسترد؛ المسترد يعتمد على المسدد
-        // ناقص قيمة الكمية المستهلكة فعليًا فقط، مثل شاشة الخدمات المحجوزة.
-        public decimal Due => BookingSettlementMath.Refund(PaidAmount, ExternalUnitPrice,
-            RefundableConsumedQty);
+        // مستحق كمية التسوية: نصيبها التناسبي من مجمع السطر (المسدد ناقص
+        // المنفذ بسعر خارج العرض ناقص ما سُوّي سابقًا) — نفس حساب الخادم.
+        public decimal Due => BookingSettlementMath.Share(
+            BookingSettlementMath.Pool(PaidAmount, ExternalUnitPrice,
+                ExecutedTransferredQty, PriorSettledRefundAmount),
+            SettlementQty, RemainingQty);
     }
 }

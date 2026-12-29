@@ -27,6 +27,8 @@ public sealed partial class BookingSettlementRepository
         public Guid BookingLineId { get; set; }
         public Guid BookingId { get; set; }
         public Guid ItemId { get; set; }
+        public Guid WarehouseId { get; set; }
+        public string ItemType { get; set; } = "";
         public decimal BookedQty { get; set; }
         public decimal RemainingQty { get; set; }
         public decimal UnitPrice { get; set; }
@@ -42,6 +44,10 @@ public sealed partial class BookingSettlementRepository
         public decimal DepositAmount { get; set; }
         public decimal PaidAmount { get; set; }
         public decimal SettledPaidAmount { get; set; }
+        /// <summary>مجاميع تسويات سابقة على نفس السطر — 0373.</summary>
+        public decimal PriorRefundAmount { get; set; }
+        public decimal PriorRevenueAdjustment { get; set; }
+        public decimal PriorPaidAmount { get; set; }
         public decimal BookingTotal { get; set; }
     }
 
@@ -59,5 +65,7 @@ public sealed partial class BookingSettlementRepository
         public decimal PaidAmount { get; set; }
         public decimal RefundAmount { get; set; }
         public decimal RevenueAdjustment { get; set; }
+        public Guid WarehouseId { get; set; }
+        public string ItemType { get; set; } = "";
     }
 }

@@ -28,8 +28,9 @@ internal static class CustomerBalanceSql
                    r.unit_price, r.remaining_qty, r.remaining_value,
                    COALESCE(u.paid_amount, 0) AS paid_amount,
                    COALESCE(u.uncollected_value, 0) AS uncollected_value,
-                   (GREATEST(l.delivered_qty, l.invoiced_qty) + l.settled_qty)
-                       * r.unit_price AS executed_value,
+                   GREATEST(l.delivered_qty, l.invoiced_qty) * r.unit_price
+                       + COALESCE(u.settlement_adjustment_amount, 0)
+                       AS executed_value,
                    GREATEST(r.booked_qty * r.unit_price
                             - COALESCE(t.value, 0), 0) AS retained_value,
                    -- قيمة السطر العلاجي محمَّلة على الموظف المسؤول لا العميلة،
@@ -40,6 +41,7 @@ internal static class CustomerBalanceSql
                         ELSE 0 END AS treatment_value,
                    bb.paid_amount AS booking_paid,
                    bb.settled_amount AS booking_settled,
+                   bb.settlement_adjustment_amount AS booking_settlement_adjustment,
                    bb.non_due_amount AS booking_non_due,
                    bb.opening_executed_due_amount AS booking_executed_due
             FROM v_customer_reservations r
@@ -61,7 +63,9 @@ internal static class CustomerBalanceSql
                    GREATEST(MAX(booking_paid)
                             - (SUM(retained_value) - SUM(treatment_value))
                             - MAX(booking_executed_due)
-                            - MAX(booking_settled) - MAX(booking_non_due), 0) AS excess,
+                            - MAX(booking_settled)
+                            + MAX(booking_settlement_adjustment)
+                            - MAX(booking_non_due), 0) AS excess,
                    SUM(retained_value) AS retained_total,
                    COUNT(*) AS line_count
             FROM lines

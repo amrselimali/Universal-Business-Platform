@@ -14,11 +14,13 @@ public sealed partial class BookingSettlementRepository
         var rows = await connection.QueryAsync<BookingSettlementReceiptLine>(
             new CommandDefinition("""
             SELECT i.name_ar AS ItemName, l.settled_qty AS SettledQty,
-                   l.settled_qty AS RemainingQty, l.external_unit_price AS ExternalUnitPrice,
+                   COALESCE(bl.reserved_qty, 0) AS RemainingQty,
+                   l.external_unit_price AS ExternalUnitPrice,
                    l.refund_amount AS RefundAmount
             FROM customer_account_settlements s
             JOIN customer_account_settlement_lines l ON l.settlement_id = s.id
             JOIN items i ON i.id = l.item_id
+            LEFT JOIN booking_lines bl ON bl.id = l.booking_line_id
             WHERE s.voucher_id = @voucherId
             ORDER BY l.line_no
             """, new { voucherId }, cancellationToken: ct));

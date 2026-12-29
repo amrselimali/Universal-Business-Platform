@@ -48,6 +48,7 @@ public sealed partial class TreasuryRepository
                        FROM booking_lines l WHERE l.booking_id = b.id), 0), 0),
                        b.total_amount) AS executed_value,
                    bb.paid_amount, b.settled_amount, bb.remaining_amount,
+                   bb.settlement_adjustment_amount,
                    bb.non_due_amount,
                    COALESCE((SELECT SUM(amount)
                              FROM external_doctor_booking_closures
@@ -66,6 +67,7 @@ public sealed partial class TreasuryRepository
         )
         SELECT b.id AS BookingId, COALESCE(b.doc_no, '') AS BookingNo,
                GREATEST(t.executed_value - t.paid_amount - t.settled_amount
+                        + t.settlement_adjustment_amount
                         - t.non_due_amount, 0) AS ExecutedDue,
                t.remaining_amount AS RemainingDue,
                COALESCE(e.gross_value, 0) AS GrossExecutedValue,
