@@ -110,6 +110,19 @@ public sealed partial class PartnerRepository
         (row.BookingTotal > 0 ? row.BookingTotal : row.Quantity * row.UnitPrice)
         - row.ReceiptsAmount;
 
+    /// <summary>الكمية المستهلكة من البند: محولة ومنفذة ومسوّاة — حد أدنى لكمية التعديل.</summary>
+    private static decimal OpeningBalanceConsumedQty(OpeningBalanceRow row) =>
+        Math.Max(row.TransferredQty, 0) + row.DeliveredQty + row.SettledQty;
+
+    /// <summary>
+    /// فك قفل الكمية والسعر بعد تحويل جزئي فقط: بند وحيد بحالة صالحة وباقٍ غير مستهلك.
+    /// التحويل الكلي يبقى مقفولًا، والخدمة والحذف مقفولان ما دام فيه محول.
+    /// </summary>
+    private static bool OpeningBalanceQuantityPriceEditable(OpeningBalanceRow row) =>
+        row.LineCount == 1 && row.TransferredQty > 0 &&
+        row.Status is "confirmed" or "partially_delivered" or "completed" &&
+        row.Quantity > OpeningBalanceConsumedQty(row);
+
     private static PartnerOpeningBalanceLine MapOpeningBalance(OpeningBalanceRow row) => new()
     {
         BookingId = row.BookingId, BookingLineId = row.BookingLineId, BranchId = row.BranchId,
@@ -124,7 +137,9 @@ public sealed partial class PartnerRepository
         RelatedCount = row.RelatedCount, LineCount = row.LineCount,
         ReceiptsAmount = row.ReceiptsAmount,
         LockReasonKey = OpeningBalanceLockReason(row),
-        CanEditPaid = OpeningBalancePaidEditable(row)
+        CanEditPaid = OpeningBalancePaidEditable(row),
+        CanEditQuantityPrice = OpeningBalanceQuantityPriceEditable(row),
+        MinQuantity = OpeningBalanceConsumedQty(row)
     };
 
     public async Task<IReadOnlyList<PartnerOpeningBalanceLine>> ListOpeningBalancesAsync(

@@ -52,15 +52,17 @@
                                 <td style="max-width:120px">
                                     <MudNumericField T="decimal" Value="row.Quantity"
                                                      ValueChanged="@(v => row.Quantity = v)"
-                                                     Min="0.0001m" Format="N2" Variant="Variant.Outlined"
-                                                     Margin="Margin.Dense" Disabled="row.IsLocked"
+                                                     Min="0m" Format="N2" Variant="Variant.Outlined"
+                                                     Margin="Margin.Dense"
+                                                     Disabled="@(row.IsLocked && !row.CanEditQuantityPrice)"
                                                      Immediate="true" />
                                 </td>
                                 <td style="max-width:140px">
                                     <MudNumericField T="decimal" Value="row.UnitPrice"
                                                      ValueChanged="@(v => row.UnitPrice = v)"
                                                      Min="0m" Format="N2" Variant="Variant.Outlined"
-                                                     Margin="Margin.Dense" Disabled="row.IsLocked"
+                                                     Margin="Margin.Dense"
+                                                     Disabled="@(row.IsLocked && !row.CanEditQuantityPrice)"
                                                      Immediate="true" />
                                 </td>
                                 <td style="max-width:140px">@row.Total.ToString("N2")</td>
@@ -77,7 +79,14 @@
                                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
                                             @T.T(row.LockReasonKey ?? "opening_balances.lock_status")
                                         </MudChip>
-                                        @if (row.CanEditPaid)
+                                        @if (row.CanEditQuantityPrice)
+                                        {
+                                            <MudText Typo="Typo.caption" Class="ubp-muted d-block">
+                                                @T.T("opening_balances.partial_transfer_hint",
+                                                    row.TransferredQty, row.MinQuantity)
+                                            </MudText>
+                                        }
+                                        else if (row.CanEditPaid)
                                         {
                                             <MudText Typo="Typo.caption" Class="ubp-muted d-block">
                                                 @T.T("opening_balances.due_only_hint", row.MinDue)

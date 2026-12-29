@@ -104,14 +104,28 @@ public sealed partial class PartnerRepository
                 var paidChanged = paid != current.PaidAmount ||
                     executedDue != current.ExecutedDueAmount;
                 var structuralLock = OpeningBalanceLockReason(current);
+                var canEditQuantityPrice = OpeningBalanceQuantityPriceEditable(current);
+                var consumedQty = OpeningBalanceConsumedQty(current);
 
-                // الكمية/السعر/الخدمة مقفولة بعد الاستخدام، أما المسدد فيبقى قابلًا للتعديل
-                // بعد التنفيذ/التحصيل بحد أقصى قيمة الخدمة ناقص الإيصالات المسجلة،
-                // مع التسامح مع فروق الكسور ≤ 0.001 (3 علامات عشرية).
-                if ((structuralLock is not null && (quantityChanged || priceChanged)) ||
+                // الخدمة مقفولة بعد أي استخدام، والكمية/السعر مقفولان إلا بعد تحويل جزئي
+                // للجزء غير المحول فقط. المسدد يبقى قابلًا للتعديل بعد التنفيذ/التحصيل بحد
+                // أقصى قيمة الخدمة ناقص الإيصالات، مع تسامح فروق الكسور ≤ 0.001.
+                if ((structuralLock is not null && serviceId != current.ServiceId) ||
+                    (structuralLock is not null && !canEditQuantityPrice &&
+                        (quantityChanged || priceChanged)) ||
                     (paidChanged && !OpeningBalancePaidEditable(current)))
                     throw new ValidationAppException("validation.opening_balance_locked",
                         new Dictionary<string, string> { ["item"] = current.ServiceName });
+                // لا تخفيض يمس المحول أو المنفذ أو المسوّى — رفض صريح بلا قص صامت.
+                if (canEditQuantityPrice && line.Quantity < consumedQty)
+                    throw new ValidationAppException(
+                        "validation.opening_balance_quantity_below_used",
+                        new Dictionary<string, string>
+                        {
+                            ["item"] = current.ServiceName,
+                            ["min"] = consumedQty.ToString("0.##",
+                                System.Globalization.CultureInfo.InvariantCulture)
+                        });
                 // حد المسدد: يُحسب من الإجمالي **بعد** تطبيق تعديل الكمية/السعر في نفس الحفظ
                 // (الإجمالي القديم − إجمالي البند القديم + إجمالي البند الجديد − الإيصالات)،
                 // فلا يُرفض رفع الإجمالي والمسدد معًا — 0220.
@@ -124,19 +138,22 @@ public sealed partial class PartnerRepository
 
                 if (structureChanged || paidChanged)
                 {
-                    if (structuralLock is null)
+                    if (structuralLock is null || canEditQuantityPrice)
                     {
+                        // المحجوز = الكمية الجديدة ناقص المستهلك (محول/منفذ/مسوّى)،
+                        // فحجز المستلم والرصيد المنقول إليه لا يتغيران إطلاقًا.
                         await connection.ExecuteAsync(new CommandDefinition("""
                             UPDATE booking_lines
                                SET item_id = @itemId, unit_id = @unitId, quantity = @quantity,
                                    unit_price = @unitPrice, net_amount = @total, total_amount = @total,
-                                   reserved_qty = @quantity
+                                   reserved_qty = @reservedQty
                              WHERE id = @lineId
                             """, new
                         {
                             lineId = current.BookingLineId, itemId = serviceId,
                             unitId = service.BaseUnitId, quantity = line.Quantity,
-                            unitPrice, total
+                            unitPrice, total,
+                            reservedQty = line.Quantity - consumedQty
                         }, tx, cancellationToken: ct));
 
                         await connection.ExecuteAsync(new CommandDefinition("""

@@ -46,6 +46,10 @@ public partial class PartnerOpeningBalancesDialog
         public bool IsLocked { get; init; }
         public string? LockReasonKey { get; init; }
         public bool CanEditPaid { get; init; } = true;
+        public bool CanEditQuantityPrice { get; init; }
+        public decimal MinQuantity { get; init; }
+        public decimal TransferredQty { get; init; }
+        public decimal ReceiptsAmount { get; init; }
         public decimal MaxPaidAmount { get; init; }
         public ItemOption? Service { get; set; }
         public decimal Quantity { get; set; } = 1;
@@ -69,7 +73,9 @@ public partial class PartnerOpeningBalancesDialog
         public decimal ExecutedDueAmount =>
             PartnerOpeningBalanceRules.ExecutedDueFromDue(Quantity, UnitPrice, DueAmount);
         /// <summary>أدنى مستحق للبند المقفل: إجماليه ناقص أقصى مسدد مسموح (الإيصالات).</summary>
-        public decimal MinDue => IsLocked ? Math.Max(Total - MaxPaidAmount, 0) : 0;
+        public decimal MinDue => CanEditQuantityPrice
+            ? ReceiptsAmount
+            : IsLocked ? Math.Max(Total - MaxPaidAmount, 0) : 0;
     }
 
     protected override async Task OnInitializedAsync()
@@ -87,6 +93,9 @@ public partial class PartnerOpeningBalancesDialog
                     ServiceCode = line.ServiceCode, ServiceName = line.ServiceName,
                     IsLocked = !line.IsEditable, LockReasonKey = line.LockReasonKey,
                     CanEditPaid = line.CanEditPaid, MaxPaidAmount = line.MaxPaidAmount,
+                    CanEditQuantityPrice = line.CanEditQuantityPrice,
+                    MinQuantity = line.MinQuantity, TransferredQty = line.TransferredQty,
+                    ReceiptsAmount = line.ReceiptsAmount,
                     Service = new ItemOption
                     {
                         Id = line.ServiceId, Code = line.ServiceCode, NameAr = line.ServiceName,
@@ -157,6 +166,13 @@ public partial class PartnerOpeningBalancesDialog
                 Snackbar.Add($"{prefix}: {T.T("validation.required_fields")}", Severity.Warning);
                 return;
             }
+            if (row.CanEditQuantityPrice && row.Quantity < row.MinQuantity)
+            {
+                Snackbar.Add($"{prefix}: " + T.T("validation.opening_balance_quantity_below_used")
+                    .Replace("{item}", row.ServiceName ?? "")
+                    .Replace("{min}", row.MinQuantity.ToString("0.##")), Severity.Warning);
+                return;
+            }
             if (row.IsLocked)
             {
                 // بند مستخدم: يُرسل المستحق فقط بحد أدنى تفرضه الإيصالات، وبلا سقف
@@ -196,7 +212,7 @@ public partial class PartnerOpeningBalancesDialog
                 result.Removed, result.ValueDifference, result.CashDifference), Severity.Success);
             MudDialog.Close(DialogResult.Ok(result));
         }
-        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        catch (AppException ex) { Snackbar.Add(ErrorText.Of(T, ex), Severity.Error); }
         finally { _busy = false; }
     }
 }

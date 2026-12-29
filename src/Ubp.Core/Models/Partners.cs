@@ -267,6 +267,15 @@ public sealed class PartnerOpeningBalanceLine
     /// البنود) بحد أقصى «إجمالي الحجز ناقص الإيصالات»، ويُحدَّث deposit_amount فقط بلا قيود.
     /// </summary>
     public bool CanEditPaid { get; set; }
+
+    /// <summary>
+    /// بعد تحويل جزئي لعميل آخر: الكمية وسعر الوحدة قابلان للتعديل للجزء غير المحول فقط،
+    /// والخدمة والحذف يبقيان مقفولين ما دام فيه محول.
+    /// </summary>
+    public bool CanEditQuantityPrice { get; set; }
+
+    /// <summary>أدنى كمية مسموحة = المحول والمنفذ والمسوّى، فلا يمس التخفيض ما انتقل للمستلم.</summary>
+    public decimal MinQuantity { get; set; }
 }
 
 /// <summary>سطر تعديل مباشر لبند رصيد افتتاحي: BookingLineId فارغ = بند جديد.</summary>
