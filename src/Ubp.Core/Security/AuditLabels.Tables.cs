@@ -28,6 +28,7 @@ public static partial class AuditLabels
             ["customer_unallocated_advance_movements"] =
                 ("حركات دفعة مقدمة غير مخصصة", "Unallocated Advance Movements"),
             ["booking_price_adjustments"] = ("تعديل أسعار الحجوزات", "Booking Price Adjustments"),
+            ["booking_session_supplements"] = ("ملحقات الجلسات", "Session Supplements"),
             ["booking_settlements"] = ("تسويات الحجوزات", "Booking Settlements"),
             ["bookings"] = ("الحجوزات والخدمات المحجوزة", "Bookings"),
             ["branch_attendance_standards"] = ("معايير حضور الفروع", "Branch Attendance Standards"),

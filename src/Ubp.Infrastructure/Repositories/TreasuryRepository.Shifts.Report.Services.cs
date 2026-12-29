@@ -100,7 +100,12 @@ public sealed partial class TreasuryRepository
                                              + l2.settled_qty)
                                             * l2.unit_price, 2))
                            FROM booking_lines l2 WHERE l2.booking_id = b.id), 0), 0),
-                           b.total_amount) AS executed_value,
+                           b.total_amount)
+                       + COALESCE((SELECT SUM(amount)
+                                   FROM booking_session_supplements su
+                                   WHERE su.booking_id = b.id
+                                     AND su.status = 'active'), 0)
+                           AS executed_value,
                        -- قيمة المنفذ العلاجي محمَّلة على الموظف المسؤول لا
                        -- العميلة، فتُخصم من مستحقها — 0367.
                        COALESCE((

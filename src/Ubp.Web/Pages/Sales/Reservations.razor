@@ -129,6 +129,12 @@ else
                         <MudMenuItem Icon="@Icons.Material.Filled.PlayArrow" IconColor="Color.Success"
                                      Disabled="@(_busy || context.RemainingQty <= 0 || !Can(ActionCodes.Execute))"
                                      OnClick="@(() => ExecuteAsync(context))">@T.T("reservations.execute")</MudMenuItem>
+                        @if (Can(ActionCodes.SessionSupplement))
+                        {
+                            <MudMenuItem Icon="@Icons.Material.Filled.AddCircle" IconColor="Color.Secondary"
+                                         Disabled="@_busy"
+                                         OnClick="@(() => SupplementAsync(context))">@T.T("booking.supplement.action")</MudMenuItem>
+                        }
                         @if (Can(ActionCodes.AdjustPrice))
                         {
                             <MudMenuItem Icon="@Icons.Material.Filled.PriceChange" IconColor="Color.Info"

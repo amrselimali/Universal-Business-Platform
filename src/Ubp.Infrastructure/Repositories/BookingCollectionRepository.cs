@@ -46,6 +46,8 @@ public sealed partial class BookingCollectionRepository : IBookingCollectionRepo
         public decimal TreatmentAmount { get; set; }
         /// <summary>أثر التسويات الفعلي (مسترد + إعادة تسعير) — 0373.</summary>
         public decimal SettlementAdjustmentAmount { get; set; }
+        /// <summary>مبلغ ملحقات الجلسات النشطة — استحقاق إضافي — 0374.</summary>
+        public decimal SupplementAmount { get; set; }
     }
 
     private readonly IDbConnectionFactory _factory;

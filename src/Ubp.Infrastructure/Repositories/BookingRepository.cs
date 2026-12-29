@@ -39,6 +39,15 @@ public interface IBookingRepository
     /// </summary>
     Task<BookingPriceAdjustment> AdjustLinePriceAsync(BookingPriceAdjustmentInput input,
         Guid userId, CancellationToken ct = default);
+
+    /// <summary>الجلسات المنفذة الفعّالة لبند حجز لاختيار أصل ملحق الجلسة — 0374.</summary>
+    Task<IReadOnlyList<SupplementOriginalSession>> ListSupplementSessionsAsync(Guid lineId,
+        CancellationToken ct = default);
+
+    /// <summary>تسجيل ملحق جلسة بحفظ واحد: تنفيذ ملحق واستحقاق وإيصال سداد اختياري — 0374.</summary>
+    Task<BookingSessionSupplementResult> CreateSessionSupplementAsync(
+        BookingSessionSupplementInput input, Guid userId, bool allowNegative,
+        Guid? selfieDefaultEmployeeId, CancellationToken ct = default);
 }
 
 /// <summary>الحجوزات: مسودة ← تأكيد (حجز المتاح) ← تنفيذ يحدّث الكميات المنجزة.</summary>

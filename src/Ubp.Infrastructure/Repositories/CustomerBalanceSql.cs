@@ -42,6 +42,7 @@ internal static class CustomerBalanceSql
                    bb.paid_amount AS booking_paid,
                    bb.settled_amount AS booking_settled,
                    bb.settlement_adjustment_amount AS booking_settlement_adjustment,
+                   bb.supplement_amount AS booking_supplement,
                    bb.non_due_amount AS booking_non_due,
                    bb.opening_executed_due_amount AS booking_executed_due
             FROM v_customer_reservations r
@@ -65,6 +66,7 @@ internal static class CustomerBalanceSql
                             - MAX(booking_executed_due)
                             - MAX(booking_settled)
                             + MAX(booking_settlement_adjustment)
+                            - MAX(booking_supplement)
                             - MAX(booking_non_due), 0) AS excess,
                    SUM(retained_value) AS retained_total,
                    COUNT(*) AS line_count

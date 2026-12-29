@@ -247,6 +247,8 @@ public static class ActionCodes
     public const string TreasuryTransfer = "TREASURY_TRANSFER";
     /// <summary>توزيع سلفة/جزاء/مصروف على الفروع — صلاحية مستقلة — 0371.</summary>
     public const string BranchDistribution = "BRANCH_DISTRIBUTION";
+    /// <summary>ملحق جلسة منفذة من الخدمات المحجوزة — صلاحية مستقلة لا تُمنح لأي دور تلقائيًا — 0374.</summary>
+    public const string SessionSupplement = "SESSION_SUPPLEMENT";
     /// <summary>إدارة تصنيفات العملاء/الموردين من شاشة الأطراف.</summary>
     public const string ManageCategories = "MANAGE_CATEGORIES";
     /// <summary>حساب دورة مرتبات / حساب تجريبي.</summary>

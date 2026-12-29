@@ -42,6 +42,9 @@ public sealed partial class SalesFinanceRepository
                                WHERE booking_id = b.id), 0)
                        AS settlement_adjustment_amount,
                    b.opening_executed_due_amount AS executed_due_amount,
+                   COALESCE((SELECT SUM(amount) FROM booking_session_supplements
+                             WHERE booking_id = b.id AND status = 'active'), 0)
+                       AS supplement_amount,
                    COALESCE((SELECT SUM(amount)
                              FROM external_doctor_booking_closures
                              WHERE booking_id = b.id), 0) AS non_due_amount,
@@ -60,7 +63,10 @@ public sealed partial class SalesFinanceRepository
                    LEAST(GREATEST(SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
                                              + l.settled_qty)
                                             * l.unit_price, 2)), 0),
-                         MAX(b.total_amount)) AS executed_value,
+                         MAX(b.total_amount))
+                   + COALESCE((SELECT SUM(amount) FROM booking_session_supplements su
+                               WHERE su.booking_id = l.booking_id
+                                 AND su.status = 'active'), 0) AS executed_value,
                    COALESCE(SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
                                         + l.settled_qty)
                                        * l.unit_price, 2))
@@ -83,7 +89,7 @@ public sealed partial class SalesFinanceRepository
             JOIN booking_lines l ON l.id = el.booking_line_id
             JOIN bookings b ON b.id = l.booking_id
             WHERE e.status = 'posted' AND NOT COALESCE(e.is_reversed, false)
-              AND e.execution_type <> 'REVERSAL'
+              AND e.execution_type NOT IN ('REVERSAL', 'SUPPLEMENT')
               AND e.execution_date <= @asOf::date
             GROUP BY el.booking_line_id
         ),
@@ -96,7 +102,7 @@ public sealed partial class SalesFinanceRepository
             JOIN booking_lines l ON l.id = el.booking_line_id
             JOIN bookings b ON b.id = l.booking_id
             WHERE e.status = 'posted' AND NOT COALESCE(e.is_reversed, false)
-              AND e.execution_type <> 'REVERSAL'
+              AND e.execution_type NOT IN ('REVERSAL', 'SUPPLEMENT')
               AND b.status NOT IN ('draft', 'cancelled', 'reversed')
               AND b.source <> 'appointment'
               AND (@allBranches OR e.branch_id = ANY(@branchIds))
@@ -121,7 +127,8 @@ public sealed partial class SalesFinanceRepository
     // أو أي متبقي مستحق بعد المدفوع والتسوية.
     private const string DueCollectionsCriterion = """
         WHERE CASE WHEN @anyRemaining
-                   THEN GREATEST(b.total_amount + paid.executed_due_amount - paid.paid_amount
+                   THEN GREATEST(b.total_amount + paid.supplement_amount
+                                 + paid.executed_due_amount - paid.paid_amount
                                  - paid.settled_amount
                                  + paid.settlement_adjustment_amount - paid.non_due_amount
                                  - paid.treatment_amount
@@ -140,7 +147,8 @@ public sealed partial class SalesFinanceRepository
                         - paid.settled_amount + paid.settlement_adjustment_amount
                         - paid.non_due_amount
                         - bc.treatment_executed_value, 0) AS DueForExecuted,
-               GREATEST(b.total_amount + paid.executed_due_amount - paid.paid_amount
+               GREATEST(b.total_amount + paid.supplement_amount
+                        + paid.executed_due_amount - paid.paid_amount
                         - paid.settled_amount + paid.settlement_adjustment_amount
                         - paid.non_due_amount
                         - paid.treatment_amount
@@ -178,7 +186,7 @@ public sealed partial class SalesFinanceRepository
                      b.total_amount, paid.paid_amount, paid.settled_amount,
                      paid.settlement_adjustment_amount, paid.non_due_amount,
                      paid.treatment_amount, bc.treatment_executed_value,
-                     paid.transfer_out_value, paid.executed_due_amount
+                     paid.transfer_out_value, paid.executed_due_amount, paid.supplement_amount
             ORDER BY ExecutionDate, CustomerName, BookingNo
             LIMIT 501
             """

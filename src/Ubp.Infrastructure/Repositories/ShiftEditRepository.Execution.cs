@@ -85,6 +85,9 @@ public sealed partial class ShiftEditRepository
         if (input.Field == "customer")
             return await ChangeExecutionCustomerAsync(connection, tx, input, e, userId, ct);
 
+        // ملحق الجلسة لا يُعدَّل من تعديل الشفت؛ يُحذف وحده ويُسجَّل من جديد — 0374.
+        if (e.ExecutionType == ExecutionTypes.Supplement)
+            throw new ValidationAppException("validation.supplement_delete_only");
         if (e.Status is not (ExecutionStatuses.Draft or ExecutionStatuses.Posted) ||
             e.IsReversed || e.ExecutionType == ExecutionTypes.Reversal)
             throw new ValidationAppException("validation.shift_edit_locked");

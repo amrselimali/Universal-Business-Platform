@@ -5,6 +5,8 @@ public static class ExecutionTypes
     public const string Original = "ORIGINAL";
     public const string Reversal = "REVERSAL";
     public const string Adjusted = "ADJUSTED";
+    /// <summary>ملحق جلسة منفذة: كمية صفر وإيراد وبلصات إضافية — 0374.</summary>
+    public const string Supplement = "SUPPLEMENT";
 }
 
 public static class ExecutionStatuses

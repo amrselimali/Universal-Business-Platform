@@ -1,0 +1,145 @@
+@inject BookingService Bookings
+@inject LookupService Lookups
+@inject UserContext UserContext
+@inject UiCulture T
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("booking.supplement.title")</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (_sessions.Count == 0)
+        {
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+                @T.T("booking.supplement.no_sessions")
+            </MudAlert>
+        }
+        else
+        {
+            <MudText Typo="Typo.caption" Class="ubp-muted mb-3">
+                @T.T("booking.supplement.hint")
+            </MudText>
+            <div class="ubp-form-grid">
+                <MudSelect T="Guid" @bind-Value="_sessionLineId"
+                           Label="@T.T("booking.supplement.session")"
+                           Variant="Variant.Outlined" Required="true" Class="ubp-span-2">
+                    @foreach (var session in _sessions)
+                    {
+                        <MudSelectItem T="Guid" Value="@session.ExecutionLineId">
+                            @session.ExecutionDate.ToString("yyyy-MM-dd") —
+                            @(session.EmployeeName ?? "—") —
+                            @session.MeterUnits.ToString("N2") @T.T("booking.supplement.pulses") —
+                            @session.TotalAmount.ToString("N2")
+                            @(session.DeviceName is null ? "" : $" — {session.DeviceName}")
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudNumericField T="decimal" @bind-Value="_pulses" Min="0" Format="N2"
+                                 Label="@T.T("booking.supplement.extra_pulses")"
+                                 Variant="Variant.Outlined" Required="true" />
+                <MudNumericField T="decimal" @bind-Value="_amount" Min="0" Format="N2"
+                                 Label="@T.T("booking.supplement.amount")"
+                                 Variant="Variant.Outlined" Required="true" />
+                <MudSelect T="Guid?" @bind-Value="_treasuryId" Clearable="true"
+                           Label="@T.T("booking.supplement.treasury")"
+                           Variant="Variant.Outlined" Class="ubp-span-2">
+                    @foreach (var treasury in _treasuries)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)treasury.Id)">
+                            @treasury.Code — @treasury.NameAr
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_reason" Label="@T.T("booking.supplement.reason")"
+                              Variant="Variant.Outlined" MaxLength="500" Required="true"
+                              Class="ubp-span-2" />
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel" Disabled="_busy">@T.T("common.cancel")</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="@(_busy || _sessions.Count == 0)">@T.T("common.save")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
+    [Parameter] public Guid BookingId { get; set; }
+    [Parameter] public Guid LineId { get; set; }
+    [Parameter] public Guid BranchId { get; set; }
+
+    private IReadOnlyList<SupplementOriginalSession> _sessions =
+        Array.Empty<SupplementOriginalSession>();
+    private IReadOnlyList<Treasury> _treasuries = Array.Empty<Treasury>();
+    private Guid _sessionLineId;
+    private decimal _pulses;
+    private decimal _amount;
+    private Guid? _treasuryId;
+    private string? _reason;
+    private bool _loading = true;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            _sessions = await Bookings.ListSupplementSessionsAsync(actor, BranchId, LineId);
+            _sessionLineId = _sessions.FirstOrDefault()?.ExecutionLineId ?? Guid.Empty;
+            _treasuries = await Lookups.TreasuriesAsync(actor, BranchId);
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _loading = false; }
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (_sessionLineId == Guid.Empty)
+        {
+            Snackbar.Add(T.T("validation.supplement_original_not_found"), Severity.Warning);
+            return;
+        }
+        if (_amount <= 0)
+        {
+            Snackbar.Add(T.T("validation.supplement_amount_invalid"), Severity.Warning);
+            return;
+        }
+        if (_pulses < 0)
+        {
+            Snackbar.Add(T.T("validation.supplement_pulses_invalid"), Severity.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_reason))
+        {
+            Snackbar.Add(T.T("validation.supplement_reason_required"), Severity.Warning);
+            return;
+        }
+        _busy = true;
+        try
+        {
+            var actor = await UserContext.RequireAsync();
+            var result = await Bookings.CreateSessionSupplementAsync(actor,
+                new BookingSessionSupplementInput
+                {
+                    BookingId = BookingId, LineId = LineId, BranchId = BranchId,
+                    OriginalExecutionLineId = _sessionLineId,
+                    ExtraPulses = _pulses, Amount = _amount,
+                    Reason = _reason.Trim(), TreasuryId = _treasuryId
+                });
+            Snackbar.Add(
+                $"{result.ExecutionDocNo} — {T.T("booking.supplement.done")} ({result.Amount:N2})",
+                Severity.Success);
+            MudDialog.Close(DialogResult.Ok(result));
+        }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+        finally { _busy = false; }
+    }
+}

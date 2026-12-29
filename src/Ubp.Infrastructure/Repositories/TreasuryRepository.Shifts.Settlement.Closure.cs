@@ -31,7 +31,9 @@ public sealed partial class TreasuryRepository
                                     OR created_at <= @until::timestamptz)))
         ), effective AS (
             SELECT ee.booking_id, MIN(be.created_at) AS first_at,
-                   COALESCE(SUM(ROUND(el.quantity * bl.unit_price, 2)), 0)
+                   COALESCE(SUM(CASE WHEN be.execution_type = 'SUPPLEMENT'
+                                     THEN el.total_amount
+                                     ELSE ROUND(el.quantity * bl.unit_price, 2) END), 0)
                        AS gross_value,
                    COALESCE(SUM(CASE WHEN bl.operation_type = 'gift' THEN 0
                                      ELSE el.net_amount END), 0) AS net_value
@@ -46,7 +48,11 @@ public sealed partial class TreasuryRepository
                        SELECT SUM(ROUND((GREATEST(l.delivered_qty, l.invoiced_qty)
                                          + l.settled_qty) * l.unit_price, 2))
                        FROM booking_lines l WHERE l.booking_id = b.id), 0), 0),
-                       b.total_amount) AS executed_value,
+                       b.total_amount)
+                   + COALESCE((SELECT SUM(amount)
+                               FROM booking_session_supplements su
+                               WHERE su.booking_id = b.id
+                                 AND su.status = 'active'), 0) AS executed_value,
                    bb.paid_amount, b.settled_amount, bb.remaining_amount,
                    bb.settlement_adjustment_amount,
                    bb.non_due_amount,

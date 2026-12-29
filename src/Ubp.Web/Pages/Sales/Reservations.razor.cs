@@ -164,6 +164,23 @@ public partial class Reservations
         }
     }
 
+    /// <summary>ملحق جلسة منفذة: بلصات ومبلغ إضافيان بحفظ واحد — 0374.</summary>
+    private async Task SupplementAsync(ReservationRow row)
+    {
+        if (_busy) return;
+        var dialog = await Dialogs.ShowAsync<SessionSupplementDialog>(
+            T.T("booking.supplement.title"),
+            new DialogParameters
+            {
+                ["BookingId"] = row.BookingId,
+                ["LineId"] = row.BookingLineId,
+                ["BranchId"] = row.BranchId
+            },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        if ((await dialog.Result) is { Canceled: false })
+            await RefreshAsync();
+    }
+
     /// <summary>تصحيح سعر بند الخدمة المحجوزة (يعمل حتى بعد إغلاق الشفت واعتماد المراجعة) — 0237.</summary>
     private async Task AdjustPriceAsync(ReservationRow row)
     {

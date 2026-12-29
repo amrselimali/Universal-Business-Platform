@@ -138,6 +138,15 @@ public sealed partial class TreasuryRepository
                            AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
                   AND NOT EXISTS (SELECT 1 FROM customer_account_settlements bs
                                   WHERE bs.voucher_id = v.id)
+                  -- إيصال سداد ملحق الجلسة لا سطر مستقل: محصله على سطر الملحق — 0374.
+                  AND NOT EXISTS (SELECT 1 FROM booking_session_supplements su
+                                  JOIN booking_executions be2 ON be2.id = su.execution_id
+                                  WHERE su.voucher_id = v.id AND su.status = 'active'
+                                    AND (be2.shift_id = @shiftId
+                                         OR (be2.shift_id IS NULL
+                                             AND be2.created_at >= @openedAt
+                                             AND (@until::timestamptz IS NULL
+                                                  OR be2.created_at <= @until::timestamptz))))
             ), revenues AS (
                 SELECT COALESCE(c.name_ar, d.party_name) AS CustomerName, NULL::varchar AS TreasuryType,
                        NULL::varchar AS TreasuryCode, NULL::varchar AS TreasuryName,
@@ -154,12 +163,19 @@ public sealed partial class TreasuryRepository
                   AND d.status <> 'cancelled' AND d.created_at >= @openedAt
                   AND (@until::timestamptz IS NULL OR d.created_at <= @until::timestamptz)
             ), executions AS (
-                SELECT c.name_ar AS CustomerName, NULL::varchar AS TreasuryType,
-                       NULL::varchar AS TreasuryCode, NULL::varchar AS TreasuryName,
+                SELECT c.name_ar AS CustomerName,
+                       CASE WHEN su.id IS NOT NULL AND sv.id IS NOT NULL THEN st.treasury_type
+                            ELSE NULL::varchar END AS TreasuryType,
+                       CASE WHEN su.id IS NOT NULL AND sv.id IS NOT NULL THEN st.code
+                            ELSE NULL::varchar END AS TreasuryCode,
+                       CASE WHEN su.id IS NOT NULL AND sv.id IS NOT NULL THEN st.name_ar
+                            ELSE NULL::varchar END AS TreasuryName,
                        -- العلاجية محمَّلة على الموظف المسؤول: تحصيل منه لا من
                        -- العميلة، فيظهر في المحصل وإجماليه عرضاً فقط بلا خزينة
                        -- ولا أثر في متاحها أو متوقعها.
-                       CASE WHEN bl.operation_type = 'treatment'
+                       CASE WHEN su.id IS NOT NULL AND sv.id IS NOT NULL
+                            THEN COALESCE(sv.total_amount, 0)
+                            WHEN bl.operation_type = 'treatment'
                             THEN el.net_amount ELSE 0::numeric END AS Collected,
                        -- إيراد التنفيذ المحفوظ على السطر (سالب للعكس)، والهدية بلا إيراد.
                        CASE WHEN bl.operation_type = 'gift' THEN 0::numeric
@@ -169,7 +185,8 @@ public sealed partial class TreasuryRepository
                             THEN 'موظف إدارة عليا' ELSE exe.name_ar END AS EmployeeName,
                        i.name_ar AS ItemName,
                        el.unit_price AS UnitPrice,
-                       CASE WHEN bl.operation_type = 'treatment' THEN 'خدمة علاجية'
+                       CASE WHEN su.id IS NOT NULL THEN 'ملحق جلسة'
+                            WHEN bl.operation_type = 'treatment' THEN 'خدمة علاجية'
                             WHEN bl.operation_type = 'gift' THEN 'جلسة هدية'
                             ELSE 'تنفيذ خدمة محجوزة' END AS Source,
                        CASE WHEN bl.operation_type = 'treatment' THEN
@@ -196,6 +213,17 @@ public sealed partial class TreasuryRepository
                 LEFT JOIN fixed_assets fa ON fa.id = el.metered_asset_id
                 -- متسبب الشكوى: الموظف المسجّل على بند الحجز عند تسجيل الخدمة العلاجية.
                 LEFT JOIN employees cause ON cause.id = bl.employee_id
+                LEFT JOIN booking_session_supplements su
+                       ON su.execution_id = be.id AND su.status = 'active'
+                -- محصل الملحق على سطره إن كان إيصال سداده في شفت التقرير نفسه؛
+                -- إن سُدّد في شفت آخر يظهر إيصاله سطر تحصيل هناك بلا ازدواج.
+                LEFT JOIN vouchers sv ON sv.id = su.voucher_id
+                     AND sv.status <> 'cancelled'
+                     AND (sv.shift_id = @shiftId
+                          OR (sv.shift_id IS NULL AND sv.created_at >= @openedAt
+                              AND (@until::timestamptz IS NULL
+                                   OR sv.created_at <= @until::timestamptz)))
+                LEFT JOIN treasuries st ON st.id = sv.treasury_id
                 WHERE be.branch_id = @branchId AND be.status IN ('draft', 'posted')
                   -- الانتماء للشفت: مستند مربوط به (shift_id) يظهر دائمًا ولو أُنشئ بعد الإغلاق
                   -- — تعديل مسودة الشفت أثناء المراجعة يُنشئ مستندًا معدّلًا مسودة الآن فلا
@@ -504,10 +532,25 @@ public sealed partial class TreasuryRepository
             if (row.BookingLineId is not { } lineId
                 || !serviceByLine.TryGetValue(lineId, out var info)) continue;
             row.BookingId = info.BookingId;
-            row.PaymentStatus = info.IsPaid
-                ? ShiftPaymentStatuses.Paid : ShiftPaymentStatuses.Unpaid;
-            row.DueAmount = info.DueAmount;
             row.PurchaseDate = info.PurchaseDate;
+            if (row.Source == "ملحق جلسة")
+            {
+                // مستحق الملحق وحده على سطره: غير المسدد منه بحد مستحق الحجز.
+                row.DueAmount = Math.Min(info.DueAmount,
+                    Math.Max(row.UnitPrice - row.Collected, 0));
+                row.PaymentStatus = row.DueAmount > 0
+                    ? ShiftPaymentStatuses.Unpaid : ShiftPaymentStatuses.Paid;
+            }
+            else
+            {
+                var supplementDue = report.Lines
+                    .Where(r => r.Source == "ملحق جلسة" && r.BookingLineId == lineId)
+                    .Sum(r => Math.Min(info.DueAmount,
+                        Math.Max(r.UnitPrice - r.Collected, 0)));
+                row.DueAmount = Math.Max(info.DueAmount - supplementDue, 0);
+                row.PaymentStatus = info.IsPaid || row.DueAmount == 0
+                    ? ShiftPaymentStatuses.Paid : ShiftPaymentStatuses.Unpaid;
+            }
         }
 
         // تجميع العرض: نفس الحجز والخدمة والمنفّذ في سطر واحد (إيراد+تحصيل).

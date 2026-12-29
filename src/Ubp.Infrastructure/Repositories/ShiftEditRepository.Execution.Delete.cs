@@ -52,6 +52,16 @@ public sealed partial class ShiftEditRepository
             """, new { docId = input.DocId, lineId }, tx, cancellationToken: ct))
             ?? throw new NotFoundAppException();
 
+        // ملحق الجلسة يُحذف وحده بعكس تنفيذه وإيصاله دون الأصل — 0374.
+        if (await TryDeleteSupplementAsync(connection, tx, e, userId, ct) is { } supplementDeleted)
+            return supplementDeleted;
+        // جلسة أصلية لها ملحق نشط لا تُحذف قبل حذف ملحقها.
+        if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM booking_session_supplements
+                               WHERE original_execution_id = @id AND status = 'active')
+                """, new { id = e.Id }, tx, cancellationToken: ct)))
+            throw new ValidationAppException("validation.supplement_delete_first");
+
         if ((!input.KeepPayment && !ItemExecutionModes.IsDirect(e.ExecutionMode)) || e.IsReversed ||
             e.ExecutionType == ExecutionTypes.Reversal ||
             e.Status is not (ExecutionStatuses.Draft or ExecutionStatuses.Posted))
