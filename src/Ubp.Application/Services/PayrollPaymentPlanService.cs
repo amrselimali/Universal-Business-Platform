@@ -50,6 +50,7 @@ public sealed class PayrollPaymentPlanService
         {
             line.EmployeeNameAr = SeniorVisibilityGuard.MaskedNameAr;
             line.EmployeeCode = SeniorVisibilityGuard.MaskedNameAr;
+            line.AccountReference = null;
         }
         return lines;
     }
@@ -85,6 +86,7 @@ public sealed class PayrollPaymentPlanService
                     ["planned"] = (others + line.Amount).ToString("0.00")
                 });
         line.MethodCode = line.MethodCode.Trim();
+        line.AccountReference = string.IsNullOrWhiteSpace(line.AccountReference) ? null : line.AccountReference.Trim();
         var id = await _repo.SavePlanLineAsync(line, actor.UserId, ct);
         await _audit.WriteAsync(actor, "payroll_payment_plan_lines", id.ToString(),
             "SAVE", null, new { line.PayrollRunId, line.EmployeeId, line.MethodCode,
@@ -144,7 +146,7 @@ public sealed class PayrollPaymentPlanService
                 || employeeSettings.Count == 0) { outcome.SkippedNoSettings++; continue; }
 
             var lines = employeeSettings
-                .Select(setting => (setting.PaymentMethodCode.Trim(), setting.TreasuryMethodId,
+                .Select(setting => (setting.PaymentMethodCode.Trim(), setting.TreasuryMethodId, setting.AccountReference,
                     Amount: Math.Round(
                     setting.Amount ?? net * (setting.Percentage ?? 0) / 100m, 2,
                     MidpointRounding.AwayFromZero)))
@@ -170,7 +172,7 @@ public sealed class PayrollPaymentPlanService
                 {
                     PayrollRunId = runId, EmployeeId = result.EmployeeId,
                     MethodCode = line.Item1, TreasuryMethodId = line.TreasuryMethodId,
-                    Amount = line.Amount, TransferFee = 0
+                    Amount = line.Amount, TransferFee = 0, AccountReference = line.AccountReference
                 }, actor.UserId, ct);
                 outcome.LinesAdded++;
             }

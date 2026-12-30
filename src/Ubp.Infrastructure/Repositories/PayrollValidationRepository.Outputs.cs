@@ -54,7 +54,7 @@ public sealed partial class PayrollValidationRepository
                    e.code AS EmployeeCode, e.name_ar AS EmployeeNameAr,
                    p.method_code AS MethodCode, p.treasury_method_id AS TreasuryMethodId,
                    p.amount AS Amount,
-                   p.transfer_fee AS TransferFee, p.notes AS Notes
+                   p.transfer_fee AS TransferFee, p.account_reference AS AccountReference, p.notes AS Notes
             FROM payroll_payment_plan_lines p
             JOIN employees e ON e.id = p.employee_id
             WHERE p.payroll_run_id = @runId
@@ -70,18 +70,18 @@ public sealed partial class PayrollValidationRepository
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO payroll_payment_plan_lines
                 (id, payroll_run_id, employee_id, method_code, treasury_method_id, amount,
-                 transfer_fee, notes, created_by, updated_by)
+                 transfer_fee, account_reference, notes, created_by, updated_by)
             VALUES (@Id, @PayrollRunId, @EmployeeId, @MethodCode, @TreasuryMethodId, @Amount,
-                    @TransferFee, @Notes, @userId, @userId)
+                    @TransferFee, @AccountReference, @Notes, @userId, @userId)
             ON CONFLICT (id) DO UPDATE SET employee_id = EXCLUDED.employee_id,
                 method_code = EXCLUDED.method_code,
                 treasury_method_id = EXCLUDED.treasury_method_id, amount = EXCLUDED.amount,
-                transfer_fee = EXCLUDED.transfer_fee, notes = EXCLUDED.notes,
+                transfer_fee = EXCLUDED.transfer_fee, account_reference = EXCLUDED.account_reference, notes = EXCLUDED.notes,
                 updated_by = EXCLUDED.updated_by, updated_at = now()
             """, new
         {
             line.Id, line.PayrollRunId, line.EmployeeId, line.MethodCode, line.TreasuryMethodId,
-            line.Amount, line.TransferFee, line.Notes, userId
+            line.Amount, line.TransferFee, line.AccountReference, line.Notes, userId
         }, cancellationToken: ct));
         return line.Id;
     }

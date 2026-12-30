@@ -159,7 +159,7 @@ public sealed class PayrollPaymentSettingsTests : IClassFixture<TestDb>
         await service.SaveAsync(actor, new PayrollPaymentSetting
         {
             EmployeeId = exact, PaymentMethodCode = "BANK", TreasuryMethodId = bankMethod,
-            Amount = 1000, EffectiveFrom = today
+            Amount = 1000, AccountReference = "01001234567", EffectiveFrom = today
         });
         await service.SaveAsync(actor, new PayrollPaymentSetting
         {
@@ -182,6 +182,22 @@ public sealed class PayrollPaymentSettingsTests : IClassFixture<TestDb>
         Assert.Equal("BANK", line.MethodCode);
         Assert.Equal(1000m, line.Amount);
         Assert.Equal(0m, line.TransferFee);
+        // رقم الحساب/المحفظة من ملف الموظف يظهر في سطر الخطة (0376).
+        Assert.Equal("01001234567", line.AccountReference);
+
+        // تعديل مباشر استثناءً لهذه الدورة: خزينة نقدية بدل البنك،
+        // وإعدادات ملف الموظف لا تتغير فتعود طريقته الشهر التالي.
+        var cashMethod = await EnsureMethodAsync(branch, "CASH");
+        line.MethodCode = "CASH"; line.TreasuryMethodId = cashMethod;
+        line.AccountReference = null;
+        await PlanService().SaveAsync(line, actor);
+        var edited = Assert.Single(await Validation.ListPlanLinesAsync(runId));
+        Assert.Equal(line.Id, edited.Id);
+        Assert.Equal("CASH", edited.MethodCode);
+        Assert.Null(edited.AccountReference);
+        var settings = await service.ListAsync(actor, exact);
+        Assert.Equal("BANK", Assert.Single(settings).PaymentMethodCode);
+        Assert.Equal("01001234567", settings[0].AccountReference);
 
         // التشغيل مرة أخرى لا يضيف سطورًا لمن له خطة بالفعل.
         var second = await PlanService().AutoFillAsync(actor, runId);

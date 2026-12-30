@@ -189,6 +189,8 @@ public sealed class PayrollPaymentPlanLine
     public Guid? TreasuryMethodId { get; set; }
     public decimal Amount { get; set; }
     public decimal TransferFee { get; set; }
+    /// <summary>رقم الحساب/المحفظة من إعدادات سداد ملف الموظف وقت التعبئة (0376)، قابل لتعديله استثناءً في سطر هذه الدورة فقط.</summary>
+    public string? AccountReference { get; set; }
     public string? Notes { get; set; }
 }
 

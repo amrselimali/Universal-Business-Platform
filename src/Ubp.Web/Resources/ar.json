@@ -3566,6 +3566,7 @@
   "payroll.validation.payment_plan": "خطة تقسيم طرق السداد",
   "payroll.validation.payment_plan_hint": "سطر لكل موظف وطريقة بمبلغ وعمولة تحويل مدخلة؛ عند وجود خطة يُصرف بها حصراً من زر الصرف الجماعي، والعمولة تدخل القيد على حساب مصروفها المضبوط في شاشة فحوصات ومخرجات المرتبات.",
   "payroll.validation.plan_employee": "الموظف",
+  "payroll.validation.plan_account": "رقم الحساب / المحفظة",
   "payroll.validation.plan_method": "طريقة السداد",
   "payroll.validation.plan_amount": "المبلغ",
   "payroll.validation.plan_fee": "عمولة التحويل",

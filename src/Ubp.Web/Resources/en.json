@@ -3566,6 +3566,7 @@
   "payroll.validation.payment_plan": "Payment-method split plan",
   "payroll.validation.payment_plan_hint": "One line per employee and method with an amount and an entered transfer fee; when a plan exists, bulk payment pays by it only, and the fee enters the journal on its expense account set in Payroll Validation & Outputs.",
   "payroll.validation.plan_employee": "Employee",
+  "payroll.validation.plan_account": "Account / wallet number",
   "payroll.validation.plan_method": "Payment method",
   "payroll.validation.plan_amount": "Amount",
   "payroll.validation.plan_fee": "Transfer fee",

@@ -11,6 +11,7 @@
 			<HeaderContent>
 				<MudTh>@T.T("payroll.validation.plan_employee")</MudTh>
 				<MudTh>@T.T("payroll.validation.plan_method")</MudTh>
+				<MudTh>@T.T("payroll.validation.plan_account")</MudTh>
 				<MudTh>@T.T("payroll.validation.plan_amount")</MudTh>
 				<MudTh>@T.T("payroll.validation.plan_fee")</MudTh>
 				<MudTh></MudTh>
@@ -18,11 +19,14 @@
 			<RowTemplate>
 				<MudTd>@context.EmployeeCode — @context.EmployeeNameAr</MudTd>
 				<MudTd>@MethodLabel(context)</MudTd>
+				<MudTd>@(context.AccountReference ?? "—")</MudTd>
 				<MudTd>@context.Amount.ToString("N2")</MudTd>
 				<MudTd>@context.TransferFee.ToString("N2")</MudTd>
 				<MudTd>
 					@if (CanEdit)
 					{
+						<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+						           OnClick="@(() => Edit(context))">@T.T("common.edit")</MudButton>
 						<MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error"
 						           OnClick="@(() => DeleteAsync(context))">@T.T("common.delete")</MudButton>
 					}
@@ -30,6 +34,7 @@
 			</RowTemplate>
 			<FooterContent>
 				<MudTd><strong>@T.T("payroll.validation.plan_total")</strong></MudTd>
+				<MudTd></MudTd>
 				<MudTd></MudTd>
 				<MudTd><strong>@_lines.Sum(x => x.Amount).ToString("N2")</strong></MudTd>
 				<MudTd><strong>@_lines.Sum(x => x.TransferFee).ToString("N2")</strong></MudTd>
@@ -82,19 +87,24 @@
 					{ <MudSelectItem T="Guid?" Value="@((Guid?)method.Id)">@method.NameAr — @method.TreasuryName</MudSelectItem> }
 				</MudSelect>
 			</MudItem>
-			<MudItem xs="6" md="2">
+			<MudItem xs="12" md="2">
+				<MudTextField T="string" @bind-Value="_accountReference"
+				              Label="@T.T("payroll.validation.plan_account")"
+				              Variant="Variant.Outlined" Margin="Margin.Dense" />
+			</MudItem>
+			<MudItem xs="6" md="1">
 				<MudNumericField T="decimal" @bind-Value="_amount" Min="0m" Format="N2"
 				                 Label="@T.T("payroll.validation.plan_amount")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
-			<MudItem xs="6" md="2">
+			<MudItem xs="6" md="1">
 				<MudNumericField T="decimal" @bind-Value="_fee" Min="0m" Format="N2"
 				                 Label="@T.T("payroll.validation.plan_fee")"
 				                 Variant="Variant.Outlined" Margin="Margin.Dense" />
 			</MudItem>
 			<MudItem xs="12" md="1" Class="d-flex align-center">
 				<MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy"
-				           OnClick="AddAsync">@T.T("common.add")</MudButton>
+				           OnClick="AddAsync">@T.T(_editingId is null ? "common.add" : "common.save")</MudButton>
 			</MudItem>
 		</MudGrid>
 	}

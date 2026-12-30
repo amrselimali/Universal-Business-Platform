@@ -31,6 +31,8 @@ public partial class PaymentPlanPanel
 	private Guid? _methodId;
 	private decimal _amount;
 	private decimal _fee;
+	private string? _accountReference;
+	private Guid? _editingId;
 	private bool _busy;
 	private Guid _loadedRunId;
 
@@ -71,20 +73,37 @@ public partial class PaymentPlanPanel
 		{
 			if (_methodId is not { } methodId) return;
 			var method = Methods.FirstOrDefault(m => m.Id == methodId);
+			// التعديل المباشر استثناء لهذه الدورة فقط: نفس معرّف السطر،
+			// وإعدادات سداد ملف الموظف لا تُمسّ فتعود طريقته الشهر التالي.
 			await Plans.SaveAsync(new PayrollPaymentPlanLine
 			{
+				Id = _editingId ?? Guid.Empty,
 				PayrollRunId = RunId, EmployeeId = employeeId,
 				TreasuryMethodId = methodId, MethodCode = method?.Code ?? "",
-				Amount = _amount, TransferFee = _fee
+				Amount = _amount, TransferFee = _fee,
+				AccountReference = _accountReference
 			}, Actor);
 			_amount = 0;
 			_fee = 0;
+			_accountReference = null;
+			_editingId = null;
 			await LoadAsync();
 			Snackbar.Add(T.T("common.saved"), Severity.Success);
 		}
 		catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 		finally { _busy = false; }
+	}
+
+	private void Edit(PayrollPaymentPlanLine line)
+	{
+		_editingId = line.Id;
+		_employeeId = line.EmployeeId;
+		_methodId = Methods.FirstOrDefault(m => IsLineMethod(line, m))?.Id
+			?? line.TreasuryMethodId;
+		_amount = line.Amount;
+		_fee = line.TransferFee;
+		_accountReference = line.AccountReference;
 	}
 
 	private async Task DeleteAsync(PayrollPaymentPlanLine line)
