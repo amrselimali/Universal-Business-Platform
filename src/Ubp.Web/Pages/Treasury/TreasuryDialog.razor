@@ -121,6 +121,8 @@
                 </MudSelect>
                 <MudSwitch T="bool" @bind-Value="_input.FollowInShift" Color="Color.Success"
                            Label="@T.T("treasury.follow_in_shift")" />
+                <MudSwitch T="bool" @bind-Value="_input.PayrollOnly" Color="Color.Warning"
+                           Label="@T.T("treasury.payroll_only")" />
             </div>
         </MudForm>
     </DialogContent>
@@ -183,6 +185,7 @@
                 ProviderFeeAmount = Model.ProviderFeeAmount,
                 ProviderFeeAccountId = Model.ProviderFeeAccountId,
                 FollowInShift = Model.FollowInShift,
+                PayrollOnly = Model.PayrollOnly,
                 LinkedBranchIds = Model.LinkedBranchIds
             };
         }

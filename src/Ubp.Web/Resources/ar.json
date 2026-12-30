@@ -1687,6 +1687,7 @@
   "common.to_date": "إلى تاريخ",
   "treasury.edit_method": "تعديل طريقة الدفع",
   "treasury.follow_in_shift": "يتم متابعتها في الشفت",
+  "treasury.payroll_only": "للمرتبات فقط",
   "treasury.followed_methods": "طرق الدفع المتابَعة",
   "treasury.no_meters": "لا توجد عدادات أجهزة لهذا الفرع",
   "treasury.posted_balance": "من الحسابات المرحّلة",

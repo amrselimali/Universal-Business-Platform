@@ -41,26 +41,34 @@ public sealed partial class TreasuryService
             or PaymentMethodTypes.Transfer;
 
     public async Task<IReadOnlyList<Treasury>> ListTreasuriesAsync(ActorContext actor,
-        Guid? branchId, bool includeArchived = false, CancellationToken ct = default)
+        Guid? branchId, bool includeArchived = false, CancellationToken ct = default,
+        bool excludePayrollOnly = false)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.Treasuries, ActionCodes.View, ct: ct);
         if (branchId is { } selected)
         {
             BranchScope.Ensure(actor, selected);
-            return await _treasury.ListTreasuriesAsync(selected, includeArchived, ct);
+            return FilterPayrollOnly(
+                await _treasury.ListTreasuriesAsync(selected, includeArchived, ct), excludePayrollOnly);
         }
-        if (actor.IsAdmin) return await _treasury.ListTreasuriesAsync(null, includeArchived, ct);
+        if (actor.IsAdmin) return FilterPayrollOnly(
+            await _treasury.ListTreasuriesAsync(null, includeArchived, ct), excludePayrollOnly);
 
         // غير المدير بلا فلتر: كل فروعه المصرح بها + خزائن الشركة (بلا تكرار).
         var scoped = new Dictionary<Guid, Treasury>();
         foreach (var allowed in actor.AllowedBranchIds)
             foreach (var treasury in await _treasury.ListTreasuriesAsync(allowed, includeArchived, ct))
                 scoped[treasury.Id] = treasury;
-        return scoped.Values
+        return FilterPayrollOnly(scoped.Values
             .OrderByDescending(t => t.IsCompanyWide)
             .ThenBy(t => t.Code)
-            .ToList();
+            .ToList(), excludePayrollOnly);
     }
+
+    // 0375 — استبعاد خزائن «للمرتبات فقط» من قوائم السندات عند الطلب.
+    private static IReadOnlyList<Treasury> FilterPayrollOnly(
+        IReadOnlyList<Treasury> treasuries, bool exclude) =>
+        exclude ? treasuries.Where(t => !t.PayrollOnly).ToList() : treasuries;
 
     public async Task<Treasury> CreateTreasuryAsync(ActorContext actor, TreasuryInput input,
         CancellationToken ct = default)
@@ -119,7 +127,8 @@ public sealed partial class TreasuryService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal, ActionCodes.View, ct: ct);
         BranchScope.Ensure(actor, branchId);
-        return await _treasury.ListBranchMethodsAsync(branchId, ct);
+        return (await _treasury.ListBranchMethodsAsync(branchId, ct))
+            .Where(m => !m.PayrollOnly).ToList();
     }
 
     public async Task<TreasuryMethod> CreateMethodAsync(ActorContext actor,

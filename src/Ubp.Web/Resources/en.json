@@ -1687,6 +1687,7 @@
   "common.to_date": "To date",
   "treasury.edit_method": "Edit payment method",
   "treasury.follow_in_shift": "Followed in the shift",
+  "treasury.payroll_only": "Payroll only",
   "treasury.followed_methods": "Followed payment methods",
   "treasury.no_meters": "No device meters for this branch",
   "treasury.posted_balance": "From posted accounts",

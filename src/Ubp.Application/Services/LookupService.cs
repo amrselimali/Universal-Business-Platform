@@ -132,7 +132,9 @@ public sealed class LookupService
         Guid? branchId, CancellationToken ct = default)
     {
         EnsureActor(actor);
-        return await _treasuries.ListTreasuriesAsync(ScopedBranch(actor, branchId), ct);
+        // 0375 — خزينة «للمرتبات فقط» لا تظهر في قوائم نقطة البيع والمصروفات وغيرها.
+        return (await _treasuries.ListTreasuriesAsync(ScopedBranch(actor, branchId), ct))
+            .Where(t => !t.PayrollOnly).ToList();
     }
 
     /// <summary>طرق الدفع في خزائن الفرع المصرح به (بدون اشتراط صلاحية شاشة الخزائن).</summary>
@@ -141,7 +143,8 @@ public sealed class LookupService
     {
         EnsureActor(actor);
         BranchScope.Ensure(actor, branchId);
-        return await _treasuries.ListBranchMethodsAsync(branchId, ct);
+        return (await _treasuries.ListBranchMethodsAsync(branchId, ct))
+            .Where(m => !m.PayrollOnly).ToList();
     }
 
     /// <summary>حسابات الترحيل (لكل شاشة تحتاج اختيار حساب: مصروفات/سندات/قيود).</summary>

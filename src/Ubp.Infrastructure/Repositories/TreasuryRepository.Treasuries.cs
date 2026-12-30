@@ -21,14 +21,14 @@ public sealed partial class TreasuryRepository
                 over_short_use_advances_account, shortage_charge_mode,
                 shortage_other_account_id,
                 collection_fee_percent, collection_fee_account_id, provider_fee_percent,
-                provider_fee_amount, provider_fee_account_id, follow_in_shift, created_by)
+                provider_fee_amount, provider_fee_account_id, follow_in_shift, payroll_only, created_by)
             VALUES (@id, @BranchId, @IsCompanyWide, @Code, @NameAr, @NameEn, @TreasuryType,
                     @AccountId, @OpeningBalance, @OverShortAccountId,
                     @OverShortUseAdvancesAccount, @ShortageChargeMode,
                     @ShortageOtherAccountId,
                     @CollectionFeePercent,
                     @CollectionFeeAccountId, @ProviderFeePercent, @ProviderFeeAmount,
-                    @ProviderFeeAccountId, @FollowInShift, @userId)
+                    @ProviderFeeAccountId, @FollowInShift, @PayrollOnly, @userId)
             """, new { id, input.BranchId, input.IsCompanyWide, input.Code, input.NameAr, input.NameEn,
                 input.TreasuryType, input.AccountId, input.OpeningBalance,
                 input.OverShortAccountId, input.OverShortUseAdvancesAccount,
@@ -36,7 +36,7 @@ public sealed partial class TreasuryRepository
                 input.CollectionFeePercent,
                 input.CollectionFeeAccountId, input.ProviderFeePercent,
                 input.ProviderFeeAmount, input.ProviderFeeAccountId, input.FollowInShift,
-                userId }, tx, cancellationToken: ct));
+                input.PayrollOnly, userId }, tx, cancellationToken: ct));
 
         await SyncTreasuryBranchesAsync(connection, tx, id, input.LinkedBranchIds, ct);
         await SyncDefaultMethodAsync(connection, tx, id, userId, ct);
@@ -66,6 +66,7 @@ public sealed partial class TreasuryRepository
                 provider_fee_amount = @ProviderFeeAmount,
                 provider_fee_account_id = @ProviderFeeAccountId,
                 follow_in_shift = @FollowInShift,
+                payroll_only = @PayrollOnly,
                 updated_by = @userId, updated_at = now()
             WHERE id = @id AND is_active
             """, new { id, input.IsCompanyWide, input.Code, input.NameAr, input.NameEn,
@@ -74,7 +75,7 @@ public sealed partial class TreasuryRepository
                 input.ShortageChargeMode, input.ShortageOtherAccountId,
                 input.CollectionFeePercent, input.CollectionFeeAccountId,
                 input.ProviderFeePercent, input.ProviderFeeAmount,
-                input.ProviderFeeAccountId, input.FollowInShift, userId }, tx,
+                input.ProviderFeeAccountId, input.FollowInShift, input.PayrollOnly, userId }, tx,
             cancellationToken: ct)) > 0;
         if (!updated)
         {

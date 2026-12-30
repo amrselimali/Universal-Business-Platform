@@ -111,6 +111,8 @@ public sealed class Treasury
     public Guid? ProviderFeeAccountId { get; set; }
     /// <summary>الخزينة يتم متابعتها في الشفت (رصيدها = أول مدة عند فتح الشفت) — 0093.</summary>
     public bool FollowInShift { get; set; } = true;
+    /// <summary>للمرتبات فقط: تُستبعد من قوائم نقطة البيع والمصروفات والسندات وتبقى في صرف المرتبات — 0375.</summary>
+    public bool PayrollOnly { get; set; }
     /// <summary>فروع إضافية مرتبطة بالخزينة بجانب الفرع المالك — 0238.
     /// Guid[] (وليس IReadOnlyList) لأن Dapper/Npgsql يحوّل عمود uuid[] إلى Guid[]
     /// مباشرة، بينما يفشل في تحويله إلى IReadOnlyList عند القراءة.</summary>
@@ -161,6 +163,8 @@ public sealed class TreasuryInput
     public Guid? ProviderFeeAccountId { get; set; }
     /// <summary>متابعة الخزينة في الشفت (0093).</summary>
     public bool FollowInShift { get; set; } = true;
+    /// <summary>للمرتبات فقط (0375) — افتراضي مطفأ.</summary>
+    public bool PayrollOnly { get; set; }
     /// <summary>فروع إضافية مرتبطة بالخزينة بجانب الفرع المالك — 0238.</summary>
     public IReadOnlyList<Guid> LinkedBranchIds { get; set; } = Array.Empty<Guid>();
     public decimal OpeningBalance { get; set; }
@@ -181,6 +185,8 @@ public sealed class TreasuryMethod
     public bool IsActive { get; set; } = true;
     /// <summary>طريقة الدفع متابَعة في الشفت (تظهر أرصدتها في شاشة فتح الشفت) — 0075.</summary>
     public bool FollowInShift { get; set; } = true;
+    /// <summary>خزينة الطريقة للمرتبات فقط — 0375.</summary>
+    public bool PayrollOnly { get; set; }
     public string? TreasuryName { get; set; }
 }
 

@@ -68,7 +68,7 @@ public sealed class BookingSettlementService
             ActionCodes.SettleAccount, ct: ct);
         BranchScope.Ensure(actor, branchId);
         return (await _treasuries.ListTreasuriesAsync(branchId, ct))
-            .Where(t => t.IsActive).ToList();
+            .Where(t => t.IsActive && !t.PayrollOnly).ToList();
     }
 
     public async Task<BookingSettlementResult> SettleAsync(ActorContext actor,

@@ -20,7 +20,8 @@ public sealed partial class TreasuryRepository
                    m.fee_account_id AS FeeAccountId,
                    m.fee_percent AS FeePercent, m.fee_fixed AS FeeFixed,
                    m.requires_reference AS RequiresReference, m.is_active AS IsActive,
-                   m.follow_in_shift AS FollowInShift, t.name_ar AS TreasuryName
+                   m.follow_in_shift AS FollowInShift, t.payroll_only AS PayrollOnly,
+                   t.name_ar AS TreasuryName
             FROM treasury_methods m
             JOIN treasuries t ON t.id = m.treasury_id
             WHERE m.treasury_id = @treasuryId AND m.is_active
@@ -38,7 +39,8 @@ public sealed partial class TreasuryRepository
                    m.fee_account_id AS FeeAccountId,
                    m.fee_percent AS FeePercent, m.fee_fixed AS FeeFixed,
                    m.requires_reference AS RequiresReference, m.is_active AS IsActive,
-                   m.follow_in_shift AS FollowInShift, t.name_ar AS TreasuryName
+                   m.follow_in_shift AS FollowInShift, t.payroll_only AS PayrollOnly,
+                   t.name_ar AS TreasuryName
             FROM treasury_methods m
             JOIN treasuries t ON t.id = m.treasury_id
             WHERE m.id = @methodId AND m.is_active AND t.is_active
@@ -55,7 +57,8 @@ public sealed partial class TreasuryRepository
                    m.fee_account_id AS FeeAccountId,
                    m.fee_percent AS FeePercent, m.fee_fixed AS FeeFixed,
                    m.requires_reference AS RequiresReference, m.is_active AS IsActive,
-                   m.follow_in_shift AS FollowInShift, t.name_ar AS TreasuryName
+                   m.follow_in_shift AS FollowInShift, t.payroll_only AS PayrollOnly,
+                   t.name_ar AS TreasuryName
             FROM treasury_methods m
             JOIN treasuries t ON t.id = m.treasury_id
             WHERE (t.is_company_wide OR t.branch_id = @branchId

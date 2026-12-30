@@ -88,7 +88,8 @@
 
     private async Task ReloadTreasuriesAsync(ActorContext actor)
     {
-        _treasuries = await Treasury.ListTreasuriesAsync(actor, _branchId);
+        _treasuries = await Treasury.ListTreasuriesAsync(actor, _branchId,
+            excludePayrollOnly: true);
         _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
         await ReloadShiftsAsync(actor);
     }

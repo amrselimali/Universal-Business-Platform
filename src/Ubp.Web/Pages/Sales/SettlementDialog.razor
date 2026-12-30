@@ -129,7 +129,8 @@
             _input.SettlementType = DefaultSettlementType;
         if (DefaultAmount is { } amount)
             _input.Amount = amount;
-        _treasuries = await Treasury.ListTreasuriesAsync(actor, _branchId);
+        _treasuries = await Treasury.ListTreasuriesAsync(actor, _branchId,
+            excludePayrollOnly: true);
         _input.TreasuryId = _treasuries.FirstOrDefault()?.Id;
     }
 
