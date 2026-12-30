@@ -4101,5 +4101,15 @@
   "validation.branch_transfer_target_required": "اختر الفرع الهدف والعميلة الجديدة فيه",
   "validation.branch_current_account_missing": "اربط الحساب الجاري في إعدادات الفرعين قبل التحويل",
   "validation.branch_open_shift_required": "يلزم شفت مفتوح في الفرعين قبل التحويل",
-  "validation.branch_transfer_customer_not_in_branch": "العميلة المختارة غير مربوطة بالفرع الهدف"
+  "validation.branch_transfer_customer_not_in_branch": "العميلة المختارة غير مربوطة بالفرع الهدف",
+  "screen.branch_current_statement": "كشف حساب الجاري بين فرعين",
+  "accounting.branch_current_hint": "رصيد أول المدة وحركات التحويل بين الفرع والفرع المقابل بمستندها والعميلة، والرصيد الموجب له على الفرع المقابل والسالب عليه له.",
+  "accounting.counter_branch": "الفرع المقابل",
+  "accounting.document": "المستند",
+  "accounting.opening_period_balance": "رصيد أول المدة",
+  "accounting.total_for": "إجمالي له",
+  "accounting.total_against": "إجمالي عليه",
+  "accounting.transfer_to_counter_branch": "تحويل إلى الفرع المقابل",
+  "accounting.transfer_from_counter_branch": "تحويل من الفرع المقابل",
+  "accounting.branch_current_empty": "لا توجد حركات تحويل بين الفرعين في الفترة المختارة."
 }

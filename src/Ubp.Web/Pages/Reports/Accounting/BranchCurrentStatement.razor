@@ -1,0 +1,102 @@
+@page "/reports/accounting/branch-current-statement"
+@attribute [Authorize]
+@inherits SecurePageBase
+<PageTitle>@T.T("screen.branch_current_statement")</PageTitle>
+
+@if (Denied)
+{
+    <ForbiddenView />
+}
+else if (Loading)
+{
+    <div class="ubp-loading"><MudProgressCircular Indeterminate="true" /></div>
+}
+else
+{
+    <PageHeader Title="@T.T("screen.branch_current_statement")"
+                Subtitle="@T.T("accounting.branch_current_hint")">
+        <Actions>
+            @if (Can(ActionCodes.Print))
+            {
+                <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Print"
+                           OnClick="PrintAsync">@T.T("common.print")</MudButton>
+            }
+        </Actions>
+    </PageHeader>
+
+    <MudPaper Elevation="0" Class="ubp-card">
+        <div class="ubp-toolbar">
+            <MudSelect T="Guid?" @bind-Value="_branchId" Label="@T.T("common.branch")"
+                       Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var branch in _branches)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.Code — @branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudSelect T="Guid?" @bind-Value="_counterBranchId"
+                       Label="@T.T("accounting.counter_branch")"
+                       Variant="Variant.Outlined" Margin="Margin.Dense">
+                @foreach (var branch in _branches.Where(b => b.Id != _branchId))
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)branch.Id)">@branch.Code — @branch.NameAr</MudSelectItem>
+                }
+            </MudSelect>
+            <MudDatePicker @bind-Date="_from" Label="@T.T("common.from")" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" DateFormat="yyyy-MM-dd" Editable="true" />
+            <MudDatePicker @bind-Date="_to" Label="@T.T("common.to")" Variant="Variant.Outlined"
+                           Margin="Margin.Dense" DateFormat="yyyy-MM-dd" Editable="true" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SearchAsync"
+                       Disabled="_busy">@T.T("common.search")</MudButton>
+        </div>
+
+        @if (_report is not null)
+        {
+            <div class="ubp-totals mb-3">
+                <span>@T.T("accounting.opening_period_balance"): <b>@_report.OpeningBalance.ToString("N2")</b></span>
+                <span>@T.T("accounting.total_for"): <b>@_report.TotalFor.ToString("N2")</b></span>
+                <span>@T.T("accounting.total_against"): <b>@_report.TotalAgainst.ToString("N2")</b></span>
+                <span>@T.T("accounting.closing_balance"): <b>@_report.ClosingBalance.ToString("N2")</b></span>
+            </div>
+
+            <MudTable Items="_report.Rows" Dense="true" Hover="true" Striped="true" Elevation="0"
+                      Class="ubp-table">
+                <HeaderContent>
+                    <MudTh>@T.T("common.date")</MudTh>
+                    <MudTh>@T.T("accounting.document")</MudTh>
+                    <MudTh>@T.T("accounting.entry_no")</MudTh>
+                    <MudTh>@T.T("common.description")</MudTh>
+                    <MudTh>@T.T("common.customer")</MudTh>
+                    <MudTh Align="Right">@T.T("accounting.debit")</MudTh>
+                    <MudTh Align="Right">@T.T("accounting.credit")</MudTh>
+                    <MudTh Align="Right">@T.T("accounting.balance")</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.DocDate.ToString("yyyy-MM-dd")</MudTd>
+                    <MudTd><span class="ubp-code">@(context.DocumentNo ?? "—")</span></MudTd>
+                    <MudTd><span class="ubp-code">@(context.EntryNo ?? "—")</span></MudTd>
+                    <MudTd>@T.T(context.IsOutgoing
+                        ? "accounting.transfer_to_counter_branch"
+                        : "accounting.transfer_from_counter_branch")</MudTd>
+                    <MudTd>@context.CustomerName@(string.IsNullOrWhiteSpace(context.CounterCustomerName)
+                        || context.CounterCustomerName == context.CustomerName
+                        ? "" : $" — {context.CounterCustomerName}")</MudTd>
+                    <MudTd Align="Right">@(context.Debit == 0 ? "—" : context.Debit.ToString("N2"))</MudTd>
+                    <MudTd Align="Right">@(context.Credit == 0 ? "—" : context.Credit.ToString("N2"))</MudTd>
+                    <MudTd Align="Right">@context.RunningBalance.ToString("N2")</MudTd>
+                </RowTemplate>
+                <FooterContent>
+                    <MudTd colspan="5"><b>@T.T("accounting.total")</b></MudTd>
+                    <MudTd Align="Right"><b>@_report.TotalDebit.ToString("N2")</b></MudTd>
+                    <MudTd Align="Right"><b>@_report.TotalCredit.ToString("N2")</b></MudTd>
+                    <MudTd Align="Right"><b>@_report.ClosingBalance.ToString("N2")</b></MudTd>
+                </FooterContent>
+            </MudTable>
+            @if (_report.Rows.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mt-3">
+                    @T.T("accounting.branch_current_empty")
+                </MudText>
+            }
+        }
+    </MudPaper>
+}

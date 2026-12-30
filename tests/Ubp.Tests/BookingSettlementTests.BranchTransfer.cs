@@ -155,5 +155,45 @@ public sealed partial class BookingSettlementTests
         var targetLine = Assert.Single(targetReport.Lines,
             l => l.Source == "تحويل لفرع آخر");
         Assert.Equal(170, targetLine.Collected);
+
+        // كشف حساب الجاري بين الفرعين: الصادر من المصدر مدين له على
+        // الهدف 170 بمستنده والعميلتين، ومن منظور الهدف دائن عليه،
+        // وبفترة تبدأ بعد التحويل يصبح رصيد أول المدة 170 بلا حركات.
+        var statement = await _db.AccountingReports()
+            .BranchCurrentStatementAsync(actor, f.Branch, targetBranch,
+                DateTime.Today, DateTime.Today);
+        Assert.Equal(0, statement.OpeningBalance);
+        var row = Assert.Single(statement.Rows);
+        Assert.True(row.IsOutgoing);
+        Assert.Equal(170, row.Debit);
+        Assert.Equal(0, row.Credit);
+        Assert.Equal(170, row.RunningBalance);
+        Assert.False(string.IsNullOrWhiteSpace(row.DocumentNo));
+        Assert.False(string.IsNullOrWhiteSpace(row.EntryNo));
+        Assert.Equal(f.Customer.NameAr, row.CustomerName);
+        Assert.Equal("عميلة الهدف BTR", row.CounterCustomerName);
+        Assert.Equal(170, statement.TotalFor);
+        Assert.Equal(0, statement.TotalAgainst);
+        Assert.Equal(170, statement.ClosingBalance);
+
+        var reverse = await _db.AccountingReports()
+            .BranchCurrentStatementAsync(actor, targetBranch, f.Branch,
+                DateTime.Today, DateTime.Today);
+        var reverseRow = Assert.Single(reverse.Rows);
+        Assert.False(reverseRow.IsOutgoing);
+        Assert.Equal(0, reverseRow.Debit);
+        Assert.Equal(170, reverseRow.Credit);
+        Assert.Equal(-170, reverseRow.RunningBalance);
+        Assert.Equal("عميلة الهدف BTR", reverseRow.CustomerName);
+        Assert.Equal(0, reverse.TotalFor);
+        Assert.Equal(170, reverse.TotalAgainst);
+        Assert.Equal(-170, reverse.ClosingBalance);
+
+        var nextPeriod = await _db.AccountingReports()
+            .BranchCurrentStatementAsync(actor, f.Branch, targetBranch,
+                DateTime.Today.AddDays(1), DateTime.Today.AddDays(1));
+        Assert.Equal(170, nextPeriod.OpeningBalance);
+        Assert.Empty(nextPeriod.Rows);
+        Assert.Equal(170, nextPeriod.ClosingBalance);
     }
 }

@@ -85,6 +85,28 @@ public sealed class AccountingReportService
             Scope(actor, branchIds), ct);
     }
 
+    /// <summary>
+    /// كشف حساب الجاري بين فرعين: الفرع والفرع المقابل مختلفان وكلاهما
+    /// في نطاق المستخدم، والرصيد من منظور الفرع المختار (له/عليه).
+    /// </summary>
+    public async Task<BranchCurrentStatementReport> BranchCurrentStatementAsync(
+        ActorContext actor, Guid branchId, Guid counterBranchId, DateTime from,
+        DateTime to, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor,
+            ScreenCodes.BranchCurrentStatementReport, ActionCodes.View, ct: ct);
+        if (branchId == Guid.Empty || counterBranchId == Guid.Empty)
+            throw new ValidationAppException("validation.branch_required");
+        if (branchId == counterBranchId)
+            throw new ValidationAppException("validation.transfer_same_branch");
+        if (!actor.CanAccessBranch(branchId) ||
+            !actor.CanAccessBranch(counterBranchId))
+            throw new ForbiddenException();
+        if (to < from) throw new ValidationAppException("validation.date_range");
+        return await _repository.BranchCurrentStatementAsync(branchId,
+            counterBranchId, from.Date, to.Date, ct);
+    }
+
     public async Task<IReadOnlyList<CostCenterAnalysisRow>> CostCenterAsync(ActorContext actor,
         DateTime from, DateTime to, Guid? branchId, CancellationToken ct = default) =>
         await CostCenterForBranchesAsync(actor, from, to,

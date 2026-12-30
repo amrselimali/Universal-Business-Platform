@@ -4101,5 +4101,15 @@
   "validation.branch_transfer_target_required": "Choose the target branch and the new customer in it",
   "validation.branch_current_account_missing": "Link the current account in both branches' settings before transferring",
   "validation.branch_open_shift_required": "An open shift is required in both branches before transferring",
-  "validation.branch_transfer_customer_not_in_branch": "The chosen customer is not linked to the target branch"
+  "validation.branch_transfer_customer_not_in_branch": "The chosen customer is not linked to the target branch",
+  "screen.branch_current_statement": "Inter-branch Current Account Statement",
+  "accounting.branch_current_hint": "Opening balance and transfer movements between the branch and the counter branch with their document and customer; a positive balance is due to this branch from the counter branch, a negative one is due to the counter branch.",
+  "accounting.counter_branch": "Counter branch",
+  "accounting.document": "Document",
+  "accounting.opening_period_balance": "Opening balance",
+  "accounting.total_for": "Total due to branch",
+  "accounting.total_against": "Total due from branch",
+  "accounting.transfer_to_counter_branch": "Transfer to counter branch",
+  "accounting.transfer_from_counter_branch": "Transfer from counter branch",
+  "accounting.branch_current_empty": "No transfer movements between the two branches in the selected period."
 }

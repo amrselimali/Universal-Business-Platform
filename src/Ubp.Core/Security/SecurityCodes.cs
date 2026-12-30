@@ -57,6 +57,7 @@ public static class ScreenCodes
     public const string LedgerReport = "LEDGER_REPORT";
     public const string TrialBalanceReport = "TRIAL_BALANCE_REPORT";
     public const string PartyStatementReport = "PARTY_STATEMENT_REPORT";
+    public const string BranchCurrentStatementReport = "BRANCH_CURRENT_STATEMENT_REPORT";
     public const string CostCenterReport = "COST_CENTER_REPORT";
     public const string StockVsGlReport = "STOCK_VS_GL_REPORT";
     public const string Employees = "EMPLOYEES";

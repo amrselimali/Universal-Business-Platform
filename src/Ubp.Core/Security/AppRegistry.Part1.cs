@@ -154,6 +154,12 @@ public static partial class AppRegistry
             "screen.party_statement", GroupReports,
             new[] { A(ActionCodes.View), A(ActionCodes.Print) }, "accounting.party_statement"),
 
+        new(ScreenCodes.BranchCurrentStatementReport,
+            "/reports/accounting/branch-current-statement", "SwapHoriz",
+            "screen.branch_current_statement", GroupReports,
+            new[] { A(ActionCodes.View), A(ActionCodes.Print) },
+            "accounting.branch_current_statement"),
+
         new(ScreenCodes.CostCenterReport, "/reports/accounting/cost-centers", "DonutLarge",
             "screen.cost_center_report", GroupReports,
             new[] { A(ActionCodes.View), A(ActionCodes.Print) }, "accounting.cost_centers_report"),

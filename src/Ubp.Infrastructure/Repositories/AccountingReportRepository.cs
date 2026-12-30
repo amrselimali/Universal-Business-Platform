@@ -11,6 +11,9 @@ public interface IAccountingReportRepository
     Task<LedgerPage> LedgerAsync(LedgerRequest request, CancellationToken ct = default);
     Task<PartyStatementReport> PartyStatementAsync(char partyType, Guid partyId, DateTime from,
         DateTime to, Guid[] branchIds, CancellationToken ct = default);
+    /// <summary>كشف حساب الجاري بين فرعين من مستندات التحويل المرحّلة — 0379.</summary>
+    Task<BranchCurrentStatementReport> BranchCurrentStatementAsync(Guid branchId,
+        Guid counterBranchId, DateTime from, DateTime to, CancellationToken ct = default);
     Task<IReadOnlyList<CostCenterAnalysisRow>> CostCenterAsync(DateTime from, DateTime to,
         Guid[] branchIds, CancellationToken ct = default);
     Task<IReadOnlyList<StockVsGlRow>> StockVsGlAsync(Guid[] branchIds, CancellationToken ct = default);

@@ -229,3 +229,47 @@ public sealed class StockPostingPreview
     public string? ErrorKey { get; set; }
     public bool CanPost => ErrorKey is null && Lines.Count > 0;
 }
+
+/// <summary>سطر تحويل واحد في كشف حساب الجاري بين فرعين — من منظور الفرع المختار.</summary>
+public sealed class BranchCurrentStatementRow
+{
+    public Guid SettlementId { get; set; }
+    public DateTime DocDate { get; set; }
+    /// <summary>مستند التحويل: رقم الحجز المنشأ في الفرع الهدف.</summary>
+    public string? DocumentNo { get; set; }
+    /// <summary>رقم قيد الجاري في الفرع المختار.</summary>
+    public string? EntryNo { get; set; }
+    /// <summary>العميلة في الفرع المختار، والمقابلة في الفرع الآخر.</summary>
+    public string CustomerName { get; set; } = "";
+    public string CounterCustomerName { get; set; } = "";
+    /// <summary>تحويل صادر من الفرع المختار إلى المقابل (له عليه).</summary>
+    public bool IsOutgoing { get; set; }
+    public decimal Debit { get; set; }
+    public decimal Credit { get; set; }
+    public decimal RunningBalance { get; set; }
+}
+
+/// <summary>
+/// كشف حساب الجاري بين فرعين من مستندات التحويل المرحّلة نفسها — بلا
+/// جدول أرصدة منفصل: الصادر من الفرع المختار مدين (له على المقابل)
+/// والوارد إليه دائن (عليه للمقابل)، كما في قيدي الجاري — 0379.
+/// </summary>
+public sealed class BranchCurrentStatementReport
+{
+    public Guid BranchId { get; set; }
+    public string BranchName { get; set; } = "";
+    public Guid CounterBranchId { get; set; }
+    public string CounterBranchName { get; set; } = "";
+    public DateTime From { get; set; }
+    public DateTime To { get; set; }
+    /// <summary>رصيد أول المدة: صافي التحويلات قبل تاريخ «من» (الموجب له).</summary>
+    public decimal OpeningBalance { get; set; }
+    public decimal TotalDebit { get; set; }
+    public decimal TotalCredit { get; set; }
+    /// <summary>إجمالي له على الفرع المقابل في الفترة، وإجمالي عليه له.</summary>
+    public decimal TotalFor => TotalDebit;
+    public decimal TotalAgainst => TotalCredit;
+    public decimal ClosingBalance => OpeningBalance + TotalDebit - TotalCredit;
+    public IReadOnlyList<BranchCurrentStatementRow> Rows { get; set; } =
+        Array.Empty<BranchCurrentStatementRow>();
+}
