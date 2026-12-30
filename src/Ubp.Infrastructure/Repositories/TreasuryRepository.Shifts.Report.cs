@@ -341,6 +341,7 @@ public sealed partial class TreasuryRepository
                 LEFT JOIN vouchers v ON v.id = s.voucher_id
                 LEFT JOIN treasuries t ON t.id = s.treasury_id
                 WHERE s.branch_id = @branchId AND s.created_at >= @openedAt
+                  AND s.settlement_type <> 'branch_transfer'
                   AND (@until::timestamptz IS NULL OR s.created_at <= @until::timestamptz)
                 GROUP BY s.customer_id
             ), settlement_totals AS (
@@ -351,6 +352,7 @@ public sealed partial class TreasuryRepository
                 FROM customer_account_settlements s
                 LEFT JOIN customer_account_settlement_lines l ON l.settlement_id = s.id
                 WHERE s.branch_id = @branchId AND s.created_at >= @openedAt
+                  AND s.settlement_type <> 'branch_transfer'
                   AND (@until::timestamptz IS NULL OR s.created_at <= @until::timestamptz)
                 GROUP BY s.customer_id
             ), settlement_items AS (
@@ -364,6 +366,7 @@ public sealed partial class TreasuryRepository
                     JOIN customer_account_settlement_lines l ON l.settlement_id = s.id
                     JOIN items i ON i.id = l.item_id
                     WHERE s.branch_id = @branchId AND s.created_at >= @openedAt
+                      AND s.settlement_type <> 'branch_transfer'
                       AND (@until::timestamptz IS NULL OR s.created_at <= @until::timestamptz)
                     GROUP BY s.customer_id, i.id, i.name_ar
                 ) g
@@ -384,6 +387,59 @@ public sealed partial class TreasuryRepository
                 JOIN customers c ON c.id = cash.customer_id
                 LEFT JOIN settlement_totals tot ON tot.customer_id = cash.customer_id
                 LEFT JOIN settlement_items items ON items.customer_id = cash.customer_id
+            ), branch_transfers AS (
+                -- تحويل لفرع آخر على الجاري — 0379: سطر سالب في شفت المصدر
+                -- وموجب في شفت الهدف بقيمة المنقول (مستحق التسوية + الدفعة
+                -- المقدمة المنقولة)، بلا خزينة وبلا أثر على متوقع النقدية.
+                SELECT c.name_ar AS CustomerName, NULL::varchar AS TreasuryType,
+                       NULL::varchar AS TreasuryCode,
+                       ('جاري ' || tb.name_ar)::varchar AS TreasuryName,
+                       (-(s.total_refund + s.transfer_advance_amount)) AS Collected,
+                       COALESCE((SELECT SUM(l.revenue_adjustment)
+                                 FROM customer_account_settlement_lines l
+                                 WHERE l.settlement_id = s.id), 0) AS Revenue,
+                       s.total_settled_qty AS Quantity, 0::numeric AS MeterUnits,
+                       NULL::text AS DeviceName, NULL::text AS EmployeeName,
+                       (SELECT string_agg(i.name_ar || ' × ' ||
+                                trim(to_char(l.settled_qty, 'FM999999990.##')),
+                                ' • ' ORDER BY l.line_no)
+                        FROM customer_account_settlement_lines l
+                        JOIN items i ON i.id = l.item_id
+                        WHERE l.settlement_id = s.id) AS ItemName,
+                       0::numeric AS UnitPrice, 'تحويل لفرع آخر'::varchar AS Source,
+                       NULL::text AS ComplaintEmployeeName, NULL::uuid AS BookingLineId,
+                       s.customer_id AS CustomerId,
+                       'branch_transfer:' || s.id || ':source' AS AuditKey,
+                       NULL::uuid AS BookingId, NULL::uuid AS ItemId,
+                       NULL::uuid AS EmployeeId, NULL::uuid AS ComplaintEmployeeId
+                FROM customer_account_settlements s
+                JOIN customers c ON c.id = s.customer_id
+                JOIN branches tb ON tb.id = s.target_branch_id
+                WHERE s.settlement_type = 'branch_transfer'
+                  AND s.branch_id = @branchId AND s.created_at >= @openedAt
+                  AND (@until::timestamptz IS NULL OR s.created_at <= @until::timestamptz)
+                UNION ALL
+                SELECT c.name_ar, NULL::varchar, NULL::varchar,
+                       ('جاري ' || sb.name_ar)::varchar,
+                       (s.total_refund + s.transfer_advance_amount),
+                       0::numeric, s.total_settled_qty, 0::numeric,
+                       NULL::text, NULL::text,
+                       (SELECT string_agg(i.name_ar || ' × ' ||
+                                trim(to_char(l.settled_qty, 'FM999999990.##')),
+                                ' • ' ORDER BY l.line_no)
+                        FROM customer_account_settlement_lines l
+                        JOIN items i ON i.id = l.item_id
+                        WHERE l.settlement_id = s.id),
+                       0::numeric, 'تحويل لفرع آخر'::varchar,
+                       NULL::text, NULL::uuid, s.target_customer_id,
+                       'branch_transfer:' || s.id || ':target',
+                       NULL::uuid, NULL::uuid, NULL::uuid, NULL::uuid
+                FROM customer_account_settlements s
+                JOIN customers c ON c.id = s.target_customer_id
+                JOIN branches sb ON sb.id = s.branch_id
+                WHERE s.settlement_type = 'branch_transfer'
+                  AND s.target_branch_id = @branchId AND s.created_at >= @openedAt
+                  AND (@until::timestamptz IS NULL OR s.created_at <= @until::timestamptz)
             ), doctor_refunds AS (
                 -- تسوية دكتور خارجي سالبة: تُعرض كتحصيل سالب حتى يتساوى الإيراد والتحصيل.
                 SELECT v.party_name AS CustomerName,
@@ -502,6 +558,7 @@ public sealed partial class TreasuryRepository
             UNION ALL SELECT * FROM transfers
             UNION ALL SELECT * FROM transfer_corrections
             UNION ALL SELECT * FROM settlements
+            UNION ALL SELECT * FROM branch_transfers
             UNION ALL SELECT * FROM doctor_refunds
             UNION ALL SELECT * FROM employee_sessions_rows
             UNION ALL SELECT * FROM booking_charges_rows

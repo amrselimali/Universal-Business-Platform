@@ -19,6 +19,7 @@ public partial class BookingSettlementDialog
     [Parameter, EditorRequired] public Guid CustomerId { get; set; }
     [Inject] private BookingSettlementService Settlements { get; set; } = default!;
     [Inject] private LookupService Lookup { get; set; } = default!;
+    [Inject] private BranchService Branches { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
@@ -29,6 +30,10 @@ public partial class BookingSettlementDialog
     private IReadOnlyList<ItemOption> _services = Array.Empty<ItemOption>();
     private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
     private Account? _account;
+    private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
+    private Guid _targetBranchId;
+    private Partner? _targetCustomer;
+    private decimal _transferAdvanceAmount;
     private List<SettlementRow> _rows = new();
     private Guid _treasuryId;
     private Guid _cashTreasuryId;
@@ -44,8 +49,18 @@ public partial class BookingSettlementDialog
 
     private bool CannotSettle => _busy || _loading ||
                                  _rows.Any(r => r.Selected && !r.QtyValid) ||
-                                 (SelectedCount == 0 && _advanceUseAmount <= 0) ||
-                                 (SelectedTotal == 0 && _advanceUseAmount <= 0) ||
+                                 (SelectedCount == 0 && _advanceUseAmount <= 0 &&
+                                  !(_settlementType == BookingSettlementTypes.BranchTransfer &&
+                                    _transferAdvanceAmount > 0)) ||
+                                 (SelectedTotal == 0 && _advanceUseAmount <= 0 &&
+                                  _settlementType != BookingSettlementTypes.BranchTransfer) ||
+                                 (_settlementType == BookingSettlementTypes.BranchTransfer &&
+                                  (_targetBranchId == Guid.Empty ||
+                                   _targetBranchId == BranchId ||
+                                   _targetCustomer is null ||
+                                   _transferAdvanceAmount < 0 ||
+                                   _transferAdvanceAmount >
+                                       (_sheet?.UnallocatedAdvanceAmount ?? 0))) ||
             ((_settlementType == BookingSettlementTypes.UnallocatedAdvance ||
               _settlementType == BookingSettlementTypes.Account) &&
              SelectedTotal <= 0) ||
@@ -88,6 +103,8 @@ public partial class BookingSettlementDialog
                 _treasuries = await Settlements.ListTreasuriesAsync(actor, BranchId);
                 _services = await Settlements.ListServicesAsync(actor);
                 _accounts = await Lookup.PostableAccountsAsync(actor);
+                _branches = await Branches.EntitledOptionsAsync(actor);
+                _transferAdvanceAmount = _sheet.UnallocatedAdvanceAmount;
                 _treasuryId = _treasuries.FirstOrDefault()?.Id ?? Guid.Empty;
                 _cashTreasuryId = _treasuryId;
                 _advanceRefundTreasuryId = _treasuryId;
@@ -123,6 +140,8 @@ public partial class BookingSettlementDialog
             ? BookingSettlementTypes.UnallocatedAdvance
             : value == BookingSettlementTypes.Account
             ? BookingSettlementTypes.Account
+            : value == BookingSettlementTypes.BranchTransfer
+            ? BookingSettlementTypes.BranchTransfer
             : BookingSettlementTypes.Refund;
         StateHasChanged();
     }
@@ -140,6 +159,30 @@ public partial class BookingSettlementDialog
             string.IsNullOrWhiteSpace(search) ||
             s.Code.Contains(search, StringComparison.OrdinalIgnoreCase) ||
             s.NameAr.Contains(search, StringComparison.OrdinalIgnoreCase)));
+
+    private void OnTargetBranchChanged(Guid value)
+    {
+        _targetBranchId = value;
+        _targetCustomer = null;
+        StateHasChanged();
+    }
+
+    private async Task<IEnumerable<Partner>> SearchTargetCustomers(string? search,
+        CancellationToken ct)
+    {
+        if (_targetBranchId == Guid.Empty) return Array.Empty<Partner>();
+        var actor = await UserContext.RequireAsync();
+        return await Lookup.PartnersAsync(actor, PartnerKind.Customer, search, ct,
+            _targetBranchId);
+    }
+
+    private static string CustomerLabel(Partner? customer)
+    {
+        if (customer is null) return "";
+        var label = $"{customer.Code} — {customer.NameAr}";
+        if (!string.IsNullOrWhiteSpace(customer.Phone)) label += $" — {customer.Phone}";
+        return label;
+    }
 
     private Task<IEnumerable<Account>> SearchAccounts(string? search,
         CancellationToken ct) =>
@@ -224,8 +267,18 @@ public partial class BookingSettlementDialog
             Snackbar.Add(T.T("validation.settlement_qty_invalid"), Severity.Warning);
             return;
         }
-        if ((selected.Count == 0 && _advanceUseAmount <= 0) ||
+        if (_settlementType == BookingSettlementTypes.BranchTransfer &&
+            (_targetBranchId == Guid.Empty || _targetCustomer is null))
+        {
+            Snackbar.Add(T.T("validation.branch_transfer_target_required"),
+                Severity.Warning);
+            return;
+        }
+        if ((selected.Count == 0 && _advanceUseAmount <= 0 &&
+             !(_settlementType == BookingSettlementTypes.BranchTransfer &&
+               _transferAdvanceAmount > 0)) ||
             (_settlementType != BookingSettlementTypes.NewBooking &&
+             _settlementType != BookingSettlementTypes.BranchTransfer &&
              selected.Sum(r => r.Due) <= 0))
         {
             Snackbar.Add(T.T("validation.settlement_total_required"), Severity.Warning);
@@ -238,7 +291,9 @@ public partial class BookingSettlementDialog
                 : _settlementType == BookingSettlementTypes.UnallocatedAdvance
                 ? "settlement.unallocated_advance_confirm"
                 : _settlementType == BookingSettlementTypes.Account
-                ? "settlement.account_confirm" : "settlement.confirm"),
+                ? "settlement.account_confirm"
+                : _settlementType == BookingSettlementTypes.BranchTransfer
+                ? "settlement.branch_transfer_confirm" : "settlement.confirm"),
             yesText: T.T("settlement.settle"), cancelText: T.T("common.cancel"));
         if (confirmed != true) return;
 
@@ -253,7 +308,15 @@ public partial class BookingSettlementDialog
                     ? _treasuryId
                     : _settlementType == BookingSettlementTypes.UnallocatedAdvance
                     || _settlementType == BookingSettlementTypes.Account
+                    || _settlementType == BookingSettlementTypes.BranchTransfer
                     || DeferActive ? Guid.Empty : _cashTreasuryId,
+                TargetBranchId = _settlementType ==
+                    BookingSettlementTypes.BranchTransfer ? _targetBranchId : Guid.Empty,
+                TargetCustomerId = _settlementType ==
+                    BookingSettlementTypes.BranchTransfer
+                    ? _targetCustomer?.Id ?? Guid.Empty : Guid.Empty,
+                TransferUnallocatedAdvanceAmount = _settlementType ==
+                    BookingSettlementTypes.BranchTransfer ? _transferAdvanceAmount : 0,
                 AccountId = _settlementType == BookingSettlementTypes.Account
                     ? _account?.Id ?? Guid.Empty : Guid.Empty,
                 DeferDifference = DeferActive,
@@ -282,7 +345,9 @@ public partial class BookingSettlementDialog
                 : _settlementType == BookingSettlementTypes.UnallocatedAdvance
                 ? "settlement.unallocated_advance_created"
                 : _settlementType == BookingSettlementTypes.Account
-                ? "settlement.account_created" : "settlement.created"),
+                ? "settlement.account_created"
+                : _settlementType == BookingSettlementTypes.BranchTransfer
+                ? "settlement.branch_transfer_created" : "settlement.created"),
                 Severity.Success);
             MudDialog.Close(DialogResult.Ok(result));
         }

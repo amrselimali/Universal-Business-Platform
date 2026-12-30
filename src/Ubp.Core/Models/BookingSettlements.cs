@@ -110,6 +110,12 @@ public sealed class BookingSettlementInput
     public string SettlementType { get; set; } = BookingSettlementTypes.Refund;
     /// <summary>الحساب المحاسبي المقابل لمقدمات العميلة في تسوية «على حساب» — 0366.</summary>
     public Guid AccountId { get; set; }
+    /// <summary>الفرع الهدف في «تحويل لفرع آخر» — 0379.</summary>
+    public Guid TargetBranchId { get; set; }
+    /// <summary>العميلة الجديدة المكوّدة في الفرع الهدف — 0379.</summary>
+    public Guid TargetCustomerId { get; set; }
+    /// <summary>مبلغ «دفعة مقدمة غير مخصصة» المنقول مع التحويل لفرع آخر — 0379.</summary>
+    public decimal TransferUnallocatedAdvanceAmount { get; set; }
     public Guid NewBookingItemId { get; set; }
     public Guid NewBookingUnitId { get; set; }
     public decimal NewBookingQuantity { get; set; }
@@ -143,6 +149,7 @@ public static class BookingSettlementTypes
     public const string NewBooking = "new_booking";
     public const string UnallocatedAdvance = "unallocated_advance";
     public const string Account = "account";
+    public const string BranchTransfer = "branch_transfer";
 }
 
 public sealed class BookingSettlementResult

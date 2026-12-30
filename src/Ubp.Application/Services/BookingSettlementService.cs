@@ -77,6 +77,11 @@ public sealed class BookingSettlementService
         await _permissions.RequireAsync(actor, ScreenCodes.Reservations,
             ActionCodes.SettleAccount, ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        // تحويل لفرع آخر يشترط صلاحية التسوية ونطاق الفرعين معًا — 0379.
+        if (string.Equals(input.SettlementType,
+                BookingSettlementTypes.BranchTransfer,
+                StringComparison.OrdinalIgnoreCase))
+            BranchScope.Ensure(actor, input.TargetBranchId);
         // تحويل التسوية إلى دفعة مقدمة غير مخصصة بصلاحية الإيداع الحالية — 0365.
         if (string.Equals(input.SettlementType,
                 BookingSettlementTypes.UnallocatedAdvance,
@@ -105,6 +110,8 @@ public sealed class BookingSettlementService
                 "INSERT", null, new
                 {
                     input.CustomerId, input.TreasuryId, input.AccountId, input.SettlementType,
+                    input.TargetBranchId, input.TargetCustomerId,
+                    input.TransferUnallocatedAdvanceAmount,
                     input.DeferDifference, result.TotalRefund,
                     result.UnallocatedAdvanceUseAmount,
                     result.TotalSettledQty, result.LinesCount, result.VoucherId,

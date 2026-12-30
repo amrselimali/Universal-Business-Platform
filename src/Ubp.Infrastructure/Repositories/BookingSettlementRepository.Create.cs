@@ -19,6 +19,9 @@ public sealed partial class BookingSettlementRepository
         // تسوية على حساب محاسبي مختار — 0366: بلا خزينة وبلا نقد.
         var isAccount = string.Equals(input.SettlementType,
             BookingSettlementTypes.Account, StringComparison.OrdinalIgnoreCase);
+        // تحويل لفرع آخر على الجاري بين الفرعين — 0379: بلا خزينة وبلا نقد.
+        var isBranchTransfer = string.Equals(input.SettlementType,
+            BookingSettlementTypes.BranchTransfer, StringComparison.OrdinalIgnoreCase);
         var newBookingLines = input.NewBookingLines
             .Where(l => l.ItemId != Guid.Empty).ToList();
         if (isNewBooking && newBookingLines.Count == 0 && input.NewBookingItemId != Guid.Empty)
@@ -29,7 +32,7 @@ public sealed partial class BookingSettlementRepository
             });
         if (input.BranchId == Guid.Empty || input.CustomerId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
-        if (!isNewBooking && !isAdvance && !isAccount && input.TreasuryId == Guid.Empty)
+        if (!isNewBooking && !isAdvance && !isAccount && !isBranchTransfer && input.TreasuryId == Guid.Empty)
             throw new ValidationAppException("validation.required_fields");
         if (isAccount && input.AccountId == Guid.Empty)
             throw new ValidationAppException("validation.account_required");
@@ -40,9 +43,13 @@ public sealed partial class BookingSettlementRepository
             MidpointRounding.AwayFromZero);
         if (advanceUse < 0 || (advanceUse > 0 && !isNewBooking))
             throw new ValidationAppException("validation.unallocated_advance_amount");
+        var transferAdvance = Math.Round(input.TransferUnallocatedAdvanceAmount, 2,
+            MidpointRounding.AwayFromZero);
+        if (transferAdvance < 0 || (transferAdvance > 0 && !isBranchTransfer))
+            throw new ValidationAppException("validation.unallocated_advance_amount");
         // بلا سطور قديمة تجوز التسوية فقط لاستخدام الدفعة غير المخصصة
-        // في خدمة جديدة — 0361.
-        if (input.Lines.Count == 0 && advanceUse <= 0)
+        // في خدمة جديدة — 0361، أو لنقلها وحدها لفرع آخر — 0379.
+        if (input.Lines.Count == 0 && advanceUse <= 0 && transferAdvance <= 0)
             throw new ValidationAppException("validation.document_has_no_lines");
         if (input.Lines.Select(l => l.BookingLineId).Distinct().Count() != input.Lines.Count)
             throw new ValidationAppException("validation.booking_duplicate_line");
@@ -55,6 +62,11 @@ public sealed partial class BookingSettlementRepository
                 new { id = input.CustomerId }, tx, cancellationToken: ct));
         if (customer.Id == Guid.Empty)
             throw new NotFoundAppException("validation.customer_not_found");
+
+        BranchTransferContext? branchTransfer = null;
+        if (isBranchTransfer)
+            branchTransfer = await ValidateBranchTransferAsync(connection, tx,
+                input, ct);
 
         SettlementAccountRow? settlementAccount = null;
         if (isAccount)
@@ -199,7 +211,7 @@ public sealed partial class BookingSettlementRepository
         var totalRefund = Math.Round(calcs.Sum(c => c.RefundAmount), 2,
             MidpointRounding.AwayFromZero);
         var totalQty = calcs.Sum(c => c.SettledQty);
-        if (!isNewBooking && totalRefund <= 0)
+        if (!isNewBooking && !isBranchTransfer && totalRefund <= 0)
             throw new ValidationAppException("validation.settlement_total_required");
         Guid? settlementVoucherId = null;
         Guid? newBookingId = null;
@@ -221,9 +233,18 @@ public sealed partial class BookingSettlementRepository
                         newBookingId!.Value, false, advanceUse) }, userId, ct);
         }
 
+        decimal branchTransferExcess = 0;
+        if (isBranchTransfer && calcs.Any(c => c.SettledQty > 0))
+        {
+            (newBookingId, newBookingNo, newBookingTotal) =
+                await CreateBranchTransferBookingAsync(connection, tx, input,
+                    calcs, totalRefund, customer.Name, userId, ct);
+            branchTransferExcess = Math.Max(totalRefund - newBookingTotal, 0);
+        }
+
         // سطر تسوية الخزينة: العروض الجديدة = المستحق للعميل + المستخدم
         // من الدفعة غير المخصصة + سطر الخزينة (تحصيلاً أو استرداداً).
-        var cashAmount = isAdvance || isAccount ? 0
+        var cashAmount = isAdvance || isAccount || isBranchTransfer ? 0
             : isNewBooking
             ? Math.Round(totalRefund + advanceUse - newBookingTotal, 2,
                 MidpointRounding.AwayFromZero)
@@ -275,21 +296,28 @@ public sealed partial class BookingSettlementRepository
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO customer_account_settlements
                 (id, branch_id, customer_id, treasury_id, voucher_id, new_booking_id, account_id,
+                 target_branch_id, target_customer_id, transfer_advance_amount,
                  doc_date, status, settlement_type, total_refund, total_settled_qty, notes,
                  created_by)
             VALUES (@settlementId, @branchId, @customerId, @treasuryId, @voucherId,
-                    @newBookingId, @accountId, @docDate, 'draft', @settlementType, @total,
+                    @newBookingId, @accountId, @targetBranchId, @targetCustomerId,
+                    @transferAdvance, @docDate, 'draft', @settlementType, @total,
                     @totalQty, @notes, @userId)
             """, new
         {
             settlementId, branchId = input.BranchId, customerId = input.CustomerId,
-            treasuryId = isAdvance || isAccount || deferredAmount > 0 ||
+            treasuryId = isAdvance || isAccount || isBranchTransfer ||
+                    deferredAmount > 0 ||
                     input.TreasuryId == Guid.Empty
                     ? (Guid?)null : input.TreasuryId,
             voucherId = settlementVoucherId, newBookingId,
             accountId = isAccount ? input.AccountId : (Guid?)null,
+            targetBranchId = isBranchTransfer ? input.TargetBranchId : (Guid?)null,
+            targetCustomerId = isBranchTransfer ? input.TargetCustomerId : (Guid?)null,
+            transferAdvance = isBranchTransfer ? transferAdvance : 0,
             docDate = input.DocDate.Date,
-            settlementType = isAccount ? BookingSettlementTypes.Account
+            settlementType = isBranchTransfer ? BookingSettlementTypes.BranchTransfer
+                : isAccount ? BookingSettlementTypes.Account
                 : isAdvance ? BookingSettlementTypes.UnallocatedAdvance
                 : isNewBooking ? BookingSettlementTypes.NewBooking
                 : BookingSettlementTypes.Refund,
@@ -300,6 +328,10 @@ public sealed partial class BookingSettlementRepository
             await UnallocatedAdvanceLedger.InsertSettlementDepositAsync(connection,
                 tx, input.BranchId, input.CustomerId, settlementId, totalRefund,
                 userId, ct);
+
+        if (isBranchTransfer)
+            await TransferUnallocatedAdvanceAsync(connection, tx, input,
+                settlementId, transferAdvance, branchTransferExcess, userId, ct);
 
         if (cashAmount != 0)
         {
@@ -393,6 +425,32 @@ public sealed partial class BookingSettlementRepository
                 UPDATE bookings SET settled_amount = settled_amount + @amount WHERE id = @id
                 """, new { amount = group.Sum(x => x.SettledQty * x.UnitPrice), id = group.Key },
                 tx, cancellationToken: ct));
+
+        if (isBranchTransfer)
+        {
+            // قيدا الجاري مرحّلان فورًا والتسوية مرحّلة، فلا سند ولا شفت
+            // يرحّل شيئًا لاحقًا — 0379.
+            var (sourceEntryId, targetEntryId) =
+                await CreateBranchTransferJournalsAsync(connection, tx,
+                    settlementId, input, branchTransfer!, customer.Name, calcs,
+                    totalRefund, transferAdvance, userId, ct);
+            await connection.ExecuteAsync(new CommandDefinition("""
+                UPDATE customer_account_settlements
+                SET status = 'posted', posted_at = now(), posted_by = @userId,
+                    journal_entry_id = @sourceEntryId,
+                    target_journal_entry_id = @targetEntryId
+                WHERE id = @settlementId AND status = 'draft'
+                """, new { settlementId, userId, sourceEntryId, targetEntryId },
+                tx, cancellationToken: ct));
+            await tx.CommitAsync(ct);
+            return new BookingSettlementResult
+            {
+                SettlementId = settlementId, VoucherId = Guid.Empty,
+                NewBookingId = newBookingId, NewBookingNo = newBookingNo,
+                TotalRefund = totalRefund, TotalSettledQty = totalQty,
+                LinesCount = calcs.Count
+            };
+        }
 
         var journalEntryId = await CreateDraftJournalAsync(connection, tx, settlementId,
             settlementVoucherId ?? settlementId,

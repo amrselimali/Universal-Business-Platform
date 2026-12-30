@@ -4091,5 +4091,15 @@
   "validation.supplement_original_not_found": "الجلسة الأصلية المختارة غير موجودة أو ليست منفذة فعّالة على هذا البند.",
   "validation.supplement_gift_not_allowed": "لا يُسجَّل ملحق على جلسة هدية.",
   "validation.supplement_delete_first": "لهذه الجلسة ملحق نشط؛ احذف ملحق الجلسة أولاً ثم احذف الجلسة.",
-  "validation.supplement_delete_only": "ملحق الجلسة لا يُعدَّل من تعديل بيانات الشفت؛ احذفه وسجّله من جديد من الخدمات المحجوزة."
+  "validation.supplement_delete_only": "ملحق الجلسة لا يُعدَّل من تعديل بيانات الشفت؛ احذفه وسجّله من جديد من الخدمات المحجوزة.",
+  "settlement.type_branch_transfer": "تحويل لفرع آخر",
+  "settlement.target_branch": "الفرع الهدف",
+  "settlement.target_customer": "العميلة الجديدة في الفرع الهدف",
+  "settlement.transfer_advance_amount": "الدفعة المقدمة غير المخصصة المنقولة",
+  "settlement.branch_transfer_confirm": "تتقفل كمية التسوية المختارة في هذا الفرع ويُنشأ حجز بنفس الخدمة والكمية والسعر للعميلة الجديدة في الفرع الهدف، وينتقل المستحق والدفعة المقدمة على الحساب الجاري بين الفرعين بسطر سالب في شفت هذا الفرع وموجب في شفت الفرع الهدف، بلا حركة خزينة. يلزم شفت مفتوح وحساب جارٍ مربوط في الفرعين. تأكيد التحويل؟",
+  "settlement.branch_transfer_created": "تم التحويل لفرع آخر على الجاري بين الفرعين وترحيل قيديه",
+  "validation.branch_transfer_target_required": "اختر الفرع الهدف والعميلة الجديدة فيه",
+  "validation.branch_current_account_missing": "اربط الحساب الجاري في إعدادات الفرعين قبل التحويل",
+  "validation.branch_open_shift_required": "يلزم شفت مفتوح في الفرعين قبل التحويل",
+  "validation.branch_transfer_customer_not_in_branch": "العميلة المختارة غير مربوطة بالفرع الهدف"
 }

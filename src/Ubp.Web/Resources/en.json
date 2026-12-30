@@ -3689,7 +3689,7 @@
   "screen.payroll_setup": "Payroll Setup",
   "payroll.setup.hint": "Payroll setup steps in order, each with its status from actual data and links to its screens, plus a one-click ready setup that sets common values in the existing settings.",
   "payroll.alerts.title": "Payroll calculation alerts",
-  "payroll.alerts.hint": "Texts you add yourself and enable or disable; enabled ones appear in the \u201cMy alerts\u201d tab of the run notes on every calculation and recalculation. A whole-company alert appears in any run; a branch alert appears only when the branch is among the run branches.",
+  "payroll.alerts.hint": "Texts you add yourself and enable or disable; enabled ones appear in the “My alerts” tab of the run notes on every calculation and recalculation. A whole-company alert appears in any run; a branch alert appears only when the branch is among the run branches.",
   "payroll.alerts.message": "Alert text",
   "payroll.alerts.branch": "Branch",
   "payroll.alerts.whole_company": "Whole company",
@@ -4091,5 +4091,15 @@
   "validation.supplement_original_not_found": "The chosen original session was not found or is not an effective executed session on this line.",
   "validation.supplement_gift_not_allowed": "A supplement cannot be recorded on a gift session.",
   "validation.supplement_delete_first": "This session has an active supplement; delete the supplement first, then the session.",
-  "validation.supplement_delete_only": "A session supplement cannot be edited from shift editing; delete it and record it again from booked services."
+  "validation.supplement_delete_only": "A session supplement cannot be edited from shift editing; delete it and record it again from booked services.",
+  "settlement.type_branch_transfer": "Transfer to another branch",
+  "settlement.target_branch": "Target branch",
+  "settlement.target_customer": "New customer in target branch",
+  "settlement.transfer_advance_amount": "Unallocated advance transferred",
+  "settlement.branch_transfer_confirm": "The selected settlement quantity closes in this branch and a booking with the same service, quantity and price is created for the new customer in the target branch; the due and unallocated advance move on the inter-branch current account with a negative line in this branch's shift and a positive line in the target branch's shift, with no treasury movement. An open shift and a linked current account are required in both branches. Confirm transfer?",
+  "settlement.branch_transfer_created": "Transferred to the other branch on the inter-branch current account and both entries posted",
+  "validation.branch_transfer_target_required": "Choose the target branch and the new customer in it",
+  "validation.branch_current_account_missing": "Link the current account in both branches' settings before transferring",
+  "validation.branch_open_shift_required": "An open shift is required in both branches before transferring",
+  "validation.branch_transfer_customer_not_in_branch": "The chosen customer is not linked to the target branch"
 }

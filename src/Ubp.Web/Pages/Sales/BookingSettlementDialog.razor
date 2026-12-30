@@ -72,6 +72,9 @@
                     <MudSelectItem T="string" Value="@BookingSettlementTypes.Account">
                         @T.T("settlement.type_account")
                     </MudSelectItem>
+                    <MudSelectItem T="string" Value="@BookingSettlementTypes.BranchTransfer">
+                        @T.T("settlement.type_branch_transfer")
+                    </MudSelectItem>
                 </MudSelect>
                 @if (_settlementType == BookingSettlementTypes.Account)
                 {
@@ -87,6 +90,41 @@
                                      ResetValueOnEmptyText="true" CoerceValue="true"
                                      Clearable="true" Disabled="_busy"
                                      Style="min-width:300px" />
+                }
+                @if (_settlementType == BookingSettlementTypes.BranchTransfer)
+                {
+                    <MudSelect T="Guid" Value="_targetBranchId"
+                               ValueChanged="OnTargetBranchChanged"
+                               Label="@T.T("settlement.target_branch")"
+                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                               Style="min-width:220px">
+                        @foreach (var branch in _branches.Where(b => b.Id != BranchId))
+                        {
+                            <MudSelectItem T="Guid" Value="@branch.Id">@branch.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                    <MudAutocomplete T="Partner" Value="_targetCustomer"
+                                     ValueChanged="@((Partner? c) => _targetCustomer = c)"
+                                     SearchFunc="SearchTargetCustomers"
+                                     ToStringFunc="CustomerLabel"
+                                     Label="@T.T("settlement.target_customer")"
+                                     Placeholder="@T.T("common.search")"
+                                     Adornment="Adornment.Start"
+                                     AdornmentIcon="@Icons.Material.Filled.Search"
+                                     Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     DebounceInterval="250" MinCharacters="0"
+                                     ResetValueOnEmptyText="true" CoerceValue="true"
+                                     Clearable="true" Disabled="_busy"
+                                     Style="min-width:300px" />
+                    @if (_sheet.UnallocatedAdvanceAmount > 0)
+                    {
+                        <MudNumericField T="decimal" Value="_transferAdvanceAmount"
+                                         ValueChanged="@(v => _transferAdvanceAmount = v)"
+                                         Label="@T.T("settlement.transfer_advance_amount")"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         Min="0m" Max="@_sheet.UnallocatedAdvanceAmount"
+                                         Format="N2" Style="min-width:260px" />
+                    }
                 }
                 @if (_settlementType == BookingSettlementTypes.Refund)
                 {
