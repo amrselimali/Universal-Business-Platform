@@ -217,7 +217,7 @@ public sealed partial class TestDb
 
     public BranchService BranchService() =>
         new(BranchRepo, Permissions(), new CustomFieldService(CustomFieldRepo, Permissions(),
-            new AuditService(AuditRepo)), new AuditService(AuditRepo));
+            new AuditService(AuditRepo)), new AuditService(AuditRepo), AccountRepo);
 
     public WarehouseService WarehouseService() =>
         new(WarehouseRepo, BranchRepo, Permissions(),

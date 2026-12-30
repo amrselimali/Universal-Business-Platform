@@ -46,6 +46,19 @@
             <MudText Typo="Typo.caption" Class="ubp-muted">
                 @T.T("branches.require_counted_cash_and_meter_reading_hint")
             </MudText>
+            <MudSelect T="Guid?" @bind-Value="_input.CurrentAccountId" Clearable="true"
+                       Label="@T.T("branches.current_account")"
+                       Variant="Variant.Outlined" Class="mt-3">
+                @foreach (var account in _accounts)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)account.Id)">
+                        @account.Code — @account.DisplayName(T.Language == "en")
+                    </MudSelectItem>
+                }
+            </MudSelect>
+            <MudText Typo="Typo.caption" Class="ubp-muted">
+                @T.T("branches.current_account_hint")
+            </MudText>
 
             @if (_fields.Count > 0)
             {

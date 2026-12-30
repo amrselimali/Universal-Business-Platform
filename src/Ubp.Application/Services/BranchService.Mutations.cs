@@ -53,6 +53,22 @@ public sealed partial class BranchService
         input.Code = (input.Code ?? "").Trim().ToUpperInvariant();
         input.NameAr = (input.NameAr ?? "").Trim();
         input.NameEn = string.IsNullOrWhiteSpace(input.NameEn) ? null : input.NameEn.Trim();
+        if (input.CurrentAccountId == Guid.Empty) input.CurrentAccountId = null;
+    }
+
+    /// <summary>
+    /// الحساب الجاري للفرع (0378): اختياري، وإن رُبط لزم حساب قابل للترحيل
+    /// لا يخدم فرعًا آخر، حتى يبين رصيد كل فرع عند غيره وحده في التحويل والكشف.
+    /// </summary>
+    private async Task ValidateCurrentAccountAsync(BranchInput input, Guid? branchId,
+        CancellationToken ct)
+    {
+        if (input.CurrentAccountId is not { } accountId) return;
+        var postable = await _accounts.ListPostableAsync(ct);
+        if (postable.All(a => a.Id != accountId))
+            throw new ValidationAppException("validation.account_not_postable");
+        if (await _repository.FindByCurrentAccountAsync(accountId, branchId, ct) is not null)
+            throw new ValidationAppException("validation.branch_current_account_in_use");
     }
 
     private static void Validate(BranchInput input)

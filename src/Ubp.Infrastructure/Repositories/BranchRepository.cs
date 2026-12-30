@@ -25,6 +25,7 @@ public sealed partial class BranchRepository : IBranchRepository
         b.require_next_day_schedule_before_shift_close AS RequireNextDayScheduleBeforeShiftClose,
         b.require_next_day_schedule_in_evening_shift_only AS RequireNextDayScheduleInEveningShiftOnly,
         b.require_counted_cash_and_meter_reading_before_shift_close AS RequireCountedCashAndMeterReadingBeforeShiftClose,
+        b.current_account_id AS CurrentAccountId,
         b.custom_fields::text AS CustomFieldsJson,
         b.created_at AS CreatedAt, b.updated_at AS UpdatedAt, b.version AS Version
         """;

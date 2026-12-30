@@ -18,4 +18,7 @@ public interface IBranchRepository
     Task<bool> DeleteAsync(Guid id, CancellationToken ct = default);
     Task<Branch?> SetActiveAsync(Guid id, bool isActive, CancellationToken ct = default);
     Task<(int Users, int Warehouses)> CountLinksAsync(Guid id, CancellationToken ct = default);
+    /// <summary>الفرع المربوط بهذا الحساب الجاري إن وُجد، عدا فرع مستثنى — 0378.</summary>
+    Task<Branch?> FindByCurrentAccountAsync(Guid accountId, Guid? excludeBranchId = null,
+        CancellationToken ct = default);
 }

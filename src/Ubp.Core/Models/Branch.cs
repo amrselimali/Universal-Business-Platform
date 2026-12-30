@@ -17,6 +17,8 @@ public sealed class Branch
     public bool RequireNextDayScheduleInEveningShiftOnly { get; set; }
     /// <summary>يشترط إدخال النقد المعدود وقراءة الأجهزة قبل إقفال الشفت اليدوي — 0348. افتراضياً مقفول.</summary>
     public bool RequireCountedCashAndMeterReadingBeforeShiftClose { get; set; }
+    /// <summary>الحساب الجاري لهذا الفرع مع باقي الفروع — 0378. فارغ حتى يُربط من إعدادات الفرع.</summary>
+    public Guid? CurrentAccountId { get; set; }
     public Dictionary<string, object?> CustomFields { get; set; } = new();
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
@@ -35,6 +37,8 @@ public sealed class BranchInput
     public bool RequireNextDayScheduleBeforeShiftClose { get; set; } = true;
     public bool RequireNextDayScheduleInEveningShiftOnly { get; set; }
     public bool RequireCountedCashAndMeterReadingBeforeShiftClose { get; set; }
+    /// <summary>الحساب الجاري للفرع — 0378. اختياري، وحساب واحد لا يخدم فرعين.</summary>
+    public Guid? CurrentAccountId { get; set; }
     public Dictionary<string, object?> CustomFields { get; set; } = new();
 }
 

@@ -13,12 +13,13 @@ public sealed partial class BranchService
     private readonly PermissionService _permissions;
     private readonly CustomFieldService _customFields;
     private readonly AuditService _audit;
+    private readonly IAccountRepository _accounts;
 
     public BranchService(IBranchRepository repository, PermissionService permissions,
-        CustomFieldService customFields, AuditService audit)
+        CustomFieldService customFields, AuditService audit, IAccountRepository accounts)
     {
         _repository = repository; _permissions = permissions;
-        _customFields = customFields; _audit = audit;
+        _customFields = customFields; _audit = audit; _accounts = accounts;
     }
 
     public async Task<PagedResult<Branch>> ListAsync(ActorContext actor, PageRequest request,
@@ -68,6 +69,7 @@ public sealed partial class BranchService
         await _permissions.RequireAsync(actor, ScreenCodes.Branches, ActionCodes.Add, ct: ct);
         Normalize(input);
         Validate(input);
+        await ValidateCurrentAccountAsync(input, null, ct);
         input.CustomFields = await _customFields.ValidateValuesAsync("branches", input.CustomFields, ct);
         try
         {
@@ -85,6 +87,7 @@ public sealed partial class BranchService
         if (!actor.CanAccessBranch(id)) throw new ForbiddenException();
         Normalize(input);
         Validate(input);
+        await ValidateCurrentAccountAsync(input, id, ct);
         input.CustomFields = await _customFields.ValidateValuesAsync("branches", input.CustomFields, ct);
         var old = await _repository.GetAsync(id, ct) ?? throw new NotFoundAppException();
         try

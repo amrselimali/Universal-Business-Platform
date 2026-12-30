@@ -12,6 +12,7 @@ public partial class BranchDialog
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = default!;
     [Parameter] public Branch? Model { get; set; }
     [Inject] private BranchService Branches { get; set; } = default!;
+    [Inject] private LookupService Lookup { get; set; } = default!;
     [Inject] private CustomFieldService CustomFields { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
@@ -20,6 +21,7 @@ public partial class BranchDialog
     private MudForm _form = default!;
     private BranchInput _input = new();
     private List<CustomFieldDefinition> _fields = new();
+    private IReadOnlyList<Account> _accounts = Array.Empty<Account>();
     private readonly Dictionary<string, string?> _values = new(StringComparer.OrdinalIgnoreCase);
     private bool _busy;
 
@@ -37,12 +39,15 @@ public partial class BranchDialog
                 RequireNextDayScheduleBeforeShiftClose = Model.RequireNextDayScheduleBeforeShiftClose,
                 RequireNextDayScheduleInEveningShiftOnly = Model.RequireNextDayScheduleInEveningShiftOnly,
                 RequireCountedCashAndMeterReadingBeforeShiftClose = Model.RequireCountedCashAndMeterReadingBeforeShiftClose,
+                CurrentAccountId = Model.CurrentAccountId,
                 CustomFields = Model.CustomFields
             };
             foreach (var pair in Model.CustomFields)
                 _values[pair.Key] = pair.Value?.ToString();
         }
         _fields = (await CustomFields.ListActiveAsync("branches")).ToList();
+        var actor = await UserContext.RequireAsync();
+        _accounts = await Lookup.PostableAccountsAsync(actor);
     }
 
     private string Label(CustomFieldDefinition field) =>
