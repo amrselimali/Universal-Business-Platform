@@ -30,6 +30,10 @@ public partial class EmployeePaymentSettingsPanel
 	private DateTime? _effectiveFrom = DateTime.Today;
 	private DateTime? _effectiveTo;
 	private bool _busy;
+	private IReadOnlyList<PayrollPaymentCategory> _categories =
+		Array.Empty<PayrollPaymentCategory>();
+	private Guid? _categoryId;
+	private string? _newCategory;
 
 	protected override async Task OnParametersSetAsync()
 	{
@@ -47,6 +51,8 @@ public partial class EmployeePaymentSettingsPanel
 			_methods = BranchId is { } branchId
 				? await Settings.ListMethodsAsync(Actor, branchId)
 				: Array.Empty<TreasuryMethod>();
+			_categories = await Settings.ListCategoriesAsync(Actor);
+			_categoryId = await Settings.GetEmployeeCategoryAsync(Actor, EmployeeId);
 		}
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
 	}
@@ -103,6 +109,35 @@ public partial class EmployeePaymentSettingsPanel
 			ResetForm();
 			await LoadAsync();
 			Snackbar.Add(T.T("common.saved"), Severity.Success);
+		}
+		catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+		finally { _busy = false; }
+	}
+
+	/// <summary>ربط الموظف بتصنيف صرف (0377) — فلترة فقط، طريقته المسجلة كما هي.</summary>
+	private async Task CategoryChangedAsync(Guid? categoryId)
+	{
+		if (Actor is null) return;
+		try
+		{
+			await Settings.SetEmployeeCategoryAsync(Actor, EmployeeId, categoryId);
+			_categoryId = categoryId;
+			Snackbar.Add(T.T("common.saved"), Severity.Success);
+		}
+		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }
+	}
+
+	private async Task AddCategoryAsync()
+	{
+		if (Actor is null || _busy || string.IsNullOrWhiteSpace(_newCategory)) return;
+		_busy = true;
+		try
+		{
+			var id = await Settings.SaveCategoryAsync(Actor, _newCategory);
+			_newCategory = null;
+			await LoadAsync();
+			await CategoryChangedAsync(id);
 		}
 		catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
 		catch (Exception ex) { Snackbar.Add(ex.Message, Severity.Error); }

@@ -206,6 +206,93 @@ public sealed class PayrollPaymentSettingsTests : IClassFixture<TestDb>
     }
 
     [Fact]
+    public async Task Unified_plan_groups_duplicates_by_manual_code_across_branches()
+    {
+        var actor = await _db.AdminActorAsync();
+        var branchA = await _db.CreateBranchAsync("PS-B-5A", "فرع موحد أ");
+        var branchB = await _db.CreateBranchAsync("PS-B-5B", "فرع موحد ب");
+        // نفس الشخص مكرر بكودين مختلفين ونفس الكود اليدوي في فرعين.
+        var dupA = await CreateEmployeeAsync("PS-E-5A", branchA);
+        var dupB = await CreateEmployeeAsync("PS-E-5B", branchB);
+        var solo = await CreateEmployeeAsync("PS-E-5C", branchA);
+        await using (var connection = await _db.Factory.OpenAsync())
+            await connection.ExecuteAsync(
+                "UPDATE employees SET manual_sort_code = 'E16' WHERE id IN (@dupA, @dupB)",
+                new { dupA, dupB });
+        var bankMethod = await EnsureMethodAsync(branchA, "BANK");
+        var cashMethod = await EnsureMethodAsync(branchB, "CASH");
+        var runA = await CreateRunAsync(branchA, 1000, dupA, solo);
+        var runB = await CreateRunAsync(branchB, 600, dupB);
+        await PlanService().SaveAsync(new PayrollPaymentPlanLine
+        {
+            PayrollRunId = runA, EmployeeId = dupA, MethodCode = "BANK",
+            TreasuryMethodId = bankMethod, Amount = 1000, AccountReference = "0100"
+        }, actor);
+        var lineB = await PlanService().SaveAsync(new PayrollPaymentPlanLine
+        {
+            PayrollRunId = runB, EmployeeId = dupB, MethodCode = "CASH",
+            TreasuryMethodId = cashMethod, Amount = 600
+        }, actor);
+        await PlanService().SaveAsync(new PayrollPaymentPlanLine
+        {
+            PayrollRunId = runA, EmployeeId = solo, MethodCode = "BANK",
+            TreasuryMethodId = bankMethod, Amount = 1000
+        }, actor);
+        // 200 صُرفت من سطر الفرع ب: المتبقي 400 فقط.
+        await using (var connection = await _db.Factory.OpenAsync())
+            await connection.ExecuteAsync("""
+                INSERT INTO payroll_payments (id, payroll_run_id, employee_id,
+                    payment_method_code, amount, currency_code, status, idempotency_key,
+                    paid_at, transfer_fee, payment_plan_line_id)
+                VALUES (@id, @runB, @dupB, 'CASH', 200, 'EGP', 'paid', 'UP1', now(), 0, @lineB)
+                """, new { id = Guid.CreateVersion7(), runB, dupB, lineB });
+
+        var runs = new[]
+        {
+            new PayrollRun { Id = runA, BranchId = branchA, BranchName = "فرع موحد أ",
+                Status = PayrollRunStatuses.Posted },
+            new PayrollRun { Id = runB, BranchId = branchB, BranchName = "فرع موحد ب",
+                Status = PayrollRunStatuses.Posted }
+        };
+        var plan = await PlanService().ListUnifiedAsync(runs);
+
+        Assert.Equal(2, plan.Branches.Count);
+        Assert.Equal(2, plan.Rows.Count);
+        var dup = Assert.Single(plan.Rows, r => r.ManualSortCode == "E16");
+        Assert.Equal(1000m, dup.BranchAmounts[branchA]);
+        Assert.Equal(400m, dup.BranchAmounts[branchB]);
+        Assert.Equal(1400m, dup.Total);
+        Assert.Contains("PS-E-5A", dup.EmployeeLabel);
+        Assert.Contains("PS-E-5B", dup.EmployeeLabel);
+        Assert.Contains("0100", dup.MethodsLabel);
+
+        // فلترة بالفرع: عمود واحد وإجمالي الفرع فقط.
+        var byBranch = await PlanService().ListUnifiedAsync(runs, branchId: branchB);
+        var dupBOnly = Assert.Single(byBranch.Rows);
+        Assert.Single(byBranch.Branches);
+        Assert.Equal(400m, dupBOnly.Total);
+
+        // فلترة بطريقة الصرف: البنك وحده.
+        var bankKey = plan.Methods.First(m => m.Label.Contains("طريقة اختبار")).Key;
+        var byMethod = await PlanService().ListUnifiedAsync(runs,
+            methodKey: bankMethod.ToString());
+        Assert.Equal(2000m, byMethod.Rows.Sum(r => r.Total));
+        Assert.NotEmpty(bankKey);
+
+        // تصنيف صرف يسميه صاحب المشروع ويربط المكرر به: فلترة به وحده،
+        // وكل سجل بطريقته المسجلة كما هي.
+        var settings = await SettingsServiceAsync();
+        var categoryId = await settings.SaveCategoryAsync(actor, "عن طريق مدير الفرع");
+        await settings.SetEmployeeCategoryAsync(actor, dupA, categoryId);
+        await settings.SetEmployeeCategoryAsync(actor, dupB, categoryId);
+        var byCategory = await PlanService().ListUnifiedAsync(runs, categoryId: categoryId);
+        var categorized = Assert.Single(byCategory.Rows);
+        Assert.Equal("عن طريق مدير الفرع", categorized.CategoryLabel);
+        Assert.Equal(1400m, categorized.Total);
+        Assert.Contains(byCategory.Categories, c => c.Id == categoryId);
+    }
+
+    [Fact]
     public async Task Bank_file_appends_account_reference_and_method_columns()
     {
         var actor = await _db.AdminActorAsync();

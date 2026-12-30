@@ -133,6 +133,9 @@ else
 		</MudTable>
 	</MudPaper>
 
+	<UnifiedPaymentPlanPanel Runs="_runs.Where(r => r.Status is not (PayrollRunStatuses.Paid
+		or PayrollRunStatuses.Closed or PayrollRunStatuses.Cancelled)).ToList()" />
+
 	@if (_selectedRun is not null)
 	{
 		<MudPaper Elevation="0" Class="ubp-card mt-4">

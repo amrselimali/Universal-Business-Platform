@@ -12,6 +12,11 @@ public interface IPayrollFoundationRepository
     Task<PayrollEmployeeProfile?> SaveProfileAsync(Guid employeeId, PayrollEmployeeProfileInput input, CancellationToken ct = default);
     /// <summary>حفظ/مسح الكود اليدوي لترتيب الموظف (0289) على employees.</summary>
     Task UpdateManualSortCodeAsync(Guid employeeId, string? manualSortCode, CancellationToken ct = default);
+    /// <summary>تصنيفات صرف المرتبات (0377) وربط الموظف بها — فلترة فقط.</summary>
+    Task<IReadOnlyList<PayrollPaymentCategory>> ListPaymentCategoriesAsync(CancellationToken ct = default);
+    Task<Guid> SavePaymentCategoryAsync(PayrollPaymentCategory category, CancellationToken ct = default);
+    Task<Guid?> GetEmployeePaymentCategoryAsync(Guid employeeId, CancellationToken ct = default);
+    Task SetEmployeePaymentCategoryAsync(Guid employeeId, Guid? categoryId, CancellationToken ct = default);
     Task<IReadOnlyList<PayrollEmployeeContract>> ListContractsAsync(Guid employeeId, CancellationToken ct = default);
     Task<Guid> AddContractAsync(PayrollEmployeeContract contract, Guid? userId, CancellationToken ct = default);
 

@@ -43,6 +43,24 @@ else
 
 	<MudGrid Class="mt-2">
 		<MudItem xs="12" md="3">
+			<MudSelect T="Guid?" Label="@T.T("payroll.payment_settings.category")" Value="_categoryId"
+			           ValueChanged="CategoryChangedAsync" Clearable="true"
+			           Variant="Variant.Outlined" Dense="true">
+				@foreach (var category in _categories)
+				{ <MudSelectItem T="Guid?" Value="@((Guid?)category.Id)">@category.Name</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="3">
+			<MudTextField T="string" Label="@T.T("payroll.payment_settings.category_new")"
+			              @bind-Value="_newCategory" Variant="Variant.Outlined" Dense="true" />
+		</MudItem>
+		<MudItem xs="12" md="2" Class="d-flex align-center">
+			<MudButton OnClick="AddCategoryAsync" Variant="Variant.Outlined"
+			           Disabled="_busy">@T.T("common.add")</MudButton>
+		</MudItem>
+	</MudGrid>
+	<MudGrid Class="mt-2">
+		<MudItem xs="12" md="3">
 			<MudSelect T="Guid?" Label="@T.T("payroll.payment_settings.method")" @bind-Value="_methodId"
 			           Variant="Variant.Outlined" Dense="true">
 				@foreach (var method in _methods)

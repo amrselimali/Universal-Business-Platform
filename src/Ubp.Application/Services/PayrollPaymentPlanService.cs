@@ -1,3 +1,4 @@
+using Ubp.Core;
 using Ubp.Core.Models;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
@@ -51,8 +52,93 @@ public sealed class PayrollPaymentPlanService
             line.EmployeeNameAr = SeniorVisibilityGuard.MaskedNameAr;
             line.EmployeeCode = SeniorVisibilityGuard.MaskedNameAr;
             line.AccountReference = null;
+            line.ManualSortCode = null;
+            line.PaymentCategoryId = null;
+            line.PaymentCategoryName = null;
         }
         return lines;
+    }
+
+    /// <summary>
+    /// خطة صرف موحدة عبر دورات غير مصروفة مختارة: سطور الخطة غير المصروفة
+    /// (المبلغ ناقص المصروف من السطر) مجمعة صفاً واحداً للموظف، وكل فرع في
+    /// عمود وعمود الإجمالي بجانبها. المكررون بأكواد مختلفة يُعرَّفون بالكود
+    /// اليدوي في عملية الصرف فقط: نفس الكود اليدوي صف واحد، ومن بلا كود
+    /// يدوي صف بسجلّه. فلترة اختيارية بطريقة الصرف أو الفرع على السطور.
+    /// عرض فقط — الصرف نفسه يبقى من كل دورة بخطتها كما كان، فلا صرف مزدوج.
+    /// </summary>
+    public async Task<PayrollUnifiedPaymentPlan> ListUnifiedAsync(
+        IReadOnlyList<PayrollRun> runs, Guid? branchId = null, string? methodKey = null,
+        Guid? categoryId = null, CancellationToken ct = default)
+    {
+        var entries = new List<(PayrollRun Run, PayrollPaymentPlanLine Line)>();
+        foreach (var run in runs.Where(r => r.Status is not (PayrollRunStatuses.Paid
+                     or PayrollRunStatuses.Closed or PayrollRunStatuses.Cancelled)))
+            foreach (var line in await ListAsync(run.Id, ct))
+                if (line.RemainingAmount > 0.005m) entries.Add((run, line));
+
+        static string MethodKey(PayrollPaymentPlanLine line) =>
+            line.TreasuryMethodId?.ToString() ?? "code:" + line.MethodCode;
+        static string MethodLabel(PayrollPaymentPlanLine line) =>
+            string.IsNullOrWhiteSpace(line.MethodNameAr) ? line.MethodCode
+                : $"{line.MethodNameAr} — {line.TreasuryName}";
+
+        var methods = entries.GroupBy(e => MethodKey(e.Line))
+            .Select(g => new PayrollUnifiedPlanMethod(g.Key, MethodLabel(g.First().Line)))
+            .OrderBy(m => m.Label).ToList();
+
+        var categories = entries.Where(e => e.Line.PaymentCategoryId is not null)
+            .GroupBy(e => e.Line.PaymentCategoryId!.Value)
+            .Select(g => new PayrollPaymentCategory
+            { Id = g.Key, Name = g.First().Line.PaymentCategoryName ?? "" })
+            .OrderBy(c => c.Name).ToList();
+
+        var filtered = entries
+            .Where(e => branchId is null || (e.Run.BranchId ?? Guid.Empty) == branchId)
+            .Where(e => string.IsNullOrEmpty(methodKey) || MethodKey(e.Line) == methodKey)
+            .Where(e => categoryId is null || e.Line.PaymentCategoryId == categoryId)
+            .ToList();
+
+        var branches = filtered.GroupBy(e => e.Run.BranchId ?? Guid.Empty)
+            .Select(g => new PayrollUnifiedPlanBranch(g.Key,
+                g.Select(e => e.Run.BranchName).FirstOrDefault(n => !string.IsNullOrWhiteSpace(n)) ?? "—"))
+            .OrderBy(b => b.BranchName).ToList();
+
+        var rows = filtered
+            .GroupBy(e => string.IsNullOrWhiteSpace(e.Line.ManualSortCode)
+                ? "E:" + e.Line.EmployeeId
+                : "M:" + e.Line.ManualSortCode!.Trim())
+            .Select(group =>
+            {
+                var lines = group.Select(e => e.Line).ToList();
+                var row = new PayrollUnifiedPlanRow
+                {
+                    ManualSortCode = lines.Select(l => l.ManualSortCode)
+                        .FirstOrDefault(c => !string.IsNullOrWhiteSpace(c))?.Trim(),
+                    EmployeeLabel = string.Join("، ", lines
+                        .Select(l => $"{l.EmployeeCode} — {l.EmployeeNameAr}").Distinct()),
+                    MethodsLabel = string.Join("، ", lines.Select(l =>
+                        MethodLabel(l) + (string.IsNullOrWhiteSpace(l.AccountReference)
+                            ? "" : $" ({l.AccountReference})")).Distinct()),
+                    CategoryLabel = string.Join("، ", lines
+                        .Select(l => l.PaymentCategoryName)
+                        .Where(n => !string.IsNullOrWhiteSpace(n)).Distinct())
+                };
+                foreach (var entry in group)
+                {
+                    var branch = entry.Run.BranchId ?? Guid.Empty;
+                    row.BranchAmounts[branch] = row.BranchAmounts.GetValueOrDefault(branch)
+                        + entry.Line.RemainingAmount;
+                }
+                return row;
+            })
+            .OrderBy(r => r.ManualSortCode is null)
+            .ThenBy(r => r.ManualSortCode, NaturalStringComparer.Instance)
+            .ThenBy(r => r.EmployeeLabel)
+            .ToList();
+
+        return new PayrollUnifiedPaymentPlan
+        { Branches = branches, Methods = methods, Categories = categories, Rows = rows };
     }
 
     public async Task<Guid> SaveAsync(PayrollPaymentPlanLine line, ActorContext actor,

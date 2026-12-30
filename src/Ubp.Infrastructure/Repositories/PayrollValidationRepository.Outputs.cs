@@ -52,11 +52,20 @@ public sealed partial class PayrollValidationRepository
         return (await connection.QueryAsync<PayrollPaymentPlanLine>(new CommandDefinition("""
             SELECT p.id AS Id, p.payroll_run_id AS PayrollRunId, p.employee_id AS EmployeeId,
                    e.code AS EmployeeCode, e.name_ar AS EmployeeNameAr,
+                   e.manual_sort_code AS ManualSortCode,
+                   e.payment_category_id AS PaymentCategoryId,
+                   pc.name AS PaymentCategoryName,
                    p.method_code AS MethodCode, p.treasury_method_id AS TreasuryMethodId,
+                   m.name_ar AS MethodNameAr, t.name_ar AS TreasuryName,
                    p.amount AS Amount,
+                   COALESCE((SELECT SUM(pay.amount) FROM payroll_payments pay
+                             WHERE pay.payment_plan_line_id = p.id), 0) AS PaidAmount,
                    p.transfer_fee AS TransferFee, p.account_reference AS AccountReference, p.notes AS Notes
             FROM payroll_payment_plan_lines p
             JOIN employees e ON e.id = p.employee_id
+            LEFT JOIN payroll_payment_categories pc ON pc.id = e.payment_category_id
+            LEFT JOIN treasury_methods m ON m.id = p.treasury_method_id
+            LEFT JOIN treasuries t ON t.id = m.treasury_id
             WHERE p.payroll_run_id = @runId
             ORDER BY ubp_natural_sort_key(e.manual_sort_code) ASC NULLS LAST, e.code, p.created_at
             """, new { runId }, cancellationToken: ct))).ToList();

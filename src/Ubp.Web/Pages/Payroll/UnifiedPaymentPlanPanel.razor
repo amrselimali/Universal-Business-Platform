@@ -1,0 +1,67 @@
+@inject PayrollPaymentPlanService Plans
+@inject UiCulture T
+
+<MudPaper Elevation="0" Class="ubp-card mt-4">
+	<MudText Typo="Typo.subtitle2" Class="mb-1">@T.T("payroll.validation.unified_plan")</MudText>
+	<MudText Typo="Typo.caption" Class="mb-3">@T.T("payroll.validation.unified_plan_hint")</MudText>
+	<MudStack Row="true" Spacing="2" Class="mb-3" Wrap="Wrap.Wrap">
+		@foreach (var run in Runs)
+		{
+			<MudCheckBox T="bool" Value="_selected.Contains(run.Id)"
+			             ValueChanged="@((bool v) => ToggleRunAsync(run, v))"
+			             Label="@RunLabel(run)" Dense="true" />
+		}
+	</MudStack>
+	<MudGrid Class="mb-3">
+		<MudItem xs="12" md="4">
+			<MudSelect T="Guid?" Value="_branchId" ValueChanged="BranchChangedAsync" Clearable="true"
+			           Label="@T.T("payroll.runs.branch")" Variant="Variant.Outlined" Margin="Margin.Dense">
+				@foreach (var branch in BranchOptions)
+				{ <MudSelectItem T="Guid?" Value="@((Guid?)branch.BranchId)">@branch.BranchName</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="4">
+			<MudSelect T="Guid?" Value="_categoryId" ValueChanged="CategoryChangedAsync" Clearable="true"
+			           Label="@T.T("payroll.payment_settings.category")" Variant="Variant.Outlined" Margin="Margin.Dense">
+				@foreach (var category in _plan.Categories)
+				{ <MudSelectItem T="Guid?" Value="@((Guid?)category.Id)">@category.Name</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+		<MudItem xs="12" md="4">
+			<MudSelect T="string" Value="_methodKey" ValueChanged="MethodChangedAsync" Clearable="true"
+			           Label="@T.T("payroll.validation.plan_method")" Variant="Variant.Outlined" Margin="Margin.Dense">
+				@foreach (var method in _plan.Methods)
+				{ <MudSelectItem T="string" Value="@method.Key">@method.Label</MudSelectItem> }
+			</MudSelect>
+		</MudItem>
+	</MudGrid>
+	@if (_plan.Rows.Count > 0)
+	{
+		<MudTable Items="_plan.Rows" Dense="true" Hover="true">
+			<HeaderContent>
+				<MudTh>@T.T("payroll.validation.plan_employee")</MudTh>
+				<MudTh>@T.T("payroll.payment_settings.category")</MudTh>
+				<MudTh>@T.T("payroll.validation.plan_method")</MudTh>
+				@foreach (var branch in _plan.Branches)
+				{ <MudTh>@branch.BranchName</MudTh> }
+				<MudTh>@T.T("payroll.validation.unified_total")</MudTh>
+			</HeaderContent>
+			<RowTemplate>
+				<MudTd>@(context.ManualSortCode is null ? context.EmployeeLabel : $"{context.ManualSortCode} — {context.EmployeeLabel}")</MudTd>
+				<MudTd>@(string.IsNullOrWhiteSpace(context.CategoryLabel) ? "—" : context.CategoryLabel)</MudTd>
+				<MudTd>@context.MethodsLabel</MudTd>
+				@foreach (var branch in _plan.Branches)
+				{ <MudTd>@(context.BranchAmounts.TryGetValue(branch.BranchId, out var amount) ? amount.ToString("N2") : "—")</MudTd> }
+				<MudTd><strong>@context.Total.ToString("N2")</strong></MudTd>
+			</RowTemplate>
+			<FooterContent>
+				<MudTd><strong>@T.T("payroll.validation.plan_total")</strong></MudTd>
+				<MudTd></MudTd>
+				<MudTd></MudTd>
+				@foreach (var branch in _plan.Branches)
+				{ <MudTd><strong>@_plan.Rows.Sum(r => r.BranchAmounts.GetValueOrDefault(branch.BranchId)).ToString("N2")</strong></MudTd> }
+				<MudTd><strong>@_plan.Rows.Sum(r => r.Total).ToString("N2")</strong></MudTd>
+			</FooterContent>
+		</MudTable>
+	}
+</MudPaper>

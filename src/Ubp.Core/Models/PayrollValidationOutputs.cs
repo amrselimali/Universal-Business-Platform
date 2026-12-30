@@ -192,6 +192,62 @@ public sealed class PayrollPaymentPlanLine
     /// <summary>رقم الحساب/المحفظة من إعدادات سداد ملف الموظف وقت التعبئة (0376)، قابل لتعديله استثناءً في سطر هذه الدورة فقط.</summary>
     public string? AccountReference { get; set; }
     public string? Notes { get; set; }
+    /// <summary>الكود اليدوي للموظف للعرض فقط (ضم employees — ليس عموداً في الخطة).
+    /// وسيلة تعريف المكررين بأكواد مختلفة في خطة الصرف الموحدة وحدها.</summary>
+    public string? ManualSortCode { get; set; }
+    /// <summary>تصنيف صرف الموظف للعرض والفلترة فقط (0377) — لا يغيّر طريقة الصرف.</summary>
+    public Guid? PaymentCategoryId { get; set; }
+    public string? PaymentCategoryName { get; set; }
+    /// <summary>اسم طريقة الخزينة وخزينتها للعرض فقط (ضم treasury_methods/treasuries).</summary>
+    public string? MethodNameAr { get; set; }
+    public string? TreasuryName { get; set; }
+    /// <summary>المصروف فعلاً من هذا السطر (دفعات مرتبطة به) — للعرض فقط.</summary>
+    public decimal PaidAmount { get; set; }
+    /// <summary>المتبقي غير المصروف من السطر.</summary>
+    public decimal RemainingAmount => Amount - PaidAmount;
+}
+
+/// <summary>تصنيف صرف مرتبات يسميه صاحب المشروع (0377) لفلترة خطة الصرف
+/// الموحدة وربط الموظفين به — كل موظف يُصرف بطريقته المسجلة كما هي.</summary>
+public sealed class PayrollPaymentCategory
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = "";
+    public bool IsActive { get; set; } = true;
+}
+
+/// <summary>عمود فرع في خطة الصرف الموحدة.</summary>
+public sealed record PayrollUnifiedPlanBranch(Guid BranchId, string BranchName);
+
+/// <summary>خيار فلترة بطريقة صرف في خطة الصرف الموحدة.</summary>
+public sealed record PayrollUnifiedPlanMethod(string Key, string Label);
+
+/// <summary>
+/// صف موظف واحد في خطة الصرف الموحدة عبر دورات غير مصروفة مختارة:
+/// المكررون بأكواد مختلفة ونفس الكود اليدوي صف واحد (في الصرف فقط)،
+/// وكل فرع في عمود وعمود الإجمالي بجانبها.
+/// </summary>
+public sealed class PayrollUnifiedPlanRow
+{
+    public string? ManualSortCode { get; set; }
+    public string EmployeeLabel { get; set; } = "";
+    public string MethodsLabel { get; set; } = "";
+    public string? CategoryLabel { get; set; }
+    public Dictionary<Guid, decimal> BranchAmounts { get; set; } = new();
+    public decimal Total => BranchAmounts.Values.Sum();
+}
+
+/// <summary>خطة الصرف الموحدة: أعمدة الفروع وخيارات الطرق وصفوف الموظفين.</summary>
+public sealed class PayrollUnifiedPaymentPlan
+{
+    public IReadOnlyList<PayrollUnifiedPlanBranch> Branches { get; set; } =
+        Array.Empty<PayrollUnifiedPlanBranch>();
+    public IReadOnlyList<PayrollUnifiedPlanMethod> Methods { get; set; } =
+        Array.Empty<PayrollUnifiedPlanMethod>();
+    public IReadOnlyList<PayrollPaymentCategory> Categories { get; set; } =
+        Array.Empty<PayrollPaymentCategory>();
+    public IReadOnlyList<PayrollUnifiedPlanRow> Rows { get; set; } =
+        Array.Empty<PayrollUnifiedPlanRow>();
 }
 
 /// <summary>

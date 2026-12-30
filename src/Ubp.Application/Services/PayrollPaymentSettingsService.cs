@@ -110,6 +110,46 @@ public sealed class PayrollPaymentSettingsService
         return id;
     }
 
+    /// <summary>تصنيفات صرف المرتبات (0377): يسميها صاحب المشروع بنفسه ويربط
+    /// الموظفين بها لفلترة خطة الصرف الموحدة — كل موظف بطريقته المسجلة.</summary>
+    public async Task<IReadOnlyList<PayrollPaymentCategory>> ListCategoriesAsync(
+        ActorContext actor, CancellationToken ct = default)
+    {
+        await RequireAsync(actor, ct);
+        return await _foundation.ListPaymentCategoriesAsync(ct);
+    }
+
+    public async Task<Guid> SaveCategoryAsync(ActorContext actor, string name,
+        CancellationToken ct = default)
+    {
+        await RequireAsync(actor, ct);
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ValidationAppException("validation.required_fields");
+        var id = await _foundation.SavePaymentCategoryAsync(
+            new PayrollPaymentCategory { Name = name.Trim() }, ct);
+        await _audit.WriteAsync(actor, "payroll_payment_categories", id.ToString(),
+            "INSERT", null, new { Name = name.Trim() }, ct);
+        return id;
+    }
+
+    public async Task<Guid?> GetEmployeeCategoryAsync(ActorContext actor, Guid employeeId,
+        CancellationToken ct = default)
+    {
+        await RequireAsync(actor, ct);
+        return await _foundation.GetEmployeePaymentCategoryAsync(employeeId, ct);
+    }
+
+    public async Task SetEmployeeCategoryAsync(ActorContext actor, Guid employeeId,
+        Guid? categoryId, CancellationToken ct = default)
+    {
+        await RequireAsync(actor, ct);
+        await PayrollSeniorVisibility.EnsureNotHiddenAsync(
+            _seniorGuard, _employees, actor, employeeId, ct);
+        await _foundation.SetEmployeePaymentCategoryAsync(employeeId, categoryId, ct);
+        await _audit.WriteAsync(actor, "employees", employeeId.ToString(),
+            "PAYMENT_CATEGORY", null, new { categoryId }, ct);
+    }
+
     public async Task DeleteAsync(ActorContext actor, Guid id, CancellationToken ct = default)
     {
         await RequireAsync(actor, ct);
