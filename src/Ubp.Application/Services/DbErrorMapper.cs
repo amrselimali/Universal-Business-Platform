@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Ubp.Core.Results;
 
@@ -5,8 +6,10 @@ namespace Ubp.Application.Services;
 
 public static class DbErrorMapper
 {
-    public static AppException Map(PostgresException ex)
+    public static AppException Map(PostgresException ex, ILogger? logger = null)
     {
+        Log(ex, logger);
+
         if (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {
             var constraint = ex.ConstraintName ?? "";
@@ -50,6 +53,9 @@ public static class DbErrorMapper
                 return new ValidationAppException("validation.last_super_admin");
             if (ex.MessageText == "STOCKTAKE_REASON_REQUIRED")
                 return new ValidationAppException("validation.stocktake_reason_required");
+
+            // أي قيد check آخر: رسالة مفهومة بدل السقوط على الحالة العامة.
+            return new ValidationAppException("error.database.check");
         }
 
         if (ex.SqlState == "23P01")
@@ -58,7 +64,45 @@ public static class DbErrorMapper
         if (ex.SqlState == PostgresErrorCodes.NotNullViolation)
             return new ValidationAppException("validation.required_fields");
 
+        // عمود أو جدول أو دالة غير موجودة — الأغلب ترحيل ناقص على قاعدة البيانات.
+        if (ex.SqlState is PostgresErrorCodes.UndefinedColumn or PostgresErrorCodes.UndefinedTable
+            or PostgresErrorCodes.UndefinedFunction)
+            return new AppException("error.database.missing_object", 500);
+
+        if (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
+            return new AppException("error.database.permission", 500);
+
+        if (ex.SqlState == PostgresErrorCodes.StringDataRightTruncation)
+            return new AppException("error.database.value_too_long", 500);
+
+        if (ex.SqlState == PostgresErrorCodes.NumericValueOutOfRange)
+            return new AppException("error.database.out_of_range", 500);
+
+        // تعارض تزامن أو قفل: العملية قابلة لإعادة المحاولة كما هي.
+        if (ex.SqlState is PostgresErrorCodes.DeadlockDetected
+            or PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.LockNotAvailable)
+            return new AppException("error.database.concurrency", 500);
+
+        // استثناء مرفوع من trigger: نصه يُعرض للمستخدم بدل رسالة عامة.
+        if (ex.SqlState == PostgresErrorCodes.RaiseException)
+            return new AppException("error.database.trigger", 500,
+                new Dictionary<string, string> { ["detail"] = ex.MessageText });
+
         return new AppException("error.database", 500);
+    }
+
+    /// <summary>
+    /// تسجيل الخطأ الأصلي كاملاً قبل تحويله إلى رسالة مفهومة: الرسالة تخفي كود الخطأ،
+    /// وبدون هذا السطر يضيع السبب الحقيقي من السجل.
+    /// </summary>
+    private static void Log(PostgresException ex, ILogger? logger)
+    {
+        if (logger is null) return;
+        logger.LogWarning(ex,
+            "DB_ERROR sqlstate={SqlState} constraint={ConstraintName} table={TableName} " +
+            "column={ColumnName} routine={Routine} message={MessageText} detail={Detail}",
+            ex.SqlState, ex.ConstraintName, ex.TableName, ex.ColumnName, ex.Routine,
+            ex.MessageText, ex.Detail);
     }
 
     /// <summary>تحويل رسائل قيود المحاسبة إلى مفاتيح ترجمة مفهومة للمستخدم.</summary>

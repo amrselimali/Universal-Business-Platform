@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
@@ -20,13 +21,16 @@ public sealed partial class BookingService
     private readonly AuditService _audit;
     private readonly SeniorVisibilityGuard? _seniorGuard;
     private readonly BranchLinkGuard? _branchLinks;
+    private readonly ILogger<BookingService>? _logger;
 
     public BookingService(IBookingRepository bookings, ISettingsService settings,
         PermissionService permissions, AuditService audit, IReservationRepository reservations,
-        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null,
+        ILogger<BookingService>? logger = null)
     {
         _bookings = bookings; _settings = settings; _permissions = permissions; _audit = audit;
         _reservations = reservations; _seniorGuard = seniorGuard; _branchLinks = branchLinks;
+        _logger = logger;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -170,7 +174,7 @@ public sealed partial class BookingService
         var settings = await _settings.GetAsync(ct);
         Booking booking;
         try { booking = await _bookings.ConfirmAsync(id, actor.UserId, settings.ReserveStockOnBooking, ct); }
-        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+        catch (PostgresException ex) { throw DbErrorMapper.Map(ex, _logger); }
 
         await _audit.WriteAsync(actor, "bookings", id.ToString(), "UPDATE",
             new { status = BookingStatuses.Draft }, new { booking.Status, booking.DocNo }, ct);
