@@ -121,4 +121,57 @@ public sealed partial class CustomerOpeningBalanceEditTests
                 }));
         Assert.Equal("validation.opening_balance_locked", locked.Code);
     }
+
+    /// <summary>
+    /// تغيير الصنف وحده — بنفس الكمية ونفس السعر — لا بد أن يُحفظ. كان كشف التغيير
+    /// يتجاهل الصنف فيمر الحفظ بلا أي كتابة وتظهر رسالة نجاح والصنف كما هو.
+    /// </summary>
+    [Fact]
+    public async Task Service_change_alone_is_saved_with_the_same_quantity_and_price()
+    {
+        var suffix = Unique();
+        var actor = await _db.AdminActorAsync();
+        var (branch, category, service, serviceB) = await SetupAsync(suffix);
+        var input = CustomerInput("عميل تغيير الصنف " + suffix, category, branch, Phone("045"));
+        input.OpeningBalances.Add(new ServiceOpeningBalanceInput
+        { ServiceId = service.Id, Quantity = 1, UnitPrice = 950, PaidAmount = 0 });
+        var customer = await _db.Partners().CreateAsync(actor, PartnerKind.Customer, input);
+        var line = Assert.Single(await _db.Partners().ListOpeningBalancesAsync(actor,
+            PartnerKind.Customer, customer.Id));
+        Assert.Equal(service.Id, line.ServiceId);
+
+        // الصنف فقط هو المختلف: نفس الكمية ونفس السعر ونفس المستحق.
+        var result = await _db.Partners().UpdateOpeningBalancesAsync(actor, PartnerKind.Customer,
+            customer.Id, new[]
+            {
+                new PartnerOpeningBalanceEditLine
+                {
+                    BookingLineId = line.BookingLineId, ServiceId = serviceB.Id,
+                    Quantity = 1, UnitPrice = 950, PaidAmount = 0
+                }
+            });
+
+        Assert.Equal(1, result.Updated);
+        Assert.Equal(0, result.Added);
+        Assert.Equal(0, result.Removed);
+        Assert.Equal(0m, result.ValueDifference);
+        Assert.Equal(0m, result.CashDifference);
+
+        await using var connection = await _db.Factory.OpenAsync();
+        var saved = await connection.QuerySingleAsync<(Guid ItemId, decimal Qty, decimal Price,
+            decimal Reserved)>("""
+            SELECT item_id, quantity, unit_price, reserved_qty
+            FROM booking_lines WHERE id = @id
+            """, new { id = line.BookingLineId });
+        Assert.Equal(serviceB.Id, saved.ItemId);
+        Assert.Equal(1m, saved.Qty);
+        Assert.Equal(950m, saved.Price);
+        Assert.Equal(1m, saved.Reserved);
+
+        // إعادة فتح الشاشة: الصنف الجديد هو اللي يظهر.
+        var reopened = Assert.Single(await _db.Partners().ListOpeningBalancesAsync(actor,
+            PartnerKind.Customer, customer.Id));
+        Assert.Equal(serviceB.Id, reopened.ServiceId);
+        Assert.Equal(serviceB.NameAr, reopened.ServiceName);
+    }
 }

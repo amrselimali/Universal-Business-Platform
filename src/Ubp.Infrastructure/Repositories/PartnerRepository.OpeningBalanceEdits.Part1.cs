@@ -100,7 +100,11 @@ public sealed partial class PartnerRepository
                 var quantityChanged = line.Quantity != current.Quantity;
                 var priceChanged = unitPrice != current.UnitPrice;
                 var totalChanged = total != RoundAmount(current.Quantity * current.UnitPrice);
-                var structureChanged = quantityChanged || priceChanged || totalChanged;
+                // تغيير الصنف وحده تغيير بنيوي: بدونه يمر الحفظ بلا أي كتابة إذا كانت
+                // الكمية والسعر كما هما، فتظهر رسالة نجاح والصنف لا يتغير.
+                var serviceChanged = serviceId != current.ServiceId;
+                var structureChanged = serviceChanged || quantityChanged || priceChanged ||
+                    totalChanged;
                 var paidChanged = paid != current.PaidAmount ||
                     executedDue != current.ExecutedDueAmount;
                 var structuralLock = OpeningBalanceLockReason(current);
