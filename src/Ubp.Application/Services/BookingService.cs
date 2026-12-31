@@ -174,7 +174,8 @@ public sealed partial class BookingService
         var settings = await _settings.GetAsync(ct);
         Booking booking;
         try { booking = await _bookings.ConfirmAsync(id, actor.UserId, settings.ReserveStockOnBooking, ct); }
-        catch (PostgresException ex) { throw DbErrorMapper.Map(ex, _logger); }
+        catch (PostgresException ex)
+        { throw DbErrorMapper.Map(ex, _logger, "confirm_booking", id); }
 
         await _audit.WriteAsync(actor, "bookings", id.ToString(), "UPDATE",
             new { status = BookingStatuses.Draft }, new { booking.Status, booking.DocNo }, ct);

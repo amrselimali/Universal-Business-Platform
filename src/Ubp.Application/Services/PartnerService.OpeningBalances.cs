@@ -130,7 +130,8 @@ public sealed partial class PartnerService
             result = await _repository.UpdateOpeningBalancesAsync(customerId, branchId.Value,
                 lines, actor.UserId, ct);
         }
-        catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
+        catch (PostgresException ex)
+        { throw DbErrorMapper.Map(ex, _logger, "update_opening_balances", customerId); }
 
         // سجل المراجعة: سطر لكل بند (إضافة/تعديل/حذف) يحمل الفروق النقدية والقيمية.
         if (result.Changes.Count == 0) return result;

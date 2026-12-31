@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using Ubp.Core.Models;
 using Ubp.Core.Paging;
@@ -13,12 +14,14 @@ public sealed partial class PartnerService
     private readonly CustomFieldService _customFields;
     private readonly PermissionService _permissions;
     private readonly AuditService _audit;
+    private readonly ILogger<PartnerService>? _logger;
 
     public PartnerService(IPartnerRepository repository, CustomFieldService customFields,
-        PermissionService permissions, AuditService audit)
+        PermissionService permissions, AuditService audit,
+        ILogger<PartnerService>? logger = null)
     {
         _repository = repository; _customFields = customFields;
-        _permissions = permissions; _audit = audit;
+        _permissions = permissions; _audit = audit; _logger = logger;
     }
 
     private static string Screen(PartnerKind kind) =>

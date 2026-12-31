@@ -6,9 +6,10 @@ namespace Ubp.Application.Services;
 
 public static class DbErrorMapper
 {
-    public static AppException Map(PostgresException ex, ILogger? logger = null)
+    public static AppException Map(PostgresException ex, ILogger? logger = null,
+        string? operation = null, Guid? recordId = null)
     {
-        Log(ex, logger);
+        Log(ex, logger, operation, recordId);
 
         if (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {
@@ -95,14 +96,16 @@ public static class DbErrorMapper
     /// تسجيل الخطأ الأصلي كاملاً قبل تحويله إلى رسالة مفهومة: الرسالة تخفي كود الخطأ،
     /// وبدون هذا السطر يضيع السبب الحقيقي من السجل.
     /// </summary>
-    private static void Log(PostgresException ex, ILogger? logger)
+    private static void Log(PostgresException ex, ILogger? logger,
+        string? operation, Guid? recordId)
     {
         if (logger is null) return;
         logger.LogWarning(ex,
-            "DB_ERROR sqlstate={SqlState} constraint={ConstraintName} table={TableName} " +
-            "column={ColumnName} routine={Routine} message={MessageText} detail={Detail}",
-            ex.SqlState, ex.ConstraintName, ex.TableName, ex.ColumnName, ex.Routine,
-            ex.MessageText, ex.Detail);
+            "DB_ERROR operation={Operation} record={RecordId} sqlstate={SqlState} " +
+            "constraint={ConstraintName} table={TableName} column={ColumnName} " +
+            "routine={Routine} message={MessageText} detail={Detail}",
+            operation, recordId, ex.SqlState, ex.ConstraintName, ex.TableName,
+            ex.ColumnName, ex.Routine, ex.MessageText, ex.Detail);
     }
 
     /// <summary>تحويل رسائل قيود المحاسبة إلى مفاتيح ترجمة مفهومة للمستخدم.</summary>
