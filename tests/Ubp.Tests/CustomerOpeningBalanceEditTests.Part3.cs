@@ -174,4 +174,128 @@ public sealed partial class CustomerOpeningBalanceEditTests
         Assert.Equal(serviceB.Id, reopened.ServiceId);
         Assert.Equal(serviceB.NameAr, reopened.ServiceName);
     }
+
+    /// <summary>
+    /// حالة فرح يسري: صف رصيد افتتاحي نُفّذت جلسته ثم أُلغيت، فبقي تنفيذ ملغي
+    /// (أصلي وعكسي) مربوطًا بالحجز ومنع مسح الصف بخطأ قاعدة بيانات. المسح ينجح
+    /// الآن، وتنفيذ مرحّل معكوس يبقى مقفلًا برسالة واضحة ولا يُمس.
+    /// </summary>
+    [Fact]
+    public async Task Remove_line_with_only_cancelled_execution_succeeds_and_posted_stays_locked()
+    {
+        var suffix = Unique();
+        var actor = await _db.AdminActorAsync();
+        var (branch, category, service, serviceB) = await SetupAsync(suffix);
+        var input = CustomerInput("عميلة تنفيذ ملغي " + suffix, category, branch, Phone("046"));
+        input.OpeningBalances.Add(new ServiceOpeningBalanceInput
+        { ServiceId = service.Id, Quantity = 1, UnitPrice = 200, PaidAmount = 0 });
+        input.OpeningBalances.Add(new ServiceOpeningBalanceInput
+        { ServiceId = serviceB.Id, Quantity = 1, UnitPrice = 0, PaidAmount = 0 });
+        var customer = await _db.Partners().CreateAsync(actor, PartnerKind.Customer, input);
+        var lines = await _db.Partners().ListOpeningBalancesAsync(actor,
+            PartnerKind.Customer, customer.Id);
+        var removed = lines.Single(l => l.ServiceId == service.Id);
+        var kept = lines.Single(l => l.ServiceId == serviceB.Id);
+
+        await using (var connection = await _db.Factory.OpenAsync())
+        {
+            var unitId = await connection.ExecuteScalarAsync<Guid>(
+                "SELECT unit_id FROM booking_lines WHERE id = @id",
+                new { id = removed.BookingLineId });
+            var originalId = Guid.NewGuid();
+            await connection.ExecuteAsync("""
+                INSERT INTO booking_executions
+                    (id, branch_id, execution_date, booking_id, status, execution_type,
+                     is_reversed)
+                VALUES (@id, @branch, CURRENT_DATE, @booking, 'cancelled', 'ORIGINAL', true)
+                """, new { id = originalId, branch, booking = removed.BookingId });
+            await connection.ExecuteAsync("""
+                INSERT INTO booking_execution_lines
+                    (execution_id, booking_line_id, item_id, unit_id, quantity, unit_price,
+                     net_amount, total_amount)
+                VALUES (@execution, @line, @item, @unit, 1, 200, 200, 200)
+                """, new { execution = originalId, line = removed.BookingLineId,
+                    item = service.Id, unit = unitId });
+            var reversalId = Guid.NewGuid();
+            await connection.ExecuteAsync("""
+                INSERT INTO booking_executions
+                    (id, branch_id, execution_date, booking_id, status, execution_type,
+                     parent_execution_id)
+                VALUES (@id, @branch, CURRENT_DATE, @booking, 'cancelled', 'REVERSAL',
+                        @parent)
+                """, new { id = reversalId, branch, booking = removed.BookingId,
+                    parent = originalId });
+            await connection.ExecuteAsync("""
+                INSERT INTO booking_execution_lines
+                    (execution_id, booking_line_id, item_id, unit_id, quantity, unit_price,
+                     net_amount, total_amount)
+                VALUES (@execution, @line, @item, @unit, -1, 200, -200, -200)
+                """, new { execution = reversalId, line = removed.BookingLineId,
+                    item = service.Id, unit = unitId });
+        }
+
+        var listed = await _db.Partners().ListOpeningBalancesAsync(actor,
+            PartnerKind.Customer, customer.Id);
+        Assert.True(listed.Single(l => l.BookingLineId == removed.BookingLineId).IsEditable);
+
+        var result = await _db.Partners().UpdateOpeningBalancesAsync(actor,
+            PartnerKind.Customer, customer.Id, new[]
+            {
+                new PartnerOpeningBalanceEditLine
+                {
+                    BookingLineId = kept.BookingLineId, ServiceId = kept.ServiceId,
+                    Quantity = 1, UnitPrice = 0, PaidAmount = 0
+                }
+            });
+        Assert.Equal(1, result.Removed);
+        Assert.Equal(0m, result.NewTotal);
+
+        await using (var connection = await _db.Factory.OpenAsync())
+        {
+            Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM bookings WHERE id = @id",
+                new { id = removed.BookingId }));
+            Assert.Equal(0, await connection.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM booking_executions WHERE booking_id = @id",
+                new { id = removed.BookingId }));
+            Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM bookings WHERE id = @id",
+                new { id = kept.BookingId }));
+        }
+
+        // تنفيذ مرحّل معكوس (منفذ صفر بعد العكس) لا يُحذف: الصف مقفل برسالة واضحة.
+        var postedInput = CustomerInput("عميلة تنفيذ مرحل " + suffix, category, branch,
+            Phone("047"));
+        postedInput.OpeningBalances.Add(new ServiceOpeningBalanceInput
+        { ServiceId = service.Id, Quantity = 1, UnitPrice = 200, PaidAmount = 0 });
+        var postedCustomer = await _db.Partners().CreateAsync(actor, PartnerKind.Customer,
+            postedInput);
+        var postedLine = Assert.Single(await _db.Partners().ListOpeningBalancesAsync(actor,
+            PartnerKind.Customer, postedCustomer.Id));
+        await using (var connection = await _db.Factory.OpenAsync())
+            await connection.ExecuteAsync("""
+                INSERT INTO booking_executions
+                    (branch_id, execution_date, booking_id, status, execution_type,
+                     is_reversed)
+                VALUES (@branch, CURRENT_DATE, @booking, 'posted', 'ORIGINAL', true)
+                """, new { branch, booking = postedLine.BookingId });
+
+        var locked = Assert.Single(await _db.Partners().ListOpeningBalancesAsync(actor,
+            PartnerKind.Customer, postedCustomer.Id));
+        Assert.False(locked.IsEditable);
+        Assert.Equal("opening_balances.lock_execution", locked.LockReasonKey);
+        var keptResult = await _db.Partners().UpdateOpeningBalancesAsync(actor,
+            PartnerKind.Customer, postedCustomer.Id,
+            Array.Empty<PartnerOpeningBalanceEditLine>());
+        Assert.Equal(0, keptResult.Removed);
+        await using (var connection = await _db.Factory.OpenAsync())
+        {
+            Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM bookings WHERE id = @id",
+                new { id = postedLine.BookingId }));
+            Assert.Equal(1, await connection.ExecuteScalarAsync<int>(
+                "SELECT count(*)::int FROM booking_executions WHERE booking_id = @id",
+                new { id = postedLine.BookingId }));
+        }
+    }
 }

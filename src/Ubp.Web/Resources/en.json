@@ -731,6 +731,7 @@
   "opening_balances.lock_settled": "Settled — locked",
   "opening_balances.lock_linked": "Linked to another booking — locked",
   "opening_balances.lock_multiline": "Multi-line booking — locked",
+  "opening_balances.lock_execution": "Linked to a session execution — cannot be deleted",
   "partners.categories": "Categories",
   "partners.branch_filter": "Branches",
   "partners.category": "Category",

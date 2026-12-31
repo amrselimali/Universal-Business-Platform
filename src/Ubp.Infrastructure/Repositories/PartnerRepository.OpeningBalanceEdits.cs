@@ -37,6 +37,8 @@ public sealed partial class PartnerRepository
         public int SettlementCount { get; set; }
         public int RelatedCount { get; set; }
         public int LineCount { get; set; }
+        /// <summary>تنفيذات تمنع حذف الحجز: أي تنفيذ غير ملغي آمن وحده.</summary>
+        public int BlockingExecutionCount { get; set; }
         public decimal ReceiptsAmount { get; set; }
     }
 
@@ -68,7 +70,20 @@ public sealed partial class PartnerRepository
                (SELECT count(*)::int FROM bookings x WHERE x.related_booking_id = b.id)
                    AS RelatedCount,
                (SELECT count(*)::int FROM booking_lines bl WHERE bl.booking_id = b.id)
-                   AS LineCount
+                   AS LineCount,
+               (SELECT count(*)::int FROM booking_executions e
+                 WHERE e.booking_id = b.id
+                   AND NOT (e.status = 'cancelled'
+                            AND e.journal_entry_id IS NULL
+                            AND e.stock_document_id IS NULL
+                            AND NOT EXISTS (SELECT 1 FROM booking_session_supplements sup
+                                             WHERE sup.original_execution_id = e.id
+                                                OR sup.execution_id = e.id)
+                            AND NOT EXISTS (SELECT 1 FROM payroll_commission_entries ce
+                                             JOIN booking_execution_lines el
+                                               ON el.id = ce.execution_line_id
+                                             WHERE el.execution_id = e.id)))
+                   AS BlockingExecutionCount
         FROM bookings b
         JOIN booking_lines l ON l.booking_id = b.id
         JOIN items i ON i.id = l.item_id
@@ -84,6 +99,8 @@ public sealed partial class PartnerRepository
         if (row.LineCount > 1) return "opening_balances.lock_multiline";
         if (Math.Max(row.DeliveredQty, row.InvoicedQty) > 0)
             return "opening_balances.lock_executed";
+        if (row.BlockingExecutionCount > 0)
+            return "opening_balances.lock_execution";
         if (row.SettledQty > 0 || row.SettlementCount > 0)
             return "opening_balances.lock_settled";
         if (row.TransferredQty != 0) return "opening_balances.lock_transferred";

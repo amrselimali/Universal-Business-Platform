@@ -731,6 +731,7 @@
   "opening_balances.lock_settled": "تمت التسوية — غير قابل للتعديل",
   "opening_balances.lock_linked": "مرتبط بحجز آخر — غير قابل للتعديل",
   "opening_balances.lock_multiline": "حجز متعدد البنود — غير قابل للتعديل",
+  "opening_balances.lock_execution": "مرتبط بتنفيذ جلسة — غير قابل للحذف",
   "partners.categories": "التصنيفات",
   "partners.branch_filter": "الفروع",
   "partners.category": "التصنيف",

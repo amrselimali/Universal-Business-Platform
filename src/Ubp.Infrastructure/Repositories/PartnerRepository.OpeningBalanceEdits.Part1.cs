@@ -259,9 +259,20 @@ public sealed partial class PartnerRepository
 
         foreach (var row in removedRows)
         {
-            await connection.ExecuteAsync(new CommandDefinition(
-                "DELETE FROM bookings WHERE id = @id", new { id = row.BookingId }, tx,
-                cancellationToken: ct));
+            // تنفيذ ملغي وحده (بلا قيد أو مستند مخزون أو ملحق أو عمولة) لا يمنع
+            // الحذف: يُحذف العكسي ثم الأصلي قبل الحجز، وأي تنفيذ آخر مقفل أعلاه
+            // فلا يُمس تنفيذ قائم أو مرحّل.
+            await connection.ExecuteAsync(new CommandDefinition("""
+                DELETE FROM booking_executions
+                 WHERE booking_id = @id AND parent_execution_id IS NOT NULL
+                   AND status = 'cancelled'
+                   AND journal_entry_id IS NULL AND stock_document_id IS NULL;
+                DELETE FROM booking_executions
+                 WHERE booking_id = @id
+                   AND status = 'cancelled'
+                   AND journal_entry_id IS NULL AND stock_document_id IS NULL;
+                DELETE FROM bookings WHERE id = @id
+                """, new { id = row.BookingId }, tx, cancellationToken: ct));
             changes.Add(new PartnerOpeningBalanceChange
             {
                 BookingId = row.BookingId, Action = "DELETE",
