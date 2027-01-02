@@ -240,6 +240,11 @@ a { color: inherit; text-decoration: none; }
 .ubp-shift-report .ubp-table.ubp-shift-collections tbody tr.ubp-row-collect td { background: #DCFCE7; }
 .ubp-shift-report .ubp-table.ubp-shift-collections tbody tr.ubp-row-revenue td { background: #DBEAFE; }
 .ubp-shift-report .ubp-table.ubp-shift-collections tbody tr.ubp-row-treatment td { background: #FEF3C7; }
+/* خط أعرض تحت آخر سطر لكل عميلة في جدول التحصيلات/الإيرادات حتى تنفصل
+   حركاتها عن العميلة التالية — على الشاشة والطباعة معًا. */
+.ubp-shift-report .ubp-table.ubp-shift-collections tbody tr.ubp-row-customer-end td {
+    border-bottom: 3px solid #64748B;
+}
 /* مفتاح ألوان أسطر التحصيلات/الإيرادات. */
 .ubp-shift-report .ubp-shift-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 6px; font-size: .8rem; color: var(--mud-palette-text-secondary); }
 .ubp-shift-report .ubp-legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 4px; vertical-align: -1px; }

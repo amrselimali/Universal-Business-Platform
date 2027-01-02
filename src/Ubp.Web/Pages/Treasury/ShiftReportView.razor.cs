@@ -264,12 +264,27 @@ public partial class ShiftReportView : IDisposable
     /// لون سطر التحصيلات/الإيرادات حسب مصدر الحركة: تحصيل أخضر فاتح، إيراد أزرق فاتح،
     /// علاج كهرماني فاتح. أي مصدر تاني (دفعة مقدمة، تسوية، جلسة هدية...) بلا لون.
     /// </summary>
-    private static string CollectionRowClass(ShiftCollectionRow row, int index) =>
-        row.Source?.Contains("خدمة علاجية") == true ? "ubp-row-treatment"
-        : row.Source?.Contains("تنفيذ خدمة محجوزة") == true
-            || row.Source is "فاتورة بيع" or "خدمات محولة" ? "ubp-row-revenue"
-        : row.Source == "تحصيل/قبض" ? "ubp-row-collect"
-        : string.Empty;
+    private string CollectionRowClass(ShiftCollectionRow row, int index)
+    {
+        var color = row.Source?.Contains("خدمة علاجية") == true ? "ubp-row-treatment"
+            : row.Source?.Contains("تنفيذ خدمة محجوزة") == true
+                || row.Source is "فاتورة بيع" or "خدمات محولة" ? "ubp-row-revenue"
+            : row.Source == "تحصيل/قبض" ? "ubp-row-collect"
+            : string.Empty;
+        // خط أعرض تحت آخر سطر لكل عميلة حتى تنفصل حركاتها عن العميلة التالية.
+        // الهوية برقم العميلة عند وجوده في السطرين، وإلا بالاسم المعروض.
+        var lines = Report.Lines;
+        var isCustomerEnd = index >= 0 && index < lines.Count - 1
+            && !SameCustomer(row, lines[index + 1]);
+        return isCustomerEnd
+            ? (color.Length == 0 ? "ubp-row-customer-end" : color + " ubp-row-customer-end")
+            : color;
+    }
+
+    private static bool SameCustomer(ShiftCollectionRow a, ShiftCollectionRow b) =>
+        a.CustomerId is { } aId && b.CustomerId is { } bId
+            ? aId == bId
+            : string.Equals(a.CustomerName, b.CustomerName, StringComparison.Ordinal);
 
     private static Color SourceColor(string? source) => (source?.Contains("تنفيذ خدمة محجوزة") == true
             ? "تنفيذ خدمة محجوزة" : source) switch
