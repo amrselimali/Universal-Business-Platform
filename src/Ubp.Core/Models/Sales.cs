@@ -157,6 +157,8 @@ public sealed class BookingFilter
     /// والخدمات المحجوزة) وليست مواعيد عملاء، فلا تظهر في شاشة «حجز موعد» — 0104.
     /// </summary>
     public bool ExcludeOpeningBalances { get; set; }
+    /// <summary>الأحدث أولًا (حركات العميل)؛ الافتراضي ترتيب شاشة حجز موعد القائم.</summary>
+    public bool NewestFirst { get; set; }
 }
 
 public sealed class BookingInput

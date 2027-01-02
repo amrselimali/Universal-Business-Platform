@@ -26,6 +26,9 @@ public sealed class FollowUp
     public string? CustomerWhatsAppPhone { get; set; }
     public Guid? BookingId { get; set; }
     public string? BookingNo { get; set; }
+    /// <summary>فرع الحجز المرتبط بالمتابعة إن وجد — لعرض حركات العميل.</summary>
+    public Guid? BranchId { get; set; }
+    public string? BranchName { get; set; }
     public Guid? AppointmentId { get; set; }
     public Guid? AssignedUserId { get; set; }
     public string? AssignedUserName { get; set; }

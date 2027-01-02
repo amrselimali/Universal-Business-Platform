@@ -1,0 +1,205 @@
+@inherits ComponentBase
+@inject IDisplayFormatter Fmt
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@T.T("customer_movements.title") — @Customer.NameAr</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
+        }
+        else if (!_canBalance && !_canAppointments && !_canFollowUps)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true">
+                @T.T("customer_movements.no_permission")
+            </MudAlert>
+        }
+        else
+        {
+            <MudTabs Elevation="0" Rounded="true" PanelClass="pt-4">
+                @if (_canBalance)
+                {
+                    <MudTabPanel Text="@T.T("accounting.balance")"
+                                 Icon="@Icons.Material.Filled.AccountBalanceWallet">
+                        @if (_balances.Count == 0)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true">
+                                @T.T("customer_movements.balance_none")
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            <div class="ubp-inline ubp-gap mb-3">
+                                <MudText Typo="Typo.body2">
+                                    @T.T("accounting.total") — @T.T("customer_balance.unpaid_amounts"):
+                                    <b>@TotalUnpaid.ToString("N2")</b>
+                                </MudText>
+                                <MudText Typo="Typo.body2">
+                                    @T.T("customer_balance.unallocated_advance"):
+                                    <b>@TotalUnallocated.ToString("N2")</b>
+                                </MudText>
+                            </div>
+                            @foreach (var balance in _balances)
+                            {
+                                <MudText Typo="Typo.subtitle2" Class="mb-1">
+                                    @T.T("common.branch"): <b>@balance.BranchName</b>
+                                    — @T.T("customer_balance.unallocated_advance"):
+                                    <b>@balance.UnallocatedAdvanceAmount.ToString("N2")</b>
+                                </MudText>
+                                @if (balance.Rows.Count > 0)
+                                {
+                                    <table class="ubp-table mb-4" style="width:100%">
+                                        <thead>
+                                            <tr>
+                                                <th>@T.T("customer_balance.service")</th>
+                                                <th class="num">@T.T("customer_balance.remaining_qty")</th>
+                                                <th class="num">@T.T("customer_balance.unpaid_amounts")</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var row in balance.Rows)
+                                            {
+                                                <tr>
+                                                    <td>
+                                                        <span class="ubp-ellipsis" style="max-width:320px"
+                                                              title="@($"{row.ItemCode} — {row.ItemName}")">
+                                                            @row.ItemCode — @row.ItemName
+                                                        </span>
+                                                    </td>
+                                                    <td class="num"><b>@Fmt.Decimal(row.RemainingQty)</b></td>
+                                                    <td class="num">@row.UnpaidAmount.ToString("N2")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                        <tfoot>
+                                            <tr>
+                                                <td><b>@T.T("accounting.total")</b></td>
+                                                <td class="num"></td>
+                                                <td class="num"><b>@balance.TotalUnpaidAmount.ToString("N2")</b></td>
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                }
+                            }
+                        }
+                    </MudTabPanel>
+                }
+                @if (_canAppointments)
+                {
+                    <MudTabPanel Text="@T.T("screen.sales_bookings")"
+                                 Icon="@Icons.Material.Filled.EventAvailable">
+                        @if (_appointmentsTruncated)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                                @T.T("customer_movements.truncated")
+                            </MudAlert>
+                        }
+                        <MudTable Items="_appointments" Dense="true" Hover="true" Striped="true"
+                                  Elevation="0" Breakpoint="Breakpoint.Md" Class="ubp-table">
+                            <HeaderContent>
+                                <MudTh>@T.T("common.branch")</MudTh>
+                                <MudTh>@T.T("sales.booking_no")</MudTh>
+                                <MudTh>@T.T("sales.booking_date")</MudTh>
+                                <MudTh>@T.T("sales.appointment_time")</MudTh>
+                                <MudTh>@T.T("sales.booking_doctor")</MudTh>
+                                <MudTh>@T.T("sales.booking_area")</MudTh>
+                                <MudTh>@T.T("common.status")</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="@T.T("common.branch")">@BranchName(context.BranchId)</MudTd>
+                                <MudTd DataLabel="@T.T("sales.booking_no")">
+                                    <span class="ubp-code">@(context.DocNo ?? "—")</span>
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.booking_date")">
+                                    @context.BookingDate.ToString("yyyy-MM-dd")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.appointment_time")">
+                                    @if (context.StartsAt is not null && context.EndsAt is not null)
+                                    {
+                                        <span dir="ltr">
+                                            @Fmt.TimeAmPm(context.StartsAt) – @Fmt.TimeAmPm(context.EndsAt)
+                                        </span>
+                                    }
+                                    else { <text>—</text> }
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.booking_doctor")">
+                                    @(context.EmployeeName ?? "—")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.booking_area")">
+                                    @(string.IsNullOrWhiteSpace(context.Notes) ? "—" : context.Notes)
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("common.status")">
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="@StatusColor(context.Status)">
+                                        @T.T("sales.status_" + StatusKey(context.Status))
+                                    </MudChip>
+                                </MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <MudText Class="ubp-muted pa-4">@T.T("common.no_records")</MudText>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudTabPanel>
+                }
+                @if (_canFollowUps)
+                {
+                    <MudTabPanel Text="@T.T("screen.follow_ups")"
+                                 Icon="@Icons.Material.Filled.NotificationsActive">
+                        @if (_followUpsTruncated)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                                @T.T("customer_movements.truncated")
+                            </MudAlert>
+                        }
+                        <MudTable Items="_followUps" Dense="true" Hover="true" Striped="true"
+                                  Elevation="0" Breakpoint="Breakpoint.Md" Class="ubp-table">
+                            <HeaderContent>
+                                <MudTh>@T.T("common.branch")</MudTh>
+                                <MudTh>@T.T("sales.booking_no")</MudTh>
+                                <MudTh>@T.T("sales.channel")</MudTh>
+                                <MudTh>@T.T("sales.followup_due")</MudTh>
+                                <MudTh>@T.T("common.notes")</MudTh>
+                                <MudTh>@T.T("common.status")</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="@T.T("common.branch")">
+                                    @(context.BranchName ?? "—")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.booking_no")">
+                                    <span class="ubp-code">@(context.BookingNo ?? "—")</span>
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.channel")">
+                                    @T.T("sales.channel_" + context.Channel)
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.followup_due")">
+                                    @Fmt.DateTime(context.DueAt)
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("common.notes")">
+                                    @(string.IsNullOrWhiteSpace(context.Note) ? "—" : context.Note)
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("common.status")">
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="@(context.IsPending ? (context.IsOverdue ? Color.Error : Color.Warning) : Color.Success)">
+                                        @T.T("sales.followup_" + context.Status)
+                                    </MudChip>
+                                </MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <MudText Class="ubp-muted pa-4">@T.T("common.no_records")</MudText>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudTabPanel>
+                }
+            </MudTabs>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Close">@T.T("common.close")</MudButton>
+    </DialogActions>
+</MudDialog>

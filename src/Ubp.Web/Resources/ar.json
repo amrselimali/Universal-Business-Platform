@@ -4137,5 +4137,10 @@
   "validation.missed_reason_required": "سبب الإضافة الفائتة إلزامي",
   "validation.missed_shift_not_pending": "الشفت المستهدف ليس مغلقاً تحت المراجعة أو ليس من نفس الفرع",
   "validation.missed_voucher_payment_only": "العملية الفائتة بسند صرف فقط",
-  "validation.missed_operation_locked": "عملية فائتة مربوطة بشفت تحت المراجعة: ترحّل مع اعتماد مراجعته ولا تُعدَّل أو تُحذف أو تُرحَّل منفردة"
+  "validation.missed_operation_locked": "عملية فائتة مربوطة بشفت تحت المراجعة: ترحّل مع اعتماد مراجعته ولا تُعدَّل أو تُحذف أو تُرحَّل منفردة",
+  "customer_movements.title": "حركات العميل",
+  "customer_movements.no_permission": "لا توجد صلاحية عرض لأي تبويب من حركات العميل",
+  "customer_movements.truncated": "يعرض أحدث 100 حركة فقط",
+  "customer_movements.load_error": "تعذر تحميل حركات العميل",
+  "customer_movements.balance_none": "لا يوجد رصيد خدمات لهذا العميل في الفروع المعروضة"
 }

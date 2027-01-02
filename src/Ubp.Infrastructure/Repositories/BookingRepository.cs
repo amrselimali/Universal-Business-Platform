@@ -191,10 +191,13 @@ public sealed partial class BookingRepository : IBookingRepository
             canViewSenior = CanViewSenior,
             take = request.SafePageSize, offset = request.Offset };
 
+        var orderSql = filter.NewestFirst
+            ? " ORDER BY COALESCE(b.starts_at, b.booking_date::timestamptz) DESC," +
+              " b.created_at DESC, b.id DESC LIMIT @take OFFSET @offset"
+            : " ORDER BY b.booking_date ASC, COALESCE(e.name_ar, '') ASC," +
+              " b.starts_at ASC NULLS LAST, b.id ASC LIMIT @take OFFSET @offset";
         var items = await connection.QueryAsync<BookingRow>(new CommandDefinition(
-            HeadSelect + " " + whereSql +
-            " ORDER BY b.booking_date ASC, COALESCE(e.name_ar, '') ASC," +
-            " b.starts_at ASC NULLS LAST, b.id ASC LIMIT @take OFFSET @offset",
+            HeadSelect + " " + whereSql + orderSql,
             args, cancellationToken: ct));
         var total = await connection.ExecuteScalarAsync<int>(new CommandDefinition(
             "SELECT count(*) FROM bookings b JOIN customers c ON c.id = b.customer_id " + whereSql,

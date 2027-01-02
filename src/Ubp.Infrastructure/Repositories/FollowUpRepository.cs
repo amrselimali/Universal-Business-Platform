@@ -14,7 +14,7 @@ public interface IFollowUpRepository
     Task<FollowUp?> GetAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<FollowUp>> ListAsync(string? status, DateTime? from, DateTime? to,
         string? customerSearch, int limit, IReadOnlyCollection<Guid>? branchIds = null,
-        CancellationToken ct = default);
+        Guid? customerId = null, CancellationToken ct = default);
     Task<IReadOnlyList<CustomerGapRow>> FindIdleCustomersAsync(string? codeFrom, string? codeTo,
         Guid? branchId, IReadOnlyCollection<Guid> branchIds, int limit,
         CancellationToken ct = default);
@@ -41,6 +41,7 @@ public sealed class FollowUpRepository : IFollowUpRepository
         SELECT f.id AS Id, f.customer_id AS CustomerId, c.name_ar AS CustomerName,
                c.phone AS CustomerPhone, c.whatsapp_phone AS CustomerWhatsAppPhone,
                f.booking_id AS BookingId, b.doc_no AS BookingNo,
+               b.branch_id AS BranchId, br.name_ar AS BranchName,
                f.appointment_id AS AppointmentId, f.assigned_user_id AS AssignedUserId,
                CASE WHEN emp.is_senior_management AND NOT @canViewSenior
                     THEN 'موظف إدارة عليا' ELSE u.name END AS AssignedUserName,
@@ -50,6 +51,7 @@ public sealed class FollowUpRepository : IFollowUpRepository
         FROM follow_ups f
         JOIN customers c ON c.id = f.customer_id
         LEFT JOIN bookings b ON b.id = f.booking_id
+        LEFT JOIN branches br ON br.id = b.branch_id
         LEFT JOIN users u ON u.id = f.assigned_user_id
         LEFT JOIN employees emp ON emp.user_id = f.assigned_user_id
         """;
@@ -93,7 +95,8 @@ public sealed class FollowUpRepository : IFollowUpRepository
 
     public async Task<IReadOnlyList<FollowUp>> ListAsync(string? status, DateTime? from,
         DateTime? to, string? customerSearch, int limit,
-        IReadOnlyCollection<Guid>? branchIds = null, CancellationToken ct = default)
+        IReadOnlyCollection<Guid>? branchIds = null, Guid? customerId = null,
+        CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);
         return (await connection.QueryAsync<FollowUp>(new CommandDefinition(Select + """
@@ -102,14 +105,20 @@ public sealed class FollowUpRepository : IFollowUpRepository
                AND (@to::date IS NULL OR f.due_at::date <= @to::date)
                AND (@customerSearch::text IS NULL OR @customerSearch = ''
                     OR c.search_text LIKE '%' || normalize_search(@customerSearch) || '%')
+               AND (@customerId::uuid IS NULL OR f.customer_id = @customerId::uuid)
                AND (@allBranches
-                    OR c.scope_type = 'COMPANY'
-                    OR c.branch_id = ANY(@branchIds))
-             ORDER BY f.status = 'pending' DESC, f.due_at
+                    OR (b.id IS NOT NULL AND b.branch_id = ANY(@branchIds))
+                    OR (b.id IS NULL AND (c.scope_type = 'COMPANY'
+                        OR c.branch_id = ANY(@branchIds)
+                        OR EXISTS (SELECT 1 FROM customer_branches cb
+                                   WHERE cb.customer_id = c.id
+                                     AND cb.branch_id = ANY(@branchIds)))))
+             ORDER BY CASE WHEN @customerId::uuid IS NOT NULL THEN f.due_at END DESC,
+                      f.status = 'pending' DESC, f.due_at
              LIMIT @limit
             """, new
         {
-            status, from = from?.Date, to = to?.Date, customerSearch,
+            status, from = from?.Date, to = to?.Date, customerSearch, customerId,
             allBranches = branchIds is null,
             branchIds = (branchIds ?? Array.Empty<Guid>()).ToArray(),
             canViewSenior = CanViewSenior,

@@ -4137,5 +4137,10 @@
   "validation.missed_reason_required": "A reason for the missed entry is required",
   "validation.missed_shift_not_pending": "Target shift is not closed pending review or not in the same branch",
   "validation.missed_voucher_payment_only": "Missed voucher must be a payment voucher",
-  "validation.missed_operation_locked": "Missed operation is linked to a shift pending review: it posts with review approval and cannot be edited, deleted or posted separately"
+  "validation.missed_operation_locked": "Missed operation is linked to a shift pending review: it posts with review approval and cannot be edited, deleted or posted separately",
+  "customer_movements.title": "Customer movements",
+  "customer_movements.no_permission": "No view permission for any customer-movements tab",
+  "customer_movements.truncated": "Showing the latest 100 movements only",
+  "customer_movements.load_error": "Could not load customer movements",
+  "customer_movements.balance_none": "This customer has no service balance in the displayed branches"
 }

@@ -1,6 +1,7 @@
 using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
+using Ubp.Core.Paging;
 using Ubp.Core.Results;
 using Ubp.Core.Security;
 using Xunit;
@@ -346,5 +347,59 @@ public sealed class FollowUpTests : IClassFixture<TestDb>
 
         await Assert.ThrowsAsync<ForbiddenException>(() => _db.FollowUps()
             .ListAsync(restricted, null, branchIds: new[] { branchB }));
+    }
+
+    [Fact]
+    public async Task Customer_movements_followups_and_appointments_use_customer_id()
+    {
+        var actor = await _db.AdminActorAsync();
+        var (branch, _, _, customer) = await SetupAsync("CM");
+        // عميل ثانٍ بنفس الاسم تمامًا: الهوية برقم العميل لا بالاسم.
+        var sameName = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer,
+            new PartnerInput { Code = "FU-C-CM2", NameAr = customer.NameAr });
+
+        async Task<Booking> AppointmentAsync(Guid customerId, int dayOffset) =>
+            await _db.BookingService().CreateSessionAsync(actor, new BookingInput
+            {
+                BranchId = branch, CustomerId = customerId,
+                BookingDate = DateTime.Today.AddDays(dayOffset),
+                StartsAt = new DateTimeOffset(
+                    DateTime.Today.AddDays(dayOffset).AddHours(10)),
+                EndsAt = new DateTimeOffset(
+                    DateTime.Today.AddDays(dayOffset).AddHours(11)),
+                Notes = "المنطقة"
+            });
+
+        var older = await AppointmentAsync(customer.Id, -2);
+        var newer = await AppointmentAsync(customer.Id, -1);
+        var other = await AppointmentAsync(sameName.Id, 0);
+
+        var mine = await _db.FollowUps().CreateAsync(actor, new FollowUpInput
+        {
+            CustomerId = customer.Id, BookingId = newer.Id,
+            Channel = FollowUpChannels.Call,
+            DueAt = DateTimeOffset.Now.AddDays(1), Note = "متابعتي"
+        });
+        var theirs = await _db.FollowUps().CreateAsync(actor, new FollowUpInput
+        {
+            CustomerId = sameName.Id, BookingId = other.Id,
+            Channel = FollowUpChannels.Call,
+            DueAt = DateTimeOffset.Now.AddDays(1), Note = "متابعة الاسم نفسه"
+        });
+
+        var followUps = await _db.FollowUps().ListAsync(actor, null,
+            branchIds: new[] { branch }, customerId: customer.Id);
+        var row = Assert.Single(followUps);
+        Assert.Equal(mine.Id, row.Id);
+        Assert.Equal(branch, row.BranchId);
+        Assert.DoesNotContain(followUps, f => f.Id == theirs.Id);
+
+        var appointments = await _db.BookingService().ListAsync(actor, new BookingFilter
+        {
+            BranchIds = new[] { branch }, CustomerId = customer.Id,
+            AppointmentOnly = true, ExcludeOpeningBalances = true, NewestFirst = true
+        }, new PageRequest { Page = 1, PageSize = 25 });
+        Assert.Equal(new[] { newer.Id, older.Id },
+            appointments.Items.Select(b => b.Id).ToArray());
     }
 }

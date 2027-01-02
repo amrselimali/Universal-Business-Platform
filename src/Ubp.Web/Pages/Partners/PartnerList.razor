@@ -80,7 +80,16 @@ else
                 {
                     <MudTd DataLabel="@T.T("partners.paper_code")">@(PaperCode(context) ?? "—")</MudTd>
                 }
-                <MudTd DataLabel="@T.T("common.name_ar")">@Name(context)</MudTd>
+                <MudTd DataLabel="@T.T("common.name_ar")">
+                    @if (Kind == PartnerKind.Customer)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.History" Size="Size.Small"
+                                       Color="Color.Primary" title="@T.T("customer_movements.title")"
+                                       aria-label="@T.T("customer_movements.title")"
+                                       OnClick="@(() => CustomerMovementsAsync(context))" />
+                    }
+                    @Name(context)
+                </MudTd>
                 <MudTd DataLabel="@T.T("partners.category")">@(context.CategoryName ?? "—")</MudTd>
                 <MudTd DataLabel="@T.T("partners.scope")">
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"

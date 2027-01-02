@@ -26,7 +26,7 @@ public sealed class FollowUpService
     public async Task<IReadOnlyList<FollowUp>> ListAsync(ActorContext actor, string? status,
         DateTime? from = null, DateTime? to = null, string? customerSearch = null,
         int limit = 200, IReadOnlyCollection<Guid>? branchIds = null,
-        CancellationToken ct = default)
+        Guid? customerId = null, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.FollowUps, ActionCodes.View, ct: ct);
 
@@ -48,7 +48,8 @@ public sealed class FollowUpService
             filter = actor.IsSuperAdmin ? null : actor.AllowedBranchIds.ToArray();
         }
 
-        try { return await _followUps.ListAsync(status, from, to, customerSearch, limit, filter, ct); }
+        try { return await _followUps.ListAsync(status, from, to, customerSearch, limit, filter,
+                customerId, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
     }
 

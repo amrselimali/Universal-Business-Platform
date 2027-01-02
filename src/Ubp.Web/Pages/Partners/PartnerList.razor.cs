@@ -137,6 +137,16 @@ public partial class PartnerList
         await dialog.Result;
     }
 
+    /// <summary>حركات العميل من زر قبل اسمه في نفس الخلية — العملاء فقط لا الموردين.</summary>
+    private async Task CustomerMovementsAsync(Partner partner)
+    {
+        var dialog = await DialogService.ShowAsync<CustomerMovementsDialog>(
+            T.T("customer_movements.title"),
+            new DialogParameters { ["Customer"] = partner },
+            new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true });
+        await dialog.Result;
+    }
+
     private async Task ManageCategoriesAsync()
     {
         var dialog = await DialogService.ShowAsync<PartnerCategoryDialog>(T.T("partners.categories"),
