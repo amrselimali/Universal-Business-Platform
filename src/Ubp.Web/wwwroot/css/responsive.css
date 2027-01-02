@@ -1,3 +1,10 @@
+/* الشاشات المتوسطة: نقطة تحول سطر الإضافة محاذية لنقطة تحول
+   الجدول (بطاقات حتى 1279) والقائمة، فلا منطقة وسطى مفعوصة.
+   ثلاثة أعمدة عند 1280 فأقل، وسطح المكتب فوقها سطر واحد كما هو. */
+@media (max-width: 1280px) {
+    .ubp-booking-add-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 @media (max-width: 960px) {
     .ubp-login { grid-template-columns: 1fr; }
     .ubp-login-brand { display: none; }
