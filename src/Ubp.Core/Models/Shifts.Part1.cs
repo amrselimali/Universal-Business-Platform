@@ -6,6 +6,8 @@ public sealed class ShiftCollectionRow
     /// <summary>عميل السطر الحقيقي إن وجد — زر رصيد الخدمات في تقرير الشفت.
     /// فارغ لصفوف بلا عميل ولصف تصحيح التحويل بين عميلتين.</summary>
     public Guid? CustomerId { get; set; }
+    /// <summary>الكود الورقي للعميلة من حقلها المخصص — يظهر بخط صغير في صف ثانٍ تحت اسمها.</summary>
+    public string? CustomerPaperCode { get; set; }
     public string? TreasuryType { get; set; }
     /// <summary>كود الخزينة واسمها بنفس صيغة جدول عدّ النقدية — 0220.</summary>
     public string? TreasuryCode { get; set; }

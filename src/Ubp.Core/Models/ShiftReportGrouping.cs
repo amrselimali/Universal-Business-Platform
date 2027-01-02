@@ -79,6 +79,7 @@ public static class ShiftReportGrouping
         var merged = new ShiftCollectionRow
         {
             CustomerName = first.CustomerName, CustomerId = first.CustomerId,
+            CustomerPaperCode = first.CustomerPaperCode,
             Collected = all.Sum(r => r.Collected), Fee = all.Sum(r => r.Fee),
             Revenue = all.Sum(r => r.Revenue), Quantity = rows.Sum(r => r.Quantity),
             MeterUnits = rows.Sum(r => r.MeterUnits),

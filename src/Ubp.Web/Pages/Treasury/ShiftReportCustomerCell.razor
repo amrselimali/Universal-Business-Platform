@@ -12,3 +12,7 @@
     }
     <span class="ubp-ellipsis" title="@Row.CustomerName">@Row.CustomerName</span>
 </span>
+@if (!string.IsNullOrWhiteSpace(Row.CustomerPaperCode))
+{
+    <span class="ubp-cell-sub" title="@T.T("partners.paper_code"): @Row.CustomerPaperCode">@Row.CustomerPaperCode</span>
+}

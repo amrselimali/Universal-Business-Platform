@@ -48,11 +48,45 @@ public sealed partial class TreasuryRepository
             // عرضها وحده؛ المعتمد لا يُمسّ لا هو ولا لقطته.
             if (shift.ReviewStatus != ShiftReviewStatuses.Reviewed)
                 await CorrectTreatmentSnapshotAsync(connection, shift, snapshot, ct);
+            // كود العميلة الورقي تحت اسمها: لقطة ملتقطة قبل ظهوره لا تحمله،
+            // فيُملأ عند القراءة برقم العميلة عرضًا فقط؛ أرقام اللقطة لا تُمسّ.
+            await FillCustomerPaperCodesAsync(connection, null, snapshot.Lines, ct);
             await MaskSeniorNamesInSnapshotAsync(connection, null, snapshot, ct);
             await ApplyShiftAuditMarksAsync(snapshot, ct);
             return snapshot;
         }
         return await GenerateShiftReportAsync(shift, connection, null, CanViewSenior, true, ct);
+    }
+
+    /// <summary>
+    /// الكود الورقي لكل عميلة في سطور التقرير من حقلها المخصص، بنفس تعريف
+    /// رصيد العميل من الخدمات، يُجلب مرة واحدة بأرقام العميلات لا بأسمائهن.
+    /// </summary>
+    private static async Task FillCustomerPaperCodesAsync(
+        NpgsqlConnection connection, NpgsqlTransaction? tx,
+        List<ShiftCollectionRow> lines, CancellationToken ct)
+    {
+        var ids = lines.Where(l => l.CustomerId is { } id && id != Guid.Empty)
+            .Select(l => l.CustomerId!.Value).Distinct().ToArray();
+        if (ids.Length == 0) return;
+        var codes = (await connection.QueryAsync<(Guid Id, string? PaperCode)>(
+            new CommandDefinition("""
+                SELECT c.id AS Id,
+                       (SELECT NULLIF(BTRIM(c.custom_fields ->> d.field_key), '')
+                        FROM custom_field_definitions d
+                        WHERE d.entity_name = 'customers' AND d.is_active
+                          AND (d.field_key ILIKE '%paper%'
+                               OR d.field_key ILIKE '%waraq%'
+                               OR d.label_ar LIKE '%ورق%'
+                               OR d.label_en ILIKE '%paper%')
+                        ORDER BY d.sort_order, d.field_key LIMIT 1) AS PaperCode
+                FROM customers c
+                WHERE c.id = ANY(@ids)
+                """, new { ids }, tx, cancellationToken: ct)))
+            .ToDictionary(x => x.Id, x => x.PaperCode);
+        foreach (var line in lines)
+            if (line.CustomerId is { } id && codes.TryGetValue(id, out var code))
+                line.CustomerPaperCode = code;
     }
 
     /// <summary>
@@ -615,6 +649,9 @@ public sealed partial class TreasuryRepository
                     ? ShiftPaymentStatuses.Paid : ShiftPaymentStatuses.Unpaid;
             }
         }
+
+        // الكود الورقي تحت اسم العميلة في صف ثانٍ، برقم العميلة لا باسمها.
+        await FillCustomerPaperCodesAsync(connection, tx, report.Lines, ct);
 
         // تجميع العرض: نفس الحجز والخدمة والمنفّذ في سطر واحد (إيراد+تحصيل).
         report.Lines = ShiftReportGrouping.Group(report.Lines);
