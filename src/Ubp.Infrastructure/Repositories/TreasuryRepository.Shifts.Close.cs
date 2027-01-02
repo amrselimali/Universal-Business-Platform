@@ -75,9 +75,14 @@ public sealed partial class TreasuryRepository
             totalExpected += expected; totalCounted += counted; totalVariance += variance;
         }
 
-        // خزائن أُضيفت بعد فتح الشفت: تُسجَّل مسودة كذلك حتى تُراجَع.
+        // خزائن أُضيفت بعد فتح الشفت: تُسجَّل مسودة كذلك حتى تُراجَع —
+        // وخزينة «للمرتبات فقط» لا صف عدّ لها ولا تدخل إجماليات الشفت.
+        var payrollOnlyIds = (await connection.QueryAsync<Guid>(new CommandDefinition(
+            "SELECT id FROM treasuries WHERE payroll_only", transaction: tx,
+            cancellationToken: ct))).ToHashSet();
         foreach (var input in (counts ?? Array.Empty<ShiftCashCountInput>())
-                 .Where(c => rows.All(r => r.TreasuryId != c.TreasuryId)))
+                 .Where(c => rows.All(r => r.TreasuryId != c.TreasuryId)
+                             && !payrollOnlyIds.Contains(c.TreasuryId)))
         {
             await connection.ExecuteAsync(new CommandDefinition("""
                 INSERT INTO shift_cash_counts (id, shift_id, treasury_id, opening_cash,
@@ -366,7 +371,7 @@ public sealed partial class TreasuryRepository
     /// <summary>عدّ النقدية لكل خزينة في الشفت.</summary>
     private static async Task<IReadOnlyList<ShiftCashCount>> QueryCashCountsAsync(
         NpgsqlConnection connection, Guid shiftId, NpgsqlTransaction? tx,
-        CancellationToken ct) =>
+        CancellationToken ct, bool includePayrollOnly = false) =>
         (await connection.QueryAsync<ShiftCashCount>(new CommandDefinition("""
             SELECT c.id AS Id, c.shift_id AS ShiftId, c.treasury_id AS TreasuryId,
                    t.code AS TreasuryCode, t.name_ar AS TreasuryName,
@@ -377,8 +382,9 @@ public sealed partial class TreasuryRepository
             FROM shift_cash_counts c
             JOIN treasuries t ON t.id = c.treasury_id
             WHERE c.shift_id = @shiftId
+              AND (@includePayrollOnly OR NOT t.payroll_only)
             ORDER BY t.code
-            """, new { shiftId }, tx, cancellationToken: ct))).ToList();
+            """, new { shiftId, includePayrollOnly }, tx, cancellationToken: ct))).ToList();
 
     /// <summary>تحديث القراءة الفعلية لعداد جهاز مع تسجيل قراءة في سجل العدّاد — 0078.</summary>
     public async Task<bool> SetMeterReadingAsync(Guid assetId, decimal value, Guid userId,

@@ -35,7 +35,8 @@ public sealed partial class TreasuryRepository
                 input.ShortageChargeMode, input.ShortageOtherAccountId,
                 input.CollectionFeePercent,
                 input.CollectionFeeAccountId, input.ProviderFeePercent,
-                input.ProviderFeeAmount, input.ProviderFeeAccountId, input.FollowInShift,
+                input.ProviderFeeAmount, input.ProviderFeeAccountId,
+                FollowInShift = input.FollowInShift && !input.PayrollOnly,
                 input.PayrollOnly, userId }, tx, cancellationToken: ct));
 
         await SyncTreasuryBranchesAsync(connection, tx, id, input.LinkedBranchIds, ct);
@@ -75,7 +76,9 @@ public sealed partial class TreasuryRepository
                 input.ShortageChargeMode, input.ShortageOtherAccountId,
                 input.CollectionFeePercent, input.CollectionFeeAccountId,
                 input.ProviderFeePercent, input.ProviderFeeAmount,
-                input.ProviderFeeAccountId, input.FollowInShift, input.PayrollOnly, userId }, tx,
+                input.ProviderFeeAccountId,
+                FollowInShift = input.FollowInShift && !input.PayrollOnly,
+                input.PayrollOnly, userId }, tx,
             cancellationToken: ct)) > 0;
         if (!updated)
         {
@@ -123,7 +126,7 @@ public sealed partial class TreasuryRepository
         await using var tx = await connection.BeginTransactionAsync(ct);
 
         var updated = await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE treasuries SET follow_in_shift = @followInShift WHERE id = @id AND is_active",
+            "UPDATE treasuries SET follow_in_shift = (@followInShift AND NOT payroll_only) WHERE id = @id AND is_active",
             new { id, followInShift }, tx, cancellationToken: ct)) > 0;
         if (!updated)
         {
@@ -132,7 +135,9 @@ public sealed partial class TreasuryRepository
         }
 
         await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE treasury_methods SET follow_in_shift = @followInShift WHERE treasury_id = @id",
+            "UPDATE treasury_methods m SET follow_in_shift = (@followInShift " +
+            "AND NOT EXISTS (SELECT 1 FROM treasuries t WHERE t.id = @id AND t.payroll_only)) " +
+            "WHERE m.treasury_id = @id",
             new { id, followInShift }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
         return true;

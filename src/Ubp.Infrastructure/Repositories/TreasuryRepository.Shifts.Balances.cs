@@ -45,7 +45,7 @@ public sealed partial class TreasuryRepository
             WHERE (t.is_company_wide OR t.branch_id = @branchId
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
                               WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId))
-              AND t.is_active AND t.follow_in_shift
+              AND t.is_active AND t.follow_in_shift AND NOT t.payroll_only
             ORDER BY t.code
             """, new { branchId }, tx, cancellationToken: ct))).ToList();
 

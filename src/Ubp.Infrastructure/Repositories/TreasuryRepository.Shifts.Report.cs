@@ -703,7 +703,7 @@ public sealed partial class TreasuryRepository
             -- بلا عدّ سابق: أول المدة صفر، لا وراثة من حساب الأستاذ.
             WHERE (t.is_company_wide OR t.branch_id = @branchId
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
-                              WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId)) AND t.is_active
+                              WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId)) AND t.is_active AND NOT t.payroll_only
               AND NOT @countLocked
             ON CONFLICT (shift_id, treasury_id) DO NOTHING
             """, new { shiftId, branchId = shift.BranchId, isOpen = shift.IsOpen, countLocked,
@@ -733,13 +733,14 @@ public sealed partial class TreasuryRepository
                 -- بلا عدّ سابق: أول المدة صفر، لا وراثة من حساب الأستاذ.
                 WHERE (t.is_company_wide OR t.branch_id = @branchId
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
-                              WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId)) AND t.is_active
+                              WHERE tb.treasury_id = t.id AND tb.branch_id = @branchId)) AND t.is_active AND NOT t.payroll_only
             ) x
             WHERE c.shift_id = @shiftId AND c.treasury_id = x.treasury_id AND NOT @countLocked
             """, new { shiftId, branchId = shift.BranchId, openedAt = shift.OpenedAt, countLocked },
             cancellationToken: ct));
 
-        report.CashCounts = (await QueryCashCountsAsync(connection, shiftId, tx, ct)).ToList();
+        report.CashCounts = (await QueryCashCountsAsync(connection, shiftId, tx, ct,
+            includePayrollOnly: countLocked)).ToList();
         decimal expectedTotal = 0;
         foreach (var count in report.CashCounts)
         {
@@ -1108,7 +1109,7 @@ public sealed partial class TreasuryRepository
             JOIN treasuries t ON t.id = p.treasury_id
             LEFT JOIN treasury_methods m ON m.code = p.payment_method_code
                                         AND m.treasury_id = p.treasury_id
-            WHERE pe.branch_id = @branchId AND p.status = 'paid'
+            WHERE pe.branch_id = @branchId AND p.status = 'paid' AND NOT t.payroll_only
               AND (pe.shift_id = @shiftId
                    OR (pe.shift_id IS NULL AND p.created_at >= @openedAt
                        AND (@until::timestamptz IS NULL

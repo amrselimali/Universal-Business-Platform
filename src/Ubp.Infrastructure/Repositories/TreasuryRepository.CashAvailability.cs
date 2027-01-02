@@ -39,7 +39,7 @@ public sealed partial class TreasuryRepository
                        t.id AS TreasuryId, t.code AS Code, t.name_ar AS NameAr,
                        COALESCE(t.is_company_wide, false) AS IsCompanyWide
                 FROM branches b
-                LEFT JOIN treasuries t ON t.is_active
+                LEFT JOIN treasuries t ON t.is_active AND NOT t.payroll_only
                   AND (t.is_company_wide OR t.branch_id = b.id
                        OR EXISTS (SELECT 1 FROM treasury_branches tb
                                   WHERE tb.treasury_id = t.id

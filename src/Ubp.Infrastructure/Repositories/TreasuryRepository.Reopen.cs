@@ -91,7 +91,7 @@ public sealed partial class TreasuryRepository
                 expected_cash = CASE WHEN t.follow_in_shift THEN c.opening_cash ELSE 0 END,
                 posted_at = NULL, posted_by = NULL, journal_entry_id = NULL
             FROM treasuries t
-            WHERE c.shift_id = @shiftId AND t.id = c.treasury_id
+            WHERE c.shift_id = @shiftId AND t.id = c.treasury_id AND NOT t.payroll_only
             """, new { shiftId }, tx, cancellationToken: ct));
 
         await connection.ExecuteAsync(new CommandDefinition(

@@ -65,7 +65,7 @@ public sealed partial class TreasuryRepository
                    COALESCE(c.counted_cash, c.expected_cash, 0) AS Balance
             FROM shift_cash_counts c
             JOIN treasuries t ON t.id = c.treasury_id
-            WHERE c.shift_id = ANY(@ids)
+            WHERE c.shift_id = ANY(@ids) AND NOT t.payroll_only
             ORDER BY t.code
             """, new { ids }, cancellationToken: ct));
         var treasuryByShift = treasuryBalances

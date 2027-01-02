@@ -85,7 +85,7 @@ public sealed partial class TreasuryRepository
                                           THEN COALESCE(lc.branch_id, t.branch_id)
                                           ELSE t.branch_id END
             ) gl ON true
-            WHERE t.is_active
+            WHERE t.is_active AND NOT t.payroll_only
               AND (@branchId::uuid IS NULL OR t.is_company_wide
                    OR t.branch_id = @branchId::uuid
                    OR EXISTS (SELECT 1 FROM treasury_branches tb

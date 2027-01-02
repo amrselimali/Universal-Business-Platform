@@ -70,7 +70,9 @@ public sealed partial class TreasuryRepository
                s.settlement_mode AS SettlementMode,
                {ShiftCollectionsSql.ReceiptsTotal("s")} AS ReceiptsTotal,
                COALESCE((SELECT SUM(COALESCE(c.counted_cash, c.expected_cash))
-                         FROM shift_cash_counts c WHERE c.shift_id = s.id), 0) AS TreasuryBalance
+                         FROM shift_cash_counts c
+                         JOIN treasuries ct ON ct.id = c.treasury_id
+                         WHERE c.shift_id = s.id AND NOT ct.payroll_only), 0) AS TreasuryBalance
         FROM cashier_shifts s
         JOIN branches br ON br.id = s.branch_id
         LEFT JOIN treasuries t ON t.id = s.treasury_id
@@ -188,7 +190,7 @@ public sealed partial class TreasuryRepository
                    COALESCE(c.counted_cash, c.expected_cash, 0) AS Balance
             FROM shift_cash_counts c
             JOIN treasuries t ON t.id = c.treasury_id
-            WHERE c.shift_id = @shiftId
+            WHERE c.shift_id = @shiftId AND NOT t.payroll_only
             ORDER BY t.code
             """, new { shiftId = shift.Id }, tx, cancellationToken: ct))).ToList();
 

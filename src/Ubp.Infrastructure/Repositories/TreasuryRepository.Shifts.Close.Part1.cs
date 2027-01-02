@@ -34,6 +34,7 @@ public sealed partial class TreasuryRepository
             FROM shift_cash_counts c
             JOIN treasuries t ON t.id = c.treasury_id
             WHERE c.shift_id = @shiftId AND c.treasury_id = @treasuryId
+              AND NOT t.payroll_only
             FOR UPDATE OF c
             """, new { shiftId, treasuryId }, tx, cancellationToken: ct));
         if (row.Id == Guid.Empty) { await tx.RollbackAsync(ct); return false; }

@@ -27,7 +27,7 @@ public sealed partial class TreasuryRepository
             SELECT c.id, c.treasury_id, c.opening_cash, t.follow_in_shift, c.counted_cash
             FROM shift_cash_counts c
             JOIN treasuries t ON t.id = c.treasury_id
-            WHERE c.shift_id = @shiftId AND c.status = 'draft'
+            WHERE c.shift_id = @shiftId AND c.status = 'draft' AND NOT t.payroll_only
             FOR UPDATE OF c
             """, new { shiftId = shift.Id }, tx, cancellationToken: ct));
 
@@ -56,7 +56,9 @@ public sealed partial class TreasuryRepository
             FROM (SELECT COALESCE(SUM(expected_cash), 0) AS expected,
                          COALESCE(SUM(counted_cash), 0) AS counted,
                          COALESCE(SUM(variance), 0) AS variance
-                  FROM shift_cash_counts WHERE shift_id = @shiftId) x
+                  FROM shift_cash_counts c
+                  JOIN treasuries t ON t.id = c.treasury_id
+                  WHERE c.shift_id = @shiftId AND NOT t.payroll_only) x
             WHERE s.id = @shiftId
             """, new { shiftId = shift.Id }, tx, cancellationToken: ct));
     }

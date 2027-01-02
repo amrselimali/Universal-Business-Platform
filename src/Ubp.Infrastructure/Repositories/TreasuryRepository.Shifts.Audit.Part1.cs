@@ -80,7 +80,7 @@ public sealed partial class TreasuryRepository
                        c.variance
                 FROM shift_cash_counts c
                 JOIN treasuries t ON t.id = c.treasury_id
-                WHERE c.shift_id = @shiftId AND c.status = 'draft'
+                WHERE c.shift_id = @shiftId AND c.status = 'draft' AND NOT t.payroll_only
                 FOR UPDATE OF c
                 """, new { shiftId }, tx, cancellationToken: ct));
 
@@ -167,7 +167,8 @@ public sealed partial class TreasuryRepository
                        AND (s.closed_at IS NULL OR v.created_at <= s.closed_at))
                       OR (v.shift_id = s.id
                           AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
-            WHERE c.shift_id = @shiftId AND t.collection_fee_account_id IS NOT NULL
+            WHERE c.shift_id = @shiftId AND NOT t.payroll_only
+              AND t.collection_fee_account_id IS NOT NULL
             GROUP BY t.account_id, t.collection_fee_account_id, t.treasury_type
             HAVING ROUND(SUM(v.fee_total), 2) > 0
             """, new { shiftId }, tx, cancellationToken: ct));
@@ -199,7 +200,8 @@ public sealed partial class TreasuryRepository
                        AND (s.closed_at IS NULL OR v.created_at <= s.closed_at))
                       OR (v.shift_id = s.id
                           AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
-            WHERE c.shift_id = @shiftId AND t.provider_fee_account_id IS NOT NULL
+            WHERE c.shift_id = @shiftId AND NOT t.payroll_only
+              AND t.provider_fee_account_id IS NOT NULL
             GROUP BY t.account_id, t.provider_fee_account_id, t.treasury_type
             HAVING ROUND(SUM(v.provider_fee_total), 2) > 0
             """, new { shiftId }, tx, cancellationToken: ct));

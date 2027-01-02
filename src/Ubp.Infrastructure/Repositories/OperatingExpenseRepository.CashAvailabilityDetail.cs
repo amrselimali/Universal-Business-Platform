@@ -39,6 +39,7 @@ public sealed partial class OperatingExpenseRepository
                    t.name_ar AS TreasuryName
             FROM branches b, treasuries t
             WHERE b.id = @branchId AND t.id = @treasuryId AND t.is_active
+              AND NOT t.payroll_only
               AND (t.is_company_wide OR t.branch_id = @branchId
                    OR EXISTS (SELECT 1 FROM treasury_branches tb
                               WHERE tb.treasury_id = t.id
