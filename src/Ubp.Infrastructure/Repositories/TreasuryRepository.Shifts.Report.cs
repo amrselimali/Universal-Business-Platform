@@ -993,18 +993,23 @@ public sealed partial class TreasuryRepository
                    button_name.name || COALESCE(
                        ' — ' || NULLIF(NULLIF(TRIM(h.notes), ''), button_name.name),
                        ' إلى ' || a.name_ar) AS Description,
-                   'POSTED'::varchar AS Status, 'cash_handover:' || h.id AS AuditKey
+                   CASE WHEN je.status = 'posted' THEN 'POSTED' ELSE 'DRAFT' END::varchar
+                       AS Status, 'cash_handover:' || h.id AS AuditKey
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
             JOIN accounts a ON a.id = h.clearing_account_id
+            LEFT JOIN journal_entries je ON je.id = h.journal_entry_id
             LEFT JOIN LATERAL (
                 SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
                                              FROM builtin_expense_button_definitions
                                              WHERE button_key = 'cash_handover')), ''),
                                 'تسليم نقدية') AS name
             ) button_name ON true
-            WHERE h.branch_id = @branchId AND h.created_at >= @openedAt
-              AND (@until::timestamptz IS NULL OR h.created_at <= @until::timestamptz)
+            WHERE h.branch_id = @branchId
+              AND (h.shift_id = @shiftId
+                   OR (h.shift_id IS NULL AND h.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL
+                            OR h.created_at <= @until::timestamptz)))
             ORDER BY h.created_at
             """, args, tx, cancellationToken: ct)));
 
@@ -1035,10 +1040,12 @@ public sealed partial class TreasuryRepository
                    h.commission_amount AS Amount, NULL::text AS ItemName, 0::numeric AS Quantity,
                    0::numeric AS UnitPrice,
                    button_name.name || ' — عمولة' AS Description,
-                   'POSTED'::varchar AS Status,
+                   CASE WHEN je.status = 'posted' THEN 'POSTED' ELSE 'DRAFT' END::varchar
+                       AS Status,
                    'cash_handover_commission:' || h.id AS AuditKey
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
+            LEFT JOIN journal_entries je ON je.id = h.journal_entry_id
             LEFT JOIN LATERAL (
                 SELECT COALESCE(NULLIF(TRIM((SELECT custom_name
                                              FROM builtin_expense_button_definitions
@@ -1046,8 +1053,10 @@ public sealed partial class TreasuryRepository
                                 'تسليم نقدية') AS name
             ) button_name ON true
             WHERE h.branch_id = @branchId AND h.commission_amount > 0
-              AND h.created_at >= @openedAt
-              AND (@until::timestamptz IS NULL OR h.created_at <= @until::timestamptz)
+              AND (h.shift_id = @shiftId
+                   OR (h.shift_id IS NULL AND h.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL
+                            OR h.created_at <= @until::timestamptz)))
             """, args, tx, cancellationToken: ct)));
 
         // سلف الموظفين المصروفة خلال الشفت تظهر كمصروف (0084).

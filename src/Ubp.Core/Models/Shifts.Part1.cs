@@ -184,6 +184,8 @@ public sealed class CashHandover
     public decimal CommissionAmount { get; set; }
     public DateTime DocDate { get; set; }
     public string? Notes { get; set; }
+    /// <summary>الشفت المستهدف إن كان تسليمًا فائتًا (0382)، وإلا فارغ.</summary>
+    public Guid? ShiftId { get; set; }
 }
 
 public sealed class CashHandoverInput
@@ -196,6 +198,10 @@ public sealed class CashHandoverInput
     public decimal CommissionAmount { get; set; }
     public DateTime DocDate { get; set; } = DateTime.Today;
     public string? Notes { get; set; }
+    /// <summary>عملية فائتة: الشفت المغلق تحت المراجعة المستهدف صراحةً (0382).</summary>
+    public Guid? MissedShiftId { get; set; }
+    /// <summary>سبب الإضافة الفائتة الإلزامي، يوثق في سجل الأنشطة (0382).</summary>
+    public string? MissedReason { get; set; }
 }
 
 /// <summary>تحويل بين خزينتين من مصروفات التشغيل (0363): سند تحويل

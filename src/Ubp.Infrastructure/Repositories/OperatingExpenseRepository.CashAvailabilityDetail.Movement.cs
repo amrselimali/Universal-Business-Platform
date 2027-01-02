@@ -243,6 +243,7 @@ public sealed partial class OperatingExpenseRepository
             FROM cash_handovers h
             LEFT JOIN accounts a ON a.id = h.clearing_account_id
             WHERE h.treasury_id = @treasuryId AND h.branch_id = @branchId
+              AND h.shift_id IS NULL
               AND ((@shiftId::uuid IS NOT NULL AND h.created_at >= @from)
                    OR (@shiftId::uuid IS NULL AND h.created_at > @from
                        AND (@until::timestamptz IS NULL

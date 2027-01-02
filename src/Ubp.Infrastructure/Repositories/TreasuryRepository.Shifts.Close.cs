@@ -252,9 +252,11 @@ public sealed partial class TreasuryRepository
                    -- تسليم النقدية للحساب الوسيط يخفض نقدية الخزينة في الشفت (0080)
                    - COALESCE((SELECT SUM(h.amount + h.commission_amount) FROM cash_handovers h
                                WHERE h.treasury_id = @treasuryId AND h.branch_id = @branchId
-                                 AND h.created_at >= @openedAt
-                                 AND (@until::timestamptz IS NULL
-                                      OR h.created_at <= @until::timestamptz)), 0)
+                                 AND (h.shift_id = @shiftId
+                                      OR (h.shift_id IS NULL
+                                          AND h.created_at >= @openedAt
+                                          AND (@until::timestamptz IS NULL
+                                               OR h.created_at <= @until::timestamptz)))), 0)
                    -- سلف الموظفين المسددة نقدًا من الخزينة (بلا حساب وسيط لطريقة الدفع).
                    - COALESCE((SELECT SUM(a.amount) FROM employee_advances a
                                WHERE a.treasury_id = @treasuryId AND a.branch_id = @branchId

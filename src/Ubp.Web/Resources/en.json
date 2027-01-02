@@ -4127,6 +4127,7 @@
   "treasury.missed_deferred": "Deferred expense payment",
   "treasury.missed_booking": "Service booking",
   "treasury.missed_execution": "Session execution",
+  "treasury.missed_handover": "Cash handover",
   "treasury.missed_execution_revenue": "Execution revenue (no treasury movement)",
   "treasury.missed_reason": "Reason for missed entry",
   "treasury.missed_preview": "Treasury impact preview",

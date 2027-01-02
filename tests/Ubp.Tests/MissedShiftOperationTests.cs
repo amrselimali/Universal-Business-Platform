@@ -307,4 +307,86 @@ public sealed class MissedShiftOperationTests : IClassFixture<TestDb>
                 MissedShiftId = shift.Id, MissedReason = "متأخرة"
             }));
     }
+
+    /// <summary>
+    /// تسليم نقدية فائت داخل شفت تحت المراجعة (0382): مربوط بالشفت
+    /// بتاريخ يومه وسبب إلزامي، يظهر في تقريره ومتوقعه بالمبلغ
+    /// والعمولة، وقيده مسودة ترحّل مع اعتماد المراجعة، وبعد الاعتماد
+    /// الإضافة مرفوضة، ولا يحجز المتاح الحالي ثانية.
+    /// </summary>
+    [Fact]
+    public async Task Missed_cash_handover_posts_with_review()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        await _db.AccountingSettings().SetDefaultAsync(actor, PostingKeys.CashClearing,
+            chart["1101"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor,
+            PostingKeys.CashHandoverCommission, chart["5300"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor,
+            PostingKeys.CashOverShort, chart["5300"].Id);
+        var branch = await _db.CreateBranchAsync("MO-B-3", "فرع تسليم فائت");
+        var treasuryId = Guid.CreateVersion7();
+        await _db.TreasuryRepo.CreateTreasuryAsync(treasuryId, new TreasuryInput
+        {
+            BranchId = branch, Code = "MO-T-3", NameAr = "خزينة تسليم فائت",
+            TreasuryType = TreasuryTypes.Cash, AccountId = chart["1101"].Id,
+            FollowInShift = true
+        }, actor.UserId);
+
+        var shifts = _db.TreasuryService();
+        var shift = await shifts.OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        await shifts.CloseShiftAsync(actor, shift.Id,
+            new List<ShiftCashCountInput>
+            {
+                new() { TreasuryId = treasuryId, CountedCash = 0 }
+            });
+
+        // بلا سبب مرفوضة.
+        await Assert.ThrowsAsync<ValidationAppException>(() =>
+            shifts.CreateCashHandoverAsync(actor, new CashHandoverInput
+            {
+                BranchId = branch, TreasuryId = treasuryId, Amount = 500,
+                MissedShiftId = shift.Id
+            }));
+
+        // بلا رصيد حالي: الحارس مستثنى لأن النقد خرج واتعدّ.
+        var handoverId = await shifts.CreateCashHandoverAsync(actor,
+            new CashHandoverInput
+            {
+                BranchId = branch, TreasuryId = treasuryId, Amount = 500,
+                CommissionAmount = 25, MissedShiftId = shift.Id,
+                MissedReason = "فات تسجيله"
+            });
+
+        var report = await shifts.GetShiftReportAsync(actor, shift.Id);
+        Assert.Contains(report.Expenses, e => e.Amount == 500 && e.Status == "DRAFT");
+        Assert.Contains(report.Expenses, e => e.Amount == 25 && e.Status == "DRAFT");
+        var count = Assert.Single(report.CashCounts, c => c.TreasuryId == treasuryId);
+        Assert.Equal(-525m, count.ExpectedCash);
+        Assert.Equal(525m, count.Variance);
+
+        await using var connection = await _db.Factory.OpenAsync();
+        Assert.Equal(shift.Id, await connection.ExecuteScalarAsync<Guid?>(
+            "SELECT shift_id FROM cash_handovers WHERE id = @id", new { id = handoverId }));
+        Assert.Equal("draft", await connection.ExecuteScalarAsync<string>("""
+            SELECT e.status FROM journal_entries e
+            JOIN cash_handovers h ON h.journal_entry_id = e.id WHERE h.id = @id
+            """, new { id = handoverId }));
+
+        await shifts.ReviewShiftAsync(actor, shift.Id);
+        Assert.Equal("posted", await connection.ExecuteScalarAsync<string>("""
+            SELECT e.status FROM journal_entries e
+            JOIN cash_handovers h ON h.journal_entry_id = e.id WHERE h.id = @id
+            """, new { id = handoverId }));
+
+        // بعد الاعتماد الإضافة مرفوضة.
+        await Assert.ThrowsAsync<ValidationAppException>(() =>
+            shifts.CreateCashHandoverAsync(actor, new CashHandoverInput
+            {
+                BranchId = branch, TreasuryId = treasuryId, Amount = 10,
+                MissedShiftId = shift.Id, MissedReason = "متأخر"
+            }));
+    }
 }

@@ -27,6 +27,12 @@ public sealed partial class TreasuryRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        // عملية فائتة (0382): الشفت المستهدف مغلق تحت المراجعة، وتاريخ
+        // المستند يوم الشفت، ويُستثنى من قفل التاريخ لهذا الشفت وحده.
+        if (input.MissedShiftId is { } missedShiftId)
+            input.DocDate = await ShiftLockGuard.EnsureMissedShiftAsync(
+                connection, tx, missedShiftId, input.BranchId, ct);
+
         var treasury = await connection.QuerySingleOrDefaultAsync<(Guid AccountId, Guid BranchId,
             bool IsCompanyWide, string TreasuryType, bool FollowInShift, bool Linked)>(new CommandDefinition("""
             SELECT account_id AS AccountId, branch_id AS BranchId,
@@ -80,10 +86,13 @@ public sealed partial class TreasuryRepository
             throw new ValidationAppException("validation.handover_commission_requires_shift");
 
         // حارس النقدية المتاحة على تسليم النقدية أيضاً، بالمبلغ والعمولة
-        // معاً، لكل خزينة في فرعها وبنفس رسالة المصروفات.
-        await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
-            input.TreasuryId, input.BranchId, input.Amount + input.CommissionAmount,
-            null, ct);
+        // معاً، لكل خزينة في فرعها وبنفس رسالة المصروفات. الفائت مستثنى:
+        // النقد خرج فعلاً واتعدّ، فلا فحص متاح حالي يحجزه ثانية؛ معاينة
+        // المتوقع والفرق قبل الحفظ هي الضابط (0382).
+        if (input.MissedShiftId is null)
+            await OperatingExpenseRepository.EnsureTreasuryCoversAsync(connection, tx,
+                input.TreasuryId, input.BranchId, input.Amount + input.CommissionAmount,
+                null, ct);
 
         var gl = new List<JournalLine>
         {
@@ -121,7 +130,8 @@ public sealed partial class TreasuryRepository
         await CreateVoucherEntryAsync(connection, tx, Guid.CreateVersion7(),
             treasury.TreasuryType, input.BranchId, input.DocDate.Date, $"CH-{id:N}"[..12],
             "تسليم نقدية إلى حساب وسيط", gl, userId, id, ct, "cash_handover",
-            treasury.TreasuryType == TreasuryTypes.Cash ? "cash" : "bank");
+            treasury.TreasuryType == TreasuryTypes.Cash ? "cash" : "bank",
+            deferToShift: input.MissedShiftId);
 
         var entryId = await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(
             "SELECT id FROM journal_entries WHERE source_type = 'cash_handover' AND source_id = @id",
@@ -129,12 +139,12 @@ public sealed partial class TreasuryRepository
 
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO cash_handovers (id, branch_id, treasury_id, clearing_account_id, amount,
-                commission_amount, doc_date, notes, journal_entry_id, created_by)
+                commission_amount, doc_date, notes, journal_entry_id, created_by, shift_id)
             VALUES (@id, @BranchId, @TreasuryId, @ClearingAccountId, @Amount, @CommissionAmount,
-                    @docDate, @Notes, @entryId, @userId)
+                    @docDate, @Notes, @entryId, @userId, @MissedShiftId)
             """, new { id, input.BranchId, input.TreasuryId, input.ClearingAccountId, input.Amount,
                 input.CommissionAmount, docDate = input.DocDate.Date, input.Notes, entryId,
-                userId }, tx,
+                userId, input.MissedShiftId }, tx,
             cancellationToken: ct));
 
         await tx.CommitAsync(ct);
@@ -151,7 +161,7 @@ public sealed partial class TreasuryRepository
                    t.treasury_type AS TreasuryType, h.clearing_account_id AS ClearingAccountId,
                    a.code AS AccountCode, a.name_ar AS AccountName, h.amount AS Amount,
                    h.commission_amount AS CommissionAmount,
-                   h.doc_date AS DocDate, h.notes AS Notes
+                   h.doc_date AS DocDate, h.notes AS Notes, h.shift_id AS ShiftId
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
             JOIN accounts a ON a.id = h.clearing_account_id

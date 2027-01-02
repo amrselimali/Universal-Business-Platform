@@ -282,7 +282,8 @@ public sealed partial class ShiftEditRepository : IShiftEditRepository
             FROM cash_handovers h
             JOIN treasuries t ON t.id = h.treasury_id
             JOIN accounts a ON a.id = h.clearing_account_id
-            WHERE h.branch_id = @branchId AND h.created_at >= @openedAt
+            WHERE h.branch_id = @branchId AND h.shift_id IS NULL
+              AND h.created_at >= @openedAt
               AND (@until::timestamptz IS NULL OR h.created_at <= @until::timestamptz)
             """, args, cancellationToken: ct)));
 

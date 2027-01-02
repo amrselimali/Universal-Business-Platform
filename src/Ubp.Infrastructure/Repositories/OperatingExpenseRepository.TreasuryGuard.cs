@@ -94,6 +94,8 @@ public sealed partial class OperatingExpenseRepository
               - CASE WHEN @includeVouchers THEN COALESCE((SELECT SUM(h.amount + h.commission_amount)
                   FROM cash_handovers h
                   WHERE h.treasury_id = @treasuryId AND h.branch_id = @branchId
+                    -- التسليم الفائت مربوط بشفته واتعدّ فيه، فلا يحجز المتاح الحالي ثانية (0382).
+                    AND h.shift_id IS NULL
                     AND h.created_at > @from
                     AND (@until::timestamptz IS NULL OR h.created_at < @until::timestamptz)), 0)
               ELSE 0 END

@@ -13,6 +13,7 @@
                 <MudSelectItem T="string" Value="@("deferred")">@T.T("treasury.missed_deferred")</MudSelectItem>
                 <MudSelectItem T="string" Value="@("booking")">@T.T("treasury.missed_booking")</MudSelectItem>
                 <MudSelectItem T="string" Value="@("execution")">@T.T("treasury.missed_execution")</MudSelectItem>
+                <MudSelectItem T="string" Value="@("handover")">@T.T("treasury.missed_handover")</MudSelectItem>
             </MudSelect>
             @if (_kind == "deferred")
             {
@@ -36,7 +37,7 @@
                                  CoerceText="true" CoerceValue="true"
                                  ValueChanged="OnCustomerChangedAsync" />
             }
-            else
+            else if (_kind is "expense" or "payment")
             {
                 <MudAutocomplete T="Partner" @bind-Value="_supplier"
                                  Label="@T.T("common.supplier")"
@@ -119,6 +120,18 @@
                               Variant="Variant.Outlined" />
                 <MudSwitch T="bool" @bind-Value="_onCredit" Color="Color.Warning"
                            Label="@T.T("expenses.on_credit")" />
+            }
+            @if (_kind == "handover")
+            {
+                <MudTextField @bind-Value="_description" Label="@T.T("common.notes")"
+                              Variant="Variant.Outlined" MaxLength="500" />
+                @if (FollowInShift)
+                {
+                    <MudNumericField T="decimal" @bind-Value="_commission"
+                                     Label="@T.T("expenses.handover_commission")"
+                                     Min="0m" Format="N2" Variant="Variant.Outlined"
+                                     HelperText="@T.T("expenses.handover_commission_hint")" />
+                }
             }
             @if (!(_kind == "expense" && _onCredit) && _kind != "execution"
                  && !(_kind == "booking" && _paid <= 0))
@@ -203,6 +216,7 @@
     private Guid _treasuryId;
     private Guid? _deferredId;
     private decimal _amount;
+    private decimal _commission;
     private string? _reason;
     private bool _busy;
     private IReadOnlyList<Ubp.Core.Models.Treasury> _treasuries =
@@ -230,7 +244,15 @@
         || (_kind == "booking" && _paid <= 0) ? null
         : Report?.CashCounts.FirstOrDefault(c => c.TreasuryId == _treasuryId);
 
-    private decimal PreviewDelta => _kind == "booking" ? _paid : -_amount;
+    private bool FollowInShift =>
+        _treasuries.FirstOrDefault(t => t.Id == _treasuryId)?.FollowInShift == true;
+
+    private decimal PreviewDelta => _kind switch
+    {
+        "booking" => _paid,
+        "handover" => -(_amount + (FollowInShift ? _commission : 0)),
+        _ => -_amount
+    };
 
     protected override async Task OnInitializedAsync()
     {
@@ -341,7 +363,8 @@
                 || (_preview?.ItemIsMetered == true
                     && (_meterAssetId is null || _meterUnits <= 0))))
             || (_kind is "payment" or "deferred" && _treasuryId == Guid.Empty)
-            || (_kind == "expense" && !_onCredit && _treasuryId == Guid.Empty))
+            || (_kind == "expense" && !_onCredit && _treasuryId == Guid.Empty)
+            || (_kind == "handover" && (_treasuryId == Guid.Empty || _commission < 0)))
         {
             Snackbar.Add(T.T("validation.required_fields"), Severity.Warning);
             return;
@@ -429,6 +452,16 @@
                             ? _meterAssetId : null,
                         MeterUnits = _preview?.ItemIsMetered == true ? _meterUnits : 0,
                         EmployeeId = _executorId,
+                        MissedShiftId = Shift.Id, MissedReason = _reason
+                    });
+                    break;
+                case "handover":
+                    await Treasury.CreateCashHandoverAsync(actor, new CashHandoverInput
+                    {
+                        BranchId = Shift.BranchId, TreasuryId = _treasuryId,
+                        ClearingAccountId = Guid.Empty, Amount = _amount,
+                        CommissionAmount = FollowInShift ? _commission : 0,
+                        DocDate = shiftDay, Notes = _description,
                         MissedShiftId = Shift.Id, MissedReason = _reason
                     });
                     break;

@@ -244,7 +244,17 @@ public sealed partial class TreasuryService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
-        if (_builtin is not null)
+        if (input.MissedShiftId is not null)
+        {
+            // عملية فائتة (0382): اعتماد المراجعة زائد إنشاء النوع، وسبب إلزامي.
+            await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.Approve, ct: ct);
+            if (string.IsNullOrWhiteSpace(input.MissedReason))
+                throw new ValidationAppException("validation.missed_reason_required");
+        }
+        // زر «تسليم نقدية» مطفي من الإعدادات لا يمنع التسليم الفائت من
+        // حوار العملية الفائتة، كما في المصروف الفائت (0380).
+        if (_builtin is not null && input.MissedShiftId is null)
         {
             await _builtin.EnsureShownAsync(actor, BuiltinExpenseButtons.CashHandover, ct);
             input.TreasuryId = await _builtin.ResolveGuidAsync(actor,
@@ -260,7 +270,13 @@ public sealed partial class TreasuryService
         var id = Guid.CreateVersion7();
         try { await _treasury.CreateCashHandoverAsync(id, input, actor.UserId, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
-        await _audit.WriteAsync(actor, "cash_handovers", id.ToString(), "INSERT", null, input, ct);
+        await _audit.WriteAsync(actor, "cash_handovers", id.ToString(), "INSERT", null,
+            input.MissedShiftId is null ? input
+                : new { handover = input, missedShiftId = input.MissedShiftId,
+                        missedReason = input.MissedReason!.Trim() }, ct);
+        if (input.MissedShiftId is { } missedShiftId)
+            await _treasury.RefreshReviewEditSnapshotAsync(missedShiftId,
+                $"إضافة عملية فائتة: {input.MissedReason!.Trim()}", actor.UserId, ct);
         return id;
     }
 
