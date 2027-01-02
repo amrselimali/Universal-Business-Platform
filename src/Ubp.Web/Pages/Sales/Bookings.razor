@@ -179,6 +179,16 @@ else
                             <MudMenuItem OnClick="@(() => CancelAsync(context))"
                                          Icon="@Icons.Material.Filled.Block">@T.T("sales.cancel_booking")</MudMenuItem>
                         }
+                        @if (Can(ActionCodes.Create))
+                        {
+                            <MudMenuItem OnClick="@(() => NewBookingAsync(context))"
+                                         Icon="@Icons.Material.Filled.EventAvailable">@T.T("sales.new_booking")</MudMenuItem>
+                        }
+                        @if (Can(ScreenCodes.FollowUps, ActionCodes.Create))
+                        {
+                            <MudMenuItem OnClick="@(() => AddFollowUpAsync(context))"
+                                         Icon="@Icons.Material.Filled.NotificationsActive">@T.T("sales.followup_add")</MudMenuItem>
+                        }
                     </MudMenu>
                 </MudTd>
             </RowTemplate>

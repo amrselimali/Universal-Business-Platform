@@ -162,6 +162,34 @@ public partial class Bookings
         }
     }
 
+    /// <summary>حجز موعد جديد من سطر قائم: نفس العميلة والفرع والدكتور والمنطقة معبأة،
+    /// والتاريخ اليوم والوقت كما في الأصلي قابلًا للتعديل؛ موعد مسودة مستقل والأصلي لا يُمس.</summary>
+    private async Task NewBookingAsync(Booking booking)
+    {
+        var dialog = await Dialogs.ShowAsync<BookingDialog>(T.T("sales.new_booking"),
+            new DialogParameters { ["Branches"] = _branches, ["Prefill"] = booking });
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            await _table.ReloadServerData();
+            ShowSuccess("common.saved");
+        }
+    }
+
+    /// <summary>تسجيل متابعة لعميلة السطر مرتبطة بهذا الحجز، بصلاحية إضافة المتابعات.</summary>
+    private async Task AddFollowUpAsync(Booking booking)
+    {
+        var dialog = await Dialogs.ShowAsync<QuickFollowUpDialog>(T.T("sales.followup_add"),
+            new DialogParameters
+            {
+                ["CustomerId"] = booking.CustomerId,
+                ["CustomerName"] = booking.CustomerName,
+                ["BookingId"] = booking.Id,
+                ["DefaultDate"] = Fmt.Today
+            });
+        if ((await dialog.Result) is { Canceled: false })
+            ShowSuccess("common.saved");
+    }
+
     private async Task CancelAsync(Booking booking)
     {
         var dialog = await Dialogs.ShowAsync<CancelBookingDialog>(T.T("sales.cancel_booking"),

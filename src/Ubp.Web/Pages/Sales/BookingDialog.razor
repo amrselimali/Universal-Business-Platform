@@ -40,13 +40,13 @@
                             @_selfieDoctor.NameAr
                         </MudSelectItem>
                     }
-                    @if (Model?.AssignedEmployeeId is { } assignedId
+                    @if ((Model ?? Prefill)?.AssignedEmployeeId is { } assignedId
                          && assignedId != _selfieDoctor?.Id
                          && _employees.All(e => e.Id != assignedId))
                     {
                         @* المسؤول القائم محجوب عن القائمة: يظهر مقنّعاً ولا يُستبدل (0326). *@
                         <MudSelectItem T="Guid?" Value="@((Guid?)assignedId)">
-                            @Model.EmployeeName
+                            @((Model ?? Prefill)!.EmployeeName)
                         </MudSelectItem>
                     }
                 </MudSelect>
@@ -73,6 +73,9 @@
     [Parameter] public Guid? DefaultBranchId { get; set; }
     /// <summary>عند تمريره: الحوار يعدّل حجز موعد مسودة (تاريخ/وقت/موظف/ملاحظات، بلا صنف).</summary>
     [Parameter] public Booking? Model { get; set; }
+    /// <summary>عند تمريره بلا Model: حجز جديد معبأ من حجز قائم (عميلة/فرع/دكتور/منطقة/سيلفي/وقت)،
+    /// والتاريخ اليوم؛ ينشأ موعد مسودة مستقل والأصلي لا يُمس.</summary>
+    [Parameter] public Booking? Prefill { get; set; }
 
     [Inject] private BookingService Bookings { get; set; } = default!;
     [Inject] private LookupService Lookup { get; set; } = default!;
@@ -103,19 +106,20 @@
         _selfieDoctor = await Bookings.SelfieDefaultEmployeeAsync(actor);
         _customers = await Lookup.PartnersAsync(actor, PartnerKind.Customer);
 
-        if (Model is not null)
+        if ((Model ?? Prefill) is { } source)
         {
-            _input.BranchId = Model.BranchId;
-            _input.CustomerId = Model.CustomerId;
-            _input.AssignedEmployeeId = Model.AssignedEmployeeId;
-            _input.IsSelfie = Model.IsSelfie;
+            _input.BranchId = source.BranchId;
+            _input.CustomerId = source.CustomerId;
+            _input.AssignedEmployeeId = source.AssignedEmployeeId;
+            _input.IsSelfie = source.IsSelfie;
             if (_input.IsSelfie && _selfieDoctor is not null)
                 _input.AssignedEmployeeId = _selfieDoctor.Id;
-            _input.Notes = Model.Notes;
-            _date = Model.BookingDate;
+            _input.Notes = source.Notes;
+            // التعديل بتاريخ الحجز نفسه، والحجز الجديد المعبأ بتاريخ اليوم.
+            _date = Model?.BookingDate;
             // القراءة بتوقيت الإعدادات (لا توقيت السيرفر) حتى لا يظهر الوقت متأخرًا ساعتين.
-            if (Model.StartsAt is { } s) _startTime = Fmt.ToUserTime(s).TimeOfDay;
-            if (Model.EndsAt is { } e) _endTime = Fmt.ToUserTime(e).TimeOfDay;
+            if (source.StartsAt is { } s) _startTime = Fmt.ToUserTime(s).TimeOfDay;
+            if (source.EndsAt is { } e) _endTime = Fmt.ToUserTime(e).TimeOfDay;
         }
         _date ??= Fmt.Today;
         if (_input.CustomerId != Guid.Empty)
@@ -123,7 +127,7 @@
                 ?? new Partner
                 {
                     Id = _input.CustomerId, Code = "",
-                    NameAr = Model?.CustomerName ?? ""
+                    NameAr = (Model ?? Prefill)?.CustomerName ?? ""
                 };
         // بلا صنف أصلاً في حجز الموعد: بنود موعد قديم تبقى تاريخية في القاعدة ولا تظهر ولا تُرسل.
     }
@@ -192,8 +196,9 @@
             _input.EndsAt = Fmt.At(_date.Value, _endTime.Value);
             _input.Lines = new List<BookingLineInput>();
 
+            // الإنشاء بنفس مسار سطر الإضافة: موعد مسودة بلا بنود (appointment) لا حجز خدمة.
             var saved = Model is null
-                ? await Bookings.CreateAsync(actor, _input)
+                ? await Bookings.CreateSessionAsync(actor, _input)
                 : await Bookings.UpdateAsync(actor, Model.Id, Model.Version, _input);
             MudDialog.Close(DialogResult.Ok(saved));
         }
