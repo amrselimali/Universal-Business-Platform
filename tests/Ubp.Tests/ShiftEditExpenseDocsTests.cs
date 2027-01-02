@@ -295,17 +295,15 @@ public sealed class ShiftEditExpenseDocsTests : IClassFixture<TestDb>
 
         var withDetails = Assert.Single(report.Expenses, e => e.Amount == 120m);
         Assert.Equal(
-            "مصروفات أخرى للفرع — بيان المصروف — ملاحظة المصروف — " +
-            "الكمية: 1 — سعر الوحدة: 120.00 — مورد نقدي 6",
+            "مصروفات أخرى للفرع — بيان المصروف — ملاحظة المصروف",
             withDetails.Description);
         var deduplicated = Assert.Single(report.Expenses, e => e.Amount == 50m);
         Assert.Equal(
-            "مصروفات أخرى للفرع — الكمية: 1 — سعر الوحدة: 50.00 — مورد نقدي 6",
+            "مصروفات أخرى للفرع",
             deduplicated.Description);
         var withoutButton = Assert.Single(report.Expenses, e => e.Amount == 30m);
         Assert.Equal(
-            "اسم زر المصروف — بيان بلا زر — ملاحظة بلا زر — " +
-            "الكمية: 1 — سعر الوحدة: 30.00 — مورد نقدي 6",
+            "اسم زر المصروف — بيان بلا زر — ملاحظة بلا زر",
             withoutButton.Description);
         var advance = Assert.Single(report.Expenses, e => e.Amount == 300m);
         Assert.Equal("اسم زر السلفة — موظف سلفة 6 — سلفة اختبار",

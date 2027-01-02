@@ -875,7 +875,7 @@ public sealed partial class TreasuryRepository
                    -- عمود الملاحظات: اسم الزر وحده في الأول — المخصص إن وجد
                    -- وإلا اسم زر المصروف الحالي المخصص في الإعدادات أو اسمه
                    -- الافتراضي — ثم البيان والملاحظات جنب بعض بلا تكرار،
-                   -- وبعده اسم البند + الكمية + سعر الوحدة + اسم المورد.
+                   -- وبعده اسم البند. الكمية وسعر الوحدة والمورد لا تظهر هنا.
                    concat_ws(' — ',
                        button_name.name,
                        CASE WHEN o.employee_advance_id IS NOT NULL
@@ -888,10 +888,7 @@ public sealed partial class TreasuryRepository
                                  OR TRIM(o.notes) = COALESCE(TRIM(el.description), '')
                             THEN NULL
                             ELSE TRIM(o.notes) END,
-                       i.name_ar,
-                       'الكمية: ' || trim(to_char(el.quantity, 'FM999999990.##')),
-                       'سعر الوحدة: ' || trim(to_char(el.unit_price, 'FM999999990.00')),
-                       s.name_ar) AS Description,
+                       i.name_ar) AS Description,
                    o.status AS Status, 'expense_line:' || el.id AS AuditKey
             FROM operating_expenses o
             JOIN operating_expense_lines el ON el.expense_id = o.id
