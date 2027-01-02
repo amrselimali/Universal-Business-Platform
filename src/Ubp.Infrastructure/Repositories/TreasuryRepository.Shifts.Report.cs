@@ -786,7 +786,7 @@ public sealed partial class TreasuryRepository
             FROM fixed_assets fa
             -- تسويات فرق الشفت لهذا الجهاز مجمَّعة (قد تكون لعدة موظفين) — 0233.
             LEFT JOIN LATERAL (
-                SELECT COUNT(*)::int AS cnt, SUM(a2.units) AS units,
+                SELECT COUNT(*)::int AS cnt, SUM(ABS(a2.units)) AS units,
                        SUM(a2.total_amount) AS total,
                        CASE WHEN bool_or(COALESCE(e2.status, 'posted') = 'draft') THEN 'draft'
                             ELSE 'posted' END AS status

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
@@ -204,14 +205,16 @@ public sealed partial class AssetMeterStatementTests
         {
             Code = "MC-E-12B", NameAr = "موظف توزيع ب", TreatmentAccountId = chart["5200"].Id
         }, actor.UserId);
+        await _db.TreasuryService().SetMeterReadingAsync(actor, asset.Id, 10m);
         var shift = await _db.TreasuryService().OpenShiftAsync(actor,
             new ShiftInput { NormalShift = true, BranchId = branch });
+        await _db.TreasuryService().SetMeterReadingAsync(actor, asset.Id, 0m);
 
         var results = await _db.Assets().SaveShiftAllocationsAsync(actor,
             new ShiftMeterAllocationInput
             {
                 ShiftId = shift.Id, AssetId = asset.Id, UnitPrice = 2m,
-                AdjustedAt = DateTime.Today, Difference = 10,
+                AdjustedAt = DateTime.Today, Difference = -10,
                 Note = $"{asset.Code} — {asset.NameAr}",
                 Allocations =
                 {
@@ -253,6 +256,13 @@ public sealed partial class AssetMeterStatementTests
         Assert.Equal(2, row.AdjustmentCount);
         Assert.Equal(20m, row.AdjustmentTotal);
         Assert.Equal(10m, row.AdjustmentUnits);
+        Assert.Equal(-10m, row.PhysicalVariance);
+        Assert.Equal(0m, row.Variance);   // البلصات المسوّاة دخلت حسبة عمود الفرق
         Assert.Equal(2m, row.MeterUnitPrice);
+
+        // لقطة مجمدة قديمة: قيمة الفرق المحفوظة لا يعاد حسابها بالمعادلة الجديدة.
+        var frozen = JsonSerializer.Deserialize<ShiftMeterMovementRow>(
+            "{\"Closing\":293825,\"Actual\":293706,\"AdjustmentUnits\":119,\"Variance\":-119}");
+        Assert.Equal(-119m, frozen!.Variance);
     }
 }

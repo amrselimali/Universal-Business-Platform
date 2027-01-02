@@ -228,7 +228,7 @@ public partial class ShiftReportView : IDisposable
                 ["ShiftId"] = Report.Shift.Id,
                 ["AssetId"] = row.AssetId,
                 ["AssetLabel"] = $"{row.Code} — {row.NameAr}",
-                ["Difference"] = row.Variance ?? 0m,
+                ["Difference"] = row.PhysicalVariance ?? 0m,
                 ["DefaultUnitPrice"] = row.MeterUnitPrice,
                 ["DefaultDate"] = Report.Shift.OpenedAt.ToLocalTime().Date
             }, new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true });

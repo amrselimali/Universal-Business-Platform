@@ -114,8 +114,27 @@ public sealed class ShiftMeterMovementRow
     public decimal Closing { get; set; }
     /// <summary>القراءة الفعلية المدخلة يدوياً داخل الشفت — فارغة (null) ما لم تُدخل، والصفر المدخل صفر صراحة — 0348.</summary>
     public decimal? Actual { get; set; }
-    public decimal? Variance => Actual is { } actual
+    /// <summary>الفرق الفيزيكي قبل تسوية البلصات: القراءة الفعلية ناقص آخر المدة.</summary>
+    public decimal? PhysicalVariance => Actual is { } actual
         ? Math.Round(actual - Closing, 2, MidpointRounding.AwayFromZero) : null;
+    private decimal? _snapshotVariance;
+    /// <summary>
+    /// عمود «الفرق» المعروض: الفرق الفيزيكي بعد إدخال البلصات المسوّاة في الحسبة،
+    /// فيقترب من الصفر بقدر التسوية ولا يتجاوزه. قيمة اللقطة المجمدة القديمة
+    /// تُقرأ كما حُفظت ولا يعاد حسابها بالمعادلة الجديدة.
+    /// </summary>
+    public decimal? Variance
+    {
+        get
+        {
+            if (_snapshotVariance is { } snapshot) return snapshot;
+            if (PhysicalVariance is not { } physical) return null;
+            var settled = Math.Min(Math.Abs(AdjustmentUnits), Math.Abs(physical));
+            return Math.Round(physical - Math.Sign(physical) * settled, 2,
+                MidpointRounding.AwayFromZero);
+        }
+        set => _snapshotVariance = value;
+    }
     /// <summary>سعر وحدة العدّاد الافتراضي من ملف الأصل — 0231.</summary>
     public decimal MeterUnitPrice { get; set; }
     /// <summary>عدد تسويات الفرق المسجَّلة على هذا الشفت لهذا الجهاز (موظفون) — 0233.</summary>
