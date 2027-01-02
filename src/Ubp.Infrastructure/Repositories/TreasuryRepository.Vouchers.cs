@@ -158,6 +158,23 @@ public sealed partial class TreasuryRepository
         return vouchers;
     }
 
+    public async Task<IReadOnlyList<Voucher>> ListCustomerVouchersAsync(Guid customerId,
+        IReadOnlyCollection<Guid> branchIds, int limit, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        var vouchers = (await connection.QueryAsync<Voucher>(new CommandDefinition(
+            VoucherHeadSelect + """
+             WHERE v.party_type = 'C' AND v.party_id = @customerId
+               AND (cardinality(@branchIds::uuid[]) = 0 OR v.branch_id = ANY(@branchIds::uuid[]))
+             ORDER BY v.doc_date DESC, v.id DESC
+             LIMIT @limit
+            """, new { customerId, branchIds = branchIds.ToArray(),
+                limit = Math.Clamp(limit, 1, 500) },
+            cancellationToken: ct))).ToList();
+        await AttachLinesAsync(connection, vouchers, ct);
+        return vouchers;
+    }
+
     public async Task<bool> DeleteVoucherAsync(Guid id, CancellationToken ct = default)
     {
         await using var connection = await _factory.OpenAsync(ct);

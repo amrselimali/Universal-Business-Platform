@@ -18,6 +18,16 @@ public sealed partial class TreasuryService
             status, limit, ct);
     }
 
+    /// <summary>إيصالات العميل برقمه في فروعه المعروضة — حركات العميل.</summary>
+    public async Task<IReadOnlyList<Voucher>> ListCustomerVouchersAsync(ActorContext actor,
+        Guid customerId, IReadOnlyCollection<Guid> branchIds, int limit = 100,
+        CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.TreasuryVouchers, ActionCodes.View, ct: ct);
+        return await _treasury.ListCustomerVouchersAsync(customerId,
+            BranchScope.Resolve(actor, branchIds.ToArray()), limit, ct);
+    }
+
     public async Task<Voucher> GetVoucherAsync(ActorContext actor, Guid id,
         CancellationToken ct = default)
     {

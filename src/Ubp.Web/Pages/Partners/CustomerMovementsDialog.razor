@@ -14,7 +14,7 @@
         {
             <MudAlert Severity="Severity.Error" Dense="true">@_error</MudAlert>
         }
-        else if (!_canBalance && !_canAppointments && !_canFollowUps)
+        else if (!_canBalance && !_canAppointments && !_canFollowUps && !_canReceipts && !_canExecutions)
         {
             <MudAlert Severity="Severity.Warning" Dense="true">
                 @T.T("customer_movements.no_permission")
@@ -187,6 +187,117 @@
                                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                                              Color="@(context.IsPending ? (context.IsOverdue ? Color.Error : Color.Warning) : Color.Success)">
                                         @T.T("sales.followup_" + context.Status)
+                                    </MudChip>
+                                </MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <MudText Class="ubp-muted pa-4">@T.T("common.no_records")</MudText>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudTabPanel>
+                }
+                @if (_canReceipts)
+                {
+                    <MudTabPanel Text="@T.T("customer_movements.receipts")"
+                                 Icon="@Icons.Material.Filled.ReceiptLong">
+                        @if (_receiptsTruncated)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                                @T.T("customer_movements.truncated")
+                            </MudAlert>
+                        }
+                        <MudTable Items="_receipts" Dense="true" Hover="true" Striped="true"
+                                  Elevation="0" Breakpoint="Breakpoint.Md" Class="ubp-table">
+                            <HeaderContent>
+                                <MudTh>@T.T("common.branch")</MudTh>
+                                <MudTh>@T.T("treasury.doc_no")</MudTh>
+                                <MudTh>@T.T("common.date")</MudTh>
+                                <MudTh>@T.T("treasury.voucher_type")</MudTh>
+                                <MudTh>@T.T("treasury.treasury")</MudTh>
+                                <MudTh Class="num">@T.T("common.amount")</MudTh>
+                                <MudTh>@T.T("common.status")</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="@T.T("common.branch")">@BranchName(context.BranchId)</MudTd>
+                                <MudTd DataLabel="@T.T("treasury.doc_no")">
+                                    <span class="ubp-code">@(context.DocNo ?? "—")</span>
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("common.date")">
+                                    @context.DocDate.ToString("yyyy-MM-dd")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("treasury.voucher_type")">
+                                    @T.T(context.VoucherType == VoucherTypes.Payment
+                                        ? "treasury.voucher_payment" : "treasury.voucher_receipt")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("treasury.treasury")">
+                                    @(context.TreasuryName ?? "—")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("common.amount")" Class="num">
+                                    @context.TotalAmount.ToString("N2")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("common.status")">
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="@VoucherStatusColor(context)">
+                                        @T.T("accounting.status_" + VoucherStatusKey(context))
+                                    </MudChip>
+                                </MudTd>
+                            </RowTemplate>
+                            <NoRecordsContent>
+                                <MudText Class="ubp-muted pa-4">@T.T("common.no_records")</MudText>
+                            </NoRecordsContent>
+                        </MudTable>
+                    </MudTabPanel>
+                }
+                @if (_canExecutions)
+                {
+                    <MudTabPanel Text="@T.T("customer_movements.executed_sessions")"
+                                 Icon="@Icons.Material.Filled.PlayCircle">
+                        @if (_executionsTruncated)
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Class="mb-2">
+                                @T.T("customer_movements.truncated")
+                            </MudAlert>
+                        }
+                        <MudTable Items="_executions" Dense="true" Hover="true" Striped="true"
+                                  Elevation="0" Breakpoint="Breakpoint.Md" Class="ubp-table">
+                            <HeaderContent>
+                                <MudTh>@T.T("common.branch")</MudTh>
+                                <MudTh>@T.T("customer_movements.execution_no")</MudTh>
+                                <MudTh>@T.T("sales.execution_date")</MudTh>
+                                <MudTh>@T.T("sales.booking_no")</MudTh>
+                                <MudTh>@T.T("customer_balance.service")</MudTh>
+                                <MudTh>@T.T("sales.booking_doctor")</MudTh>
+                                <MudTh Class="num">@T.T("common.quantity")</MudTh>
+                                <MudTh Class="num">@T.T("pos.meter_units")</MudTh>
+                                <MudTh>@T.T("common.status")</MudTh>
+                            </HeaderContent>
+                            <RowTemplate>
+                                <MudTd DataLabel="@T.T("common.branch")">@BranchName(context.BranchId)</MudTd>
+                                <MudTd DataLabel="@T.T("customer_movements.execution_no")">
+                                    <span class="ubp-code">@(context.DocNo ?? "—")</span>
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.execution_date")">
+                                    @context.ExecutionDate.ToString("yyyy-MM-dd")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.booking_no")">
+                                    <span class="ubp-code">@(context.BookingNo ?? "—")</span>
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("customer_balance.service")">
+                                    @context.ItemCode — @context.ItemName
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("sales.booking_doctor")">
+                                    @(context.ExecutorName ?? "—")
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("common.quantity")" Class="num">
+                                    @Fmt.Decimal(context.Quantity)
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("pos.meter_units")" Class="num">
+                                    @Fmt.Decimal(context.MeterUnits)
+                                </MudTd>
+                                <MudTd DataLabel="@T.T("common.status")">
+                                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                                             Color="@ExecutionStatusColor(context)">
+                                        @T.T("accounting.status_" + ExecutionStatusKey(context))
                                     </MudChip>
                                 </MudTd>
                             </RowTemplate>

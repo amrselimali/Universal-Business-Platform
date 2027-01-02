@@ -18,6 +18,9 @@ public interface IBookingExecutionRepository
     /// <summary>ترحيل تنفيذات الشفت المسودة (الأصلي/العكسي/المعدّل) مع الشفت.</summary>
     Task<int> PostDraftsForShiftAsync(Guid shiftId, Guid userId, bool allowNegative,
         CancellationToken ct = default);
+    /// <summary>جلسات عميل منفذة برقمه في الفروع المعروضة — حركات العميل.</summary>
+    Task<IReadOnlyList<CustomerExecutionMovement>> ListCustomerExecutionsAsync(Guid customerId,
+        IReadOnlyCollection<Guid> branchIds, int limit, CancellationToken ct = default);
 }
 
 public sealed partial class BookingExecutionRepository : IBookingExecutionRepository

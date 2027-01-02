@@ -4142,5 +4142,8 @@
   "customer_movements.no_permission": "No view permission for any customer-movements tab",
   "customer_movements.truncated": "Showing the latest 100 movements only",
   "customer_movements.load_error": "Could not load customer movements",
+  "customer_movements.receipts": "Receipts",
+  "customer_movements.executed_sessions": "Executed sessions",
+  "customer_movements.execution_no": "Execution no.",
   "customer_movements.balance_none": "This customer has no service balance in the displayed branches"
 }

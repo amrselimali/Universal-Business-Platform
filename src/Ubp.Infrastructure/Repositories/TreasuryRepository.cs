@@ -43,6 +43,9 @@ public partial interface ITreasuryRepository : IShiftGate
     Task<Voucher?> GetVoucherAsync(Guid id, CancellationToken ct = default);
     Task<IReadOnlyList<Voucher>> ListVouchersAsync(Guid? branchId, string? voucherType, string? status,
         int limit, CancellationToken ct = default);
+    /// <summary>إيصالات عميل برقمه في الفروع المعروضة — حركات العميل.</summary>
+    Task<IReadOnlyList<Voucher>> ListCustomerVouchersAsync(Guid customerId,
+        IReadOnlyCollection<Guid> branchIds, int limit, CancellationToken ct = default);
     Task<Guid> PostVoucherAsync(Guid id, Guid userId, CancellationToken ct = default);
     /// <summary>ربط سند قبض مسودة بالشفت المفتوح (دفعة مقدمة دكتور خارجي) للترحيل مع الشفت.</summary>
     Task SetVoucherShiftAsync(Guid voucherId, Guid shiftId, CancellationToken ct = default);

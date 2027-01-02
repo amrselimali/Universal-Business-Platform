@@ -54,6 +54,16 @@ public sealed class BookingExecutionService
         return preview;
     }
 
+    /// <summary>جلسات العميل المنفذة برقمه — حركات العميل، بصلاحية عرض الخدمات المحجوزة.</summary>
+    public async Task<IReadOnlyList<CustomerExecutionMovement>> ListCustomerExecutionsAsync(
+        ActorContext actor, Guid customerId, IReadOnlyCollection<Guid> branchIds,
+        int limit = 100, CancellationToken ct = default)
+    {
+        await _permissions.RequireAsync(actor, ScreenCodes.Reservations, ActionCodes.View, ct: ct);
+        return await _executions.ListCustomerExecutionsAsync(customerId,
+            BranchScope.Resolve(actor, branchIds.ToArray()), limit, ct);
+    }
+
     public async Task<BookingExecutionResult> ExecuteAsync(ActorContext actor,
         BookingExecutionInput input, CancellationToken ct = default)
     {

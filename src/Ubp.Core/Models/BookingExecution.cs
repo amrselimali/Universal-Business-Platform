@@ -97,3 +97,20 @@ public sealed class BookingExecutionResult
     public decimal MeterValueAfter { get; set; }
     public decimal CostTotal { get; set; }
 }
+
+/// <summary>سطر جلسة منفذة لعرض حركات العميل — الهوية برقم العميل.</summary>
+public sealed class CustomerExecutionMovement
+{
+    public Guid BranchId { get; set; }
+    public string? DocNo { get; set; }
+    public DateOnly ExecutionDate { get; set; }
+    public string? BookingNo { get; set; }
+    public string ItemCode { get; set; } = "";
+    public string ItemName { get; set; } = "";
+    public string? ExecutorName { get; set; }
+    public decimal Quantity { get; set; }
+    public decimal MeterUnits { get; set; }
+    public string Status { get; set; } = ExecutionStatuses.Draft;
+    public string ExecutionType { get; set; } = ExecutionTypes.Original;
+    public bool IsReversed { get; set; }
+}

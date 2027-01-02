@@ -11,9 +11,8 @@ namespace Ubp.Web.Pages.Partners;
 
 /// <summary>
 /// حركات العميل من زر قبل اسمه في شاشة العملاء — الزيادة الأولى: الرصيد لكل
-/// فرع وحجز الموعد والمتابعات، بالهوية برقم العميل لا بالاسم، وكل تبويب
-/// بصلاحية عرض شاشته ويُخفى عند غيابها. البنية جاهزة لإضافة تبويبي
-/// الإيصالات والجلسات المنفذة في الزيادة التالية بنفس النمط.
+/// فرع وحجز الموعد والمتابعات والإيصالات والجلسات المنفذة، بالهوية برقم
+/// العميل لا بالاسم، وكل تبويب بصلاحية عرض شاشته ويُخفى عند غيابها.
 /// </summary>
 public partial class CustomerMovementsDialog
 {
@@ -25,6 +24,8 @@ public partial class CustomerMovementsDialog
     [Inject] private ReservationService Reservations { get; set; } = default!;
     [Inject] private BookingService Bookings { get; set; } = default!;
     [Inject] private FollowUpService FollowUps { get; set; } = default!;
+    [Inject] private TreasuryService Treasury { get; set; } = default!;
+    [Inject] private BookingExecutionService Executions { get; set; } = default!;
     [Inject] private BranchService Branches { get; set; } = default!;
     [Inject] private PermissionService Permissions { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
@@ -35,6 +36,8 @@ public partial class CustomerMovementsDialog
     private bool _canBalance;
     private bool _canAppointments;
     private bool _canFollowUps;
+    private bool _canReceipts;
+    private bool _canExecutions;
     private IReadOnlyList<Branch> _branches = Array.Empty<Branch>();
     private IReadOnlyList<CustomerServiceBalance> _balances =
         Array.Empty<CustomerServiceBalance>();
@@ -42,6 +45,11 @@ public partial class CustomerMovementsDialog
     private bool _appointmentsTruncated;
     private IReadOnlyList<FollowUp> _followUps = Array.Empty<FollowUp>();
     private bool _followUpsTruncated;
+    private IReadOnlyList<Voucher> _receipts = Array.Empty<Voucher>();
+    private bool _receiptsTruncated;
+    private IReadOnlyList<CustomerExecutionMovement> _executions =
+        Array.Empty<CustomerExecutionMovement>();
+    private bool _executionsTruncated;
 
     private decimal TotalUnpaid => _balances.Sum(b => b.TotalUnpaidAmount);
     private decimal TotalUnallocated => _balances.Sum(b => b.UnallocatedAdvanceAmount);
@@ -59,12 +67,18 @@ public partial class CustomerMovementsDialog
                 ActionCodes.View);
             _canFollowUps = await Permissions.HasAsync(actor, ScreenCodes.FollowUps,
                 ActionCodes.View);
+            _canReceipts = await Permissions.HasAsync(actor, ScreenCodes.TreasuryVouchers,
+                ActionCodes.View);
+            _canExecutions = await Permissions.HasAsync(actor, ScreenCodes.Reservations,
+                ActionCodes.View);
             _branches = await Branches.OptionsAsync(actor);
             var branchIds = _branches.Select(b => b.Id).ToArray();
 
             if (_canBalance) await LoadBalancesAsync(actor);
             if (_canAppointments) await LoadAppointmentsAsync(actor, branchIds);
             if (_canFollowUps) await LoadFollowUpsAsync(actor, branchIds);
+            if (_canReceipts) await LoadReceiptsAsync(actor, branchIds);
+            if (_canExecutions) await LoadExecutionsAsync(actor, branchIds);
         }
         catch (AppException ex) { _error = T.T(ex.Code); }
         catch (Exception) { _error = T.T("customer_movements.load_error"); }
@@ -118,6 +132,24 @@ public partial class CustomerMovementsDialog
         _followUps = rows.Take(MovementLimit).ToList();
     }
 
+    /// <summary>أحدث إيصالات العميل برقمه، حتى حد العرض مع تنبيه عند التجاوز.</summary>
+    private async Task LoadReceiptsAsync(ActorContext actor, Guid[] branchIds)
+    {
+        var rows = await Treasury.ListCustomerVouchersAsync(actor, Customer.Id, branchIds,
+            MovementLimit + 1);
+        _receiptsTruncated = rows.Count > MovementLimit;
+        _receipts = rows.Take(MovementLimit).ToList();
+    }
+
+    /// <summary>أحدث جلسات العميل المنفذة برقمه، حتى حد العرض مع تنبيه عند التجاوز.</summary>
+    private async Task LoadExecutionsAsync(ActorContext actor, Guid[] branchIds)
+    {
+        var rows = await Executions.ListCustomerExecutionsAsync(actor, Customer.Id, branchIds,
+            MovementLimit + 1);
+        _executionsTruncated = rows.Count > MovementLimit;
+        _executions = rows.Take(MovementLimit).ToList();
+    }
+
     private string BranchName(Guid branchId) =>
         _branches.FirstOrDefault(b => b.Id == branchId)?.NameAr ?? "—";
 
@@ -138,6 +170,41 @@ public partial class CustomerMovementsDialog
         BookingStatuses.Confirmed or BookingStatuses.PartiallyDelivered => Color.Info,
         _ => Color.Warning
     };
+
+    private static string VoucherStatusKey(Voucher voucher) =>
+        voucher.IsReversed || voucher.Status == VoucherStatuses.Reversed ? "reversed"
+        : voucher.Status switch
+        {
+            VoucherStatuses.Posted => "posted",
+            VoucherStatuses.Cancelled => "cancelled",
+            _ => "draft"
+        };
+
+    private static Color VoucherStatusColor(Voucher voucher) =>
+        VoucherStatusKey(voucher) switch
+        {
+            "posted" => Color.Success,
+            "cancelled" or "reversed" => Color.Error,
+            _ => Color.Warning
+        };
+
+    private static string ExecutionStatusKey(CustomerExecutionMovement row) =>
+        row.IsReversed || row.Status == ExecutionStatuses.Reversed
+        || row.ExecutionType == ExecutionTypes.Reversal ? "reversed"
+        : row.Status switch
+        {
+            ExecutionStatuses.Posted => "posted",
+            ExecutionStatuses.Cancelled => "cancelled",
+            _ => "draft"
+        };
+
+    private static Color ExecutionStatusColor(CustomerExecutionMovement row) =>
+        ExecutionStatusKey(row) switch
+        {
+            "posted" => Color.Success,
+            "cancelled" or "reversed" => Color.Error,
+            _ => Color.Warning
+        };
 
     private void Close() => MudDialog.Close();
 }
