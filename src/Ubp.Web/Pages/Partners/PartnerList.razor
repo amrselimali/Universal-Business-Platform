@@ -52,7 +52,7 @@ else
         </div>
 
         <MudTable @ref="_table" ServerData="LoadServerData" Dense="true" Hover="true" Striped="true"
-                  Elevation="0" RowsPerPage="25" Class="ubp-table">
+                  Elevation="0" RowsPerPage="25" Breakpoint="Breakpoint.Md" Class="ubp-table">
             <HeaderContent>
                 <MudTh><MudTableSortLabel T="Partner" SortLabel="code">@T.T("common.code")</MudTableSortLabel></MudTh>
                 @if (_paperCodeField is not null)
@@ -106,7 +106,7 @@ else
                                Disabled="@(!Can(ActionCodes.ToggleActive))"
                                ValueChanged="@(v => ToggleAsync(context, v))" />
                 </MudTd>
-                <MudTd Align="Right">
+                <MudTd DataLabel="@T.T("common.actions")" Align="Right">
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true" AnchorOrigin="Origin.BottomRight">
                         @if (Can(ActionCodes.Edit))
                         {

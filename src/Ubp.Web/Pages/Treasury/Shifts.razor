@@ -72,7 +72,7 @@ else
         </div>
 
         <MudTable Items="_items" Dense="true" Hover="true" Striped="true" Elevation="0"
-                  RowsPerPage="25" Class="ubp-table ubp-shifts">
+                  RowsPerPage="25" Breakpoint="Breakpoint.None" Class="ubp-table ubp-shifts ubp-dense-table">
             <HeaderContent>
                 <MudTh>@T.T("treasury.shift_code")</MudTh>
                 <MudTh>@T.T("common.branch")</MudTh>
@@ -94,28 +94,28 @@ else
                 <MudTh Align="Right">@T.T("common.actions")</MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd>
+                <MudTd DataLabel="@T.T("treasury.shift_code")">
                     <div class="ubp-cell-main"><span class="ubp-code ubp-ellipsis" style="max-width:120px" title="@context.Code">@context.Code</span></div>
                     <div class="ubp-cell-sub">@Fmt.DateTime(context.OpenedAt)</div>
                 </MudTd>
-                <MudTd>
+                <MudTd DataLabel="@T.T("common.branch")">
                     <div class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:90px" title="@context.BranchName">@context.BranchName</span></div>
                     <div class="ubp-cell-sub"><span class="ubp-ellipsis" style="max-width:90px" title="@context.Username">@context.Username</span></div>
                 </MudTd>
-                <MudTd Align="Right">@context.ReceiptsTotal.ToString("N2")</MudTd>
+                <MudTd DataLabel="@T.T("treasury.receipts_total")" Align="Right">@context.ReceiptsTotal.ToString("N2")</MudTd>
                 @foreach (var t in _treasuryColumns)
                 {
-                    <MudTd Align="Right">
+                    <MudTd DataLabel="@t.Label" Align="Right">
                         @((context.TreasuryBalances.FirstOrDefault(x => x.TreasuryId == t.Id)?.Balance ?? 0).ToString("N2"))
                     </MudTd>
                 }
                 @foreach (var m in _meterColumns)
                 {
-                    <MudTd Class="d-none d-lg-table-cell" Align="Right">
+                    <MudTd DataLabel="@m.Label" Class="d-none d-lg-table-cell" Align="Right">
                         @((context.MeterBalances.FirstOrDefault(x => x.AssetId == m.Id)?.Value ?? 0).ToString("N2"))
                     </MudTd>
                 }
-                <MudTd>
+                <MudTd DataLabel="@T.T("common.status")">
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                              Color="@(context.IsOpen ? Color.Warning : Color.Success)">
                         @T.T(context.IsOpen ? "treasury.shift_open" : "treasury.shift_closed")
@@ -125,13 +125,13 @@ else
                         <div class="ubp-cell-sub">@T.T("treasury.auto_closed")</div>
                     }
                 </MudTd>
-                <MudTd>
+                <MudTd DataLabel="@T.T("treasury.review_status")">
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
                              Color="@ReviewColor(context.ReviewStatus)">
                         @T.T("treasury.review_" + context.ReviewStatus)
                     </MudChip>
                 </MudTd>
-                <MudTd Align="Right">
+                <MudTd DataLabel="@T.T("common.actions")" Align="Right">
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true"
                              AnchorOrigin="Origin.BottomRight">
                         <MudMenuItem Icon="@Icons.Material.Filled.Visibility"

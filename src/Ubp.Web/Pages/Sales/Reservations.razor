@@ -18,7 +18,7 @@ else
     <PageHeader Title="@T.T("screen.reservations")" Subtitle="@T.T("reservations.hint")" />
 
     <MudPaper Elevation="0" Class="ubp-card">
-        <div class="d-flex flex-wrap align-center gap-2 mb-3">
+        <div class="d-flex flex-wrap align-center gap-2 mb-3 ubp-filter-stack">
             <MudTextField @bind-Value="_customerSearch" Label="@T.T("reservations.customer_search")"
                           Placeholder="@T.T("reservations.customer_search_hint")"
                           Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
@@ -74,11 +74,11 @@ else
                 <MudTh></MudTh>
             </HeaderContent>
             <RowTemplate>
-                <MudTd>
+                <MudTd DataLabel="@T.T("reservations.booking")">
                     <div class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:115px" title="@context.BookingNo">@context.BookingNo</span></div>
                     <div class="ubp-cell-sub">@context.BookingDate.ToString("yyyy-MM-dd")</div>
                 </MudTd>
-                <MudTd>
+                <MudTd DataLabel="@T.T("reservations.customer")">
                     <span class="ubp-ellipsis" style="max-width:100px" title="@context.CustomerName">@context.CustomerName</span>
                     <MudTooltip Text="@T.T("customer_balance.tooltip")">
                         <MudIconButton Icon="@Icons.Material.Filled.AccountBalanceWallet"
@@ -86,19 +86,19 @@ else
                                        OnClick="@(() => ShowCustomerBalanceAsync(context))" />
                     </MudTooltip>
                 </MudTd>
-                <MudTd>
+                <MudTd DataLabel="@T.T("reservations.item")">
                     <div class="ubp-cell-main"><span class="ubp-ellipsis" style="max-width:130px" title="@($"{context.ItemCode} — {context.ItemName}")">@context.ItemCode — @context.ItemName</span></div>
                     @if (!string.IsNullOrWhiteSpace(context.BookingNotes))
                     {
                         <div class="ubp-cell-sub"><span class="ubp-ellipsis" style="max-width:130px" title="@context.BookingNotes">@context.BookingNotes</span></div>
                     }
                 </MudTd>
-                <MudTd>@Fmt.Decimal(context.ReservedQty)</MudTd>
-                <MudTd><MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
+                <MudTd DataLabel="@T.T("reservations.reserved")">@Fmt.Decimal(context.ReservedQty)</MudTd>
+                <MudTd DataLabel="@T.T("reservations.consumed")"><MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary"
                                Disabled="@(context.ConsumedQty == 0)"
                                OnClick="@(() => ShowConsumptionAsync(context))">@Fmt.Decimal(context.ConsumedQty)</MudButton></MudTd>
-                <MudTd><strong>@Fmt.Decimal(context.RemainingQty)</strong></MudTd>
-                <MudTd Class="d-none d-lg-table-cell" Align="Right">
+                <MudTd DataLabel="@T.T("reservations.remaining")"><strong>@Fmt.Decimal(context.RemainingQty)</strong></MudTd>
+                <MudTd DataLabel="@T.T("reservations.unit_price")" Class="d-none d-lg-table-cell" Align="Right">
                     <div>@Fmt.Decimal(context.EffectiveUnitPrice)</div>
                     @* تجاوز الفروق بعد علامتين عشريتين: لا تظهر الملحوظة إلا
                        لو الفرق يظهر فعلاً في السعرين المعروضين. *@
@@ -113,17 +113,17 @@ else
                         </div>
                     }
                 </MudTd>
-                <MudTd Align="Right">@Fmt.Decimal(context.EffectiveBookingValue)</MudTd>
-                <MudTd Align="Right">
+                <MudTd DataLabel="@T.T("reservations.booking_value")" Align="Right">@Fmt.Decimal(context.EffectiveBookingValue)</MudTd>
+                <MudTd DataLabel="@T.T("settlement.paid_value")" Align="Right">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.ReceiptLong"
                                OnClick="@(() => ShowPaymentsAsync(context))">
                         @context.PaidAmount.ToString("N2")
                     </MudButton>
                 </MudTd>
-                <MudTd Align="Right">@context.UncollectedValue.ToString("N2")</MudTd>
-                <MudTd Class="d-none d-lg-table-cell">@(context.ExpiresAt is null ? "—" : Fmt.Date(context.ExpiresAt))</MudTd>
-                <MudTd>
+                <MudTd DataLabel="@T.T("settlement.due_on_customer")" Align="Right">@context.UncollectedValue.ToString("N2")</MudTd>
+                <MudTd DataLabel="@T.T("sales.offer_expiry")" Class="d-none d-lg-table-cell">@(context.ExpiresAt is null ? "—" : Fmt.Date(context.ExpiresAt))</MudTd>
+                <MudTd DataLabel="@T.T("common.actions")">
                     <MudMenu Icon="@Icons.Material.Filled.MoreVert" Dense="true"
                              AnchorOrigin="Origin.BottomRight">
                         <MudMenuItem Icon="@Icons.Material.Filled.PlayArrow" IconColor="Color.Success"

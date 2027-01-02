@@ -13,10 +13,22 @@
     /* حجز موعد على الصغير: سطر الإضافة عمودان بدل تسعة مفعوصة،
        وسطح المكتب يفضل سطرًا واحدًا كما هو. */
     .ubp-booking-add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    /* اسم العمود جنب قيمته في صورة بطاقات الجدول. */
-    .ubp-bookings .mud-table-cell::before {
+    /* اسم العمود جنب قيمته في صورة بطاقات أي جدول (DataLabel). */
+    .mud-table-cell::before {
         font-weight: 700; color: var(--ubp-muted);
     }
+    /* الخدمات المحجوزة بطاقات: الاسم كامل بلا قص سطح المكتب. */
+    .ubp-reservations .ubp-ellipsis { max-width: none !important; }
+    /* الجدول المالي الكثيف (الشفتات) ما يتحولش بطاقات: تمرير أفقي
+       وعمود المعرّف الأول مثبّت ظاهر أثناء التمرير. */
+    .ubp-dense-table .mud-table-container { overflow-x: auto; }
+    .ubp-dense-table th:first-child,
+    .ubp-dense-table td:first-child {
+        position: sticky; inset-inline-start: 0; z-index: 1;
+        background: var(--ubp-surface, #fff);
+        border-inline-end: 1px solid var(--ubp-line, #E2E8F0);
+    }
+    .ubp-dense-table .mud-table-head th:first-child { background: #F8FAFC; }
     .ubp-appbar { padding-inline: 8px; gap: 6px; }
 }
 
@@ -35,4 +47,11 @@
     .ubp-booking-add-grid > :nth-child(5),
     .ubp-booking-add-grid > :nth-child(8),
     .ubp-booking-add-grid > :nth-child(9) { grid-column: span 1; }
+    /* الموبايل: الفلاتر وأدوات الشاشة تتكدس بعرض كامل بدل التفعيص،
+       وحشو البطاقة أصغر فيزيد عرض المحتوى. */
+    .ubp-card { padding: 14px !important; }
+    .ubp-toolbar > *, .ubp-filter-stack > * {
+        flex: 1 1 100%; min-width: 0;
+    }
+    .ubp-toolbar .ubp-search, .ubp-filter-stack .ubp-search { min-width: 0; }
 }
