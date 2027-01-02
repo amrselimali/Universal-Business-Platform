@@ -26,6 +26,7 @@ public sealed partial class CashAvailabilityDetailTests
         var shifts = _db.TreasuryService();
         var first = await shifts.OpenShiftAsync(actor,
             new ShiftInput { NormalShift = true, BranchId = f.Branch });
+        await InsertVoucherAsync(f, "CCD-V-3A0", 1000);
         await DraftExpenseAsync(actor, f, 40);
         await shifts.CloseShiftAsync(actor, first.Id,
             new List<ShiftCashCountInput>

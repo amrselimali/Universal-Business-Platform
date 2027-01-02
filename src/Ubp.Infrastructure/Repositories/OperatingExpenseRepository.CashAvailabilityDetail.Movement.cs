@@ -87,17 +87,18 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         RecordedMovementRowsAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, DateTimeOffset from, DateTimeOffset? until,
-            bool includeVouchers, bool journalDraftOnly, CancellationToken ct, bool canViewSenior = false)
+            bool includeVouchers, bool journalDraftOnly, CancellationToken ct, bool canViewSenior = false,
+            bool afterCount = false)
     {
         var rows = new List<CashAvailabilityDetailLine>(
             await JournalRowsAsync(connection, treasuryId, branchId, null,
-                from, until, true, ct, journalDraftOnly));
+                from, until, true, ct, journalDraftOnly, afterCount));
         if (includeVouchers)
         {
             rows.AddRange(await RecordedVoucherRowsAsync(connection, treasuryId,
-                branchId, from, until, ct));
+                branchId, from, until, ct, afterCount));
             rows.AddRange(await OtherMovementRowsAsync(connection, treasuryId,
-                branchId, from, until, null, ct, canViewSenior));
+                branchId, from, until, null, ct, canViewSenior, afterCount));
         }
         return rows.OrderBy(r => r.Date).ThenBy(r => r.DocumentNo).ToList();
     }
@@ -106,7 +107,7 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         RecordedVoucherRowsAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, DateTimeOffset from, DateTimeOffset? until,
-            CancellationToken ct)
+            CancellationToken ct, bool afterCount = false)
     {
         var rows = await connection.QueryAsync<CashAvailabilityDetailLine>(
             new CommandDefinition("""
@@ -137,10 +138,17 @@ public sealed partial class OperatingExpenseRepository
               AND (@until::timestamptz IS NULL
                    OR v.created_at < @until::timestamptz)
               AND (v.treasury_id = @treasuryId OR v.to_treasury_id = @treasuryId)
+              AND (NOT @afterCount OR NOT EXISTS (
+                    SELECT 1 FROM cashier_shifts ms
+                    WHERE ms.id = v.shift_id AND ms.status = 'closed'))
               AND NOT EXISTS (SELECT 1 FROM operating_expenses o
-                              WHERE o.voucher_id = v.id)
+                              WHERE o.voucher_id = v.id
+                                AND (NOT @afterCount
+                                     OR o.shift_id IS NOT NULL
+                                     OR o.created_at <= @from
+                                     OR o.status = 'DRAFT'))
             ORDER BY v.doc_date, v.created_at, v.doc_no
-            """, new { treasuryId, branchId, from, until },
+            """, new { treasuryId, branchId, from, until, afterCount },
                 cancellationToken: ct));
         return rows.ToList();
     }
@@ -229,7 +237,8 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         OtherMovementRowsAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, DateTimeOffset from, DateTimeOffset? until,
-            Guid? shiftId, CancellationToken ct, bool canViewSenior = false)
+            Guid? shiftId, CancellationToken ct, bool canViewSenior = false,
+            bool afterCount = false)
     {
         var rows = await connection.QueryAsync<CashAvailabilityDetailLine>(
             new CommandDefinition("""
@@ -270,6 +279,8 @@ public sealed partial class OperatingExpenseRepository
                             OR a.created_at < @until::timestamptz)))
             UNION ALL
             -- دفعات مرتبات من الخزينة داخل الشفت (0309) — نفس شرط TreasuryMovementAsync.
+            -- بين الشفتات وبعد العدّ يمثلها قيدها في صفوف القيود،
+            -- فلا تظهر هنا ثانية وإلا لم يقفل التفصيل على رقمه.
             SELECT COALESCE(p.paid_at::date, p.created_at::date),
                    'treasury.cash_check.doc.payroll_payment',
                    '',
@@ -299,6 +310,7 @@ public sealed partial class OperatingExpenseRepository
             FROM treasury_clearing_settlements cs
             LEFT JOIN accounts a ON a.id = cs.clearing_account_id
             WHERE cs.treasury_id = @treasuryId AND cs.branch_id = @branchId
+              AND (NOT @afterCount OR cs.shift_id IS NULL)
               AND ((@shiftId::uuid IS NOT NULL
                     AND (cs.shift_id = @shiftId::uuid
                          OR (cs.shift_id IS NULL AND cs.created_at >= @from)))
@@ -306,7 +318,7 @@ public sealed partial class OperatingExpenseRepository
                        AND (@until::timestamptz IS NULL
                             OR cs.created_at < @until::timestamptz)))
             ORDER BY 1, 3
-            """, new { treasuryId, branchId, from, until, shiftId, canViewSenior },
+            """, new { treasuryId, branchId, from, until, shiftId, canViewSenior, afterCount },
                 cancellationToken: ct));
         return rows.ToList();
     }

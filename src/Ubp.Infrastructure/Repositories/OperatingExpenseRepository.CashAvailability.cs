@@ -25,12 +25,74 @@ public sealed partial class OperatingExpenseRepository
         ?? await NoShiftCashBreakdownAsync(connection, tx, treasuryId, branchId,
             excludeExpenseId, ct);
 
-    /// <summary>مكوّنات المتاح بلا شفت مفتوح، بنفس عبارات الحارس الأصلية.</summary>
+    /// <summary>
+    /// مكوّنات المتاح بلا شفت مفتوح: إن وُجد عدّ مقفول سابق للخزينة
+    /// والفرع فالمتاح آخر معدود + الحركة المسجلة بعد إغلاقه − مسودات
+    /// مصروفات ما بعد العدّ، بنفس منطق أول مدة الشفت المفتوح — فلا
+    /// ينهار المتاح بين الإغلاق والفتح التالي ولا تحجز مسودة محسومة
+    /// في العدّ ثانية. وبلا عدّ سابق تبقى معادلة الأستاذ الأصلية.
+    /// </summary>
     private static async Task<TreasuryCashAvailability> NoShiftCashBreakdownAsync(
         NpgsqlConnection connection, NpgsqlTransaction? tx, Guid treasuryId, Guid branchId,
         Guid? excludeExpenseId, CancellationToken ct)
     {
         await LockTreasuryRowAsync(connection, tx, treasuryId, ct);
+        var prev = await connection.QuerySingleOrDefaultAsync<(decimal CountedCash,
+            DateTimeOffset ClosedAt, string ShiftCode)>(new CommandDefinition("""
+            SELECT c.counted_cash AS CountedCash, p.closed_at AS ClosedAt,
+                   p.code AS ShiftCode
+            FROM shift_cash_counts c
+            JOIN cashier_shifts p ON p.id = c.shift_id
+            WHERE c.treasury_id = @treasuryId AND p.branch_id = @branchId
+              AND p.status = 'closed' AND c.counted_cash IS NOT NULL
+              AND p.closed_at IS NOT NULL
+            ORDER BY p.closed_at DESC LIMIT 1
+            """, new { treasuryId, branchId }, tx, cancellationToken: ct));
+        if (prev.ClosedAt != default)
+        {
+            // مسودة أُنشئت حتى إغلاق شفت العدّ محسومة في المعدود نفسه
+            // (قاعدة TreasuryGuard في الشفت المفتوح)، فالحاجز وحده ما
+            // أُنشئ بعد العدّ وبلا ربط بشفت.
+            var draftExpenses = await connection.ExecuteScalarAsync<decimal>(
+                new CommandDefinition("""
+                SELECT COALESCE(SUM(o.total_amount), 0) FROM operating_expenses o
+                WHERE o.treasury_id = @treasuryId AND o.branch_id = @branchId
+                  AND o.status = 'DRAFT' AND o.shift_id IS NULL
+                  AND o.created_at > @closedAt
+                  AND (@excludeId::uuid IS NULL OR o.id <> @excludeId::uuid)
+                """, new { treasuryId, branchId, closedAt = prev.ClosedAt,
+                    excludeId = excludeExpenseId }, tx, cancellationToken: ct));
+            var countedLines = new List<CashAvailabilityLine>
+            {
+                new()
+                {
+                    LabelKey = "treasury.cash_check.opening_counted",
+                    Amount = prev.CountedCash, IsOpening = true
+                },
+                new()
+                {
+                    LabelKey = "treasury.cash_check.after_count_movement",
+                    Amount = await RecordedMovementAsync(connection, tx,
+                        treasuryId, branchId, prev.ClosedAt, null, true, ct,
+                        afterCount: true)
+                },
+                new()
+                {
+                    LabelKey = "treasury.cash_check.draft_expenses",
+                    Amount = -draftExpenses
+                }
+            };
+            return new TreasuryCashAvailability
+            {
+                TreasuryId = treasuryId, HasOpenShift = false,
+                Lines = countedLines,
+                Available = Math.Round(countedLines.Sum(l => l.Amount), 2,
+                    MidpointRounding.AwayFromZero),
+                LastCountedCash = prev.CountedCash,
+                LastCountedAt = prev.ClosedAt,
+                LastCountedShiftCode = prev.ShiftCode ?? ""
+            };
+        }
         var parts = await connection.QuerySingleAsync<(decimal Ledger, decimal DraftJournal,
             decimal Vouchers, decimal DraftExpenses, bool SharedAccount,
             bool HasPrevCount)>(new CommandDefinition("""

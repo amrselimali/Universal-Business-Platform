@@ -9,13 +9,12 @@ namespace Ubp.Infrastructure.Repositories;
 /// المتاحة: الفرق = آخر المدة (رقم حارس الخزينة) ناقص آخر عد نقدي
 /// لنفس الخزينة والفرع، وتفصيله مستندات ما بعد العد من مكوّنات
 /// الحارس نفسها سطراً سطراً ومجموعها يقفل على الفرق.
-/// داخل شفت مفتوح بُنيت أول مدته على هذا العد نفسه فالفرق هو حركة
-/// ما بين الشفتات وحركة الشفت وقيوده أثناءه ناقص المسودات الحاجزة،
-/// بلا أي سطر موازنة. وبلا شفت مفتوح معادلة الحارس أستاذية لا تبدأ
-/// من العد، فالتفصيل مستندات مكوّناتها المسجلة بعد إغلاق شفت العد
-/// زائد سطر صريح واحد لما قبل العد (أرصدة ومستندات ومسودات حتى
-/// الإغلاق ناقص العد نفسه) يُضغط لمستنداته، فيقفل المجموع دائماً
-/// ولا يُخفى فرق. وبلا عدّ سابق لا رقم ولا فرق: شرطة في العرض.
+/// داخل شفت مفتوح أو بلا شفت بُنيت أول مدته على هذا العد نفسه
+/// فالفرق هو حركة ما بعد العد ناقص المسودات الحاجزة، بلا أي سطر
+/// موازنة. والحالة الوحيدة الباقية بمعادلة أستاذية مع عدّ سابق هي
+/// عدّ بلا وقت إغلاق مسجل، فتفصيلها مستندات مكوّناتها زائد سطر
+/// صريح لما قبل العد يقفل المجموع. وبلا عدّ سابق لا رقم ولا فرق:
+/// شرطة في العرض.
 /// </summary>
 public sealed partial class OperatingExpenseRepository
 {
@@ -79,8 +78,10 @@ public sealed partial class OperatingExpenseRepository
 
         if (componentKey == CashAvailabilityKeys.CountedDifferenceResidual)
         {
-            // سطر ما قبل العد لا يوجد إلا في تفصيل الفرق بلا شفت.
-            if (breakdown.HasOpenShift || count.ClosedAt is not { } closedAt)
+            // سطر ما قبل العد لا يوجد إلا حيث لا تبدأ المعادلة من العد.
+            if (breakdown.HasOpenShift || count.ClosedAt is not { } closedAt
+                || breakdown.Lines.Any(l =>
+                    l.LabelKey == "treasury.cash_check.opening_counted"))
                 return null;
             var after = await NoShiftComponentRowsAsync(connection, treasuryId,
                 branchId, breakdown, closedAt, null, ct);
@@ -131,8 +132,26 @@ public sealed partial class OperatingExpenseRepository
             return Sorted(rows);
         }
 
-        // بلا شفت مفتوح: مستندات مكوّنات الحارس المسجلة بعد إغلاق
-        // شفت العد، وسطر صريح لما قبل العد يقفل المجموع على الفرق.
+        // بلا شفت مفتوح وأول المدة هذا العد نفسه: الفرق حركة ما بعد
+        // العد ناقص مسودات ما بعده الحاجزة، بلا سطر موازنة.
+        if (!breakdown.HasOpenShift && openingCounted is not null
+            && openingCounted.Amount == count.CountedCash
+            && count.ClosedAt is not null)
+        {
+            var rows = new List<CashAvailabilityDetailLine>();
+            foreach (var key in new[]
+                     {
+                         "treasury.cash_check.after_count_movement",
+                         "treasury.cash_check.draft_expenses"
+                     })
+                if (breakdown.Lines.Any(l => l.LabelKey == key))
+                    rows.AddRange(await ComponentDocumentsAsync(connection,
+                        treasuryId, branchId, key, breakdown, ct, canViewSenior));
+            return Sorted(rows);
+        }
+
+        // بلا شفت مفتوح بمعادلة أستاذية (عدّ بلا وقت إغلاق): مستندات
+        // مكوّنات الحارس بعد إغلاق شفت العد وسطر صريح لما قبل العد.
         if (!breakdown.HasOpenShift && count.ClosedAt is { } closedAt)
         {
             var after = await NoShiftComponentRowsAsync(connection, treasuryId,

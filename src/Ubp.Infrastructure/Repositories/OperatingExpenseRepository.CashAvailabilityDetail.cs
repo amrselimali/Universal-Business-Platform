@@ -1,3 +1,4 @@
+using System.Data;
 using Dapper;
 using Npgsql;
 using Ubp.Core.Models;
@@ -160,9 +161,23 @@ public sealed partial class OperatingExpenseRepository
             case "treasury.cash_check.draft_expenses":
                 return await DraftExpenseRowsAsync(connection, treasuryId,
                     branchId, breakdown, ct);
+            case "treasury.cash_check.after_count_movement":
+                return breakdown.LastCountedAt is { } countedAt
+                    ? await RecordedMovementRowsAsync(connection, treasuryId,
+                        branchId, countedAt, null, true, false, ct,
+                        canViewSenior, afterCount: true)
+                    : Array.Empty<CashAvailabilityDetailLine>();
             case "treasury.cash_check.opening_counted":
-            case "treasury.cash_check.opening_between":
             case "treasury.cash_check.opening_no_count":
+                if (!breakdown.HasOpenShift)
+                    return componentKey
+                            == "treasury.cash_check.opening_counted"
+                        ? await NoShiftCountedDocumentsAsync(connection,
+                            treasuryId, branchId, ct)
+                        : Array.Empty<CashAvailabilityDetailLine>();
+                return await OpenShiftDocumentsAsync(connection, treasuryId,
+                    branchId, componentKey, ct, canViewSenior);
+            case "treasury.cash_check.opening_between":
             case "treasury.cash_check.shift_movement":
             case "treasury.cash_check.journal_movement":
                 return await OpenShiftDocumentsAsync(connection, treasuryId,
@@ -170,6 +185,22 @@ public sealed partial class OperatingExpenseRepository
             default:
                 return Array.Empty<CashAvailabilityDetailLine>();
         }
+    }
+
+    /// <summary>مصدر أول المدة بلا شفت مفتوح: عدّ آخر شفت مقفول نفسه.</summary>
+    private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
+        NoShiftCountedDocumentsAsync(NpgsqlConnection connection,
+            Guid treasuryId, Guid branchId, CancellationToken ct)
+    {
+        var count = await LastCountedCashAsync(connection, treasuryId,
+            branchId, ct);
+        return count is null
+            ? Array.Empty<CashAvailabilityDetailLine>()
+            : new[]
+            {
+                CountLine(count, count.CountedCash,
+                    "treasury.cash_check.counted_note")
+            };
     }
 
     /// <summary>
@@ -181,7 +212,7 @@ public sealed partial class OperatingExpenseRepository
         JournalRowsAsync(NpgsqlConnection connection, Guid treasuryId,
             Guid branchId, string? status, DateTimeOffset? createdAfter,
             DateTimeOffset? createdBefore, bool excludeRepresented,
-            CancellationToken ct, bool draftOnly = false)
+            CancellationToken ct, bool draftOnly = false, bool afterCount = false)
     {
         var rows = await connection.QueryAsync<CashAvailabilityDetailLine>(
             new CommandDefinition("""
@@ -210,13 +241,16 @@ public sealed partial class OperatingExpenseRepository
               AND (NOT @excludeRepresented OR e.source_type NOT IN ('voucher',
                     'operating_expense', 'employee_advance', 'cash_handover',
                     'clearing_settlement', 'cash_shift', 'review_adjustment'))
+              AND (NOT @afterCount OR e.shift_id IS NULL OR NOT EXISTS (
+                    SELECT 1 FROM cashier_shifts ms
+                    WHERE ms.id = e.shift_id AND ms.status = 'closed'))
             GROUP BY e.id, e.entry_date, e.entry_no, e.description,
                      e.source_type, e.status, e.created_at
             ORDER BY e.entry_date, e.created_at, e.entry_no
             """, new
             {
                 treasuryId, branchId, status, createdAfter, createdBefore,
-                excludeRepresented, draftOnly, today = DateTime.Today
+                excludeRepresented, draftOnly, afterCount, today = DateTime.Today
             }, cancellationToken: ct));
         return rows.ToList();
     }
@@ -254,6 +288,12 @@ public sealed partial class OperatingExpenseRepository
                        ELSE 0 END AS Amount
             FROM vouchers v
             WHERE v.journal_entry_id IS NULL AND v.status IN ('draft', 'posted')
+              -- نفس استبعاد الحارس: سند فائت مربوط بشفت مغلق تحت
+              -- المراجعة محسوم في عدّ شفته فلا يدخل الرقم ولا تفصيله.
+              AND NOT EXISTS (SELECT 1 FROM cashier_shifts ms
+                              WHERE ms.id = v.shift_id
+                                AND ms.status = 'closed'
+                                AND ms.review_status = 'pending')
               AND v.branch_id = @branchId
               AND (v.treasury_id = @treasuryId OR v.to_treasury_id = @treasuryId)
               AND (@createdAfter::timestamptz IS NULL OR v.created_at > @createdAfter::timestamptz)
@@ -264,8 +304,9 @@ public sealed partial class OperatingExpenseRepository
     }
 
     /// <summary>
-    /// مسودات مصروفات الفرع الحاجزة: بلا شفت كلها، وداخل الشفت نفس
-    /// استبعاد الحارس للقديمة المخصومة ضمناً في آخر عدّ؛ النافذة للفرق.
+    /// مسودات مصروفات الفرع الحاجزة بنفس شرط الحارس: بلا ربط بشفت،
+    /// وداخل الشفت أو بعده استبعاد المحسومة ضمناً في آخر عدّ؛
+    /// النافذة للفرق.
     /// </summary>
     private static async Task<IReadOnlyList<CashAvailabilityDetailLine>>
         DraftExpenseRowsAsync(NpgsqlConnection connection, Guid treasuryId,
@@ -273,6 +314,17 @@ public sealed partial class OperatingExpenseRepository
             CancellationToken ct, DateTimeOffset? createdAfter = null, DateTimeOffset? createdBefore = null)
     {
         var openedAt = breakdown.ShiftOpenedAt;
+        var countedAt = breakdown.HasOpenShift
+            ? null : breakdown.LastCountedAt;
+        // نوع صريح للوقت القابل للخلو حتى لا يُرسل بلا منطقة زمنية
+        // فينزاح حد العدّ ويعود المحسوم في العدّ إلى التفصيل.
+        var parameters = new DynamicParameters();
+        parameters.Add("treasuryId", treasuryId);
+        parameters.Add("branchId", branchId);
+        parameters.Add("openedAt", openedAt, DbType.DateTimeOffset);
+        parameters.Add("countedAt", countedAt, DbType.DateTimeOffset);
+        parameters.Add("createdAfter", createdAfter, DbType.DateTimeOffset);
+        parameters.Add("createdBefore", createdBefore, DbType.DateTimeOffset);
         var rows = await connection.QueryAsync<CashAvailabilityDetailLine>(
             new CommandDefinition("""
             SELECT o.doc_date AS Date,
@@ -286,7 +338,9 @@ public sealed partial class OperatingExpenseRepository
             FROM operating_expenses o
             LEFT JOIN suppliers s ON s.id = o.supplier_id
             WHERE o.treasury_id = @treasuryId AND o.branch_id = @branchId
-              AND o.status = 'DRAFT'
+              AND o.status = 'DRAFT' AND o.shift_id IS NULL
+              AND (@countedAt::timestamptz IS NULL
+                   OR o.created_at > @countedAt::timestamptz)
               AND (@openedAt::timestamptz IS NULL OR NOT EXISTS (
                     SELECT 1 FROM shift_cash_counts pc
                     JOIN cashier_shifts prev ON prev.id = pc.shift_id
@@ -298,7 +352,7 @@ public sealed partial class OperatingExpenseRepository
               AND (@createdAfter::timestamptz IS NULL OR o.created_at > @createdAfter::timestamptz)
               AND (@createdBefore::timestamptz IS NULL OR o.created_at < @createdBefore::timestamptz)
             ORDER BY o.doc_date, o.created_at, o.doc_no
-            """, new { treasuryId, branchId, openedAt, createdAfter, createdBefore }, cancellationToken: ct));
+            """, parameters, cancellationToken: ct));
         return rows.ToList();
     }
 }

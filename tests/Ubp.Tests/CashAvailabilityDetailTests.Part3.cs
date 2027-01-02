@@ -33,6 +33,7 @@ public sealed partial class CashAvailabilityDetailTests
         var shifts = _db.TreasuryService();
         var first = await shifts.OpenShiftAsync(actor,
             new ShiftInput { NormalShift = true, BranchId = f.Branch });
+        await InsertVoucherAsync(f, "CCD-V-5A0", 1000);
         await DraftExpenseAsync(actor, f, 40);
         await shifts.CloseShiftAsync(actor, first.Id,
             new List<ShiftCashCountInput>
@@ -77,9 +78,10 @@ public sealed partial class CashAvailabilityDetailTests
     }
 
     /// <summary>
-    /// بلا شفت مفتوح: الفرق سالباً، وتفصيله مستندات مكوّنات الحارس
-    /// المسجلة بعد إغلاق شفت العد زائد سطر صريح لما قبل العد يقفل
-    /// المجموع عليه، وسطر ما قبل العد يُضغط لمستنداته فتقفل عليه.
+    /// بلا شفت مفتوح مع عدّ مقفول سابق: أول المدة آخر معدود نفسه
+    /// لا رصيد الأستاذ، والمتاح المعدود + حركة ما بعد العد − مسودات
+    /// ما بعده، والفرق حركة ما بعد العد وحدها بلا سطر موازنة،
+    /// ومسودة المصروف المحسومة في العدّ لا تحجز ثانية.
     /// </summary>
     [Fact]
     public async Task No_shift_counted_difference_details_close_on_it()
@@ -92,12 +94,13 @@ public sealed partial class CashAvailabilityDetailTests
         var shifts = _db.TreasuryService();
         var first = await shifts.OpenShiftAsync(actor,
             new ShiftInput { NormalShift = true, BranchId = f.Branch });
+        await InsertVoucherAsync(f, "CCD-V-6A0", 1000);
         await DraftExpenseAsync(actor, f, 40);
         await shifts.CloseShiftAsync(actor, first.Id,
             new List<ShiftCashCountInput>
             { new() { TreasuryId = f.TreasuryId, CountedCash = 900 } });
 
-        // حركة بعد العد بلا شفت مفتوح، من مكوّنات الحارس الأربعة.
+        // حركة بعد العد بلا شفت مفتوح: قيد مرحّل ومسودة وسند ومصروف.
         await _db.PostBalancedEntryAsync(f.Branch, DateTime.Today,
             f.Chart["4100"].Id, cash, 500);
         await DraftJournalAsync(actor, f, cash, f.Chart["5300"].Id, 120,
@@ -107,32 +110,32 @@ public sealed partial class CashAvailabilityDetailTests
 
         var check = await CheckAsync(actor, f);
         Assert.False(check.HasOpenShift);
-        Assert.Equal(720m, check.Available);
+        Assert.Equal(900m, check.Opening);
+        // 900 معدود − 500 + 120 + 200 حركة بعد العد − 60 مسودة بعده؛
+        // مسودة الـ40 المحسومة في العدّ لا تُخصم ثانية.
+        Assert.Equal(660m, check.Available);
         Assert.Equal(900m, check.LastCountedCash);
         Assert.NotNull(check.LastCountedAt);
-        Assert.Equal(-180m, check.CountedDifference);
+        Assert.Equal(-240m, check.CountedDifference);
+
+        var opening = await DetailAsync(actor, f,
+            CashAvailabilityKeys.OpeningTotal);
+        AssertCloses(opening, 900m);
+        Assert.Equal(check.LastCountedShiftCode,
+            Assert.Single(opening.Lines).DocumentNo);
+        AssertCloses(await DetailAsync(actor, f,
+            "treasury.cash_check.after_count_movement"), -180m);
+        AssertCloses(await DetailAsync(actor, f,
+            "treasury.cash_check.draft_expenses"), -60m);
 
         var difference = await DetailAsync(actor, f,
             CashAvailabilityKeys.CountedDifference);
-        AssertCloses(difference, -180m);
-        Assert.Equal(5, difference.Lines.Count);
+        AssertCloses(difference, -240m);
+        Assert.Equal(4, difference.Lines.Count);
         Assert.All(difference.Lines, l => Assert.NotNull(l.Date));
-        // سطر ما قبل العد صريح أولاً: (1000 مرحّل − 40 مسودة) − 900 عدّ.
-        var residual = difference.Lines[0];
-        Assert.Equal(CashAvailabilityKeys.CountedDifferenceResidual,
-            residual.DrillKey);
-        Assert.Equal(60m, residual.Amount);
-        Assert.Equal(check.LastCountedShiftCode, residual.DocumentNo);
-        Assert.Equal(-240m, difference.Lines.Skip(1).Sum(l => l.Amount));
         Assert.Contains(difference.Lines, l => l.DocumentNo == "CCD-V-6");
-
-        var residualDetail = await DetailAsync(actor, f,
-            CashAvailabilityKeys.CountedDifferenceResidual);
-        AssertCloses(residualDetail, 60m);
-        Assert.Equal(3, residualDetail.Lines.Count);
-        Assert.Contains(residualDetail.Lines, l =>
-            l.Amount == -900m
-            && l.DocumentKey == "treasury.cash_check.doc.shift_count");
+        Assert.DoesNotContain(difference.Lines, l =>
+            l.DrillKey == CashAvailabilityKeys.CountedDifferenceResidual);
     }
 
     /// <summary>

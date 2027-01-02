@@ -11,8 +11,10 @@ namespace Ubp.Infrastructure.Repositories;
 /// + الوارد والصادر المسجل بين الإغلاق والفتح + حركة الشفت نفسه
 /// + القيود اليدوية والمسودة غير الممثلة بسند أو مستند آخر
 /// − مسودات مصروفات نفس الفرع غير المخصومة ضمناً في العدّ.
-/// وبلا شفت مفتوح = رصيد الأستاذ المرحّل لنفس الفرع (صفر إن شاركت
-/// خزينة أخرى نفس الحساب وبلا عدّ سابق لها في الفرع) + مسودات نفس الفرع
+/// وبلا شفت مفتوح مع عدّ مقفول سابق = آخر معدود + الحركة المسجلة
+/// بعد إغلاقه − مسودات مصروفات ما بعد العدّ، فلا ينهار المتاح بين
+/// الإغلاق والفتح التالي. وبلا عدّ سابق = رصيد الأستاذ المرحّل لنفس
+/// الفرع (صفر إن شاركت خزينة أخرى نفس الحساب) + مسودات نفس الفرع
 /// فقط، فلا تحجز حركة فرع على فرع آخر. المسودة — مصروفاً أو قيداً أو
 /// سنداً بلا قيد — تحجز نقدها مهما كان عمرها حتى تترحّل أو تُلغى،
 /// بلا حد زمني، كما في الشفت المفتوح.
@@ -56,7 +58,7 @@ public sealed partial class OperatingExpenseRepository
     private static async Task<decimal> RecordedMovementAsync(NpgsqlConnection connection,
         NpgsqlTransaction? tx, Guid treasuryId, Guid branchId, DateTimeOffset from,
         DateTimeOffset? until, bool includeVouchers, CancellationToken ct,
-        bool journalDraftOnly = false) =>
+        bool journalDraftOnly = false, bool afterCount = false) =>
         await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT
               CASE WHEN @includeVouchers THEN COALESCE((SELECT SUM(CASE
@@ -73,8 +75,21 @@ public sealed partial class OperatingExpenseRepository
                     AND v.created_at > @from
                     AND (@until::timestamptz IS NULL OR v.created_at < @until::timestamptz)
                     AND (v.treasury_id = @treasuryId OR v.to_treasury_id = @treasuryId)
+                    -- بعد العدّ: سند مربوط بشفت مقفول (عملية فائتة)
+                    -- محسوم في عدّه، فلا يدخل حركة ما بعد العدّ ثانية.
+                    AND (NOT @afterCount OR NOT EXISTS (
+                            SELECT 1 FROM cashier_shifts ms
+                            WHERE ms.id = v.shift_id AND ms.status = 'closed'))
                     AND NOT EXISTS (SELECT 1 FROM operating_expenses o
-                                    WHERE o.voucher_id = v.id)), 0)
+                                    WHERE o.voucher_id = v.id
+                                      -- بعد العدّ: مصروف مرحّل أُنشئ بعد
+                                      -- العدّ وبلا شفت يدخل بسنده مرة
+                                      -- واحدة؛ والمسودة تخصم في مكوّنها،
+                                      -- والمحسوم في العدّ لا يخصم ثانية.
+                                      AND (NOT @afterCount
+                                           OR o.shift_id IS NOT NULL
+                                           OR o.created_at <= @from
+                                           OR o.status = 'DRAFT'))), 0)
               ELSE 0 END
               + COALESCE((SELECT SUM(l.debit - l.credit)
                   FROM journal_entry_lines l
@@ -90,7 +105,12 @@ public sealed partial class OperatingExpenseRepository
                     -- هنا خصم/إضافة مزدوجة لفرق التعديل نفسه.
                     AND e.source_type NOT IN ('voucher', 'operating_expense',
                         'employee_advance', 'cash_handover', 'clearing_settlement',
-                        'cash_shift', 'review_adjustment')), 0)
+                        'cash_shift', 'review_adjustment')
+                    -- بعد العدّ: قيد مربوط بشفت مقفول محسوم في عدّه.
+                    AND (NOT @afterCount OR e.shift_id IS NULL OR NOT EXISTS (
+                            SELECT 1 FROM cashier_shifts ms
+                            WHERE ms.id = e.shift_id
+                              AND ms.status = 'closed'))), 0)
               - CASE WHEN @includeVouchers THEN COALESCE((SELECT SUM(h.amount + h.commission_amount)
                   FROM cash_handovers h
                   WHERE h.treasury_id = @treasuryId AND h.branch_id = @branchId
@@ -112,10 +132,11 @@ public sealed partial class OperatingExpenseRepository
               + CASE WHEN @includeVouchers THEN COALESCE((SELECT SUM(cs.amount)
                   FROM treasury_clearing_settlements cs
                   WHERE cs.treasury_id = @treasuryId AND cs.branch_id = @branchId
+                    AND (NOT @afterCount OR cs.shift_id IS NULL)
                     AND cs.created_at > @from
                     AND (@until::timestamptz IS NULL OR cs.created_at < @until::timestamptz)), 0)
               ELSE 0 END
-            """, new { treasuryId, branchId, from, until, includeVouchers, journalDraftOnly,
+            """, new { treasuryId, branchId, from, until, includeVouchers, journalDraftOnly, afterCount,
                 today = DateTime.Today }, tx,
             cancellationToken: ct));
 
