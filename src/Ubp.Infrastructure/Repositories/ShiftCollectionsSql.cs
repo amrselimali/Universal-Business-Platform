@@ -48,12 +48,15 @@ public static class ShiftCollectionsSql
                    OR {voucherAlias}.created_at <= {shiftAlias}.closed_at)))
          OR ({voucherAlias}.shift_id = {shiftAlias}.id
              AND {voucherAlias}.receipt_type IN ('REVERSAL', 'ADJUSTED'))
-         -- تحصيل حجز فائت مربوط بالشفت (0381) ولو أُنشئ بعد إغلاقه.
+         -- تحصيل حجز/تنفيذ فائت مربوط بالشفت (0381) ولو أُنشئ بعد إغلاقه.
          OR ({voucherAlias}.shift_id = {shiftAlias}.id
              AND EXISTS (SELECT 1 FROM booking_payments bp
                          JOIN bookings mb ON mb.id = bp.booking_id
                          WHERE bp.voucher_id = {voucherAlias}.id
-                           AND mb.shift_id = {shiftAlias}.id)))
+                           AND (mb.shift_id = {shiftAlias}.id
+                                 OR EXISTS (SELECT 1 FROM booking_executions be
+                                            WHERE be.booking_id = mb.id
+                                              AND be.shift_id = {shiftAlias}.id)))))
         """;
 
     /// <summary>تحصيلات شفت واحد (ReceiptsTotal) باسمه المستعار في الاستعلام.</summary>

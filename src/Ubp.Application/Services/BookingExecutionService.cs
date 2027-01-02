@@ -76,6 +76,18 @@ public sealed class BookingExecutionService
             if (string.IsNullOrWhiteSpace(input.MissedReason))
                 throw new ValidationAppException("validation.missed_reason_required");
         }
+        // التحصيل مع التنفيذ للعملية الفائتة فقط، بصلاحية تحصيل نقطة
+        // البيع زائد اعتماد المراجعة والتنفيذ.
+        if (input.CollectionAmount < 0)
+            throw new ValidationAppException("validation.voucher_amount");
+        if (input.CollectionAmount > 0)
+        {
+            if (input.MissedShiftId is null || input.CollectionTreasuryId is null
+                || input.CollectionTreasuryId == Guid.Empty)
+                throw new ValidationAppException("validation.required_fields");
+            await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
+                ActionCodes.Collect, ct: ct);
+        }
         // المنفّذ المختار صراحة في الحوار فقط؛ مسؤول الحجز التاريخي لا يُعاد فحصه (0326).
         if (input.EmployeeId is { } executorId && executorId != Guid.Empty)
             await EnsureEmployeeVisibleAsync(actor, executorId, ct);

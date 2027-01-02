@@ -170,12 +170,15 @@ public sealed partial class TreasuryRepository
                        -- به ولو أُنشئ بعد إغلاقه.
                        OR (v.shift_id = @shiftId
                            AND v.receipt_type IN ('REVERSAL', 'ADJUSTED'))
-                       -- تحصيل حجز فائت مربوط بهذا الشفت (0381) ولو أُنشئ بعد إغلاقه.
+                       -- تحصيل حجز/تنفيذ فائت مربوط بهذا الشفت (0381) ولو أُنشئ بعد إغلاقه.
                        OR (v.shift_id = @shiftId AND EXISTS (
                                SELECT 1 FROM booking_payments bp
                                JOIN bookings mb ON mb.id = bp.booking_id
                                WHERE bp.voucher_id = v.id
-                                 AND mb.shift_id = @shiftId)))
+                                 AND (mb.shift_id = @shiftId
+                                 OR EXISTS (SELECT 1 FROM booking_executions be
+                                            WHERE be.booking_id = mb.id
+                                              AND be.shift_id = @shiftId)))))
                   AND NOT EXISTS (SELECT 1 FROM customer_account_settlements bs
                                   WHERE bs.voucher_id = v.id)
                   -- إيصال سداد ملحق الجلسة لا سطر مستقل: محصله على سطر الملحق — 0374.

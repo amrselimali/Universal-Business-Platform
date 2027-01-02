@@ -236,12 +236,23 @@ public sealed partial class BookingExecutionRepository
                 "WHERE execution_id = @id", new { id = executionId }, tx, cancellationToken: ct));
         }
 
+        // تحصيل مع التنفيذ الفائت في نفس المعاملة، فلا تنفيذ بلا تحصيله
+        // ولا تحصيل بلا تنفيذه عند أي رفض.
+        (Guid VoucherId, string VoucherNo)? collection = null;
+        if (input.CollectionAmount > 0)
+            collection = await CollectWithExecutionAsync(connection, tx, input,
+                line.BranchId, line.BookingId, line.CustomerId, executionDate,
+                input.MissedShiftId!.Value, userId, ct);
+
         await tx.CommitAsync(ct);
         return new BookingExecutionResult
         {
             ExecutionId = executionId, BookingId = line.BookingId, DocNo = docNo,
             Quantity = input.Quantity, MeterUnits = input.MeterUnits,
-            MeterValueAfter = meterValueAfter, CostTotal = costTotal
+            MeterValueAfter = meterValueAfter, CostTotal = costTotal,
+            CollectionVoucherId = collection?.VoucherId,
+            CollectionVoucherNo = collection?.VoucherNo,
+            CollectionAmount = collection is null ? 0 : input.CollectionAmount
         };
     }
 }

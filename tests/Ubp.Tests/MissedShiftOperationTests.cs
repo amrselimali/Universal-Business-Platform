@@ -389,4 +389,182 @@ public sealed class MissedShiftOperationTests : IClassFixture<TestDb>
                 MissedShiftId = shift.Id, MissedReason = "متأخر"
             }));
     }
+
+    /// <summary>
+    /// استكمال حقول الحجز والتنفيذ الفائتين: خصم وملاحظات وصلاحية
+    /// ومسؤول ودفعة غير مخصصة زيادةً واستخدامًا في الحجز، وتحصيل مع
+    /// التنفيذ في نفس العملية مربوط بالشفت يرحّل مع اعتماد مراجعته،
+    /// وتحصيل فوق المستحق يرفض العملية كلها بلا تنفيذ.
+    /// </summary>
+    [Fact]
+    public async Task Missed_booking_fields_and_execution_collection()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("MO-B-4", "فرع حقول فائتة");
+        var warehouse = await _db.CreateWarehouseAsync("MO-W-4", "مخزن حقول فائتة", branch);
+        var unit = await _db.UnitRepo.CreateAsync(new UnitInput
+        { Code = "MO-U-4", NameAr = "وحدة حقول فائتة" });
+        var service = await _db.ItemRepo.CreateAsync(new ItemInput
+        {
+            Code = "MO-SV-4", NameAr = "خدمة حقول فائتة", ItemType = "SERVICE",
+            BaseUnitId = unit.Id,
+            Units = new List<ItemUnitInput> { new() { UnitId = unit.Id, ConversionFactor = 1 } }
+        });
+        var customer = await _db.PartnerRepo.CreateAsync(PartnerKind.Customer,
+            new PartnerInput { Code = "MO-C-4", NameAr = "عميلة حقول فائتة" });
+        var employeeId = Guid.CreateVersion7();
+        await _db.EmployeeRepo.CreateAsync(employeeId, new EmployeeInput
+        { Code = "MO-E-4", NameAr = "مسؤول حقول فائتة", IsServiceExecutor = true },
+            actor.UserId);
+        var treasuryId = await _db.CreateTreasuryAsync(actor.UserId, branch,
+            "MO-T-4", chart["1101"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor,
+            PostingKeys.CashOverShort, chart["5300"].Id);
+
+        var existing = await _db.BookingService().CreateAsync(actor, new BookingInput
+        {
+            BranchId = branch, BookingDate = DateTime.Today, CustomerId = customer.Id,
+            AssignedEmployeeId = employeeId,
+            Lines =
+            {
+                new BookingLineInput
+                {
+                    ItemId = service.Id, UnitId = service.BaseUnitId,
+                    WarehouseId = warehouse, Quantity = 2, UnitPrice = 150
+                }
+            }
+        });
+        await _db.BookingRepo.ConfirmAsync(existing.Id, actor.UserId, reserveStock: false);
+        var existingLine = (await _db.BookingService().GetAsync(actor, existing.Id))
+            .Lines.Single();
+
+        var shifts = _db.TreasuryService();
+        var shift = await shifts.OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        await shifts.CloseShiftAsync(actor, shift.Id,
+            new List<ShiftCashCountInput>
+            {
+                new() { TreasuryId = treasuryId, CountedCash = 0 }
+            });
+        var methods = await shifts.ListMethodsAsync(actor, treasuryId);
+
+        // حجز فائت بخصم 10% على 200 = 180، محصل 250 والزيادة 70
+        // دفعة غير مخصصة مؤكدة، بملاحظات وصلاحية ومسؤول.
+        var expiry = DateTime.Today.AddMonths(3);
+        var receipt = await _db.Pos().CheckoutAsync(actor, new PosCheckoutInput
+        {
+            BranchId = branch, CustomerId = customer.Id, WarehouseId = warehouse,
+            Notes = "ملاحظة حجز فائت",
+            ExpiresAt = new DateTimeOffset(expiry, TimeSpan.Zero),
+            UnallocatedAdvanceAmount = 70,
+            MissedShiftId = shift.Id, MissedReason = "فات تسجيله",
+            Lines =
+            {
+                new PosLineInput
+                {
+                    ItemId = service.Id, UnitId = service.BaseUnitId,
+                    Quantity = 1, UnitPrice = 200, DiscountPercent = 10,
+                    OperationType = ServiceOperationTypes.Normal,
+                    EmployeeId = employeeId
+                }
+            },
+            Payments =
+            {
+                new PosPaymentInput
+                {
+                    TreasuryId = treasuryId, TreasuryMethodId = methods[0].Id,
+                    Amount = 250
+                }
+            }
+        });
+        Assert.Equal(180m, receipt.Total);
+        Assert.Equal(70m, receipt.UnallocatedAdvanceAmount);
+
+        // حجز ثانٍ يستخدم الدفعة غير المخصصة 70 ويحصل 30 من 100.
+        var second = await _db.Pos().CheckoutAsync(actor, new PosCheckoutInput
+        {
+            BranchId = branch, CustomerId = customer.Id, WarehouseId = warehouse,
+            UnallocatedAdvanceUseAmount = 70,
+            MissedShiftId = shift.Id, MissedReason = "فات تسجيله",
+            Lines =
+            {
+                new PosLineInput
+                {
+                    ItemId = service.Id, UnitId = service.BaseUnitId,
+                    Quantity = 1, UnitPrice = 100
+                }
+            },
+            Payments =
+            {
+                new PosPaymentInput
+                {
+                    TreasuryId = treasuryId, TreasuryMethodId = methods[0].Id,
+                    Amount = 30
+                }
+            }
+        });
+        Assert.Equal(70m, second.UnallocatedAdvanceUseAmount);
+
+        await using var connection = await _db.Factory.OpenAsync();
+        Assert.Equal("ملاحظة حجز فائت", await connection.ExecuteScalarAsync<string>(
+            "SELECT notes FROM bookings WHERE id = @id", new { id = receipt.BookingId }));
+        Assert.Equal(10m, await connection.ExecuteScalarAsync<decimal>(
+            "SELECT discount_percent FROM booking_lines WHERE booking_id = @id",
+            new { id = receipt.BookingId }));
+        Assert.Equal(employeeId, await connection.ExecuteScalarAsync<Guid?>(
+            "SELECT employee_id FROM booking_lines WHERE booking_id = @id",
+            new { id = receipt.BookingId }));
+
+        // تحصيل فوق المستحق (300) يرفض التنفيذ والتحصيل معًا.
+        await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.Executions().ExecuteAsync(actor, new BookingExecutionInput
+            {
+                BookingLineId = existingLine.Id, Quantity = 1,
+                EmployeeId = employeeId, CollectionAmount = 400,
+                CollectionTreasuryId = treasuryId,
+                CollectionMethodId = methods[0].Id,
+                MissedShiftId = shift.Id, MissedReason = "فاتت"
+            }));
+        Assert.Equal(0m, await connection.ExecuteScalarAsync<decimal>(
+            "SELECT delivered_qty FROM booking_lines WHERE id = @id",
+            new { id = existingLine.Id }));
+
+        // تنفيذ فائت مع تحصيل 120 في نفس العملية.
+        var execution = await _db.Executions().ExecuteAsync(actor,
+            new BookingExecutionInput
+            {
+                BookingLineId = existingLine.Id, Quantity = 1,
+                EmployeeId = employeeId, CollectionAmount = 120,
+                CollectionTreasuryId = treasuryId,
+                CollectionMethodId = methods[0].Id,
+                MissedShiftId = shift.Id, MissedReason = "فاتت"
+            });
+        Assert.NotNull(execution.CollectionVoucherId);
+        Assert.Equal(shift.Id, await connection.ExecuteScalarAsync<Guid?>(
+            "SELECT shift_id FROM vouchers WHERE id = @id",
+            new { id = execution.CollectionVoucherId }));
+        Assert.Equal(120m, await connection.ExecuteScalarAsync<decimal>(
+            "SELECT amount FROM booking_payments WHERE voucher_id = @id",
+            new { id = execution.CollectionVoucherId }));
+        Assert.Equal("draft", await connection.ExecuteScalarAsync<string>("""
+            SELECT e.status FROM journal_entries e
+            JOIN vouchers v ON v.journal_entry_id = e.id WHERE v.id = @id
+            """, new { id = execution.CollectionVoucherId }));
+
+        // التقرير: محصل الحجزين والتنفيذ في متوقع الخزينة.
+        var report = await shifts.GetShiftReportAsync(actor, shift.Id);
+        var count = Assert.Single(report.CashCounts, c => c.TreasuryId == treasuryId);
+        Assert.Equal(400m, count.ExpectedCash);
+
+        await shifts.ReviewShiftAsync(actor, shift.Id);
+        Assert.Equal("posted", await connection.ExecuteScalarAsync<string>("""
+            SELECT e.status FROM journal_entries e
+            JOIN vouchers v ON v.journal_entry_id = e.id WHERE v.id = @id
+            """, new { id = execution.CollectionVoucherId }));
+        Assert.Equal(0, await connection.ExecuteScalarAsync<int>("""
+            SELECT COUNT(*) FROM journal_entries
+            WHERE shift_id = @shiftId AND status = 'draft'
+            """, new { shiftId = shift.Id }));
+    }
 }

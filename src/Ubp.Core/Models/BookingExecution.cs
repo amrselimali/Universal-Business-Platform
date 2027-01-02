@@ -85,6 +85,14 @@ public sealed class BookingExecutionInput
     public Guid? MissedShiftId { get; set; }
     /// <summary>سبب الإضافة الفائتة الإلزامي، يوثق في سجل الأنشطة (0381).</summary>
     public string? MissedReason { get; set; }
+    /// <summary>
+    /// تحصيل مع التنفيذ الفائت في نفس العملية: سند قبض مربوط بالشفت
+    /// المستهدف وقيده مسودة ترحّل مع اعتماد مراجعته. صفر = بلا تحصيل.
+    /// </summary>
+    public decimal CollectionAmount { get; set; }
+    public Guid? CollectionTreasuryId { get; set; }
+    /// <summary>طريقة الدفع؛ فارغة = الطريقة الافتراضية للخزينة.</summary>
+    public Guid? CollectionMethodId { get; set; }
 }
 
 public sealed class BookingExecutionResult
@@ -96,6 +104,10 @@ public sealed class BookingExecutionResult
     public decimal MeterUnits { get; set; }
     public decimal MeterValueAfter { get; set; }
     public decimal CostTotal { get; set; }
+    /// <summary>سند التحصيل مع التنفيذ الفائت إن وُجد.</summary>
+    public Guid? CollectionVoucherId { get; set; }
+    public string? CollectionVoucherNo { get; set; }
+    public decimal CollectionAmount { get; set; }
 }
 
 /// <summary>سطر جلسة منفذة لعرض حركات العميل — الهوية برقم العميل.</summary>

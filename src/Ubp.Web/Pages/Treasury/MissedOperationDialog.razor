@@ -68,6 +68,48 @@
                                  Min="0m" Format="N2" Variant="Variant.Outlined" />
                 <MudNumericField T="decimal" @bind-Value="_paid" Label="@T.T("pos.collected")"
                                  Min="0m" Format="N2" Variant="Variant.Outlined" />
+                <MudSelect T="string" @bind-Value="_operationType"
+                           Label="@T.T("treasury.missed_operation_type")"
+                           Variant="Variant.Outlined">
+                    <MudSelectItem T="string" Value="@ServiceOperationTypes.Normal">
+                        @T.T("treasury.missed_op_normal")
+                    </MudSelectItem>
+                    <MudSelectItem T="string" Value="@ServiceOperationTypes.Treatment">
+                        @T.T("treasury.missed_op_treatment")
+                    </MudSelectItem>
+                    <MudSelectItem T="string" Value="@ServiceOperationTypes.Gift">
+                        @T.T("treasury.missed_op_gift")
+                    </MudSelectItem>
+                </MudSelect>
+                @if (_operationType == ServiceOperationTypes.Treatment
+                     || _item?.RequiresDirectExecutor == true)
+                {
+                    <MudSelect T="Guid?" @bind-Value="_responsibleId" Clearable="true"
+                               Label="@T.T("execution.employee")" Variant="Variant.Outlined">
+                        @foreach (var employee in _employees)
+                        {
+                            <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">
+                                @employee.NameAr
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                }
+                <MudNumericField T="decimal" @bind-Value="_discountPercent"
+                                 Label="@T.T("settings.discount_percent")"
+                                 Min="0m" Max="100m" Format="N2" Variant="Variant.Outlined" />
+                <MudTextField @bind-Value="_description" Label="@T.T("sales.booking_notes")"
+                              Variant="Variant.Outlined" MaxLength="500" />
+                <MudDatePicker @bind-Date="_expiryDate" Label="@T.T("sales.offer_expiry")"
+                               Variant="Variant.Outlined" DateFormat="yyyy-MM-dd"
+                               Editable="true" />
+                <MudNumericField T="decimal" @bind-Value="_advanceUse"
+                                 Label="@T.T("pos.unallocated_advance_use_amount")"
+                                 Min="0m" Max="@_advanceBalance" Format="N2"
+                                 Variant="Variant.Outlined"
+                                 HelperText="@($"{T.T("pos.unallocated_advance_balance")}: {_advanceBalance:N2}")" />
+                <MudNumericField T="decimal" @bind-Value="_advanceExcess"
+                                 Label="@T.T("pos.unallocated_advance_excess")"
+                                 Min="0m" Format="N2" Variant="Variant.Outlined" />
             }
             @if (_kind == "execution")
             {
@@ -80,30 +122,84 @@
                         </MudSelectItem>
                     }
                 </MudSelect>
-                <MudSelect T="Guid?" @bind-Value="_executorId" Clearable="true"
+                <MudSelect T="Guid?" @bind-Value="_executorId"
+                           Clearable="@(_preview?.IsSelfie != true)"
+                           Disabled="@(_preview?.IsSelfie == true)"
                            Label="@T.T("sales.booking_doctor")" Variant="Variant.Outlined">
                     @foreach (var employee in _employees)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)employee.Id)">@employee.NameAr</MudSelectItem>
                     }
                 </MudSelect>
+                @if (_preview is not null && _employees.Count == 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="ubp-span-2">
+                        @T.T("execution.no_executor_in_branch")
+                    </MudAlert>
+                }
+                @if (_preview is not null)
+                {
+                    <MudTextField Value="@_preview.RemainingQty.ToString("N2")"
+                                  Label="@T.T("execution.remaining")"
+                                  Variant="Variant.Outlined" ReadOnly="true" />
+                }
                 <MudNumericField T="decimal" @bind-Value="_quantity" Label="@T.T("execution.quantity")"
-                                 Min="0m" Format="N2" Variant="Variant.Outlined" />
+                                 Min="0m" Max="@(_preview?.RemainingQty ?? 0m)"
+                                 Format="N2" Variant="Variant.Outlined" />
+                @if (_preview?.RemainingQty <= 0)
+                {
+                    <MudAlert Severity="Severity.Warning" Dense="true" Class="ubp-span-2">
+                        @T.T("execution.no_remaining")
+                    </MudAlert>
+                }
+                @if (_preview is not null && _preview.ItemType == "SERVICE"
+                     && !_preview.IsSelfie
+                     && !ItemExecutionModes.IsDirect(_preview.ExecutionMode)
+                     && _executorId is null)
+                {
+                    <MudAlert Severity="Severity.Error" Dense="true" Class="ubp-span-2">
+                        @T.T("validation.execution_employee_required")
+                    </MudAlert>
+                }
                 @if (_preview?.ItemIsMetered == true)
                 {
-                    <MudSelect T="Guid?" @bind-Value="_meterAssetId" Clearable="true"
-                               Label="@T.T("execution.meter_asset")" Variant="Variant.Outlined">
-                        @foreach (var asset in _preview.MeterAssets)
-                        {
-                            <MudSelectItem T="Guid?" Value="@((Guid?)asset.Id)">
-                                @asset.Code — @asset.NameAr
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
+                    @if (_preview.MeterAssets.Count == 0)
+                    {
+                        <MudAlert Severity="Severity.Error" Dense="true" Class="ubp-span-2">
+                            @T.T("execution.no_meter_assets")
+                        </MudAlert>
+                    }
+                    else
+                    {
+                        <MudSelect T="Guid?" @bind-Value="_meterAssetId" Clearable="true"
+                                   Required="true"
+                                   Label="@T.T("execution.meter_asset")" Variant="Variant.Outlined">
+                            @foreach (var asset in _preview.MeterAssets)
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)asset.Id)">
+                                    @asset.Code — @asset.NameAr (@asset.MeterType)
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
+                    }
                     <MudNumericField T="decimal" @bind-Value="_meterUnits"
                                      Label="@_preview.UnitsColumnLabel"
                                      Min="0m" Format="N2" Variant="Variant.Outlined" />
+                    @if (SelectedAsset is not null)
+                    {
+                        <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
+                            @T.T("execution.current_meter"):
+                            @SelectedAsset.CurrentMeterValue.ToString("N2")
+                            @SelectedAsset.MeterType
+                        </MudText>
+                    }
+                    <MudText Typo="Typo.caption" Class="ubp-muted ubp-span-2">
+                        @T.T("execution.meter_required")
+                    </MudText>
                 }
+                <MudNumericField T="decimal" @bind-Value="_collectAmount"
+                                 Label="@T.T("pos.collected_amount")"
+                                 Min="0m" Format="N2" Variant="Variant.Outlined" />
             }
             @if (_kind == "expense")
             {
@@ -133,16 +229,28 @@
                                      HelperText="@T.T("expenses.handover_commission_hint")" />
                 }
             }
-            @if (!(_kind == "expense" && _onCredit) && _kind != "execution"
-                 && !(_kind == "booking" && _paid <= 0))
+            @if (!(_kind == "expense" && _onCredit)
+                 && !(_kind == "booking" && _paid <= 0)
+                 && !(_kind == "execution" && _collectAmount <= 0))
             {
-                <MudSelect T="Guid" @bind-Value="_treasuryId" Label="@T.T("treasury.treasury")"
-                           Variant="Variant.Outlined">
+                <MudSelect T="Guid" Value="_treasuryId" Label="@T.T("treasury.treasury")"
+                           Variant="Variant.Outlined" ValueChanged="OnTreasuryChangedAsync">
                     @foreach (var treasury in _treasuries)
                     {
                         <MudSelectItem T="Guid" Value="@treasury.Id">@treasury.NameAr</MudSelectItem>
                     }
                 </MudSelect>
+                @if (_kind is "booking" or "execution")
+                {
+                    <MudSelect T="Guid" @bind-Value="_methodId"
+                               Label="@T.T("pos.payment_methods")"
+                               Variant="Variant.Outlined">
+                        @foreach (var method in _methods)
+                        {
+                            <MudSelectItem T="Guid" Value="@method.Id">@method.NameAr</MudSelectItem>
+                        }
+                    </MudSelect>
+                }
             }
             @if (_kind is not ("booking" or "execution"))
             {
@@ -182,6 +290,25 @@
                     @T.T("treasury.missed_execution_revenue"):
                     <b>@((_quantity * _preview.UnitPrice).ToString("N2"))</b>
                 </MudText>
+                @if (_collectAmount > 0)
+                {
+                    <MudText Typo="Typo.body2">
+                        @T.T("pos.collected_amount"):
+                        <b>@_collectAmount.ToString("N2")</b>
+                    </MudText>
+                }
+            </MudPaper>
+        }
+        @if (_kind == "booking" && _item is not null)
+        {
+            <MudPaper Outlined="true" Class="pa-3 mt-3">
+                <MudText Typo="Typo.subtitle2" Class="mb-2">
+                    @T.T("treasury.missed_preview")
+                </MudText>
+                <MudText Typo="Typo.body2">
+                    @T.T("accounting.total"): <b>@BookingTotal.ToString("N2")</b>
+                    — @T.T("pos.remaining"): <b>@BookingRemaining.ToString("N2")</b>
+                </MudText>
             </MudPaper>
         }
     </DialogContent>
@@ -201,11 +328,13 @@
     [Inject] private TreasuryService Treasury { get; set; } = default!;
     [Inject] private PosService Pos { get; set; } = default!;
     [Inject] private BookingExecutionService Executions { get; set; } = default!;
+    [Inject] private BookingCollectionService Collections { get; set; } = default!;
     [Inject] private ReservationService Reservations { get; set; } = default!;
     [Inject] private MasterDataService MasterData { get; set; } = default!;
     [Inject] private LookupService Lookup { get; set; } = default!;
     [Inject] private UserContext UserContext { get; set; } = default!;
     [Inject] private UiCulture T { get; set; } = default!;
+    [Inject] private IDisplayFormatter Fmt { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
     private string _kind = "expense";
@@ -238,10 +367,46 @@
     private Guid? _executorId;
     private Guid? _meterAssetId;
     private decimal _meterUnits;
+    private string _operationType = ServiceOperationTypes.Normal;
+    private Guid? _responsibleId;
+    private decimal _discountPercent;
+    private DateTime? _expiryDate;
+    private decimal _advanceBalance;
+    private decimal _advanceUse;
+    private decimal _advanceExcess;
+    private decimal _collectAmount;
+    private IReadOnlyList<TreasuryMethod> _methods = Array.Empty<TreasuryMethod>();
+    private Guid _methodId;
+
+    private ExecutionMeterAsset? SelectedAsset =>
+        _preview?.MeterAssets.FirstOrDefault(a => a.Id == _meterAssetId);
+
+    // إجمالي الحجز بنفس حساب سطر نقطة البيع: خصم ثم ضريبة، والهدية بلا قيمة.
+    private decimal BookingTotal
+    {
+        get
+        {
+            if (_item is null || _operationType == ServiceOperationTypes.Gift) return 0;
+            var price = _unitPrice > 0 ? _unitPrice : _item.DefaultPrice;
+            var gross = _quantity * price;
+            var discount = Math.Round(gross * _discountPercent / 100m, 2,
+                MidpointRounding.AwayFromZero);
+            var afterDiscount = Math.Round(gross - discount, 2,
+                MidpointRounding.AwayFromZero);
+            if (_item.PriceIncludesTax && _item.TaxRate > 0) return afterDiscount;
+            var tax = Math.Round(afterDiscount * _item.TaxRate / 100m, 2,
+                MidpointRounding.AwayFromZero);
+            return afterDiscount + tax;
+        }
+    }
+
+    private decimal BookingRemaining =>
+        Math.Max(BookingTotal - _paid - _advanceUse, 0);
 
     private ShiftCashCount? PreviewCount =>
-        _kind == "expense" && _onCredit || _kind == "execution"
-        || (_kind == "booking" && _paid <= 0) ? null
+        _kind == "expense" && _onCredit
+        || (_kind == "booking" && _paid <= 0)
+        || (_kind == "execution" && _collectAmount <= 0) ? null
         : Report?.CashCounts.FirstOrDefault(c => c.TreasuryId == _treasuryId);
 
     private bool FollowInShift =>
@@ -250,6 +415,7 @@
     private decimal PreviewDelta => _kind switch
     {
         "booking" => _paid,
+        "execution" => _collectAmount,
         "handover" => -(_amount + (FollowInShift ? _commission : 0)),
         _ => -_amount
     };
@@ -269,11 +435,29 @@
             _warehouseId = _warehouses.FirstOrDefault()?.Id ?? Guid.Empty;
             _employees = await MasterData.EmployeeOptionsForBranchesAsync(actor,
                 new[] { Shift.BranchId });
+            _expiryDate = Shift.OpenedAt.ToLocalTime().Date.AddMonths(6);
+            await LoadMethodsAsync();
         }
         catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
     }
 
     private void OnKindChanged(string kind) => _kind = kind;
+
+    private async Task LoadMethodsAsync()
+    {
+        if (_treasuryId == Guid.Empty) { _methods = Array.Empty<TreasuryMethod>(); return; }
+        var actor = await UserContext.RequireAsync();
+        _methods = await Treasury.ListMethodsAsync(actor, _treasuryId);
+        _methodId = _methods.OrderByDescending(m => m.Code == "DEFAULT")
+            .Select(m => m.Id).FirstOrDefault();
+    }
+
+    private async Task OnTreasuryChangedAsync(Guid treasuryId)
+    {
+        _treasuryId = treasuryId;
+        try { await LoadMethodsAsync(); }
+        catch (AppException ex) { Snackbar.Add(T.T(ex.Code), Severity.Error); }
+    }
 
     private void OnDeferredChanged(Guid? id)
     {
@@ -317,10 +501,22 @@
         _bookingLineId = null;
         _preview = null;
         _lines = Array.Empty<ReservationRow>();
-        if (customer is null || _kind != "execution") return;
+        _advanceBalance = 0;
+        _advanceUse = 0;
+        if (customer is null) return;
         try
         {
             var actor = await UserContext.RequireAsync();
+            if (_kind == "booking")
+            {
+                try
+                {
+                    _advanceBalance = await Collections.UnallocatedAdvanceBalanceAsync(
+                        actor, Shift.BranchId, customer.Id);
+                }
+                catch (Ubp.Core.Results.ForbiddenException) { _advanceBalance = 0; }
+                return;
+            }
             var page = await Reservations.ListAsync(actor,
                 new Ubp.Core.Paging.PageRequest(), customer.Id, onlyRemaining: true,
                 branchFilterIds: new[] { Shift.BranchId });
@@ -340,6 +536,13 @@
             _preview = await Executions.GetPreviewAsync(actor, lineId.Value);
             _quantity = _preview.RemainingQty;
             _executorId = _preview.IsSelfie ? _preview.SelfieDefaultEmployeeId : null;
+            if (_preview.IsSelfie && _preview.SelfieDefaultEmployeeId is { } selfieDoctor
+                && _employees.All(e => e.Id != selfieDoctor))
+                _employees = _employees.Append(new Employee
+                {
+                    Id = selfieDoctor,
+                    NameAr = _preview.SelfieDefaultEmployeeName ?? ""
+                }).ToList();
             _meterAssetId = _preview.ItemIsMetered && _preview.MeterAssets.Count == 1
                 ? _preview.MeterAssets[0].Id : null;
             _meterUnits = 0;
@@ -358,8 +561,22 @@
             || (_kind == "expense" && _accountId == Guid.Empty)
             || (_kind == "booking" && (_customer is null || _item is null
                 || _warehouseId == Guid.Empty || _quantity <= 0 || _paid < 0
-                || (_paid > 0 && _treasuryId == Guid.Empty)))
+                || _discountPercent is < 0 or > 100
+                || _advanceUse < 0 || _advanceUse > _advanceBalance
+                || _advanceExcess < 0
+                || ((_operationType == ServiceOperationTypes.Treatment
+                     || _item?.RequiresDirectExecutor == true)
+                    && _responsibleId is null)
+                || (_paid > 0 && (_treasuryId == Guid.Empty || _methodId == Guid.Empty))))
             || (_kind == "execution" && (_bookingLineId is null || _quantity <= 0
+                || _quantity > (_preview?.RemainingQty ?? 0)
+                || _collectAmount < 0
+                || (_collectAmount > 0
+                    && (_treasuryId == Guid.Empty || _methodId == Guid.Empty))
+                || (_preview is not null && _preview.ItemType == "SERVICE"
+                    && !_preview.IsSelfie
+                    && !ItemExecutionModes.IsDirect(_preview.ExecutionMode)
+                    && _executorId is null)
                 || (_preview?.ItemIsMetered == true
                     && (_meterAssetId is null || _meterUnits <= 0))))
             || (_kind is "payment" or "deferred" && _treasuryId == Guid.Empty)
@@ -417,20 +634,20 @@
                 case "booking":
                     var payments = new List<PosPaymentInput>();
                     if (_paid > 0)
-                    {
-                        var bookingMethods = await Treasury.ListMethodsAsync(actor, _treasuryId);
                         payments.Add(new PosPaymentInput
                         {
                             TreasuryId = _treasuryId, Amount = _paid,
-                            TreasuryMethodId = bookingMethods
-                                .OrderByDescending(m => m.Code == "DEFAULT")
-                                .Select(m => m.Id).FirstOrDefault()
+                            TreasuryMethodId = _methodId
                         });
-                    }
                     await Pos.CheckoutAsync(actor, new PosCheckoutInput
                     {
                         BranchId = Shift.BranchId, CustomerId = _customer!.Id,
                         WarehouseId = _warehouseId, DocDate = shiftDay,
+                        Notes = _description,
+                        ExpiresAt = _expiryDate is { } expiry
+                            ? Fmt.StartOfDay(expiry) : null,
+                        UnallocatedAdvanceAmount = _advanceExcess,
+                        UnallocatedAdvanceUseAmount = _advanceUse,
                         MissedShiftId = Shift.Id, MissedReason = _reason,
                         Lines =
                         {
@@ -438,7 +655,10 @@
                             {
                                 ItemId = _item!.Id, UnitId = _item.BaseUnitId,
                                 Quantity = _quantity, UnitPrice = _unitPrice,
-                                TaxId = _item.TaxId
+                                DiscountPercent = _discountPercent,
+                                TaxId = _item.TaxId,
+                                OperationType = _operationType,
+                                EmployeeId = _responsibleId
                             }
                         },
                         Payments = payments
@@ -452,6 +672,9 @@
                             ? _meterAssetId : null,
                         MeterUnits = _preview?.ItemIsMetered == true ? _meterUnits : 0,
                         EmployeeId = _executorId,
+                        CollectionAmount = _collectAmount,
+                        CollectionTreasuryId = _collectAmount > 0 ? _treasuryId : null,
+                        CollectionMethodId = _collectAmount > 0 ? _methodId : null,
                         MissedShiftId = Shift.Id, MissedReason = _reason
                     });
                     break;
