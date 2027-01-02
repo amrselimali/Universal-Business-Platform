@@ -691,6 +691,18 @@ a { color: inherit; text-decoration: none; }
 .ubp-shifts .ubp-cell-main { display: block; line-height: 1.2; }
 .ubp-shifts .ubp-cell-sub { display: block; font-size: .7rem; line-height: 1.15; color: var(--mud-palette-text-secondary); }
 
+/* جدول الحجوزات («حجز موعد») كالجداول الكثيفة على الديسكتوب (من 1280، فوق
+   نقطة تحول البطاقات): خلايا سطر واحد (nowrap) فالموعد والتاريخ والحالة ما
+   بينكسروش على أسطر، وحشو أقل وخط أصغر شوية، وتمرير أفقي داخل حاوية
+   الجدول بدل خروج عمود الإجراءات بره حافة البطاقة مقصوصًا. تحت 1280
+   البطاقات بأسماء الأعمدة كما هي. */
+@media (min-width: 1280px) {
+    .mud-table.ubp-bookings { font-size: .8rem; }
+    .mud-table.ubp-bookings .mud-table-cell { padding: 4px 5px; }
+    .mud-table.ubp-bookings tbody .mud-table-cell { white-space: nowrap; }
+    .ubp-bookings .mud-table-container { overflow-x: auto; }
+}
+
 /* سطر التواصل تحت اسم العميلة في شاشتي الحجوزات («حجز موعد») ومتابعة العملاء:
    رقم التليفون ورقم الواتساب في سطر فرعي واحد بخط أصغر (0.7rem) بلون ثانوي،
    سطر واحد بس (nowrap + ellipsis مع القيمة الكاملة في title) عشان ارتفاع الصف ميتأثرش. */
