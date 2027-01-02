@@ -68,6 +68,9 @@ public partial class Bookings
     private string BranchLabel(Guid id) =>
         _branches.FirstOrDefault(b => b.Id == id)?.NameAr ?? "—";
 
+    // عرض فلتر الحالة مترجمًا بدل draft/confirmed الخام.
+    private string StatusLabel(string status) => T.T("sales.status_" + StatusKey(status));
+
     private Task OnBranchesChanged(IEnumerable<Guid> values)
     {
         _branchIds = values.ToHashSet();

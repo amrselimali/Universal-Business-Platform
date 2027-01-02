@@ -10,6 +10,13 @@
     .ubp-user-name { display: none; }
     .ubp-company { max-width: 150px; }
     .ubp-span-2 { grid-column: span 1; }
+    /* حجز موعد على الصغير: سطر الإضافة عمودان بدل تسعة مفعوصة،
+       وسطح المكتب يفضل سطرًا واحدًا كما هو. */
+    .ubp-booking-add-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* اسم العمود جنب قيمته في صورة بطاقات الجدول. */
+    .ubp-bookings .mud-table-cell::before {
+        font-weight: 700; color: var(--ubp-muted);
+    }
     .ubp-appbar { padding-inline: 8px; gap: 6px; }
 }
 
@@ -22,4 +29,10 @@
     .ubp-page-header h1 { font-size: 1.25rem; }
     .ubp-perm-row { grid-template-columns: 36px 1fr 140px; }
     .ubp-perm-badges { grid-column: 1 / -1; }
+    /* الموبايل: عمود واحد، ومن/إلى نصفان في سطر، والسيلفي والإضافة سطر أخير. */
+    .ubp-booking-add-grid > * { grid-column: 1 / -1; }
+    .ubp-booking-add-grid > :nth-child(4),
+    .ubp-booking-add-grid > :nth-child(5),
+    .ubp-booking-add-grid > :nth-child(8),
+    .ubp-booking-add-grid > :nth-child(9) { grid-column: span 1; }
 }
