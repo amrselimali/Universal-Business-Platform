@@ -344,7 +344,15 @@ public sealed partial class TreasuryRepository
                             -- بالشفت (0380) يدخل حركته.
                             OR (v.voucher_type = 'payment'
                                 AND @until::timestamptz IS NOT NULL
-                                AND v.created_at > @until::timestamptz))))
+                                AND v.created_at > @until::timestamptz)
+                            -- تحصيل حجز فائت مربوط بالشفت (0381) يدخل حركته.
+                            OR (v.voucher_type = 'receipt'
+                                AND @until::timestamptz IS NOT NULL
+                                AND v.created_at > @until::timestamptz
+                                AND EXISTS (SELECT 1 FROM booking_payments bp
+                                            JOIN bookings mb ON mb.id = bp.booking_id
+                                            WHERE bp.voucher_id = v.id
+                                              AND mb.shift_id = @shiftId)))))
               AND (v.treasury_id = @treasuryId OR v.to_treasury_id = @treasuryId)
             """, new { treasuryId, branchId, shiftId, openedAt, until,
                 countExpenseDocuments }, tx, cancellationToken: ct));

@@ -91,7 +91,8 @@ public sealed partial class PosRepository
     /// <summary>قيد التكلفة: من حساب تكلفة المخزن (تصنيف الصنف) إلى حساب المخزن.</summary>
     private static async Task<Guid> PostCostAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid? categoryId, Guid branchId, DateTime docDate, string docNo,
-        decimal amount, Guid executionId, Guid userId, CancellationToken ct)
+        decimal amount, Guid executionId, Guid userId, CancellationToken ct,
+        Guid? missedShiftId = null)
     {
         var accounts = await connection.QuerySingleOrDefaultAsync<(Guid? Cogs, Guid? Inventory)>(
             new CommandDefinition("""
@@ -106,7 +107,7 @@ public sealed partial class PosRepository
             docNo, $"تكلفة تنفيذ مباشر {docNo}", new List<EntryLine>
             {
                 new(cogs, amount, 0), new(inventory, 0, amount)
-            }, userId, "execution", executionId, ct);
+            }, userId, "execution", executionId, ct, missedShiftId);
     }
 
     /// <summary>قيد الإيراد: مدين العميل بالإجمالي، دائن الإيراد بالصافي وضريبة المخرجات.</summary>
@@ -139,7 +140,8 @@ public sealed partial class PosRepository
 
         var description = await BuildPosDescriptionAsync(connection, tx, docNo, input, line, ct);
         var entryId = await PostEntryAsync(connection, tx, "sales", input.BranchId, input.DocDate.Date,
-            docNo, description, entries, userId, "execution", executionId, ct);
+            docNo, description, entries, userId, "execution", executionId, ct,
+            input.MissedShiftId);
 
         // جزاء علاج (البند 7 + 12.1): صف kind='treatment' في نفس معاملة القيد — الموظف من بند
         // التنفيذ فقط (EmployeeId = assigned_employee_id أو موظف البند)، والمبلغ = قيمة العلاج،

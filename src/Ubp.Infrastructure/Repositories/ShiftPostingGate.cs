@@ -46,6 +46,17 @@ internal static class ShiftPostingGate
         return true;
     }
 
+    /// <summary>
+    /// عملية فائتة (0381): يُلحق القيد المسودة بالشفت المستهدف صراحةً
+    /// بدل استنتاج الشفت المفتوح أولًا، فيرحّل مع اعتماد مراجعته.
+    /// </summary>
+    public static async Task DeferToShiftAsync(NpgsqlConnection connection,
+        NpgsqlTransaction? tx, Guid shiftId, Guid entryId, CancellationToken ct) =>
+        await connection.ExecuteAsync(new CommandDefinition("""
+            UPDATE journal_entries SET shift_id = @shiftId
+            WHERE id = @entryId AND status = 'draft'
+            """, new { shiftId, entryId }, tx, cancellationToken: ct));
+
     /// <summary>يرحّل كل قيود الشفت المسودة (بترتيب الإنشاء) — عند اعتماد المراجعة.</summary>
     public static async Task<int> PostDeferredAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, Guid shiftId, Guid userId, CancellationToken ct)

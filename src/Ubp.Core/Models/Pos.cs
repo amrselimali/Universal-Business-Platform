@@ -78,6 +78,10 @@ public sealed class PosCheckoutInput
     /// كطريقة سداد بلا حركة خزينة — 0360.
     /// </summary>
     public decimal UnallocatedAdvanceUseAmount { get; set; }
+    /// <summary>عملية فائتة: الشفت المغلق تحت المراجعة المستهدف صراحةً (0381).</summary>
+    public Guid? MissedShiftId { get; set; }
+    /// <summary>سبب الإضافة الفائتة الإلزامي، يوثق في سجل الأنشطة (0381).</summary>
+    public string? MissedReason { get; set; }
     public List<PosLineInput> Lines { get; set; } = new();
     public List<PosPaymentInput> Payments { get; set; } = new();
 }

@@ -16,15 +16,17 @@ public sealed class BookingExecutionService
     private readonly AuditService _audit;
     private readonly SeniorVisibilityGuard? _seniorGuard;
     private readonly BranchLinkGuard? _branchLinks;
+    private readonly ITreasuryRepository? _treasury;
 
     public BookingExecutionService(IBookingExecutionRepository executions,
         IBranchRepository branches,
         ISettingsService settings, PermissionService permissions, AuditService audit,
-        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null)
+        SeniorVisibilityGuard? seniorGuard = null, BranchLinkGuard? branchLinks = null,
+        ITreasuryRepository? treasury = null)
     {
         _executions = executions; _branches = branches; _settings = settings;
         _permissions = permissions; _audit = audit; _seniorGuard = seniorGuard;
-        _branchLinks = branchLinks;
+        _branchLinks = branchLinks; _treasury = treasury;
     }
 
     /// <summary>حارس الإدارة العليا (0326): اختيار موظف محجوب مباشرة يُرفض كأنه غير موجود.</summary>
@@ -56,6 +58,14 @@ public sealed class BookingExecutionService
         BookingExecutionInput input, CancellationToken ct = default)
     {
         await _permissions.RequireAsync(actor, ScreenCodes.Reservations, ActionCodes.Execute, ct: ct);
+        if (input.MissedShiftId is not null)
+        {
+            // عملية فائتة (0381): اعتماد المراجعة زائد التنفيذ، وسبب إلزامي.
+            await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.Approve, ct: ct);
+            if (string.IsNullOrWhiteSpace(input.MissedReason))
+                throw new ValidationAppException("validation.missed_reason_required");
+        }
         // المنفّذ المختار صراحة في الحوار فقط؛ مسؤول الحجز التاريخي لا يُعاد فحصه (0326).
         if (input.EmployeeId is { } executorId && executorId != Guid.Empty)
             await EnsureEmployeeVisibleAsync(actor, executorId, ct);
@@ -111,6 +121,10 @@ public sealed class BookingExecutionService
                 preview.ItemType, preview.ExecutionMode))
         {
             var today = BookingExecutionRules.TodayIn(settings.TimeZone, DateTimeOffset.UtcNow);
+            // تنفيذ فائت (0381): شرط الحجز المؤكد على يوم الشفت لا يوم التسجيل.
+            if (input.MissedShiftId is { } missedId && _treasury is not null
+                && await _treasury.GetShiftAsync(missedId, ct) is { } missedShift)
+                today = DateOnly.FromDateTime(missedShift.OpenedAt.ToLocalTime().Date);
             var hasConfirmed = await _executions.HasConfirmedBookingTodayAsync(
                 preview.CustomerId, preview.AssignedEmployeeId, today, ct);
             if (!hasConfirmed)
@@ -122,7 +136,13 @@ public sealed class BookingExecutionService
             var result = await _executions.ExecuteAsync(input, actor.UserId,
                 settings.AllowNegativeStock, ct);
             await _audit.WriteAsync(actor, "booking_executions", result.ExecutionId.ToString(),
-                "INSERT", null, result, ct);
+                "INSERT", null,
+                input.MissedShiftId is null ? result
+                    : new { result, missedShiftId = input.MissedShiftId,
+                            missedReason = input.MissedReason!.Trim() }, ct);
+            if (input.MissedShiftId is { } missedShiftId && _treasury is not null)
+                await _treasury.RefreshReviewEditSnapshotAsync(missedShiftId,
+                    $"إضافة عملية فائتة: {input.MissedReason!.Trim()}", actor.UserId, ct);
             return result;
         }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }

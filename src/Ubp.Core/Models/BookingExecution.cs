@@ -81,6 +81,10 @@ public sealed class BookingExecutionInput
     public string UnitsColumnLabel { get; set; } = "";
     /// <summary>الموظف المنفّذ المختار من نافذة تنفيذ الخدمة (منفّذ الجلسة) — 0088.</summary>
     public Guid? EmployeeId { get; set; }
+    /// <summary>عملية فائتة: الشفت المغلق تحت المراجعة المستهدف صراحةً (0381).</summary>
+    public Guid? MissedShiftId { get; set; }
+    /// <summary>سبب الإضافة الفائتة الإلزامي، يوثق في سجل الأنشطة (0381).</summary>
+    public string? MissedReason { get; set; }
 }
 
 public sealed class BookingExecutionResult

@@ -85,7 +85,8 @@ public sealed partial class TestDb
         AppointmentRepo, Permissions(), new AuditService(AuditRepo), Settings());
 
     public BookingExecutionService Executions() => new(
-        ExecutionRepo, BranchRepo, Settings(), Permissions(), new AuditService(AuditRepo));
+        ExecutionRepo, BranchRepo, Settings(), Permissions(), new AuditService(AuditRepo),
+        treasury: TreasuryRepo);
 
     public SalesInvoiceService SalesInvoices() => new(
         SalesRepo, CommercialRepo, Permissions(), new AuditService(AuditRepo));

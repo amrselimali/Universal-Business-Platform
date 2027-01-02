@@ -225,7 +225,7 @@ public sealed partial class PosRepository
             {
                 new EntryLine(await NeedAsync(connection, tx, PostingKeys.StockCogs, ct), cost, 0),
                 new EntryLine(await NeedAsync(connection, tx, PostingKeys.StockInventory, ct), 0, cost)
-            }, userId, "stock_document", stockDocId, ct);
+            }, userId, "stock_document", stockDocId, ct, input.MissedShiftId);
     }
 
     private static Task<string> NextNumberAsync(NpgsqlConnection connection, NpgsqlTransaction tx,
@@ -248,7 +248,7 @@ public sealed partial class PosRepository
     private static async Task<Guid> PostEntryAsync(NpgsqlConnection connection,
         NpgsqlTransaction tx, string journalType, Guid branchId, DateTime docDate, string docNo,
         string description, IReadOnlyList<EntryLine> gl, Guid userId, string sourceType,
-        Guid? sourceId, CancellationToken ct)
+        Guid? sourceId, CancellationToken ct, Guid? missedShiftId = null)
     {
         var debit = gl.Sum(x => x.Debit);
         var credit = gl.Sum(x => x.Credit);
@@ -286,6 +286,13 @@ public sealed partial class PosRepository
             }, tx, cancellationToken: ct));
         }
 
+        // عملية فائتة (0381): القيد مسودة مربوطة بالشفت المستهدف صراحةً.
+        if (missedShiftId is { } targetShiftId)
+        {
+            await ShiftPostingGate.DeferToShiftAsync(connection, tx, targetShiftId,
+                entryId, ct);
+            return entryId;
+        }
         // أثناء شفت مفتوح (أو مغلق بانتظار اعتماد المراجعة): يبقى القيد مسودة مرتبطة بالشفت — 0220.
         if (await ShiftPostingGate.TryDeferAsync(connection, tx, branchId, entryId, ct,
                 includeAwaitingReview: true))

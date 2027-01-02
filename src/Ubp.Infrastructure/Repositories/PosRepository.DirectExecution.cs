@@ -105,13 +105,14 @@ public sealed partial class PosRepository
 
         var journalEntryId = cost > 0
             ? await PostCostAsync(connection, tx, line.CategoryId, input.BranchId, input.DocDate,
-                docNo, cost, executionId, userId, ct)
+                docNo, cost, executionId, userId, ct, input.MissedShiftId)
             : (Guid?)null;
         var revenueEntryId = await PostRevenueAsync(connection, tx, input, line, docNo,
             executionLineId, userId, ct);
 
-        var shiftId = await ShiftPostingGate.DeferralShiftIdAsync(connection, tx,
-            input.BranchId, ct, includeAwaitingReview: true);
+        var shiftId = input.MissedShiftId
+            ?? await ShiftPostingGate.DeferralShiftIdAsync(connection, tx,
+                input.BranchId, ct, includeAwaitingReview: true);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO booking_executions
                 (id, branch_id, doc_no, execution_date, booking_id, status, execution_type,

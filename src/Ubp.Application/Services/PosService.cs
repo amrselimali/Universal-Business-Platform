@@ -39,6 +39,16 @@ public sealed class PosService
     public async Task<PosReceipt> CheckoutAsync(ActorContext actor, PosCheckoutInput input,
         CancellationToken ct = default)
     {
+        if (input.MissedShiftId is not null)
+        {
+            // عملية فائتة (0381): اعتماد المراجعة زائد إتمام البيع، وسبب
+            // إلزامي، ولا مسودة — القيود مسودة مربوطة بالشفت أصلًا.
+            await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.Approve, ct: ct);
+            if (string.IsNullOrWhiteSpace(input.MissedReason))
+                throw new ValidationAppException("validation.missed_reason_required");
+            input.DraftOnly = false;
+        }
         await _permissions.RequireAsync(actor, ScreenCodes.PosTerminal,
             input.DraftOnly ? ActionCodes.SaveDraft : ActionCodes.Checkout, ct: ct);
         if (input.UnallocatedAdvanceAmount > 0)
@@ -78,11 +88,16 @@ public sealed class PosService
                 receipt.BookingNo, receipt.ExpiresAt, receipt.Total, receipt.Paid,
                 receipt.UnallocatedAdvanceAmount, receipt.UnallocatedAdvanceUseAmount,
                 receipt.Executed,
-                Vouchers = receipt.Vouchers.Select(v => v.VoucherNo).ToArray()
+                Vouchers = receipt.Vouchers.Select(v => v.VoucherNo).ToArray(),
+                missedShiftId = input.MissedShiftId,
+                missedReason = input.MissedReason?.Trim()
             }, ct);
+        if (input.MissedShiftId is { } missedShiftId)
+            await _treasury.RefreshReviewEditSnapshotAsync(missedShiftId,
+                $"إضافة عملية فائتة: {input.MissedReason!.Trim()}", actor.UserId, ct);
 
-        // إشعار العميل بالإيصال (واتساب) عند وجود مبلغ محصّل.
-        if (receipt.Paid > 0)
+        // إشعار العميل بالإيصال (واتساب) عند وجود مبلغ محصّل — لا للفائتة.
+        if (receipt.Paid > 0 && input.MissedShiftId is null)
             await _notifier.NotifyAsync(input.BranchId, input.CustomerId, receipt.BookingNo ?? "",
                 receipt.Total + receipt.FeeTotal, receipt.Paid,
                 Math.Max(receipt.Total + receipt.FeeTotal - receipt.Paid, 0), ct);

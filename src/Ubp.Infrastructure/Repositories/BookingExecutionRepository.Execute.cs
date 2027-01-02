@@ -124,15 +124,27 @@ public sealed partial class BookingExecutionRepository
             throw new ValidationAppException("validation.item_not_metered");
         }
 
+        // عملية فائتة (0381): الشفت المستهدف مغلق تحت المراجعة من نفس
+        // فرع الحجز، وتاريخ التنفيذ يوم الشفت لا يوم التسجيل.
+        var executionDate = DateTime.UtcNow.Date;
+        Guid? shiftId;
+        if (input.MissedShiftId is { } missedShiftId)
+        {
+            executionDate = await ShiftLockGuard.EnsureMissedShiftAsync(
+                connection, tx, missedShiftId, line.BranchId, ct);
+            shiftId = missedShiftId;
+        }
+        else
+            shiftId = await ShiftPostingGate.DeferralShiftIdAsync(connection, tx,
+                line.BranchId, ct, includeAwaitingReview: true);
+
         var executionId = Guid.CreateVersion7();
         var executionLineId = Guid.CreateVersion7();
         var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""
             SELECT next_document_number('EXECUTION'::varchar, @branchId::uuid, @date::date,
                                         'EX'::varchar, 6::smallint)
-            """, new { branchId = line.BranchId, date = DateTime.UtcNow.Date }, tx,
+            """, new { branchId = line.BranchId, date = executionDate }, tx,
             cancellationToken: ct));
-        var shiftId = await ShiftPostingGate.DeferralShiftIdAsync(connection, tx,
-            line.BranchId, ct, includeAwaitingReview: true);
 
         // دورة التنفيذ أصبحت مسودة كاملة (مخزون + عدّاد + إيراد/تكلفة) وتُرحَّل مع الشفت.
         // القيم تُحفظ بنسبة الكمية المنفذة حتى لا تتأثر بتعديل بند الحجز لاحقًا.
@@ -149,7 +161,7 @@ public sealed partial class BookingExecutionRepository
                     @shiftId, @notes, @userId)
             """, new
         {
-            id = executionId, line.BranchId, docNo, date = DateTime.UtcNow.Date,
+            id = executionId, line.BranchId, docNo, date = executionDate,
             bookingId = line.BookingId, shiftId,
             notes = "تنفيذ من شاشة الحجوزات", userId
         }, tx, cancellationToken: ct));

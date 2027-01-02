@@ -100,6 +100,12 @@ public sealed partial class PosRepository : IPosRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
+        // عملية فائتة (0381): الشفت المستهدف مغلق تحت المراجعة من نفس
+        // الفرع، وتاريخ الحجز والتحصيل يوم الشفت لا يوم التسجيل.
+        if (input.MissedShiftId is { } missedShiftId)
+            input.DocDate = await ShiftLockGuard.EnsureMissedShiftAsync(
+                connection, tx, missedShiftId, input.BranchId, ct);
+
         var items = await LoadItemInfoAsync(connection, tx, input, ct);
         var rates = await LoadTaxRatesAsync(connection, tx, input, items, ct);
         var lines = BuildLines(input, rates, items);
@@ -115,12 +121,13 @@ public sealed partial class PosRepository : IPosRepository
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO bookings (id, branch_id, doc_no, booking_date, status, customer_id, source,
                 due_date, starts_at, ends_at, assigned_employee_id, expires_at, total_amount,
-                notes, created_by)
+                notes, created_by, shift_id)
             VALUES (@bookingId, @BranchId, @bookingNo, @docDate, 'confirmed', @CustomerId, 'pos',
-                    @docDate, NULL, NULL, NULL, @expiresAt, @total, @Notes, @userId)
+                    @docDate, NULL, NULL, NULL, @expiresAt, @total, @Notes, @userId,
+                    @MissedShiftId)
             """, new { bookingId, input.BranchId, bookingNo, docDate = input.DocDate.Date,
                 input.CustomerId, total, expiresAt, input.Notes,
-                userId }, tx, cancellationToken: ct));
+                userId, input.MissedShiftId }, tx, cancellationToken: ct));
 
         foreach (var line in lines)
         {
@@ -189,11 +196,11 @@ public sealed partial class PosRepository : IPosRepository
                 VALUES (@voucherId, @BranchId, @docDate, @voucherNo, 'draft', 'receipt', 'C',
                         @CustomerId, (SELECT name_ar FROM customers WHERE id = @CustomerId),
                         @TreasuryId, @amount, @groupFee, @groupProviderFee,
-                        (SELECT id FROM cashier_shifts
-                         WHERE branch_id = @BranchId AND status = 'open' LIMIT 1), @userId)
+                        COALESCE(@MissedShiftId, (SELECT id FROM cashier_shifts
+                         WHERE branch_id = @BranchId AND status = 'open' LIMIT 1)), @userId)
                 """, new { voucherId, input.BranchId, docDate = input.DocDate.Date,
                     input.CustomerId, treasuryId = group.Key, amount, groupFee, groupProviderFee,
-                    voucherNo, userId }, tx,
+                    voucherNo, userId, input.MissedShiftId }, tx,
                 cancellationToken: ct));
 
             var gl = new List<EntryLine>();
@@ -228,7 +235,7 @@ public sealed partial class PosRepository : IPosRepository
                 var entryId = await PostEntryAsync(connection, tx,
                     treasuryType == TreasuryTypes.Cash ? "cash" : "bank", input.BranchId,
                     input.DocDate, voucherNo, $"تحصيل POS {voucherNo}", gl, userId, "voucher",
-                    voucherId, ct);
+                    voucherId, ct, input.MissedShiftId);
 
                 await connection.ExecuteAsync(new CommandDefinition("""
                     UPDATE vouchers SET status = 'posted', doc_no = @voucherNo, posted_at = now(),
