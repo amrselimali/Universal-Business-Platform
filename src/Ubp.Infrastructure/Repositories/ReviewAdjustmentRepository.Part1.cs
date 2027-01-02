@@ -76,14 +76,21 @@ public sealed partial class ReviewAdjustmentRepository
         if (lineId is null) return null;
         var line = await connection.QuerySingleOrDefaultAsync<(Guid ExpenseId, Guid BranchId,
             string? DocNo, Guid AccountId, decimal Quantity, decimal UnitPrice, decimal Amount,
-            Guid? TreasuryId, Guid? SupplierId)>(new CommandDefinition("""
+            Guid? TreasuryId, Guid? SupplierId, string Status)>(new CommandDefinition("""
             SELECT o.id AS ExpenseId, o.branch_id AS BranchId, o.doc_no AS DocNo,
+                   o.status AS Status,
                    l.account_id AS AccountId, l.quantity AS Quantity, l.unit_price AS UnitPrice,
                    l.amount AS Amount, o.treasury_id AS TreasuryId, o.supplier_id AS SupplierId
             FROM operating_expense_lines l JOIN operating_expenses o ON o.id = l.expense_id
             WHERE l.id = @id FOR UPDATE OF l
             """, new { id = lineId }, tx, cancellationToken: ct));
         if (line.ExpenseId == Guid.Empty) return null;
+        if (line.Status == "DRAFT" && await connection.ExecuteScalarAsync<bool>(
+                new CommandDefinition("""
+                    SELECT EXISTS (SELECT 1 FROM operating_expense_payments
+                                   WHERE expense_id = @id AND status = 'posted')
+                    """, new { id = line.ExpenseId }, tx, cancellationToken: ct)))
+            throw new ValidationAppException("validation.deferred_draft_paid_locked");
 
         if (field == ReviewAdjustmentRules.Description)
         {

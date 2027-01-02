@@ -272,6 +272,13 @@ public sealed partial class ShiftEditRepository
         var isPosted = doc.Status == "POSTED";
         if (doc.Status is not ("DRAFT" or "POSTED"))
             throw new ValidationAppException("validation.shift_edit_locked");
+        // مسودة سُدد منها آجلاً مقفولة عن تعديل الشفت كتعديل الشاشة.
+        if (!isPosted && await connection.ExecuteScalarAsync<bool>(
+                new CommandDefinition("""
+                    SELECT EXISTS (SELECT 1 FROM operating_expense_payments
+                                   WHERE expense_id = @id AND status = 'posted')
+                    """, new { id = input.DocId }, tx, cancellationToken: ct)))
+            throw new ValidationAppException("validation.deferred_draft_paid_locked");
 
         var newTreasuryId = doc.TreasuryId;
         if (input.Field == "treasury")

@@ -228,6 +228,10 @@ public sealed partial class OperatingExpenseService
             throw new ValidationAppException("validation.missed_operation_locked");
         if (existing.EmployeeAdvanceId is not null)
             throw new ValidationAppException("validation.employee_deduction_linked");
+        // مسودة سُدد منها آجلاً مقفولة عن التعديل: تغيير خزينة أو إجمالي
+        // أو مورد أو فرع بعد سداد جزئي يولّد سداداً مزدوجاً عند ترحيلها.
+        if (existing.PaidAmount > 0)
+            throw new ValidationAppException("validation.deferred_draft_paid_locked");
 
         // مسودة زر مصروف مخصص تُعدَّل من حوار إضافة مصروف الذي لا يرسل
         // حساب الزر ولا الملاحظات: يبقيان كما هما، ولا يعود الحساب إلى
@@ -300,6 +304,8 @@ public sealed partial class OperatingExpenseService
             throw new ValidationAppException("validation.missed_operation_locked");
         if (existing.EmployeeAdvanceId is not null)
             throw new ValidationAppException("validation.employee_deduction_linked");
+        if (existing.PaidAmount > 0)
+            throw new ValidationAppException("validation.deferred_draft_paid_locked");
 
         if (!await _expenses.DeleteAsync(id, ct)) throw new NotFoundAppException();
         await _audit.WriteAsync(actor, "operating_expenses", id.ToString(), "DELETE", existing,

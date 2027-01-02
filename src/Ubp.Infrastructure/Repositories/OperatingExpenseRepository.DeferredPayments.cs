@@ -6,8 +6,9 @@ using Ubp.Core.Results;
 namespace Ubp.Infrastructure.Repositories;
 
 /// <summary>
-/// سداد المصروفات التشغيلية الآجلة على المورد (0340): المصروف المرحّل بلا
-/// خزينة مستحقه قيمته ناقص سداداته اللاحقة. السداد سند صرف مرحّل وقيد
+/// سداد المصروفات التشغيلية الآجلة على المورد (0340): المصروف بلا خزينة
+/// — مسودة كان أو مرحّلاً، بلا اشتراط ترحيل — مستحقه قيمته ناقص سداداته
+/// اللاحقة، والسداد لا يرحّل المستند ولا يدخل مخزونه. السداد سند صرف مرحّل وقيد
 /// مدين ذمم الموردين/دائن الخزينة أو الوسيط، مرتبط بالمصروف نفسه
 /// وبالشفت المفتوح، دون تغيير قيمة المصروف أو قيده الأصلي.
 /// </summary>
@@ -15,7 +16,7 @@ public sealed partial class OperatingExpenseRepository
 {
     private const string DeferredColumns = """
         e.id AS Id, e.branch_id AS BranchId, b.name_ar AS BranchName,
-        e.doc_no AS DocNo, e.doc_date AS DocDate, e.supplier_id AS SupplierId,
+        e.doc_no AS DocNo, e.status AS Status, e.doc_date AS DocDate, e.supplier_id AS SupplierId,
         s.name_ar AS SupplierName,
         NULLIF(TRIM(COALESCE(
             (SELECT string_agg(NULLIF(TRIM(l.description), ''), ' — '
@@ -40,7 +41,7 @@ public sealed partial class OperatingExpenseRepository
         LEFT JOIN LATERAL (
             SELECT SUM(p.amount) AS paid FROM operating_expense_payments p
             WHERE p.expense_id = e.id AND p.status = 'posted') pay ON true
-        WHERE e.status = 'POSTED' AND e.treasury_id IS NULL
+        WHERE e.treasury_id IS NULL
           AND e.total_amount - COALESCE(pay.paid, 0) > 0
         """;
 
@@ -88,7 +89,7 @@ public sealed partial class OperatingExpenseRepository
                 LEFT JOIN LATERAL (
                     SELECT SUM(p.amount) AS paid FROM operating_expense_payments p
                     WHERE p.expense_id = e.id AND p.status = 'posted') pay ON true
-                WHERE e.id = @id AND e.status = 'POSTED' AND e.treasury_id IS NULL
+                WHERE e.id = @id AND e.treasury_id IS NULL
                 """, new { id }, cancellationToken: ct));
         if (option is null) return null;
         option.Payments = await LoadPaymentsAsync(connection, null, id, ct);
@@ -140,7 +141,7 @@ public sealed partial class OperatingExpenseRepository
                 FROM operating_expenses WHERE id = @id FOR UPDATE
                 """, new { id = input.ExpenseId }, tx, cancellationToken: ct))
             ?? throw new NotFoundAppException();
-        if (head.Status != OperatingExpenseStatuses.Posted || head.TreasuryId is not null)
+        if (head.TreasuryId is not null)
             throw new ValidationAppException("validation.deferred_payment_not_deferred");
 
         var paid = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
@@ -205,8 +206,12 @@ public sealed partial class OperatingExpenseRepository
         var shiftId = input.MissedShiftId
                       ?? await ShiftPostingGate.DeferralShiftIdAsync(connection, tx,
                           head.BranchId, ct);
+        // المسودة بلا رقم مستند بعد: بديله تاريخها ووسمها في ملاحظة السند.
         var notes = string.IsNullOrWhiteSpace(input.Notes)
-            ? $"سداد مصروف آجل {docNo}" : input.Notes.Trim();
+            ? string.IsNullOrWhiteSpace(docNo)
+                ? $"سداد مصروف آجل — مسودة {head.DocDate:yyyy-MM-dd}"
+                : $"سداد مصروف آجل {docNo}"
+            : input.Notes.Trim();
 
         var voucherId = Guid.CreateVersion7();
         var voucherNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition("""

@@ -786,9 +786,11 @@ public partial class OperatingExpenses
 
     /// <summary>تسمية خيار الآجل في القائمة: المستند وفرعه والمورد
     /// والصنف والمستحق، والقائمة من الفروع المختارة (0342).</summary>
-    private static string DeferredLabel(DeferredExpenseOption? option) =>
+    private string DeferredLabel(DeferredExpenseOption? option) =>
         option is null ? ""
-        : $"{option.DocNo} — {option.BranchName} — {option.SupplierName}"
+        : $"{(option.IsDraft
+                ? $"{T.T("accounting.status_draft")} {option.DocDate:yyyy-MM-dd}"
+                : option.DocNo)} — {option.BranchName} — {option.SupplierName}"
           + (string.IsNullOrWhiteSpace(option.ItemName)
               ? "" : $" — {option.ItemName}")
           + $" — {option.DueAmount:N2}";

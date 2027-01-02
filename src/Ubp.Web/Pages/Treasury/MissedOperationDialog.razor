@@ -22,7 +22,7 @@
                     @foreach (var option in _deferred)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)option.Id)">
-                            @option.DocNo — @option.SupplierName — @option.DueAmount.ToString("N2")
+                            @(option.IsDraft ? $"{T.T("accounting.status_draft")} {option.DocDate:yyyy-MM-dd}" : option.DocNo) — @option.SupplierName — @option.DueAmount.ToString("N2")
                         </MudSelectItem>
                     }
                 </MudSelect>

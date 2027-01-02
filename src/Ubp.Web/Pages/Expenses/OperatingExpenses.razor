@@ -918,13 +918,13 @@ else
                     {
                         <span>@context.Expense.TreasuryName</span>
                     }
-                    else if (!context.Expense!.IsDraft && context.Expense.DueAmount == 0)
+                    else if (context.Expense!.DueAmount == 0)
                     {
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Success">
                             @T.T("expenses.deferred_paid_full")
                         </MudChip>
                     }
-                    else if (!context.Expense!.IsDraft && context.Expense.PaidAmount > 0)
+                    else if (context.Expense!.PaidAmount > 0)
                     {
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Warning">
                             @T.T("expenses.deferred_paid_partial") — @T.T("expenses.deferred_due"): @context.Expense.DueAmount.ToString("N2")

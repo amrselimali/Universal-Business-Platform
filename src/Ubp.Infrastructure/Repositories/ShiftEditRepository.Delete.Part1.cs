@@ -54,6 +54,11 @@ public sealed partial class ShiftEditRepository
         if (doc is null) throw new NotFoundAppException();
         if (doc.Status != "DRAFT")
             throw new ValidationAppException("validation.shift_delete_not_draft");
+        if (await connection.ExecuteScalarAsync<bool>(new CommandDefinition("""
+                SELECT EXISTS (SELECT 1 FROM operating_expense_payments
+                               WHERE expense_id = @id AND status = 'posted')
+                """, new { id = input.DocId }, tx, cancellationToken: ct)))
+            throw new ValidationAppException("validation.deferred_draft_paid_locked");
 
         var belongs = await connection.ExecuteScalarAsync<int>(new CommandDefinition("""
             SELECT count(*)::int FROM operating_expense_lines

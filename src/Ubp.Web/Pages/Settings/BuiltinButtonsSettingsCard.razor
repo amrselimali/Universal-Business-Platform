@@ -177,7 +177,7 @@
         "warehouse" => _warehouses.Select(w => new GuidOption(w.Id, w.NameAr)),
         "cost_center" => _costCenters.Select(c => new GuidOption(c.Id, c.NameAr)),
         "deferred_expense" => _deferred.Select(d => new GuidOption(d.Id,
-            $"{d.DocNo} — {d.SupplierName} — {d.DueAmount:N2}")),
+            $"{(d.IsDraft ? $"{T.T("accounting.status_draft")} {d.DocDate:yyyy-MM-dd}" : d.DocNo)} — {d.SupplierName} — {d.DueAmount:N2}")),
         _ => _accounts.Select(a => new GuidOption(a.Id, $"{a.Code} — {a.NameAr}"))
     };
 

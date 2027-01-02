@@ -106,8 +106,8 @@ public sealed class OperatingExpense
     public bool IsPaid => TreasuryId is not null;
     /// <summary>المسدد لاحقاً من سدادات المصروف الآجل (0340).</summary>
     public decimal PaidAmount { get; set; }
-    /// <summary>المستحق من مصروف آجل مرحّل بعد سداداته اللاحقة.</summary>
-    public decimal DueAmount => TreasuryId is null && !IsDraft
+    /// <summary>المستحق من مصروف آجل بعد سداداته اللاحقة، مسودة كان أو مرحّلاً.</summary>
+    public decimal DueAmount => TreasuryId is null
         ? Math.Max(0, Math.Round(TotalAmount - PaidAmount, 2,
             MidpointRounding.AwayFromZero))
         : 0;
@@ -124,6 +124,9 @@ public sealed class DeferredExpenseOption
     public Guid BranchId { get; set; }
     public string? BranchName { get; set; }
     public string? DocNo { get; set; }
+    /// <summary>حالة المستند: مسودة بلا رقم بعد أو مرحّل، وكلاهما قابل للسداد.</summary>
+    public string Status { get; set; } = OperatingExpenseStatuses.Posted;
+    public bool IsDraft => Status == OperatingExpenseStatuses.Draft;
     public DateTime DocDate { get; set; }
     public Guid SupplierId { get; set; }
     public string SupplierName { get; set; } = "";

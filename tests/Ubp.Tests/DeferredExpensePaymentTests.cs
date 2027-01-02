@@ -375,4 +375,165 @@ public sealed class DeferredExpensePaymentTests : IClassFixture<TestDb>
         var count = report.CashCounts.Single(c => c.TreasuryId == treasuryId);
         Assert.Equal(800m, count.ExpectedCash);
     }
+
+    /// <summary>
+    /// إلغاء اشتراط الترحيل: الاستلام الآجل المسودة يظهر ويُسدد جزئياً
+    /// وكلياً ويبقى مسودة بلا مخزون، ويُقفل عن التعديل والحذف بعد أول
+    /// سداد، واعتماد شفت نافذته يرحّله مرة واحدة بلا سند صرف ثانٍ.
+    /// </summary>
+    [Fact]
+    public async Task Draft_deferred_receipts_pay_without_posting()
+    {
+        var actor = await _db.AdminActorAsync();
+        var chart = await _db.SeedAccountingAsync();
+        var branch = await _db.CreateBranchAsync("DP-B-4", "فرع استلام مسودة");
+        var supplier = await _db.PartnerRepo.CreateAsync(PartnerKind.Supplier,
+            new PartnerInput { Code = "DP-S-4", NameAr = "مورد نقدى" });
+        var treasuryId = await _db.CreateTreasuryAsync(actor.UserId, branch,
+            "DP-T-4", chart["1101"].Id);
+        await _db.PostBalancedEntryAsync(branch, DateTime.Today, chart["1101"].Id,
+            chart["4100"].Id, 30000);
+        await _db.AccountingSettings().SetDefaultAsync(actor,
+            PostingKeys.OperatingExpense, chart["5300"].Id);
+        await _db.AccountingSettings().SetDefaultAsync(actor,
+            PostingKeys.SupplierPayable, chart["2100"].Id);
+        var item = await _db.CreateItemAsync("DP-IT-4", "فيلر");
+        var warehouse = await _db.CreateWarehouseAsync("DP-W-4", "مخزن مسودة",
+            branch);
+
+        async Task<OperatingExpense> ReceiptAsync(decimal amount, decimal qty,
+            bool withItem = false) =>
+            await _db.OperatingExpenses().CreateAsync(actor,
+                new OperatingExpenseInput
+                {
+                    BranchId = branch, DocDate = DateTime.Today,
+                    SupplierId = supplier.Id,
+                    Lines =
+                    {
+                        new OperatingExpenseLineInput
+                        {
+                            Description = "استلام بدون سداد", Quantity = qty,
+                            UnitPrice = amount / qty,
+                            ItemId = withItem ? item.Id : null,
+                            UnitId = withItem ? item.BaseUnitId : null,
+                            WarehouseId = withItem ? warehouse : null
+                        }
+                    }
+                });
+
+        // حالة المستر: ثلاثة استلامات مسودة آجلة تظهر كلها بمستحقها.
+        var filler = await ReceiptAsync(4200, 1, withItem: true);
+        var booster2 = await ReceiptAsync(5800, 2);
+        var booster1 = await ReceiptAsync(4000, 1);
+        var listed = await _db.OperatingExpenses().ListDeferredAsync(actor, null);
+        foreach (var (doc, due) in new[] { (filler, 4200m), (booster2, 5800m),
+                                           (booster1, 4000m) })
+        {
+            var option = Assert.Single(listed, x => x.Id == doc.Id);
+            Assert.True(option.IsDraft);
+            Assert.Equal(due, option.DueAmount);
+        }
+
+        // سداد جزئي بلا شفت مفتوح: المستند يبقى مسودة والمخزون لا يدخل.
+        var partial = await _db.OperatingExpenses().PayDeferredAsync(actor,
+            new OperatingExpensePaymentInput
+            {
+                ExpenseId = filler.Id, TreasuryId = treasuryId, Amount = 2000,
+                DocDate = DateTime.Today
+            });
+        Assert.Contains("مسودة", partial.Notes);
+        var afterPartial = await _db.OperatingExpenses().GetAsync(actor, filler.Id);
+        Assert.True(afterPartial.IsDraft);
+        Assert.Equal(2000m, afterPartial.PaidAmount);
+        Assert.Equal(2200m, afterPartial.DueAmount);
+        await using (var connection = await _db.Factory.OpenAsync())
+            Assert.Equal(0m, await connection.ExecuteScalarAsync<decimal>("""
+                SELECT COALESCE((SELECT on_hand FROM stock_balances
+                                 WHERE item_id = @item AND warehouse_id = @wh), 0)
+                """, new { item = item.Id, wh = warehouse }));
+
+        // فوق المتبقي مرفوض، والتعديل والحذف مقفولان بعد أول سداد.
+        var exceeds = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.OperatingExpenses().PayDeferredAsync(actor,
+                new OperatingExpensePaymentInput
+                {
+                    ExpenseId = filler.Id, TreasuryId = treasuryId, Amount = 2201,
+                    DocDate = DateTime.Today
+                }));
+        Assert.Equal("validation.deferred_payment_exceeds_due", exceeds.Code);
+        var edit = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.OperatingExpenses().UpdateAsync(actor, filler.Id,
+                new OperatingExpenseInput
+                {
+                    BranchId = branch, DocDate = DateTime.Today,
+                    SupplierId = supplier.Id, TreasuryId = treasuryId,
+                    Lines =
+                    {
+                        new OperatingExpenseLineInput
+                        { Description = "تعديل", Quantity = 1, UnitPrice = 4200 }
+                    }
+                }));
+        Assert.Equal("validation.deferred_draft_paid_locked", edit.Code);
+        var delete = await Assert.ThrowsAsync<ValidationAppException>(() =>
+            _db.OperatingExpenses().DeleteAsync(actor, filler.Id));
+        Assert.Equal("validation.deferred_draft_paid_locked", delete.Code);
+
+        // إكمال الثلاثة: تخرج من القائمة وتبقى مسودة.
+        foreach (var (doc, amount) in new[] { (filler, 2200m), (booster2, 5800m),
+                                              (booster1, 4000m) })
+            await _db.OperatingExpenses().PayDeferredAsync(actor,
+                new OperatingExpensePaymentInput
+                {
+                    ExpenseId = doc.Id, TreasuryId = treasuryId, Amount = amount,
+                    DocDate = DateTime.Today
+                });
+        listed = await _db.OperatingExpenses().ListDeferredAsync(actor, null);
+        Assert.DoesNotContain(listed, x =>
+            x.Id == filler.Id || x.Id == booster2.Id || x.Id == booster1.Id);
+        Assert.True((await _db.OperatingExpenses().GetAsync(actor, booster2.Id))
+            .IsDraft);
+
+        // اعتماد شفت نافذة استلام مسدد جزئياً: يرحّله مرة واحدة بلا سند
+        // صرف ثانٍ، وصافي ذمم المورد هو المتبقي.
+        // عدّ إغلاق أول يرسّخ متاح الخزينة لشفت الاعتماد التالي.
+        var firstShift = await _db.TreasuryService().OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        await _db.TreasuryService().CloseShiftAsync(actor, firstShift.Id,
+            new List<ShiftCashCountInput>
+            { new() { TreasuryId = treasuryId, CountedCash = 16000 } });
+        var shift = await _db.TreasuryService().OpenShiftAsync(actor,
+            new ShiftInput { NormalShift = true, BranchId = branch });
+        var inShift = await ReceiptAsync(1000, 1);
+        await _db.OperatingExpenses().PayDeferredAsync(actor,
+            new OperatingExpensePaymentInput
+            {
+                ExpenseId = inShift.Id, TreasuryId = treasuryId, Amount = 400,
+                DocDate = DateTime.Today
+            });
+        await _db.TreasuryService().CloseShiftAsync(actor, shift.Id);
+        await _db.TreasuryService().ReviewShiftAsync(actor, shift.Id);
+        var posted = await _db.OperatingExpenses().GetAsync(actor, inShift.Id);
+        Assert.False(posted.IsDraft);
+        Assert.Equal(600m, posted.DueAmount);
+        await using (var connection = await _db.Factory.OpenAsync())
+        {
+            Assert.Equal(1, await connection.ExecuteScalarAsync<int>("""
+                SELECT count(*)::int FROM operating_expense_payments
+                WHERE expense_id = @id
+                """, new { id = inShift.Id }));
+            Assert.Equal(600m, await connection.ExecuteScalarAsync<decimal>("""
+                SELECT COALESCE(SUM(l.credit - l.debit), 0)
+                FROM journal_entry_lines l
+                JOIN journal_entries e ON e.id = l.entry_id
+                WHERE l.account_id = @payable AND l.supplier_id = @supplier
+                  AND e.status = 'posted'
+                  AND e.id IN (SELECT journal_entry_id FROM operating_expenses
+                               WHERE id = @id
+                               UNION SELECT journal_entry_id
+                               FROM operating_expense_payments
+                               WHERE expense_id = @id)
+                """, new { payable = chart["2100"].Id, supplier = supplier.Id,
+                           id = inShift.Id }));
+        }
+    }
 }
