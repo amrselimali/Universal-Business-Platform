@@ -22,12 +22,16 @@
 .ubp-span-2 { grid-column: span 2; }
 /* إضافة حجز الموعد: كل الخلايا وزر الإضافة في سطر واحد بلا لفّ. */
 .ubp-booking-add-grid {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.7fr) minmax(0, 1.15fr)
-        minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.3fr) minmax(0, 1.2fr) auto auto;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.45fr) minmax(0, 1.15fr)
+        minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.2fr) auto auto;
     gap: 10px; align-items: center;
 }
 .ubp-booking-add-grid > * { min-width: 0; }
 .ubp-booking-add-grid .mud-switch { white-space: nowrap; }
+/* خلية الوقت في سطر الإضافة: دائرة ساعة أصغر حتى يظهر am/pm كاملًا بلا قصّ. */
+.ubp-booking-time .mud-input-slot { padding-inline: 8px; }
+.ubp-booking-time .mud-input-adornment .mud-icon-button { padding: 4px; }
+.ubp-booking-time .mud-input-adornment .mud-icon-root { font-size: 1.15rem; }
 .ubp-form-footer {
     display: flex; justify-content: space-between; align-items: center;
     gap: 16px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--ubp-line);

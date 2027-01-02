@@ -43,9 +43,9 @@ else
                                  MinCharacters="1" ResetValueOnEmptyText="true" CoerceValue="true" />
                 <MudDatePicker @bind-Date="_addDate" Label="@T.T("sales.booking_date")"
                                Variant="Variant.Outlined" />
-                <MudTimePicker @bind-Time="_addFrom" Label="@T.T("sales.from")"
+                <MudTimePicker @bind-Time="_addFrom" Label="@T.T("sales.from")" Class="ubp-booking-time"
                                Variant="Variant.Outlined" AmPm="true" TimeFormat="hh:mm tt" />
-                <MudTimePicker @bind-Time="_addTo" Label="@T.T("sales.to")"
+                <MudTimePicker @bind-Time="_addTo" Label="@T.T("sales.to")" Class="ubp-booking-time"
                                Variant="Variant.Outlined" AmPm="true" TimeFormat="hh:mm tt" />
                 <MudSelect T="Guid?" @bind-Value="_addEmployeeId"
                            Label="@T.T("sales.booking_doctor")" Variant="Variant.Outlined"
