@@ -116,7 +116,7 @@ else
                     </MudTd>
                     <MudTd>
                         @context.CustomerName
-                        <span style="display:block;font-size:.7rem;line-height:1.15;color:var(--mud-palette-text-secondary)">@context.BranchName</span>
+                        <span style="display:block;font-size:.7rem;line-height:1.15;color:var(--mud-palette-text-secondary)">@context.BranchName@if (!string.IsNullOrWhiteSpace(context.CustomerPaperCode)) { <span title="@T.T("partners.paper_code"): @context.CustomerPaperCode"> — @context.CustomerPaperCode</span> }</span>
                     </MudTd>
                     <MudTd>@context.ItemName</MudTd>
                     <MudTd>

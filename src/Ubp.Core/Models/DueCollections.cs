@@ -58,6 +58,8 @@ public sealed class DueCollectionRow
     public string BranchName { get; set; } = "";
     public Guid CustomerId { get; set; }
     public string CustomerName { get; set; } = "";
+    /// <summary>الكود الورقي للعميلة من حقلها المخصص — يظهر جنب اسم الفرع في الصف الثاني.</summary>
+    public string? CustomerPaperCode { get; set; }
     public string ItemName { get; set; } = "";
 
     /// <summary>تاريخ شراء الخدمة (تاريخ الحجز).</summary>

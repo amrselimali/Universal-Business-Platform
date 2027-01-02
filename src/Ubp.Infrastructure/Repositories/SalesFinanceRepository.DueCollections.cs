@@ -170,6 +170,14 @@ public sealed partial class SalesFinanceRepository
             SELECT NULL::uuid AS ExecutionId, l.id AS BookingLineId, b.id AS BookingId,
                    b.doc_no AS BookingNo, p.branch_id AS BranchId, br.name_ar AS BranchName,
                    b.customer_id AS CustomerId, c.name_ar AS CustomerName,
+                   (SELECT NULLIF(BTRIM(c.custom_fields ->> d.field_key), '')
+                    FROM custom_field_definitions d
+                    WHERE d.entity_name = 'customers' AND d.is_active
+                      AND (d.field_key ILIKE '%paper%'
+                           OR d.field_key ILIKE '%waraq%'
+                           OR d.label_ar LIKE '%ورق%'
+                           OR d.label_en ILIKE '%paper%')
+                    ORDER BY d.sort_order, d.field_key LIMIT 1) AS CustomerPaperCode,
                    i.name_ar AS ItemName, b.booking_date AS BookingDate,
                    MAX(p.execution_date) AS ExecutionDate,
                    MIN(p.execution_date) AS FirstExecutionDate,
@@ -181,7 +189,7 @@ public sealed partial class SalesFinanceRepository
             FROM period_sessions p
             """ + "\n" + DueCollectionsJoins + "\n" + DueCollectionsCriterion + "\n" + """
             GROUP BY l.id, b.id, b.doc_no, p.branch_id, br.name_ar, b.customer_id,
-                     c.name_ar, i.name_ar, b.booking_date, l.unit_price,
+                     c.name_ar, c.custom_fields, i.name_ar, b.booking_date, l.unit_price,
                      bc.executed_value, cum.sessions_since_purchase,
                      b.total_amount, paid.paid_amount, paid.settled_amount,
                      paid.settlement_adjustment_amount, paid.non_due_amount,
@@ -194,6 +202,14 @@ public sealed partial class SalesFinanceRepository
             SELECT p.execution_id AS ExecutionId, l.id AS BookingLineId, b.id AS BookingId,
                    b.doc_no AS BookingNo, p.branch_id AS BranchId, br.name_ar AS BranchName,
                    b.customer_id AS CustomerId, c.name_ar AS CustomerName,
+                   (SELECT NULLIF(BTRIM(c.custom_fields ->> d.field_key), '')
+                    FROM custom_field_definitions d
+                    WHERE d.entity_name = 'customers' AND d.is_active
+                      AND (d.field_key ILIKE '%paper%'
+                           OR d.field_key ILIKE '%waraq%'
+                           OR d.label_ar LIKE '%ورق%'
+                           OR d.label_en ILIKE '%paper%')
+                    ORDER BY d.sort_order, d.field_key LIMIT 1) AS CustomerPaperCode,
                    i.name_ar AS ItemName, b.booking_date AS BookingDate,
                    p.execution_date AS ExecutionDate,
                    p.execution_date AS FirstExecutionDate,
