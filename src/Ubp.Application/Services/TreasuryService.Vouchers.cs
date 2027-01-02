@@ -31,6 +31,13 @@ public sealed partial class TreasuryService
         await _permissions.RequireAsync(actor, ScreenCodes.TreasuryVouchers, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        if (input.MissedShiftId is not null)
+        {
+            await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.Approve, ct: ct);
+            if (string.IsNullOrWhiteSpace(input.MissedReason))
+                throw new ValidationAppException("validation.missed_reason_required");
+        }
         var id = Guid.CreateVersion7();
         try
         {
@@ -39,7 +46,13 @@ public sealed partial class TreasuryService
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
 
         var voucher = await _treasury.GetVoucherAsync(id, ct) ?? throw new NotFoundAppException();
-        await _audit.WriteAsync(actor, "vouchers", id.ToString(), "INSERT", null, voucher, ct);
+        await _audit.WriteAsync(actor, "vouchers", id.ToString(), "INSERT", null,
+            input.MissedShiftId is null ? voucher
+                : new { voucher, missedShiftId = input.MissedShiftId,
+                        missedReason = input.MissedReason!.Trim() }, ct);
+        if (input.MissedShiftId is { } missedShiftId)
+            await _treasury.RefreshReviewEditSnapshotAsync(missedShiftId,
+                $"إضافة عملية فائتة: {input.MissedReason!.Trim()}", actor.UserId, ct);
         return voucher;
     }
 

@@ -19,4 +19,8 @@ public partial interface ITreasuryRepository
     /// </summary>
     Task<int> PostLeftoverDraftsAsync(Guid branchId, Guid userId,
         CancellationToken ct = default);
+
+    /// <summary>جيل لقطة مراجعة جديد بعد إضافة عملية فائتة (0380).</summary>
+    Task RefreshReviewEditSnapshotAsync(Guid shiftId, string reason,
+        Guid userId, CancellationToken ct = default);
 }

@@ -181,7 +181,7 @@ public sealed partial class OperatingExpenseRepository
         var draftExpenses = await connection.ExecuteScalarAsync<decimal>(new CommandDefinition("""
             SELECT COALESCE(SUM(o.total_amount), 0) FROM operating_expenses o
             WHERE o.treasury_id = @treasuryId AND o.branch_id = @branchId
-              AND o.status = 'DRAFT'
+              AND o.status = 'DRAFT' AND o.shift_id IS NULL
               AND (@excludeId::uuid IS NULL OR o.id <> @excludeId::uuid)
               AND NOT EXISTS (
                     SELECT 1 FROM shift_cash_counts pc

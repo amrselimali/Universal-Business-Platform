@@ -244,6 +244,17 @@ public sealed partial class TreasuryRepository
                 "review_edit", reason, userId, ct);
     }
 
+    /// <summary>تجديد لقطة المراجعة بعد إضافة فائتة، بمعاملة مستقلة (0380).</summary>
+    public async Task RefreshReviewEditSnapshotAsync(Guid shiftId, string reason,
+        Guid userId, CancellationToken ct = default)
+    {
+        await using var connection = await _factory.OpenAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        await CaptureReviewEditReportSnapshotAsync(connection, tx, shiftId,
+            reason, userId, ct);
+        await tx.CommitAsync(ct);
+    }
+
     /// <summary>علامات Audit طبقة مراجعة فوق التقرير لا جزء من لقطته.</summary>
     private static void StripAuditMarks(ShiftReport report)
     {

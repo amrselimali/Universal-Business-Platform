@@ -4119,5 +4119,20 @@
   "accounting.total_against": "إجمالي عليه",
   "accounting.transfer_to_counter_branch": "تحويل إلى الفرع المقابل",
   "accounting.transfer_from_counter_branch": "تحويل من الفرع المقابل",
-  "accounting.branch_current_empty": "لا توجد حركات تحويل بين الفرعين في الفترة المختارة."
+  "accounting.branch_current_empty": "لا توجد حركات تحويل بين الفرعين في الفترة المختارة.",
+  "treasury.missed_operation": "إضافة عملية فائتة",
+  "treasury.missed_type": "نوع العملية",
+  "treasury.missed_expense": "مصروف تشغيلي",
+  "treasury.missed_payment": "سداد بسند صرف",
+  "treasury.missed_deferred": "سداد مصروف آجل",
+  "treasury.missed_reason": "سبب الإضافة الفائتة",
+  "treasury.missed_preview": "معاينة الأثر على الخزينة",
+  "treasury.missed_expected_before": "المتوقع قبل",
+  "treasury.missed_expected_after": "المتوقع بعد",
+  "treasury.missed_variance_before": "الفرق قبل",
+  "treasury.missed_variance_after": "الفرق بعد",
+  "validation.missed_reason_required": "سبب الإضافة الفائتة إلزامي",
+  "validation.missed_shift_not_pending": "الشفت المستهدف ليس مغلقاً تحت المراجعة أو ليس من نفس الفرع",
+  "validation.missed_voucher_payment_only": "العملية الفائتة بسند صرف فقط",
+  "validation.missed_operation_locked": "عملية فائتة مربوطة بشفت تحت المراجعة: ترحّل مع اعتماد مراجعته ولا تُعدَّل أو تُحذف أو تُرحَّل منفردة"
 }

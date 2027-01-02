@@ -33,9 +33,20 @@ public sealed partial class TreasuryRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
-        // السند يتسجل في يومه: ممنوع تاريخ قديم داخل شفت مقفول لنفس الفرع.
-        await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
-            input.BranchId, input.DocDate, ct);
+        // عملية فائتة (0380): سند صرف فقط داخل شفت مغلق تحت المراجعة،
+        // بتاريخ يوم الشفت ومربوط به صراحةً، ويُستثنى من قفل التاريخ
+        // لهذا الشفت وحده؛ يرحّل مع اعتماد المراجعة.
+        if (input.MissedShiftId is { } missedShiftId)
+        {
+            if (input.VoucherType != VoucherTypes.Payment)
+                throw new ValidationAppException("validation.missed_voucher_payment_only");
+            input.DocDate = await ShiftLockGuard.EnsureMissedShiftAsync(
+                connection, tx, missedShiftId, input.BranchId, ct);
+        }
+        else
+            // السند يتسجل في يومه: ممنوع تاريخ قديم داخل شفت مقفول لنفس الفرع.
+            await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
+                input.BranchId, input.DocDate, ct);
 
         var treasury = await GetTreasuryRowAsync(connection, tx, input.TreasuryId, ct,
                 input.BranchId)
@@ -89,15 +100,15 @@ public sealed partial class TreasuryRepository
             VALUES (@id, @BranchId, @docDate, 'draft', @VoucherType, @partyType, @PartyId,
                     @PartyName, @TreasuryId, @ToTreasuryId, @total, @feeTotal,
                     COALESCE(@ReceiptType::varchar, 'ORIGINAL'),
-                    (SELECT id FROM cashier_shifts
+                    COALESCE(@missedShiftId::uuid, (SELECT id FROM cashier_shifts
                      WHERE branch_id = @BranchId AND status = 'open'
-                     ORDER BY opened_at DESC LIMIT 1),
+                     ORDER BY opened_at DESC LIMIT 1)),
                     @Notes, @userId)
             """, new
         {
             id, input.BranchId, docDate = input.DocDate.Date, input.VoucherType, partyType,
             input.PartyId, input.PartyName, input.TreasuryId, input.ToTreasuryId, total, feeTotal,
-            input.ReceiptType, input.Notes, userId
+            input.ReceiptType, input.Notes, userId, missedShiftId = input.MissedShiftId
         }, tx, cancellationToken: ct));
 
         var lineNo = 0;

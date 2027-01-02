@@ -20,16 +20,19 @@ public sealed partial class OperatingExpenseService
     private readonly BuiltinExpenseButtonService? _builtin;
     private readonly EmployeeAdvanceService? _advances;
     private readonly IAccountingSettingsRepository? _postingDefaults;
+    private readonly ITreasuryRepository? _treasury;
 
     public OperatingExpenseService(IOperatingExpenseRepository expenses, ISettingsService settings,
         PermissionService permissions, AuditService audit,
         BuiltinExpenseButtonService? builtin = null,
         EmployeeAdvanceService? advances = null,
-        IAccountingSettingsRepository? postingDefaults = null)
+        IAccountingSettingsRepository? postingDefaults = null,
+        ITreasuryRepository? treasury = null)
     {
         _builtin = builtin;
         _advances = advances;
         _postingDefaults = postingDefaults;
+        _treasury = treasury;
         _expenses = expenses;
         _settings = settings;
         _permissions = permissions;
@@ -144,9 +147,17 @@ public sealed partial class OperatingExpenseService
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses, ActionCodes.Create,
             ct: ct);
         BranchScope.Ensure(actor, input.BranchId);
+        if (input.MissedShiftId is not null)
+        {
+            // عملية فائتة (0380): اعتماد المراجعة زائد إنشاء النوع، وسبب إلزامي.
+            await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.Approve, ct: ct);
+            if (string.IsNullOrWhiteSpace(input.MissedReason))
+                throw new ValidationAppException("validation.missed_reason_required");
+        }
         // زر «مصروف» مطفي من الإعدادات: إنشاء مصروف عادي بطلب مباشر مرفوض
         // بلا صلاحية إعدادات. مصروف زر مخصص له تعريفه المستقل.
-        if (input.CustomButtonId is null && _builtin is not null)
+        if (input.CustomButtonId is null && input.MissedShiftId is null && _builtin is not null)
         {
             await _builtin.EnsureShownAsync(actor, BuiltinExpenseButtons.Expense, ct);
             await ApplyBuiltinExpenseCellsAsync(actor, input, ct);
@@ -158,7 +169,12 @@ public sealed partial class OperatingExpenseService
 
         var expense = await _expenses.GetAsync(id, ct) ?? throw new NotFoundAppException();
         await _audit.WriteAsync(actor, "operating_expenses", id.ToString(), "INSERT", null,
-            expense, ct);
+            input.MissedShiftId is null ? expense
+                : new { expense, missedShiftId = input.MissedShiftId,
+                        missedReason = input.MissedReason!.Trim() }, ct);
+        if (input.MissedShiftId is { } missedShiftId && _treasury is not null)
+            await _treasury.RefreshReviewEditSnapshotAsync(missedShiftId,
+                $"إضافة عملية فائتة: {input.MissedReason!.Trim()}", actor.UserId, ct);
         return expense;
     }
 
@@ -208,6 +224,8 @@ public sealed partial class OperatingExpenseService
 
         if (!existing.IsDraft)
             throw new ValidationAppException("validation.expense_not_draft");
+        if (existing.ShiftId is not null)
+            throw new ValidationAppException("validation.missed_operation_locked");
         if (existing.EmployeeAdvanceId is not null)
             throw new ValidationAppException("validation.employee_deduction_linked");
 
@@ -256,6 +274,8 @@ public sealed partial class OperatingExpenseService
         BranchScope.Ensure(actor, existing.BranchId);
         if (!existing.IsDraft)
             throw new ValidationAppException("validation.expense_not_draft");
+        if (existing.ShiftId is not null)
+            throw new ValidationAppException("validation.missed_operation_locked");
 
         var settings = await _settings.GetAsync(ct);
         try { await _expenses.PostAsync(id, actor.UserId, settings.AllowNegativeStock, ct); }
@@ -276,6 +296,8 @@ public sealed partial class OperatingExpenseService
         BranchScope.Ensure(actor, existing.BranchId);
         if (!existing.IsDraft)
             throw new ValidationAppException("validation.expense_not_draft");
+        if (existing.ShiftId is not null)
+            throw new ValidationAppException("validation.missed_operation_locked");
         if (existing.EmployeeAdvanceId is not null)
             throw new ValidationAppException("validation.employee_deduction_linked");
 

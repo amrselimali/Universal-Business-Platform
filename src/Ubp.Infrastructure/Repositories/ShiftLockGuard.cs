@@ -1,4 +1,5 @@
 using Dapper;
+using Ubp.Core.Models;
 using Npgsql;
 using Ubp.Core.Results;
 
@@ -26,5 +27,28 @@ internal static class ShiftLockGuard
             """, new { branchId, date }, tx, cancellationToken: ct));
         if (locked)
             throw new ValidationAppException("validation.shift_doc_date_locked");
+    }
+
+    /// <summary>
+    /// عملية فائتة (0380): الشفت المستهدف صراحةً يجب أن يكون مغلقاً
+    /// ومراجعته معلقة ومن نفس فرع العملية، ويُقفل صفه حتى لا يعتمد
+    /// مراجعته أثناء الإضافة. يعيد يوم الشفت تاريخاً للمستند.
+    /// </summary>
+    public static async Task<DateTime> EnsureMissedShiftAsync(
+        NpgsqlConnection connection, NpgsqlTransaction tx, Guid shiftId,
+        Guid branchId, CancellationToken ct)
+    {
+        var row = await connection.QuerySingleOrDefaultAsync<(Guid BranchId,
+            string Status, string ReviewStatus, DateTimeOffset OpenedAt)>(
+            new CommandDefinition("""
+                SELECT branch_id AS BranchId, status AS Status,
+                       review_status AS ReviewStatus, opened_at AS OpenedAt
+                FROM cashier_shifts WHERE id = @shiftId FOR UPDATE
+                """, new { shiftId }, tx, cancellationToken: ct));
+        if (row.BranchId == Guid.Empty || row.BranchId != branchId
+            || row.Status != ShiftStatuses.Closed
+            || row.ReviewStatus != ShiftReviewStatuses.Pending)
+            throw new ValidationAppException("validation.missed_shift_not_pending");
+        return row.OpenedAt.ToLocalTime().Date;
     }
 }

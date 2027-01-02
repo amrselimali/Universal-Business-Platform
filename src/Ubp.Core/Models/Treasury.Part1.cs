@@ -46,6 +46,10 @@ public sealed class VoucherInput
     public Guid TreasuryId { get; set; }
     public Guid? ToTreasuryId { get; set; }
     public string? Notes { get; set; }
+    /// <summary>عملية فائتة: الشفت المغلق تحت المراجعة المستهدف صراحةً (0380).</summary>
+    public Guid? MissedShiftId { get; set; }
+    /// <summary>سبب الإضافة الفائتة الإلزامي، يوثق في سجل الأنشطة (0380).</summary>
+    public string? MissedReason { get; set; }
     public List<VoucherLineInput> Lines { get; set; } = new();
 }
 

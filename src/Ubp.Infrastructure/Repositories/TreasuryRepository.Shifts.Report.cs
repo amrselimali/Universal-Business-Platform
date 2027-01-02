@@ -865,8 +865,11 @@ public sealed partial class TreasuryRepository
             LEFT JOIN items i ON i.id = el.item_id
             LEFT JOIN suppliers s ON s.id = o.supplier_id
             LEFT JOIN employees emp ON emp.id = o.employee_id
-            WHERE o.branch_id = @branchId AND o.created_at >= @openedAt
-              AND (@until::timestamptz IS NULL OR o.created_at <= @until::timestamptz)
+            WHERE o.branch_id = @branchId
+              AND (o.shift_id = @shiftId
+                   OR (o.shift_id IS NULL AND o.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL
+                            OR o.created_at <= @until::timestamptz)))
             ORDER BY o.doc_date, o.doc_no, el.line_no
             """, args, tx, cancellationToken: ct))).ToList();
 
@@ -892,13 +895,17 @@ public sealed partial class TreasuryRepository
                                 'سداد مصروف آجل') AS name
             ) button_name ON true
             WHERE p.branch_id = @branchId AND p.status = 'posted'
-              AND p.created_at >= @openedAt
-              AND (@until::timestamptz IS NULL OR p.created_at <= @until::timestamptz)
+              AND (p.shift_id = @shiftId
+                   OR (p.created_at >= @openedAt
+                       AND (@until::timestamptz IS NULL
+                            OR p.created_at <= @until::timestamptz)
+                       AND (p.shift_id IS NULL OR p.shift_id = @shiftId)))
               -- مصروف أُنشئ في الشفت نفسه ظاهر بسطوره أصلاً، فسداده لا
               -- يُضاف ثانية حتى لا تتضاعف قيمته في إجمالي مصروفات الشفت.
-              AND NOT (o.created_at >= @openedAt
-                       AND (@until::timestamptz IS NULL
-                            OR o.created_at <= @until::timestamptz))
+              AND NOT (COALESCE(o.shift_id = @shiftId, false)
+                       OR (o.shift_id IS NULL AND o.created_at >= @openedAt
+                           AND (@until::timestamptz IS NULL
+                                OR o.created_at <= @until::timestamptz)))
             ORDER BY p.created_at
             """, args, tx, cancellationToken: ct)));
 

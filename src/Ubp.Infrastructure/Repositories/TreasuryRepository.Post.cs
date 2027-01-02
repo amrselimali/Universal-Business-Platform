@@ -80,9 +80,17 @@ public sealed partial class TreasuryRepository
             )
             SELECT id FROM adopted
             UNION
-            SELECT id FROM vouchers
-            WHERE voucher_type IN ('receipt', 'transfer')
-              AND status = 'draft' AND shift_id = @shiftId
+            SELECT v.id FROM vouchers v
+            JOIN cashier_shifts s ON s.id = @shiftId
+            WHERE v.status = 'draft' AND v.shift_id = @shiftId
+              AND (v.voucher_type IN ('receipt', 'transfer')
+                   -- سند صرف فائت (0380): أُنشئ بعد إغلاق الشفت ومربوط به
+                   -- بلا قيد، فيرحّل مع اعتماد المراجعة. مسودة صرف عادية
+                   -- أُنشئت أثناء الشفت تبقى كما كانت لا ترحّل هنا.
+                   OR (v.voucher_type = 'payment'
+                       AND v.journal_entry_id IS NULL
+                       AND s.closed_at IS NOT NULL
+                       AND v.created_at > s.closed_at))
             ORDER BY 1
             """, new { shiftId }, cancellationToken: ct));
         return ids.ToList();

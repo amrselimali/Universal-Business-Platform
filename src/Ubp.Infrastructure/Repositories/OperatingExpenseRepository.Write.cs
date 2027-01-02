@@ -13,28 +13,37 @@ public sealed partial class OperatingExpenseRepository
         await using var connection = await _factory.OpenAsync(ct);
         await using var tx = await connection.BeginTransactionAsync(ct);
 
-        // المصروف يتسجل في يومه: ممنوع تاريخ قديم داخل شفت مقفول لنفس الفرع.
-        await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
-            input.BranchId, input.DocDate, ct);
+        // عملية فائتة (0380): الشفت المستهدف مغلق تحت المراجعة، وتاريخ
+        // المستند يوم الشفت، ويُستثنى من قفل التاريخ لهذا الشفت وحده.
+        // النقد خرج فعلاً واتعدّ، فلا فحص متاح حالي يحجزها ثانية؛
+        // معاينة المتوقع والفرق قبل الحفظ هي الضابط.
+        if (input.MissedShiftId is { } missedShiftId)
+            input.DocDate = await ShiftLockGuard.EnsureMissedShiftAsync(
+                connection, tx, missedShiftId, input.BranchId, ct);
+        else
+            // المصروف يتسجل في يومه: ممنوع تاريخ قديم داخل شفت مقفول لنفس الفرع.
+            await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
+                input.BranchId, input.DocDate, ct);
         await ResolveDefaultsAsync(connection, tx, input, ct);
         await ValidateAsync(connection, tx, input, ct);
-        // لا صرف من خزينة لا يغطي رصيدها الحالي قيمة المصروف.
-        await EnsureTreasuryCoversAsync(connection, tx, input, null, ct);
+        if (input.MissedShiftId is null)
+            // لا صرف من خزينة لا يغطي رصيدها الحالي قيمة المصروف.
+            await EnsureTreasuryCoversAsync(connection, tx, input, null, ct);
 
         var total = input.Lines.Sum(l => l.Amount);
         await connection.ExecuteAsync(new CommandDefinition("""
             INSERT INTO operating_expenses
                 (id, branch_id, doc_date, supplier_id, treasury_id, treasury_method_id, notes,
-                 employee_id, custom_button_id, total_amount, status, created_by)
+                 employee_id, custom_button_id, total_amount, status, created_by, shift_id)
             VALUES (@id, @branchId, @docDate, @supplierId, @treasuryId, @treasuryMethodId, @notes,
-                    @employeeId, @customButtonId, @total, 'DRAFT', @userId)
+                    @employeeId, @customButtonId, @total, 'DRAFT', @userId, @missedShiftId)
             """, new
         {
             id, branchId = input.BranchId, docDate = input.DocDate.Date, input.SupplierId,
             input.TreasuryId, input.TreasuryMethodId, Notes = Clean(input.Notes),
             employeeId = input.EmployeeId == Guid.Empty ? null : input.EmployeeId,
             customButtonId = input.CustomButtonId == Guid.Empty ? null : input.CustomButtonId,
-            total, userId
+            total, userId, missedShiftId = input.MissedShiftId
         }, tx, cancellationToken: ct));
 
         var lineNo = 0;

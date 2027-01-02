@@ -126,8 +126,9 @@ public sealed partial class OperatingExpenseRepository
             JOIN cashier_shifts s ON s.id = @shiftId
             WHERE o.branch_id = s.branch_id
               AND o.status = 'DRAFT'
-              AND o.created_at >= s.opened_at
-              AND (s.closed_at IS NULL OR o.created_at <= s.closed_at)
+              AND (o.shift_id = s.id
+                   OR (o.shift_id IS NULL AND o.created_at >= s.opened_at
+                       AND (s.closed_at IS NULL OR o.created_at <= s.closed_at)))
             ORDER BY o.created_at, o.id
             FOR UPDATE OF o
             """, new { shiftId }, tx, cancellationToken: ct))).ToList();

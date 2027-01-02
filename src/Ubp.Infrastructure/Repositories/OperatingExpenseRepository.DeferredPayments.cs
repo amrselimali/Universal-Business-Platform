@@ -157,8 +157,14 @@ public sealed partial class OperatingExpenseRepository
                     ["due"] = due.ToString("N2"), ["amount"] = amount.ToString("N2")
                 });
 
-        await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
-            head.BranchId, input.DocDate, ct);
+        // عملية فائتة (0380): سداد داخل شفت مغلق تحت المراجعة بتاريخ
+        // يوم الشفت ومربوط به، ويُستثنى من قفل التاريخ لهذا الشفت وحده.
+        if (input.MissedShiftId is { } missedShift)
+            input.DocDate = await ShiftLockGuard.EnsureMissedShiftAsync(
+                connection, tx, missedShift, head.BranchId, ct);
+        else
+            await ShiftLockGuard.EnsureDocDateNotInClosedShiftAsync(connection, tx,
+                head.BranchId, input.DocDate, ct);
 
         var methodId = input.TreasuryMethodId
                        ?? await DefaultMethodIdAsync(connection, tx, input.TreasuryId, ct)
@@ -184,9 +190,11 @@ public sealed partial class OperatingExpenseRepository
             throw new ValidationAppException("validation.treasury_branch_mismatch");
 
         // حارس النقدية المتاحة على الخزينة في فرع المصروف؛ طريقة الوسيط
-        // لا تمس نقد الدرج فيتجاوزها الحارس نفسه.
-        await EnsureTreasuryCoversAsync(connection, tx, input.TreasuryId, head.BranchId,
-            amount, null, ct, methodId);
+        // لا تمس نقد الدرج فيتجاوزها الحارس نفسه. الفائتة نقدها خرج
+        // واتعدّ فلا فحص متاح حالي يحجزها ثانية (0380).
+        if (input.MissedShiftId is null)
+            await EnsureTreasuryCoversAsync(connection, tx, input.TreasuryId,
+                head.BranchId, amount, null, ct, methodId);
 
         var docNo = await connection.ExecuteScalarAsync<string>(new CommandDefinition(
             "SELECT doc_no FROM operating_expenses WHERE id = @id",
@@ -194,8 +202,9 @@ public sealed partial class OperatingExpenseRepository
         var partyName = await connection.ExecuteScalarAsync<string>(new CommandDefinition(
             "SELECT name_ar FROM suppliers WHERE id = @id", new { id = head.SupplierId },
             tx, cancellationToken: ct));
-        var shiftId = await ShiftPostingGate.DeferralShiftIdAsync(connection, tx,
-            head.BranchId, ct);
+        var shiftId = input.MissedShiftId
+                      ?? await ShiftPostingGate.DeferralShiftIdAsync(connection, tx,
+                          head.BranchId, ct);
         var notes = string.IsNullOrWhiteSpace(input.Notes)
             ? $"سداد مصروف آجل {docNo}" : input.Notes.Trim();
 
@@ -233,7 +242,8 @@ public sealed partial class OperatingExpenseRepository
         };
         var journalType = method.TreasuryType == TreasuryTypes.Cash ? "cash" : "bank";
         var entryId = await PostEntryAsync(connection, tx, journalType, head.BranchId,
-            input.DocDate, voucherNo, notes, gl, userId, "voucher", voucherId, ct);
+            input.DocDate, voucherNo, notes, gl, userId, "voucher", voucherId, ct,
+            input.MissedShiftId);
 
         await connection.ExecuteAsync(new CommandDefinition("""
             UPDATE vouchers SET status = 'posted', doc_no = @voucherNo,

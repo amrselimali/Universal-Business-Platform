@@ -36,6 +36,10 @@ public sealed class OperatingExpenseInput
     public Guid? EmployeeId { get; set; }
     /// <summary>زر المصروف المخصص الذي أنشأ المستند إن وُجد (0334).</summary>
     public Guid? CustomButtonId { get; set; }
+    /// <summary>عملية فائتة: الشفت المغلق تحت المراجعة المستهدف صراحةً (0380).</summary>
+    public Guid? MissedShiftId { get; set; }
+    /// <summary>سبب الإضافة الفائتة الإلزامي، يوثق في سجل الأنشطة (0380).</summary>
+    public string? MissedReason { get; set; }
     public List<OperatingExpenseLineInput> Lines { get; set; } = new();
 }
 
@@ -82,6 +86,8 @@ public sealed class OperatingExpense
     public string? CustomButtonName { get; set; }
     /// <summary>سلفة الموظف المرتبطة بمصروف زر «يخصم من موظف» (0368).</summary>
     public Guid? EmployeeAdvanceId { get; set; }
+    /// <summary>الشفت المستهدف إن كان المصروف عملية فائتة (0380).</summary>
+    public Guid? ShiftId { get; set; }
     /// <summary>بيان سطور المصروف مجمعاً لعرضه مع الملاحظات.</summary>
     public string? Description { get; set; }
     public string? Notes { get; set; }
@@ -143,6 +149,10 @@ public sealed class OperatingExpensePaymentInput
     public decimal Amount { get; set; }
     public DateTime DocDate { get; set; } = DateTime.Today;
     public string? Notes { get; set; }
+    /// <summary>عملية فائتة: الشفت المغلق تحت المراجعة المستهدف صراحةً (0380).</summary>
+    public Guid? MissedShiftId { get; set; }
+    /// <summary>سبب الإضافة الفائتة الإلزامي، يوثق في سجل الأنشطة (0380).</summary>
+    public string? MissedReason { get; set; }
 }
 
 /// <summary>سجل سداد مصروف آجل مرتبط بسند صرفه وقيده (0340).</summary>

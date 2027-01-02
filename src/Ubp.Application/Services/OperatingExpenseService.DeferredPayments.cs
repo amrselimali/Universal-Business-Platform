@@ -57,7 +57,14 @@ public sealed partial class OperatingExpenseService
     {
         await _permissions.RequireAsync(actor, ScreenCodes.OperatingExpenses,
             ActionCodes.Create, ct: ct);
-        if (_builtin is not null)
+        if (input.MissedShiftId is not null)
+        {
+            await _permissions.RequireAsync(actor, ScreenCodes.TreasuryShifts,
+                ActionCodes.Approve, ct: ct);
+            if (string.IsNullOrWhiteSpace(input.MissedReason))
+                throw new ValidationAppException("validation.missed_reason_required");
+        }
+        if (_builtin is not null && input.MissedShiftId is null)
         {
             await _builtin.EnsureShownAsync(actor,
                 BuiltinExpenseButtons.DeferredPayment, ct);
@@ -72,7 +79,7 @@ public sealed partial class OperatingExpenseService
                      ?? throw new NotFoundAppException();
         BranchScope.Ensure(actor, option.BranchId);
 
-        if (_builtin is not null)
+        if (_builtin is not null && input.MissedShiftId is null)
         {
             var b = _builtin;
             var key = BuiltinExpenseButtons.DeferredPayment;
@@ -98,7 +105,13 @@ public sealed partial class OperatingExpenseService
         try { payment = await _expenses.PayDeferredAsync(input, actor.UserId, ct); }
         catch (PostgresException ex) { throw DbErrorMapper.Map(ex); }
         await _audit.WriteAsync(actor, "operating_expense_payments",
-            payment.Id.ToString(), "INSERT", null, payment, ct);
+            payment.Id.ToString(), "INSERT", null,
+            input.MissedShiftId is null ? payment
+                : new { payment, missedShiftId = input.MissedShiftId,
+                        missedReason = input.MissedReason!.Trim() }, ct);
+        if (input.MissedShiftId is { } missedShiftId && _treasury is not null)
+            await _treasury.RefreshReviewEditSnapshotAsync(missedShiftId,
+                $"إضافة عملية فائتة: {input.MissedReason!.Trim()}", actor.UserId, ct);
         return payment;
     }
 }

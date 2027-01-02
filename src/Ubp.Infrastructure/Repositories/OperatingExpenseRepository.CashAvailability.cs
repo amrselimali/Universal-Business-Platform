@@ -73,12 +73,18 @@ public sealed partial class OperatingExpenseRepository
                             ELSE 0 END)
                       FROM vouchers v
                       WHERE v.journal_entry_id IS NULL AND v.status IN ('draft', 'posted')
+                        -- سند فائت مربوط بشفت مغلق تحت المراجعة نقدُه
+                        -- محسوم في عدّ شفته، فلا يحجز المتاح الحالي (0380).
+                        AND NOT EXISTS (SELECT 1 FROM cashier_shifts ms
+                                        WHERE ms.id = v.shift_id
+                                          AND ms.status = 'closed'
+                                          AND ms.review_status = 'pending')
                         AND v.branch_id = @branchId
                         AND (v.treasury_id = t.id OR v.to_treasury_id = t.id)), 0)
                     AS Vouchers,
                 COALESCE((SELECT SUM(o.total_amount) FROM operating_expenses o
                             WHERE o.treasury_id = t.id AND o.branch_id = @branchId
-                              AND o.status = 'DRAFT'
+                              AND o.status = 'DRAFT' AND o.shift_id IS NULL
                               AND (@excludeId::uuid IS NULL
                                    OR o.id <> @excludeId::uuid)), 0) AS DraftExpenses,
                 -- حساب مشترك مع خزينة نشطة أخرى: رصيد الأستاذ وقيوده

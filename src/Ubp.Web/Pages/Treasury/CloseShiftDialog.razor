@@ -62,6 +62,12 @@
         }
     </DialogContent>
     <DialogActions>
+        @if (_canMissed && _report is not null)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                       StartIcon="@Icons.Material.Filled.PostAdd" OnClick="OpenMissedAsync"
+                       Disabled="_busy">@T.T("treasury.missed_operation")</MudButton>
+        }
         @if (_canEditShift && _report is not null)
         {
             <MudButton Variant="Variant.Outlined" Color="Color.Primary"
@@ -96,6 +102,7 @@
     private ShiftReportView? _view;
     private bool _busy;
     private bool _canEditShift;
+    private bool _canMissed;
     private ExternalDoctorSettlementPreview? _settlement;
     private IReadOnlyList<TreasuryModel> _settlementTreasuries = Array.Empty<TreasuryModel>();
     private string? _settlementMode;
@@ -114,6 +121,10 @@
         {
             var actor = await UserContext.RequireAsync();
             // زر «تعديل بيانات الشفت»: صلاحية الشفتات أو صلاحية تعديل خدمة منفذة.
+            // إضافة عملية فائتة (0380): شفت مغلق تحت المراجعة وصلاحية اعتمادها.
+            _canMissed = !Shift.IsOpen && Shift.IsPendingReview
+                && await Permissions.HasAsync(actor, ScreenCodes.TreasuryShifts,
+                    ActionCodes.Approve);
             _canEditShift = await Permissions.HasAsync(actor, ScreenCodes.TreasuryShifts,
                 ActionCodes.Edit)
                 || await Permissions.HasAsync(actor, ScreenCodes.Reservations,
@@ -148,6 +159,19 @@
                 ["ShiftId"] = Shift.Id, ["BranchId"] = Shift.BranchId
             },
             new DialogOptions { MaxWidth = MaxWidth.ExtraLarge, FullWidth = true });
+        if ((await dialog.Result) is { Canceled: false })
+        {
+            var actor = await UserContext.RequireAsync();
+            _report = await Treasury.GetShiftReportAsync(actor, Shift.Id);
+        }
+    }
+
+    private async Task OpenMissedAsync()
+    {
+        var dialog = await Dialogs.ShowAsync<MissedOperationDialog>(
+            T.T("treasury.missed_operation"),
+            new DialogParameters { ["Shift"] = Shift, ["Report"] = _report },
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
         if ((await dialog.Result) is { Canceled: false })
         {
             var actor = await UserContext.RequireAsync();

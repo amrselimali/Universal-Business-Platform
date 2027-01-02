@@ -53,7 +53,7 @@ public sealed partial class OperatingExpenseRepository : IOperatingExpenseReposi
         e.treasury_method_id AS TreasuryMethodId, m.name_ar AS MethodName,
         e.employee_id AS EmployeeId, emp.name_ar AS EmployeeName,
         e.custom_button_id AS CustomButtonId, btn.name AS CustomButtonName,
-        e.employee_advance_id AS EmployeeAdvanceId,
+        e.employee_advance_id AS EmployeeAdvanceId, e.shift_id AS ShiftId,
         (SELECT string_agg(NULLIF(TRIM(l.description), ''), ' — '
                            ORDER BY l.line_no)
          FROM operating_expense_lines l WHERE l.expense_id = e.id) AS Description,

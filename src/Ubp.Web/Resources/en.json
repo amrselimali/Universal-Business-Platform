@@ -4119,5 +4119,20 @@
   "accounting.total_against": "Total due from branch",
   "accounting.transfer_to_counter_branch": "Transfer to counter branch",
   "accounting.transfer_from_counter_branch": "Transfer from counter branch",
-  "accounting.branch_current_empty": "No transfer movements between the two branches in the selected period."
+  "accounting.branch_current_empty": "No transfer movements between the two branches in the selected period.",
+  "treasury.missed_operation": "Add missed operation",
+  "treasury.missed_type": "Operation type",
+  "treasury.missed_expense": "Operating expense",
+  "treasury.missed_payment": "Payment voucher",
+  "treasury.missed_deferred": "Deferred expense payment",
+  "treasury.missed_reason": "Reason for missed entry",
+  "treasury.missed_preview": "Treasury impact preview",
+  "treasury.missed_expected_before": "Expected before",
+  "treasury.missed_expected_after": "Expected after",
+  "treasury.missed_variance_before": "Variance before",
+  "treasury.missed_variance_after": "Variance after",
+  "validation.missed_reason_required": "A reason for the missed entry is required",
+  "validation.missed_shift_not_pending": "Target shift is not closed pending review or not in the same branch",
+  "validation.missed_voucher_payment_only": "Missed voucher must be a payment voucher",
+  "validation.missed_operation_locked": "Missed operation is linked to a shift pending review: it posts with review approval and cannot be edited, deleted or posted separately"
 }

@@ -301,8 +301,10 @@ public sealed partial class TreasuryRepository
                                    LEFT JOIN vouchers ov ON ov.id = o.voucher_id
                                    WHERE o.treasury_id = @treasuryId AND o.branch_id = @branchId
                                      AND (
+                                          -- (٠) مصروف فائت مربوط بهذا الشفت صراحةً (0380).
+                                          o.shift_id = @shiftId
                                           -- (١) أُنشئ داخل نافذة هذا الشفت ⇒ يُحسب فيه دائمًا.
-                                          (o.created_at >= @openedAt
+                                          OR (o.shift_id IS NULL AND o.created_at >= @openedAt
                                            AND (@until::timestamptz IS NULL
                                                 OR o.created_at <= @until::timestamptz))
                                           -- (٢) سُدّد داخل نافذة هذا الشفت ولم يكن منشأه داخل شفت
@@ -337,7 +339,12 @@ public sealed partial class TreasuryRepository
                    -- أُنشئ بعد إغلاقه ومربوط به، فيدخل حركته حتى يعكس
                    -- المتوقع والفرق الرقم المعدَّل لا الأصلي.
                    OR (v.shift_id = @shiftId
-                       AND v.receipt_type IN ('REVERSAL', 'ADJUSTED')))
+                       AND (v.receipt_type IN ('REVERSAL', 'ADJUSTED')
+                            -- سند صرف فائت أُنشئ بعد الإغلاق ومربوط
+                            -- بالشفت (0380) يدخل حركته.
+                            OR (v.voucher_type = 'payment'
+                                AND @until::timestamptz IS NOT NULL
+                                AND v.created_at > @until::timestamptz))))
               AND (v.treasury_id = @treasuryId OR v.to_treasury_id = @treasuryId)
             """, new { treasuryId, branchId, shiftId, openedAt, until,
                 countExpenseDocuments }, tx, cancellationToken: ct));
