@@ -17,6 +17,15 @@ public sealed partial class ReservationRepository
         var head = await connection.QuerySingleOrDefaultAsync<CustomerServiceBalance>(
             new CommandDefinition("""
                 SELECT c.id AS CustomerId, c.name_ar AS CustomerName,
+                       (SELECT NULLIF(BTRIM(c.custom_fields ->> d.field_key), '')
+                        FROM custom_field_definitions d
+                        WHERE d.entity_name = 'customers' AND d.is_active
+                          AND (d.field_key ILIKE '%paper%'
+                               OR d.field_key ILIKE '%waraq%'
+                               OR d.label_ar LIKE '%ورق%'
+                               OR d.label_en ILIKE '%paper%')
+                        ORDER BY d.sort_order, d.field_key LIMIT 1) AS CustomerPaperCode,
+                       c.phone AS CustomerPhone,
                        b.id AS BranchId, b.name_ar AS BranchName
                 FROM customers c
                 CROSS JOIN branches b

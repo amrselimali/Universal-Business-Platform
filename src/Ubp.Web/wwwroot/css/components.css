@@ -65,6 +65,12 @@
 }
 .ubp-table { border-radius: 10px; overflow: hidden; }
 .ubp-table .mud-table-head th { background: #F8FAFC; font-weight: 700; color: #334155; }
+/* جدول رصيد العميل من الخدمات: في وسط الحوار، كل عمود على قد محتواه،
+   ومحتوى كل خلية في وسطها. */
+.ubp-balance-table { width: auto; margin-inline: auto; border-collapse: collapse; }
+.ubp-balance-table th, .ubp-balance-table td {
+    text-align: center; white-space: nowrap; padding: 4px 12px;
+}
 .ubp-code {
     font-family: "JetBrains Mono", "Consolas", monospace; font-size: .78rem;
     background: #F1F5F9; color: #334155; border-radius: 6px; padding: 2px 7px;

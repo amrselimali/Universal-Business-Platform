@@ -200,6 +200,15 @@ public sealed partial class TreasuryRepository
         var head = await connection.QuerySingleOrDefaultAsync<CustomerServiceBalance>(
             new CommandDefinition("""
                 SELECT h.customer_id AS CustomerId, h.customer_name AS CustomerName,
+                       (SELECT NULLIF(BTRIM(c.custom_fields ->> d.field_key), '')
+                        FROM custom_field_definitions d
+                        WHERE d.entity_name = 'customers' AND d.is_active
+                          AND (d.field_key ILIKE '%paper%'
+                               OR d.field_key ILIKE '%waraq%'
+                               OR d.label_ar LIKE '%ورق%'
+                               OR d.label_en ILIKE '%paper%')
+                        ORDER BY d.sort_order, d.field_key LIMIT 1) AS CustomerPaperCode,
+                       c.phone AS CustomerPhone,
                        h.branch_id AS BranchId, h.branch_name AS BranchName,
                        CASE WHEN h.source = 'legacy_first_open'
                             THEN 'legacy_snapshot'
@@ -213,6 +222,7 @@ public sealed partial class TreasuryRepository
                        h.unallocated_advance_amount AS UnallocatedAdvanceAmount,
                        u.username AS CapturedByName
                 FROM shift_customer_balance_snapshots h
+                LEFT JOIN customers c ON c.id = h.customer_id
                 LEFT JOIN users u ON u.id = h.captured_by
                 WHERE h.shift_id = @shiftId AND h.customer_id = @customerId
                   AND h.is_current AND h.branch_id = @branchId
@@ -287,6 +297,15 @@ public sealed partial class TreasuryRepository
         var head = await connection.QuerySingleOrDefaultAsync<CustomerServiceBalance>(
             new CommandDefinition("""
                 SELECT c.id AS CustomerId, c.name_ar AS CustomerName,
+                       (SELECT NULLIF(BTRIM(c.custom_fields ->> d.field_key), '')
+                        FROM custom_field_definitions d
+                        WHERE d.entity_name = 'customers' AND d.is_active
+                          AND (d.field_key ILIKE '%paper%'
+                               OR d.field_key ILIKE '%waraq%'
+                               OR d.label_ar LIKE '%ورق%'
+                               OR d.label_en ILIKE '%paper%')
+                        ORDER BY d.sort_order, d.field_key LIMIT 1) AS CustomerPaperCode,
+                       c.phone AS CustomerPhone,
                        b.id AS BranchId, b.name_ar AS BranchName
                 FROM customers c CROSS JOIN branches b
                 WHERE c.id = @customerId AND b.id = @branchId

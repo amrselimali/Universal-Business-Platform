@@ -11,6 +11,10 @@ public sealed class CustomerServiceBalance
 {
     public Guid CustomerId { get; set; }
     public string CustomerName { get; set; } = "";
+    /// <summary>الكود الورقي من الحقل المخصص للعميلة، يُعرض تحت اسمها في الحوار.</summary>
+    public string? CustomerPaperCode { get; set; }
+    /// <summary>رقم تليفون العميلة، يُعرض تحت اسمها في الحوار.</summary>
+    public string? CustomerPhone { get; set; }
     public Guid BranchId { get; set; }
     public string BranchName { get; set; } = "";
     public IReadOnlyList<CustomerServiceBalanceRow> Rows { get; set; } =
