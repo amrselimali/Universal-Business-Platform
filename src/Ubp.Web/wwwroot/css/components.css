@@ -54,7 +54,8 @@
 .ubp-filters-row { flex-wrap: nowrap; justify-content: flex-start; gap: 12px; }
 .ubp-filters-row > * { flex: 1 1 0; min-width: 0; }
 .ubp-filters-row .ubp-search { flex: 1.6 1 0; min-width: 0; max-width: none; }
-@media (max-width: 1280px) {
+/* لفّ الفلاتر على عرض المحتوى لا النافذة، كسطر الإضافة. */
+@container ubp-page (max-width: 1280px) {
     .ubp-filters-row { flex-wrap: wrap; }
     .ubp-filters-row > *, .ubp-filters-row .ubp-search { flex: 1 1 200px; }
 }
